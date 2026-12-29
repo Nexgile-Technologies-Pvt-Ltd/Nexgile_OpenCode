@@ -18,6 +18,7 @@ import * as google from './google-workspace.ts'
 import * as hubspot from './hubspot.ts'
 import * as intercom from './intercom.ts'
 import * as jira from './jira.ts'
+import * as linear from './linear.ts'
 import * as salesforce from './salesforce.ts'
 import * as zendesk from './zendesk.ts'
 
@@ -130,6 +131,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, salesforce: salesforce.RUN }
+export const FUNCTIONS: AppFunctions = { confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, salesforce: salesforce.RUN }
 export const PREPARES: AppPrepares = { confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, zendesk: zendesk.PREPARE }
 export const FIELD_READERS: FieldReaders = { dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, salesforce: salesforce.FIELDS, zendesk: zendesk.FIELDS }

@@ -18,7 +18,7 @@ import { isRecord } from '../fake-business/core.ts'
 export { basicOf, bearerOf, isRecord, jsonOf, WRONG_SHAPES, wrongShape, type WrongShape } from '../fake-business/core.ts'
 import type { WrongShape } from '../fake-business/core.ts'
 
-export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'teams', 'microsoft', 'google', 'a2a', 'todoist', 'zendesk', 'hubspot', 'freshdesk', 'intercom', 'salesforce', 'dynamics', 'jira', 'jira_data_center', 'confluence', 'confluence_data_center', 'github'] as const
+export const SERVICE_NAMES = ['sign_in', 'slack', 'telegram', 'teams', 'microsoft', 'google', 'a2a', 'todoist', 'zendesk', 'hubspot', 'freshdesk', 'intercom', 'salesforce', 'dynamics', 'jira', 'jira_data_center', 'confluence', 'confluence_data_center', 'github', 'linear'] as const
 export type ServiceName = (typeof SERVICE_NAMES)[number]
 
 export interface AppCall {
@@ -276,6 +276,8 @@ export interface FaultOrder {
   path?: string
   /** The whole path of a call, `/<host>/<path>`: `/api.todoist.com/api/v1/tasks/{task}`. */
   pattern?: string
+  /** A part of the body of a call: with GraphQL, `mutation` stands in a change only. */
+  says?: string
   ms?: number
   retry_after?: number
   size?: number
@@ -285,7 +287,7 @@ export interface FaultOrder {
 export class BadOrder extends Error {}
 
 const FIELDS_OF: Partial<Record<FaultKind, 'ms' | 'retry_after' | 'size' | 'as'>> = { slow: 'ms', limit_429: 'retry_after', small_pages: 'size', wrong_shape: 'as' }
-const ORDER_FIELDS = ['fault', 'times', 'service', 'system', 'method', 'path', 'pattern', 'ms', 'retry_after', 'size', 'as']
+const ORDER_FIELDS = ['fault', 'times', 'service', 'system', 'method', 'path', 'pattern', 'says', 'ms', 'retry_after', 'size', 'as']
 
 function whole(value: unknown, name: string, least: number, most: number, usual?: number): number {
   if (value === undefined && usual !== undefined) return usual
@@ -322,6 +324,11 @@ export function readFaultOrder(input: unknown, id: number): FaultOrder {
     if (!CALL_FAULTS.includes(fault as never)) throw new BadOrder('pattern goes with a fault of a call of the app only')
     order.pattern = input.pattern
   }
+  if (input.says !== undefined) {
+    if (typeof input.says !== 'string' || input.says === '' || input.says.length > 200) throw new BadOrder('says is a part of the body such as mutation, at most 200 characters')
+    if (!CALL_FAULTS.includes(fault as never)) throw new BadOrder('says goes with a fault of a call of the app only')
+    order.says = input.says
+  }
   for (const [kind, field] of Object.entries(FIELDS_OF)) if (input[field] !== undefined && kind !== fault) throw new BadOrder(`${field} goes with the fault ${kind} only`)
   if (fault === 'slow') order.ms = whole(input.ms, 'ms (how long the answer waits)', 0, 600_000, 5000)
   if (fault === 'limit_429') order.retry_after = whole(input.retry_after, 'retry_after', 0, 86_400, 2)
@@ -346,10 +353,10 @@ export class FaultQueue {
   }
 
   /** `fixed`: the paths of the service that look like one with a part that can be anything, and are not. */
-  take(way: 'call' | 'send', at: { service: ServiceName; method: string; path: string; fixed?: readonly string[] | undefined }): FaultOrder | null {
+  take(way: 'call' | 'send', at: { service: ServiceName; method: string; path: string; fixed?: readonly string[] | undefined; body?: Uint8Array }): FaultOrder | null {
     const kinds: readonly FaultKind[] = way === 'call' ? CALL_FAULTS : SEND_FAULTS
     const isLike = (pattern: string) => (at.fixed?.includes(at.path) ? pattern === `/${at.path}` : partsOf(`/${at.path}`, pattern.replace(/\{[^{}/]*\}/g, '{part}')) !== null)
-    const order = this.orders.find(o => kinds.includes(o.fault) && (o.service ?? at.service) === at.service && (o.method ?? at.method) === at.method && at.path.includes(o.path ?? '') && (o.pattern === undefined || isLike(o.pattern)))
+    const order = this.orders.find(o => kinds.includes(o.fault) && (o.service ?? at.service) === at.service && (o.method ?? at.method) === at.method && at.path.includes(o.path ?? '') && (o.says === undefined || Buffer.from(at.body ?? []).includes(o.says)) && (o.pattern === undefined || isLike(o.pattern)))
     if (!order) return null
     order.left--
     this.orders = this.orders.filter(o => o.left > 0)

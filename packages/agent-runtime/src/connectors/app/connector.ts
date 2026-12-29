@@ -171,6 +171,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
+    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
       const { status, headers } = response
       const said = { status, headers, at }
@@ -182,11 +183,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       const { value, notes } = await valueIn(response, system.name)
-      const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals }) : null
+      const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals, isChange }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && !isRead ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
-    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),

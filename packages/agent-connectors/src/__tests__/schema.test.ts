@@ -130,6 +130,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a start with the id of an action', (a) => { a.starts['read-task'] = a.starts['task-finished'] }, 'An action has this id already.'],
   ['an event that only tells and holds something', (a) => { a.starts['task-finished'].event.tells_only = true }, 'holds no entry'],
   ['an event that shows nothing of its sender', (a) => { delete a.starts['task-finished'].event.signature }, 'Say how an event shows who sent it'],
+  ['an event whose time in the body nobody signed', (a) => { Object.assign(a.starts['task-finished'].event.signature, { of: '{time}', time: { at: 'sent' } }) }, 'counts only when the body is signed'],
   ['an event that shows it in two ways', (a) => { withToken(a).signature = structuredClone(good.starts!['task-finished']!.event!.signature) }, 'Say how an event shows who sent it'],
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
@@ -203,6 +204,8 @@ const TAKEN: Array<[string, Change]> = [
   ['a start that only hears that something is new', (a) => { delete a.starts['task-finished'].event.value; a.starts['task-finished'].event.tells_only = true }],
   ['a start whose sender shows a token, and that is asked for again and again', (a) => { withToken(a) }],
   ['a function in place of the question of a start', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; delete ask.answer; ask.code = 'since' }],
+  ['an event whose time stands in the body', (a) => { a.starts['task-finished'].event.signature.time = { at: ['sent', 'at'] } }],
+  ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]
 test.each(TAKEN)('takes %s', (_, change) => {

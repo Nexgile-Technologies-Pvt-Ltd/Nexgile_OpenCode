@@ -75,4 +75,12 @@ describe('what a refusal means', () => {
     expect(refused({ data: null, errors: [{ type: 'GONE', message: 'There is none.' }] })).toMatchObject({ code: 'not_found' })
     expect(refused({ errors: [{ type: 'LIMIT', message: 'Too fast.' }] })).toMatchObject({ code: 'too_many_calls', waitMs: 30_000 })
   })
+  test('one code of such an answer means two things, and the words tell them apart', () => {
+    const no = { at: ['errors', 0], code: 'type', codes: { BAD_INPUT: 'not_possible' }, words: 'message' } as const satisfies Parameters<typeof refusedBehind>[1]
+    const unless = [{ code: 'BAD_INPUT', says: 'could not find', means: 'not_found' as const }, { code: 'BAD_INPUT', says: 'is locked', means: 'not_allowed' as const, only_changes: true as const }]
+    const refused = (message: string, isChange = false, type = 'BAD_INPUT') => refusedBehind({ errors: [{ type, message }] }, no, run, { system: 'Odd', headers: new Headers(), at: new Date(0), secrets: [], refusals: { ...refusals!, unless }, isChange })?.code
+    expect([refused('Could not find the issue.'), refused('The title is too long.'), refused('It is locked.'), refused('It is locked.', true)]).toEqual(['not_found', 'server_refused', 'server_refused', 'not_allowed'])
+    // another code is not read for these words
+    expect(refused('Could not find the issue.', false, 'OTHER')).toBe('error_in_answer')
+  })
 })

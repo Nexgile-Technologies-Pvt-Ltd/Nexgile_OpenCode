@@ -55,7 +55,7 @@ curl -X POST http://127.0.0.1:4154/_dev/faults -H 'Content-Type: application/jso
 | `old_signature` | a message to the app | It is signed as of ten minutes ago, as one that somebody kept and sends again |
 | `sent_twice` | a message to the app | The same message arrives two times |
 
-An order holds for the next `times` calls or messages that match its `service`, `method` and `path`: a part of the address of a call, or of the kind of a message, such as `event_callback` (each may be left out). `pattern` is the whole address with `{…}` for a part that can be anything: `/api.todoist.com/api/v1/tasks/{task}`. `GET /_dev/faults` shows the orders that wait, and `DELETE /_dev/faults` takes them back.
+An order holds for the next `times` calls or messages that match its `service`, `method` and `path`: a part of the address of a call, or of the kind of a message, such as `event_callback` (each may be left out). `pattern` is the whole address with `{…}` for a part that can be anything: `/api.todoist.com/api/v1/tasks/{task}`. `says` is a part of the body: with GraphQL every call goes to one address, and `mutation` stands in a change only. `GET /_dev/faults` shows the orders that wait, and `DELETE /_dev/faults` takes them back.
 
 ## Time and limits
 
@@ -926,6 +926,42 @@ It follows these documents, read on 2026-12-28: [docs.github.com/en/rest/issues/
 | `POST /_dev/github/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/github/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/github/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Linear
+
+`linear`, at `/api.linear.app`, `/linear.app`, `/uploads.linear.app`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No token, one that ended, or a personal key with "Bearer" in front of it | 401 AUTHENTICATION_ERROR | [linear.app](https://linear.app/developers/graphql#authentication) |
+| A question that does not fit the schema | 400 GRAPHQL_VALIDATION_FAILED | [linear.app](https://linear.app/developers/graphql#error-handling) |
+| An issue, a comment or a team that is not there, or that this account may not see | 200 with errors: "Entity not found" | [linear.app](https://linear.app/developers/graphql#error-handling) |
+| A change outside the scopes of the token | 200 with errors: FORBIDDEN | [linear.app](https://linear.app/developers/oauth-2-0-authentication#redirect-user-access-requests-to-linear) |
+| A state or a label of another team, a group of labels as a label, two labels of one group, a project without the team | 200 with errors: INVALID_INPUT | [github.com](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql) |
+| A second issue or comment with a number that is there already, or a number that is no UUID of version 4 | 200 with errors | [github.com](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql) |
+| An answer to an answer: only the first comment of a thread takes one | 200 with errors: INVALID_INPUT | [github.com](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql) |
+| The comment of somebody else, to change it | 200 with errors: FORBIDDEN | [linear.app](https://linear.app/developers/graphql#error-handling) |
+| More than 250 entries on a page | 200 with errors: INVALID_INPUT | [linear.app](https://linear.app/developers/pagination) |
+| A question of more than 10,000 points | 400 | [linear.app](https://linear.app/developers/rate-limiting#maximum-complexity) |
+| More calls in an hour than 2,500 with a personal key, or 5,000 of a program | 429 RATELIMITED with Retry-After | [linear.app](https://linear.app/developers/rate-limiting#api-request-limits) |
+| A file without the sign-in | 401 | [linear.app](https://linear.app/developers/file-storage-authentication) |
+
+It does not play: documents, initiatives, project updates, customers and releases; templates, and what a team does by itself, such as closing an old issue; the upload of a file; agent sessions; changes in the history that are put together; an old refresh token that is taken once more for 30 minutes.
+
+It follows these documents, read on 2026-12-28: [linear.app/developers/graphql](https://linear.app/developers/graphql), [linear.app/developers/filtering](https://linear.app/developers/filtering), [linear.app/developers/pagination](https://linear.app/developers/pagination), [linear.app/developers/oauth-2-0-authentication](https://linear.app/developers/oauth-2-0-authentication), [linear.app/developers/oauth-actor-authorization](https://linear.app/developers/oauth-actor-authorization), [linear.app/developers/webhooks](https://linear.app/developers/webhooks), [linear.app/developers/file-storage-authentication](https://linear.app/developers/file-storage-authentication), [linear.app/developers/rate-limiting](https://linear.app/developers/rate-limiting).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/linear/issue` | `{ "title": "…", "team"?: "ENG", "person"?: "eddie", "text"?, "state"?: "Todo", "assignee"?: "mia", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` makes an issue as a person |
+| `POST /_dev/linear/change` | `{ "issue": "ENG-2", "person"?: "eddie", "team"?: "OPS", "title"?, "text"?, "state"?: "Todo", "assignee"?: "mia", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` changes an issue as a person. A change in its first three minutes is not in its history |
+| `POST /_dev/linear/delete` | `{ "issue": "ENG-3", "person"?: "eddie" }` puts an issue into the trash |
+| `POST /_dev/linear/comment` | `{ "issue": "ENG-2", "text": "…", "person"?: "mia", "parent"?: "its number" }` comments on an issue as a person |
+| `POST /_dev/linear/member` | `{ "person": "mia", "team"?: "PAY", "in"?: false }` takes a person into a team, or out of it. A private team is seen by its members only. With "has_left": true, the person has left the company |
+| `POST /_dev/linear/state` | `{ "team": "ENG", "name": "Todo", "to": "Ready" }` gives a state of a team another name |
+| `POST /_dev/linear/webhook` | { "request_url": "http://127.0.0.1:…", "secret": "…", "team"?: "ENG" }: an administrator enters a webhook, without a team for all public ones. An empty address: there is none any more |
+| `POST /_dev/linear/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/linear/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/linear/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
 <!-- end of services -->
 

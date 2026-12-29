@@ -104,7 +104,8 @@ const strict = (app: AppDescription, addresses: Readonly<Record<string, string>>
 const exchangesOf = (example: ActionExample): ExchangeExample[] => [example, ...(example.then ?? [])]
 /** What a call says of itself for a meaning. */
 const codeOf = (meaning: Meaning): string => (meaning === 'not_possible' ? 'server_refused' : meaning)
-const isQuestion = ({ request }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(request.method)
+/** With GraphQL, a question goes with POST too, and its first word says what it is. */
+const isQuestion = ({ request: { method, body } }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(method) || (typeof body === 'object' && body !== null && !Array.isArray(body) && typeof body.query === 'string' && /^\s*(\{|query\b)/.test(body.query))
 /** Whether the way sends it again by itself when nobody answers. */
 const goesAgain = (one: ExchangeExample): boolean => isQuestion(one) || one.repeats === true
 

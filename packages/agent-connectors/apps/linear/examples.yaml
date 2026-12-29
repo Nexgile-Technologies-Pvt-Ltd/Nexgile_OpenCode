@@ -1,0 +1,1796 @@
+# Written from the strict made-up Linear (infra/dev/fake-apps/linear.ts): what it answers.
+settings: {}
+account:
+  request: { method: POST, path: /graphql, body: { query: "{ viewer { id name } }" } }
+  answer: { data: { viewer: { id: e74f47a1-650a-4297-aa23-7117e743358d, name: Eddie Editor } } }
+  name: Eddie Editor
+  id: e74f47a1-650a-4297-aa23-7117e743358d
+actions:
+  find-issues:
+    - input: { team: ENG, stage: [ open, doing ], assignee: mia, labels: [ Bug, Area/Checkout ], priority: urgent, changedSince: 2027-02-01T00:00:00Z }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($team: TeamFilter, $label: IssueLabelFilter, $person: UserFilter) { teams(filter: $team, first: 10) { nodes { id key name } } issueLabels(filter: $label, first: 250) { nodes { id name isGroup parent { id name } } } users(filter: $person, first: 100, includeDisabled: true) { nodes { id displayName name email url } } }"
+          variables:
+            team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] }
+            label:
+              and:
+                - { or: [ { name: { eqIgnoreCase: Bug } }, { name: { eqIgnoreCase: Area/Checkout } }, { name: { eqIgnoreCase: Checkout } } ] }
+                - { or: [ { team: { "null": true } }, { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } ] }
+            person: { or: [ { or: [ { displayName: { eqIgnoreCase: mia } }, { email: { eqIgnoreCase: mia } }, { name: { eqIgnoreCase: mia } } ] } ] }
+      answer:
+        data:
+          teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] }
+          issueLabels:
+            nodes:
+              - { id: 05ec5b27-9de1-434e-a142-0872a509f496, name: Bug, isGroup: false, parent: null }
+              - { id: 8a7053fc-998a-44e4-a3c1-5c648097d6d4, name: Checkout, isGroup: false, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64, name: Area } }
+          users: { nodes: [ { id: 764ffe32-457b-43af-aceb-0945fe1394a3, displayName: mia, name: Mia Member, email: member@acme.test, url: https://linear.app/acme/profiles/mia } ] }
+      prepares: true
+      repeats: true
+      output:
+        - issue: ENG-2
+          id: 3639062f-54bb-4e63-abbf-312be22a1650
+          team: ENG
+          title: A payment over 1,000 € fails
+          text: |
+            The customer sees `Error 500` and tries again.
+
+            ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+            * It began on **Monday**.
+            * See [@adam](mention:adam)
+          state: Todo
+          stage: open
+          priority: urgent
+          estimate: 3
+          due: 2027-04-15
+          labels: [ Bug, Checkout ]
+          assignee: mia
+          assigneeName: Mia Member
+          author: eddie
+          authorName: Eddie Editor
+          project: null
+          cycle: 12
+          parent: ENG-1
+          madeAt: 2027-03-10T11:00:01.000Z
+          changedAt: 2027-03-10T11:00:01.000Z
+          closedAt: null
+          link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: IssueFilter, $after: String, $first: Int!) { found: issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { id identifier title description priority estimate dueDate url createdAt updatedAt completedAt canceledAt state { name type } team { key name } assignee { displayName name } creator { displayName name } botActor { name } labels(first: 25) { nodes { name } pageInfo { hasNextPage } } project { name } cycle { number } parent { identifier } } pageInfo { hasNextPage endCursor } } }"
+              variables:
+                filter:
+                  team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } }
+                  state: { type: { in: [ unstarted, started ] } }
+                  and: [ { labels: { some: { id: { eq: 05ec5b27-9de1-434e-a142-0872a509f496 } } } }, { labels: { some: { id: { eq: 8a7053fc-998a-44e4-a3c1-5c648097d6d4 } } } } ]
+                  assignee: { id: { eq: 764ffe32-457b-43af-aceb-0945fe1394a3 } }
+                  priority: { eq: 1 }
+                  updatedAt: { gte: 2027-02-01T00:00:00Z }
+                after: null
+                first: 100
+          answer:
+            data:
+              found:
+                nodes:
+                  - id: 3639062f-54bb-4e63-abbf-312be22a1650
+                    identifier: ENG-2
+                    title: A payment over 1,000 € fails
+                    description: |
+                      The customer sees `Error 500` and tries again.
+
+                      ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+                      * It began on **Monday**.
+                      * See https://linear.app/acme/profiles/adam
+                    priority: 1
+                    estimate: 3
+                    dueDate: 2027-04-15
+                    url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+                    createdAt: 2027-03-10T11:00:01.000Z
+                    updatedAt: 2027-03-10T11:00:01.000Z
+                    completedAt: null
+                    canceledAt: null
+                    state: { name: Todo, type: unstarted }
+                    team: { key: ENG, name: Engineering }
+                    assignee: { displayName: mia, name: Mia Member }
+                    creator: { displayName: eddie, name: Eddie Editor }
+                    botActor: null
+                    labels: { nodes: [ { name: Bug }, { name: Checkout } ], pageInfo: { hasNextPage: false } }
+                    project: null
+                    cycle: { number: 12 }
+                    parent: { identifier: ENG-1 }
+                pageInfo: { hasNextPage: false, endCursor: 3639062f-54bb-4e63-abbf-312be22a1650 }
+          prepares: true
+          repeats: true
+    - title: With the search, in a cycle and a project
+      input: { words: payment fails, state: todo, author: editor@acme.test, cycle: current, parent: ENG-1, dueBefore: 2027-05-01, madeSince: 2027-01-01T00:00:00Z }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($state: WorkflowStateFilter, $cycle: CycleFilter, $person: UserFilter) { workflowStates(filter: $state, first: 100) { nodes { id name type } } cycles(filter: $cycle, first: 250) { nodes { id number } } users(filter: $person, first: 100, includeDisabled: true) { nodes { id displayName name email url } } }"
+          variables:
+            state: { name: { eqIgnoreCase: todo } }
+            cycle: { isActive: { eq: true } }
+            person: { or: [ { or: [ { displayName: { eqIgnoreCase: editor@acme.test } }, { email: { eqIgnoreCase: editor@acme.test } }, { name: { eqIgnoreCase: editor@acme.test } } ] } ] }
+      answer:
+        data:
+          workflowStates: { nodes: [ { id: c4379645-4c50-4d34-acae-e0d72270a7a3, name: Todo, type: unstarted }, { id: 74b0809e-981f-4d77-a7ac-0fd03f73db47, name: Todo, type: unstarted } ] }
+          cycles: { nodes: [ { id: 8f09a308-75b7-4e7a-acdb-0c1b8ca82367, number: 12 } ] }
+          users: { nodes: [ { id: e74f47a1-650a-4297-aa23-7117e743358d, displayName: eddie, name: Eddie Editor, email: editor@acme.test, url: https://linear.app/acme/profiles/eddie } ] }
+      prepares: true
+      repeats: true
+      output:
+        - issue: ENG-2
+          id: 3639062f-54bb-4e63-abbf-312be22a1650
+          team: ENG
+          title: A payment over 1,000 € fails
+          text: |
+            The customer sees `Error 500` and tries again.
+
+            ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+            * It began on **Monday**.
+            * See [@adam](mention:adam)
+          state: Todo
+          stage: open
+          priority: urgent
+          estimate: 3
+          due: 2027-04-15
+          labels: [ Bug, Checkout ]
+          assignee: mia
+          assigneeName: Mia Member
+          author: eddie
+          authorName: Eddie Editor
+          project: null
+          cycle: 12
+          parent: ENG-1
+          madeAt: 2027-03-10T11:00:01.000Z
+          changedAt: 2027-03-10T11:00:01.000Z
+          closedAt: null
+          link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "query ($issue: String!) { issue(id: $issue) { id } }", variables: { issue: ENG-1 } } }
+          answer: { data: { issue: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: IssueFilter, $after: String, $first: Int!, $words: String!) { found: searchIssues(term: $words, includeComments: true, filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { id identifier title description priority estimate dueDate url createdAt updatedAt completedAt canceledAt state { name type } team { key name } assignee { displayName name } creator { displayName name } botActor { name } labels(first: 25) { nodes { name } pageInfo { hasNextPage } } project { name } cycle { number } parent { identifier } } pageInfo { hasNextPage endCursor } } }"
+              variables:
+                filter:
+                  state: { id: { in: [ c4379645-4c50-4d34-acae-e0d72270a7a3, 74b0809e-981f-4d77-a7ac-0fd03f73db47 ] } }
+                  cycle: { id: { in: [ 8f09a308-75b7-4e7a-acdb-0c1b8ca82367 ] } }
+                  creator: { id: { eq: e74f47a1-650a-4297-aa23-7117e743358d } }
+                  parent: { id: { eq: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e } }
+                  dueDate: { lte: 2027-05-01 }
+                  createdAt: { gte: 2027-01-01T00:00:00Z }
+                after: null
+                first: 100
+                words: payment fails
+          answer:
+            data:
+              found:
+                nodes:
+                  - id: 3639062f-54bb-4e63-abbf-312be22a1650
+                    identifier: ENG-2
+                    title: A payment over 1,000 € fails
+                    description: |
+                      The customer sees `Error 500` and tries again.
+
+                      ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+                      * It began on **Monday**.
+                      * See https://linear.app/acme/profiles/adam
+                    priority: 1
+                    estimate: 3
+                    dueDate: 2027-04-15
+                    url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+                    createdAt: 2027-03-10T11:00:01.000Z
+                    updatedAt: 2027-03-10T11:00:01.000Z
+                    completedAt: null
+                    canceledAt: null
+                    state: { name: Todo, type: unstarted }
+                    team: { key: ENG, name: Engineering }
+                    assignee: { displayName: mia, name: Mia Member }
+                    creator: { displayName: eddie, name: Eddie Editor }
+                    botActor: null
+                    labels: { nodes: [ { name: Bug }, { name: Checkout } ], pageInfo: { hasNextPage: false } }
+                    project: null
+                    cycle: { number: 12 }
+                    parent: { identifier: ENG-1 }
+                pageInfo: { hasNextPage: false, endCursor: 3639062f-54bb-4e63-abbf-312be22a1650 }
+          prepares: true
+          repeats: true
+    - title: Nothing fits
+      input: { words: zebra, project: Pay with an invoice }
+      request:
+        method: POST
+        path: /graphql
+        body: { query: "query ($project: ProjectFilter) { projects(filter: $project, first: 250) { nodes { id name } } }", variables: { project: { name: { eqIgnoreCase: Pay with an invoice } } } }
+      answer: { data: { projects: { nodes: [ { id: 209e9cc9-8978-41a0-a1a8-81e62442523c, name: Pay with an invoice } ] } } }
+      prepares: true
+      repeats: true
+      output: []
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: IssueFilter, $after: String, $first: Int!, $words: String!) { found: searchIssues(term: $words, includeComments: true, filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { id identifier title description priority estimate dueDate url createdAt updatedAt completedAt canceledAt state { name type } team { key name } assignee { displayName name } creator { displayName name } botActor { name } labels(first: 25) { nodes { name } pageInfo { hasNextPage } } project { name } cycle { number } parent { identifier } } pageInfo { hasNextPage endCursor } } }"
+              variables: { filter: { project: { id: { in: [ 209e9cc9-8978-41a0-a1a8-81e62442523c ] } } }, after: null, first: 100, words: zebra }
+          answer: { data: { found: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }
+          prepares: true
+          repeats: true
+  read-issue:
+    - input: { issue: ENG-2 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id identifier title description priority estimate dueDate url createdAt updatedAt completedAt canceledAt state { name type } team { key name } assignee { displayName name } creator { displayName name } botActor { name } labels(first: 250) { nodes { name } pageInfo { hasNextPage } } project { name } cycle { number } parent { identifier } trashed children(first: 100) { nodes { identifier title state { name type } } pageInfo { hasNextPage endCursor } } attachments(first: 100) { nodes { id title subtitle url createdAt } pageInfo { hasNextPage endCursor } } relations(first: 100) { nodes { id type relatedIssue { identifier title state { name type } } } } inverseRelations(first: 100) { nodes { id type issue { identifier title state { name type } } } } } }"
+          variables: { issue: ENG-2 }
+      answer:
+        data:
+          issue:
+            id: 3639062f-54bb-4e63-abbf-312be22a1650
+            identifier: ENG-2
+            title: A payment over 1,000 € fails
+            description: |
+              The customer sees `Error 500` and tries again.
+
+              ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+              * It began on **Monday**.
+              * See https://linear.app/acme/profiles/adam
+            priority: 1
+            estimate: 3
+            dueDate: 2027-04-15
+            url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+            createdAt: 2027-03-10T11:00:01.000Z
+            updatedAt: 2027-03-10T11:00:01.000Z
+            completedAt: null
+            canceledAt: null
+            state: { name: Todo, type: unstarted }
+            team: { key: ENG, name: Engineering }
+            assignee: { displayName: mia, name: Mia Member }
+            creator: { displayName: eddie, name: Eddie Editor }
+            botActor: null
+            labels: { nodes: [ { name: Bug }, { name: Checkout } ], pageInfo: { hasNextPage: false } }
+            project: null
+            cycle: { number: 12 }
+            parent: { identifier: ENG-1 }
+            trashed: null
+            children: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
+            attachments:
+              nodes: [ { id: cc19976e-c55c-4365-a81e-f093f6e0a460, title: Incident 7, subtitle: Card payments, url: https://status.acme.test/incidents/7, createdAt: 2027-03-11T11:00:01.000Z } ]
+              pageInfo: { hasNextPage: false, endCursor: cc19976e-c55c-4365-a81e-f093f6e0a460 }
+            relations: { nodes: [ { id: 89181e14-1479-4ebf-a801-f92c974e4d45, type: related, relatedIssue: { identifier: ENG-3, title: Clean up the old checkout, state: { name: Done, type: completed } } } ] }
+            inverseRelations: { nodes: [ { id: e135f515-27e0-4a23-a7ac-a77c27386941, type: blocks, issue: { identifier: OPS-1, title: The certificate ends in May, state: { name: Triage, type: triage } } } ] }
+      prepares: true
+      repeats: true
+      output:
+        issue: ENG-2
+        id: 3639062f-54bb-4e63-abbf-312be22a1650
+        team: ENG
+        title: A payment over 1,000 € fails
+        text: |
+          The customer sees `Error 500` and tries again.
+
+          ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+          * It began on **Monday**.
+          * See [@adam](mention:adam)
+        state: Todo
+        stage: open
+        priority: urgent
+        estimate: 3
+        due: 2027-04-15
+        labels: [ Bug, Checkout ]
+        assignee: mia
+        assigneeName: Mia Member
+        author: eddie
+        authorName: Eddie Editor
+        project: null
+        cycle: 12
+        parent: ENG-1
+        madeAt: 2027-03-10T11:00:01.000Z
+        changedAt: 2027-03-10T11:00:01.000Z
+        closedAt: null
+        link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+        isInTrash: false
+        parts: []
+        links: [ { link: https://status.acme.test/incidents/7, number: cc19976e-c55c-4365-a81e-f093f6e0a460, title: Incident 7, about: Card payments } ]
+        relations:
+          - { relation: 89181e14-1479-4ebf-a801-f92c974e4d45, kind: related, issue: ENG-3, title: Clean up the old checkout, state: Done }
+          - { relation: e135f515-27e0-4a23-a7ac-a77c27386941, kind: blocked_by, issue: OPS-1, title: The certificate ends in May, state: Triage }
+  read-comments:
+    - input: { issue: ENG-2 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!, $after: String) { issue(id: $issue) { comments(first: 100, after: $after) { nodes { id body createdAt updatedAt url parentId user { displayName name } botActor { name } externalUser { name } } pageInfo { hasNextPage endCursor } } } }"
+          variables: { issue: ENG-2, after: null }
+      answer:
+        data:
+          issue:
+            comments:
+              nodes:
+                - id: 09dbad99-18e9-42c2-a5ed-73601ad299bb
+                  body: Only with a card, https://linear.app/acme/profiles/eddie?
+                  createdAt: 2027-03-12T11:00:01.000Z
+                  updatedAt: 2027-03-12T11:00:01.000Z
+                  url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-09dbad99
+                  parentId: 3bb77a04-9e58-4429-a98c-3ea2871214b0
+                  user: { displayName: adam, name: Adam Admin }
+                  botActor: null
+                  externalUser: null
+                - id: 3bb77a04-9e58-4429-a98c-3ea2871214b0
+                  body: I can see it too.
+                  createdAt: 2027-03-11T11:00:01.000Z
+                  updatedAt: 2027-03-11T11:00:01.000Z
+                  url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-3bb77a04
+                  parentId: null
+                  user: { displayName: mia, name: Mia Member }
+                  botActor: null
+                  externalUser: null
+              pageInfo: { hasNextPage: false, endCursor: 3bb77a04-9e58-4429-a98c-3ea2871214b0 }
+      prepares: true
+      repeats: true
+      output:
+        - comment: 3bb77a04-9e58-4429-a98c-3ea2871214b0
+          answerTo: null
+          by: mia
+          byName: Mia Member
+          text: I can see it too.
+          at: 2027-03-11T11:00:01.000Z
+          changedAt: 2027-03-11T11:00:01.000Z
+          link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-3bb77a04
+        - comment: 09dbad99-18e9-42c2-a5ed-73601ad299bb
+          answerTo: 3bb77a04-9e58-4429-a98c-3ea2871214b0
+          by: adam
+          byName: Adam Admin
+          text: Only with a card, [@eddie](mention:eddie)?
+          at: 2027-03-12T11:00:01.000Z
+          changedAt: 2027-03-12T11:00:01.000Z
+          link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-09dbad99
+    - title: Nobody has said anything
+      input: { issue: https://linear.app/acme/issue/ENG-3/clean-up, newestFirst: true }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!, $after: String) { issue(id: $issue) { comments(first: 100, after: $after) { nodes { id body createdAt updatedAt url parentId user { displayName name } botActor { name } externalUser { name } } pageInfo { hasNextPage endCursor } } } }"
+          variables: { issue: ENG-3, after: null }
+      answer: { data: { issue: { comments: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } } }
+      prepares: true
+      repeats: true
+      output: []
+  read-file:
+    - input: { link: https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9 }
+      request: { method: GET, path: /28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9 }
+      headers: { content-type: image/png, content-disposition: inline; filename="error.png" }
+      answer: "�PNG\r
+
+        \x1a
+
+        \0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\b\x06\0\0\0\x1f\x15ĉ\0\0\0\rIDATx�cd��P\x0f\0\x03�\x01�Z4}k\0\0\0\0IEND�B`�"
+      output: { name: error.png, bytes: 86, content: error.png }
+      kept:
+        error.png:
+          type: image/png
+          text: "�PNG\r
+
+            \x1a
+
+            \0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\b\x06\0\0\0\x1f\x15ĉ\0\0\0\rIDATx�cd��P\x0f\0\x03�\x01�Z4}k\0\0\0\0IEND�B`�"
+  find-people:
+    - input: { words: mia }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($filter: UserFilter, $after: String) { users(filter: $filter, first: 100, after: $after) { nodes { displayName name email app } pageInfo { hasNextPage endCursor } } }"
+          variables: { filter: { active: { eq: true }, and: [ { or: [ { displayName: { containsIgnoreCase: mia } }, { name: { containsIgnoreCase: mia } }, { email: { containsIgnoreCase: mia } } ] } ] }, after: null }
+      answer: { data: { users: { nodes: [ { displayName: mia, name: Mia Member, email: member@acme.test, app: false } ], pageInfo: { hasNextPage: false, endCursor: 764ffe32-457b-43af-aceb-0945fe1394a3 } } } }
+      prepares: true
+      repeats: true
+      output: [ { person: mia, name: Mia Member, mail: member@acme.test, isProgram: false } ]
+    - title: Nobody of this team has this name
+      input: { words: zoe, team: engineering }
+      request:
+        method: POST
+        path: /graphql
+        body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { or: [ { key: { eqIgnoreCase: engineering } }, { name: { eqIgnoreCase: engineering } } ] } } }
+      answer: { data: { teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] } } }
+      prepares: true
+      repeats: true
+      output: []
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: UserFilter, $after: String, $team: String!) { team(id: $team) { members(filter: $filter, first: 100, after: $after) { nodes { displayName name email app } pageInfo { hasNextPage endCursor } } } }"
+              variables:
+                filter: { active: { eq: true }, and: [ { or: [ { displayName: { containsIgnoreCase: zoe } }, { name: { containsIgnoreCase: zoe } }, { email: { containsIgnoreCase: zoe } } ] } ] }
+                after: null
+                team: 8e7d320b-42a9-46e6-a68a-d6b496ebb407
+          answer: { data: { team: { members: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } } }
+          prepares: true
+          repeats: true
+  find-teams:
+    - input: { words: ops }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($filter: TeamFilter, $after: String) { teams(filter: $filter, first: 100, after: $after) { nodes { key name description private } pageInfo { hasNextPage endCursor } } }"
+          variables: { filter: { or: [ { name: { containsIgnoreCase: ops } }, { key: { eqIgnoreCase: ops } } ] }, after: null }
+      answer: { data: { teams: { nodes: [ { key: OPS, name: Operations, description: The work of Operations, private: false } ], pageInfo: { hasNextPage: false, endCursor: cc10511b-bea7-4833-a57b-d847c6550b7d } } } }
+      prepares: true
+      repeats: true
+      output: [ { team: OPS, name: Operations, about: The work of Operations, isPrivate: false } ]
+    - title: None is called so
+      input: { words: zebra }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($filter: TeamFilter, $after: String) { teams(filter: $filter, first: 100, after: $after) { nodes { key name description private } pageInfo { hasNextPage endCursor } } }"
+          variables: { filter: { or: [ { name: { containsIgnoreCase: zebra } }, { key: { eqIgnoreCase: zebra } } ] }, after: null }
+      answer: { data: { teams: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }
+      prepares: true
+      repeats: true
+      output: []
+  read-team:
+    - input: { team: ENG }
+      request:
+        method: POST
+        path: /graphql
+        body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } }
+      answer: { data: { teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] } } }
+      prepares: true
+      repeats: true
+      output:
+        team: ENG
+        name: Engineering
+        about: The work of Engineering
+        isPrivate: false
+        states:
+          - { state: Backlog, stage: backlog }
+          - { state: Todo, stage: open }
+          - { state: In Progress, stage: doing }
+          - { state: In Review, stage: doing }
+          - { state: Done, stage: done }
+          - { state: Canceled, stage: canceled }
+          - { state: Duplicate, stage: canceled }
+        labels: [ { label: Bug, group: null }, { label: Feature, group: null }, { label: Checkout, group: Area }, { label: Invoices, group: Area }, { label: "Customer: Kunde GmbH", group: null } ]
+        projects: [ Pay with an invoice ]
+        cycles:
+          - { cycle: 12, name: null, from: 2027-03-23T11:00:01.000Z, to: 2027-04-06T11:00:01.000Z, isCurrent: true }
+          - { cycle: 13, name: Spring, from: 2027-04-06T11:00:01.000Z, to: 2027-04-20T11:00:01.000Z, isCurrent: false }
+        estimates: fibonacci
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: |-
+                query ($team: String!, $labels: IssueLabelFilter, $projects: ProjectFilter) { team(id: $team) { key name description private triageEnabled issueEstimationType states(first: 100) { nodes { name type position } } cycles(first: 20) { nodes { number name startsAt endsAt isActive } } }
+                    issueLabels(filter: $labels, first: 250) { nodes { name isGroup parent { name } team { key } } pageInfo { hasNextPage endCursor } } projects(filter: $projects, first: 100) { nodes { name status { type } } pageInfo { hasNextPage endCursor } } }
+              variables:
+                team: 8e7d320b-42a9-46e6-a68a-d6b496ebb407
+                labels: { or: [ { team: { "null": true } }, { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } } } ] }
+                projects: { accessibleTeams: { some: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } } } }
+          answer:
+            data:
+              team:
+                key: ENG
+                name: Engineering
+                description: The work of Engineering
+                private: false
+                triageEnabled: false
+                issueEstimationType: fibonacci
+                states:
+                  nodes:
+                    - { name: Backlog, type: backlog, position: 0 }
+                    - { name: Todo, type: unstarted, position: 1 }
+                    - { name: In Progress, type: started, position: 2 }
+                    - { name: In Review, type: started, position: 3 }
+                    - { name: Done, type: completed, position: 4 }
+                    - { name: Canceled, type: canceled, position: 5 }
+                    - { name: Duplicate, type: duplicate, position: 6 }
+                cycles:
+                  nodes:
+                    - { number: 12, name: null, startsAt: 2027-03-23T11:00:01.000Z, endsAt: 2027-04-06T11:00:01.000Z, isActive: true }
+                    - { number: 13, name: Spring, startsAt: 2027-04-06T11:00:01.000Z, endsAt: 2027-04-20T11:00:01.000Z, isActive: false }
+              issueLabels:
+                nodes:
+                  - { name: Bug, isGroup: false, parent: null, team: null }
+                  - { name: Feature, isGroup: false, parent: null, team: null }
+                  - { name: Area, isGroup: true, parent: null, team: null }
+                  - { name: Checkout, isGroup: false, parent: { name: Area }, team: null }
+                  - { name: Invoices, isGroup: false, parent: { name: Area }, team: null }
+                  - { name: "Customer: Kunde GmbH", isGroup: false, parent: null, team: { key: ENG } }
+                pageInfo: { hasNextPage: false, endCursor: f597a16e-b880-4a47-a57f-be3c747c1bca }
+              projects: { nodes: [ { name: Pay with an invoice, status: { type: started } } ], pageInfo: { hasNextPage: false, endCursor: 209e9cc9-8978-41a0-a1a8-81e62442523c } }
+          prepares: true
+          repeats: true
+  find-projects:
+    - input: { team: ENG, words: invoice }
+      request:
+        method: POST
+        path: /graphql
+        body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } }
+      answer: { data: { teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] } } }
+      prepares: true
+      repeats: true
+      output: [ { project: Pay with an invoice, state: In Progress, lead: olivia, due: 2027-06-30, teams: [ ENG, OPS ], link: https://linear.app/acme/project/pay-with-an-invoice-a1b2c3d4e5f6 } ]
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: ProjectFilter, $after: String) { projects(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { name url targetDate status { name type } lead { displayName name } teams(first: 20) { nodes { key } } } pageInfo { hasNextPage endCursor } } }"
+              variables: { filter: { name: { containsIgnoreCase: invoice }, accessibleTeams: { some: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } } } }, after: null }
+          answer:
+            data:
+              projects:
+                nodes:
+                  - name: Pay with an invoice
+                    url: https://linear.app/acme/project/pay-with-an-invoice-a1b2c3d4e5f6
+                    targetDate: 2027-06-30
+                    status: { name: In Progress, type: started }
+                    lead: { displayName: olivia, name: Olivia Owner }
+                    teams: { nodes: [ { key: ENG }, { key: OPS } ] }
+                pageInfo: { hasNextPage: false, endCursor: 209e9cc9-8978-41a0-a1a8-81e62442523c }
+          prepares: true
+          repeats: true
+    - title: None is called so
+      input: { words: zebra }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($filter: ProjectFilter, $after: String) { projects(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { name url targetDate status { name type } lead { displayName name } teams(first: 20) { nodes { key } } } pageInfo { hasNextPage endCursor } } }"
+          variables: { filter: { name: { containsIgnoreCase: zebra } }, after: null }
+      answer: { data: { projects: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }
+      prepares: true
+      repeats: true
+      output: []
+  make-issue:
+    - input:
+        team: ENG
+        title: New printers
+        text: |-
+          The new printers are **here**.
+
+          - Laser 300
+          - Ink 20
+
+          Ask [Eddie](mention:eddie), or see `src/index.ts`.
+        state: Todo
+        labels: [ Feature ]
+        assignee: mia
+        priority: high
+        estimate: 3
+        due: 2027-05-01
+        project: Pay with an invoice
+        cycle: next
+        parent: ENG-1
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($team: TeamFilter, $state: WorkflowStateFilter, $label: IssueLabelFilter, $project: ProjectFilter, $cycle: CycleFilter, $person: UserFilter) { teams(filter: $team, first: 10) { nodes { id key name } } workflowStates(filter: $state, first: 100) { nodes { id name type } } issueLabels(filter: $label, first: 250) { nodes { id name isGroup parent { id name } } } projects(filter: $project, first: 250) { nodes { id name } } cycles(filter: $cycle, first: 250) { nodes { id number } } users(filter: $person, first: 100) { nodes { id displayName name email url } } }"
+          variables:
+            team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] }
+            state: { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] }, name: { eqIgnoreCase: Todo } }
+            label: { and: [ { or: [ { name: { eqIgnoreCase: Feature } } ] }, { or: [ { team: { "null": true } }, { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } ] } ] }
+            project: { name: { eqIgnoreCase: Pay with an invoice }, accessibleTeams: { some: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } }
+            cycle: { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] }, isNext: { eq: true } }
+            person:
+              or:
+                - { or: [ { displayName: { eqIgnoreCase: mia } }, { email: { eqIgnoreCase: mia } }, { name: { eqIgnoreCase: mia } } ] }
+                - { or: [ { displayName: { eqIgnoreCase: eddie } }, { email: { eqIgnoreCase: eddie } }, { name: { eqIgnoreCase: eddie } } ] }
+      answer:
+        data:
+          teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] }
+          workflowStates: { nodes: [ { id: c4379645-4c50-4d34-acae-e0d72270a7a3, name: Todo, type: unstarted } ] }
+          issueLabels: { nodes: [ { id: b74f8f2c-16f6-415a-a996-64f2adc342b5, name: Feature, isGroup: false, parent: null } ] }
+          projects: { nodes: [ { id: 209e9cc9-8978-41a0-a1a8-81e62442523c, name: Pay with an invoice } ] }
+          cycles: { nodes: [ { id: 3980f54d-2053-426a-aef8-4bc4fbf7c794, number: 13 } ] }
+          users:
+            nodes:
+              - { id: e74f47a1-650a-4297-aa23-7117e743358d, displayName: eddie, name: Eddie Editor, email: editor@acme.test, url: https://linear.app/acme/profiles/eddie }
+              - { id: 764ffe32-457b-43af-aceb-0945fe1394a3, displayName: mia, name: Mia Member, email: member@acme.test, url: https://linear.app/acme/profiles/mia }
+      prepares: true
+      repeats: true
+      output: { issue: ENG-4, link: https://linear.app/acme/issue/ENG-4/new-printers }
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "query ($issue: String!) { issue(id: $issue) { id } }", variables: { issue: ENG-1 } } }
+          answer: { data: { issue: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($input: IssueCreateInput!) { issueCreate(input: $input) { issue { identifier url } } }"
+              variables:
+                input:
+                  id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b
+                  teamId: 8e7d320b-42a9-46e6-a68a-d6b496ebb407
+                  title: New printers
+                  stateId: c4379645-4c50-4d34-acae-e0d72270a7a3
+                  assigneeId: 764ffe32-457b-43af-aceb-0945fe1394a3
+                  priority: 2
+                  estimate: 3
+                  dueDate: 2027-05-01
+                  projectId: 209e9cc9-8978-41a0-a1a8-81e62442523c
+                  cycleId: 3980f54d-2053-426a-aef8-4bc4fbf7c794
+                  description: |-
+                    The new printers are **here**.
+
+                    - Laser 300
+                    - Ink 20
+
+                    Ask https://linear.app/acme/profiles/eddie, or see `src/index.ts`.
+                  labelIds: [ b74f8f2c-16f6-415a-a996-64f2adc342b5 ]
+                  parentId: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e
+          answer: { data: { issueCreate: { issue: { identifier: ENG-4, url: https://linear.app/acme/issue/ENG-4/new-printers } } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body: { query: "query ($id: ID!) { issues(filter: { id: { eq: $id } }, first: 1, includeArchived: true) { nodes { identifier url } } }", variables: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b } }
+        answer: { data: { issues: { nodes: [ { identifier: ENG-4, url: https://linear.app/acme/issue/ENG-4/new-printers } ] } } }
+        output: { issue: ENG-4, link: https://linear.app/acme/issue/ENG-4/new-printers }
+    - title: With the least
+      input: { team: Operations, title: Holidays }
+      request:
+        method: POST
+        path: /graphql
+        body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { or: [ { key: { eqIgnoreCase: Operations } }, { name: { eqIgnoreCase: Operations } } ] } } }
+      answer: { data: { teams: { nodes: [ { id: cc10511b-bea7-4833-a57b-d847c6550b7d, key: OPS, name: Operations } ] } } }
+      prepares: true
+      repeats: true
+      output: { issue: OPS-2, link: https://linear.app/acme/issue/OPS-2/holidays }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($input: IssueCreateInput!) { issueCreate(input: $input) { issue { identifier url } } }"
+              variables: { input: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, teamId: cc10511b-bea7-4833-a57b-d847c6550b7d, title: Holidays } }
+          answer: { data: { issueCreate: { issue: { identifier: OPS-2, url: https://linear.app/acme/issue/OPS-2/holidays } } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body: { query: "query ($id: ID!) { issues(filter: { id: { eq: $id } }, first: 1, includeArchived: true) { nodes { identifier url } } }", variables: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b } }
+        answer: { data: { issues: { nodes: [ { identifier: OPS-2, url: https://linear.app/acme/issue/OPS-2/holidays } ] } } }
+        output: { issue: OPS-2, link: https://linear.app/acme/issue/OPS-2/holidays }
+  change-issue:
+    - input: { issue: ENG-2, addText: Adam has called., addLabels: [ Invoices ], removeLabels: [ bug ], priority: low }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+          variables: { issue: ENG-2 }
+      answer:
+        data:
+          issue:
+            id: 3639062f-54bb-4e63-abbf-312be22a1650
+            identifier: ENG-2
+            updatedAt: 2027-03-10T11:00:01.000Z
+            title: A payment over 1,000 € fails
+            description: |
+              The customer sees `Error 500` and tries again.
+
+              ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+              * It began on **Monday**.
+              * See https://linear.app/acme/profiles/adam
+            priority: 1
+            estimate: 3
+            dueDate: 2027-04-15
+            trashed: null
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+            state: { id: c4379645-4c50-4d34-acae-e0d72270a7a3 }
+            assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+            project: null
+            cycle: { id: 8f09a308-75b7-4e7a-acdb-0c1b8ca82367 }
+            parent: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e }
+            labels: { nodes: [ { id: 05ec5b27-9de1-434e-a142-0872a509f496, name: Bug, parent: null }, { id: 8a7053fc-998a-44e4-a3c1-5c648097d6d4, name: Checkout, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64 } } ] }
+      prepares: true
+      repeats: true
+      output: { issue: ENG-2 }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($team: TeamFilter, $label: IssueLabelFilter) { teams(filter: $team, first: 10) { nodes { id key name } } issueLabels(filter: $label, first: 250) { nodes { id name isGroup parent { id name } } } }"
+              variables:
+                team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } }
+                label: { and: [ { or: [ { name: { eqIgnoreCase: Invoices } } ] }, { or: [ { team: { "null": true } }, { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } } } ] } ] }
+          answer:
+            data:
+              teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] }
+              issueLabels: { nodes: [ { id: 81a825c9-45c2-48ca-a784-88fe41311eeb, name: Invoices, isGroup: false, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64, name: Area } } ] }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { issue { identifier estimate } } }"
+              variables:
+                id: 3639062f-54bb-4e63-abbf-312be22a1650
+                input:
+                  priority: 4
+                  description: |-
+                    The customer sees `Error 500` and tries again.
+
+                    ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+                    * It began on **Monday**.
+                    * See https://linear.app/acme/profiles/adam
+
+                    Adam has called.
+                  labelIds: [ 81a825c9-45c2-48ca-a784-88fe41311eeb ]
+          answer: { data: { issueUpdate: { issue: { identifier: ENG-2, estimate: 3 } } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+            variables: { issue: ENG-2 }
+        answer:
+          data:
+            issue:
+              id: 3639062f-54bb-4e63-abbf-312be22a1650
+              identifier: ENG-2
+              updatedAt: 2027-03-30T11:00:01.000Z
+              title: A payment over 1,000 € fails
+              description: |-
+                The customer sees `Error 500` and tries again.
+
+                ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+                * It began on **Monday**.
+                * See https://linear.app/acme/profiles/adam
+
+                Adam has called.
+              priority: 4
+              estimate: 3
+              dueDate: 2027-04-15
+              trashed: null
+              team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+              state: { id: c4379645-4c50-4d34-acae-e0d72270a7a3 }
+              assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+              project: null
+              cycle: { id: 8f09a308-75b7-4e7a-acdb-0c1b8ca82367 }
+              parent: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e }
+              labels: { nodes: [ { id: 81a825c9-45c2-48ca-a784-88fe41311eeb, name: Invoices, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64 } } ] }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($team: TeamFilter, $label: IssueLabelFilter) { teams(filter: $team, first: 10) { nodes { id key name } } issueLabels(filter: $label, first: 250) { nodes { id name isGroup parent { id name } } } }"
+                variables:
+                  team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } }
+                  label: { and: [ { or: [ { name: { eqIgnoreCase: Invoices } } ] }, { or: [ { team: { "null": true } }, { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } } } ] } ] }
+            answer:
+              data:
+                teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] }
+                issueLabels: { nodes: [ { id: 81a825c9-45c2-48ca-a784-88fe41311eeb, name: Invoices, isGroup: false, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64, name: Area } } ] }
+            prepares: true
+            repeats: true
+        output: { issue: ENG-2 }
+      version: 2027-03-10T11:00:01.000Z
+    - title: The whole text, fields are emptied, and it goes to another team
+      input:
+        issue: ENG-2
+        title: It fails
+        text: |-
+          The new printers are **here**.
+
+          - Laser 300
+          - Ink 20
+
+          Ask [Eddie](mention:eddie), or see `src/index.ts`.
+        assignee: null
+        due: null
+        estimate: null
+        labels: []
+        cycle: null
+        parent: null
+        project: null
+        team: OPS
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+          variables: { issue: ENG-2 }
+      answer:
+        data:
+          issue:
+            id: 3639062f-54bb-4e63-abbf-312be22a1650
+            identifier: ENG-2
+            updatedAt: 2027-03-10T11:00:01.000Z
+            title: A payment over 1,000 € fails
+            description: |
+              The customer sees `Error 500` and tries again.
+
+              ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+              * It began on **Monday**.
+              * See https://linear.app/acme/profiles/adam
+            priority: 1
+            estimate: 3
+            dueDate: 2027-04-15
+            trashed: null
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+            state: { id: c4379645-4c50-4d34-acae-e0d72270a7a3 }
+            assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+            project: null
+            cycle: { id: 8f09a308-75b7-4e7a-acdb-0c1b8ca82367 }
+            parent: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e }
+            labels: { nodes: [ { id: 05ec5b27-9de1-434e-a142-0872a509f496, name: Bug, parent: null }, { id: 8a7053fc-998a-44e4-a3c1-5c648097d6d4, name: Checkout, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64 } } ] }
+      prepares: true
+      repeats: true
+      output: { issue: OPS-2 }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($team: TeamFilter, $person: UserFilter) { teams(filter: $team, first: 10) { nodes { id key name } } users(filter: $person, first: 100) { nodes { id displayName name email url } } }"
+              variables:
+                team: { or: [ { key: { eqIgnoreCase: OPS } }, { name: { eqIgnoreCase: OPS } } ] }
+                person: { or: [ { or: [ { displayName: { eqIgnoreCase: eddie } }, { email: { eqIgnoreCase: eddie } }, { name: { eqIgnoreCase: eddie } } ] } ] }
+          answer:
+            data:
+              teams: { nodes: [ { id: cc10511b-bea7-4833-a57b-d847c6550b7d, key: OPS, name: Operations } ] }
+              users: { nodes: [ { id: e74f47a1-650a-4297-aa23-7117e743358d, displayName: eddie, name: Eddie Editor, email: editor@acme.test, url: https://linear.app/acme/profiles/eddie } ] }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { issue { identifier estimate } } }"
+              variables:
+                id: 3639062f-54bb-4e63-abbf-312be22a1650
+                input:
+                  teamId: cc10511b-bea7-4833-a57b-d847c6550b7d
+                  title: It fails
+                  assigneeId: null
+                  estimate: null
+                  dueDate: null
+                  projectId: null
+                  cycleId: null
+                  description: |-
+                    The new printers are **here**.
+
+                    - Laser 300
+                    - Ink 20
+
+                    Ask https://linear.app/acme/profiles/eddie, or see `src/index.ts`.
+                  labelIds: []
+                  parentId: null
+          answer: { data: { issueUpdate: { issue: { identifier: OPS-2, estimate: null } } } }
+      written: { estimate: 3 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+            variables: { issue: ENG-2 }
+        answer:
+          data:
+            issue:
+              id: 3639062f-54bb-4e63-abbf-312be22a1650
+              identifier: OPS-2
+              updatedAt: 2027-03-30T11:00:01.000Z
+              title: It fails
+              description: |-
+                The new printers are **here**.
+
+                * Laser 300
+                * Ink 20
+
+                Ask https://linear.app/acme/profiles/eddie, or see `src/index.ts`.
+              priority: 1
+              estimate: null
+              dueDate: null
+              trashed: null
+              team: { id: cc10511b-bea7-4833-a57b-d847c6550b7d, key: OPS }
+              state: { id: 74b0809e-981f-4d77-a7ac-0fd03f73db47 }
+              assignee: null
+              project: null
+              cycle: null
+              parent: null
+              labels: { nodes: [] }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($team: TeamFilter, $person: UserFilter) { teams(filter: $team, first: 10) { nodes { id key name } } users(filter: $person, first: 100) { nodes { id displayName name email url } } }"
+                variables:
+                  team: { or: [ { key: { eqIgnoreCase: OPS } }, { name: { eqIgnoreCase: OPS } } ] }
+                  person: { or: [ { or: [ { displayName: { eqIgnoreCase: eddie } }, { email: { eqIgnoreCase: eddie } }, { name: { eqIgnoreCase: eddie } } ] } ] }
+            answer:
+              data:
+                teams: { nodes: [ { id: cc10511b-bea7-4833-a57b-d847c6550b7d, key: OPS, name: Operations } ] }
+                users: { nodes: [ { id: e74f47a1-650a-4297-aa23-7117e743358d, displayName: eddie, name: Eddie Editor, email: editor@acme.test, url: https://linear.app/acme/profiles/eddie } ] }
+            prepares: true
+            repeats: true
+        output: { issue: OPS-2 }
+      version: null
+    - title: A new size, not for the first time
+      input: { issue: ENG-2, estimate: 3, text: null }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+          variables: { issue: ENG-2 }
+      answer:
+        data:
+          issue:
+            id: 3639062f-54bb-4e63-abbf-312be22a1650
+            identifier: ENG-2
+            updatedAt: 2027-03-10T11:00:01.000Z
+            title: A payment over 1,000 € fails
+            description: |
+              The customer sees `Error 500` and tries again.
+
+              ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+              * It began on **Monday**.
+              * See https://linear.app/acme/profiles/adam
+            priority: 1
+            estimate: 3
+            dueDate: 2027-04-15
+            trashed: null
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+            state: { id: c4379645-4c50-4d34-acae-e0d72270a7a3 }
+            assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+            project: null
+            cycle: { id: 8f09a308-75b7-4e7a-acdb-0c1b8ca82367 }
+            parent: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e }
+            labels: { nodes: [ { id: 05ec5b27-9de1-434e-a142-0872a509f496, name: Bug, parent: null }, { id: 8a7053fc-998a-44e4-a3c1-5c648097d6d4, name: Checkout, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64 } } ] }
+      prepares: true
+      repeats: true
+      output: { issue: ENG-2 }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } } } }
+          answer: { data: { teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { issue { identifier estimate } } }"
+              variables: { id: 3639062f-54bb-4e63-abbf-312be22a1650, input: { estimate: 3, description: "" } }
+          answer: { data: { issueUpdate: { issue: { identifier: ENG-2, estimate: 3 } } } }
+      known: { estimate: 5 }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+            variables: { issue: ENG-2 }
+        answer:
+          data:
+            issue:
+              id: 3639062f-54bb-4e63-abbf-312be22a1650
+              identifier: ENG-2
+              updatedAt: 2027-03-30T11:00:01.000Z
+              title: A payment over 1,000 € fails
+              description: null
+              priority: 1
+              estimate: 3
+              dueDate: 2027-04-15
+              trashed: null
+              team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+              state: { id: c4379645-4c50-4d34-acae-e0d72270a7a3 }
+              assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+              project: null
+              cycle: { id: 8f09a308-75b7-4e7a-acdb-0c1b8ca82367 }
+              parent: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e }
+              labels: { nodes: [ { id: 05ec5b27-9de1-434e-a142-0872a509f496, name: Bug, parent: null }, { id: 8a7053fc-998a-44e4-a3c1-5c648097d6d4, name: Checkout, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64 } } ] }
+        then:
+          - request:
+              method: POST
+              path: /graphql
+              body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } } } }
+            answer: { data: { teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] } } }
+            prepares: true
+            repeats: true
+        output: { issue: ENG-2 }
+      version: null
+  move-issue:
+    - input: { issue: ENG-2, to: in progress }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+          variables: { issue: ENG-2 }
+      answer:
+        data:
+          issue:
+            id: 3639062f-54bb-4e63-abbf-312be22a1650
+            identifier: ENG-2
+            updatedAt: 2027-03-10T11:00:01.000Z
+            title: A payment over 1,000 € fails
+            description: |
+              The customer sees `Error 500` and tries again.
+
+              ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+              * It began on **Monday**.
+              * See https://linear.app/acme/profiles/adam
+            priority: 1
+            estimate: 3
+            dueDate: 2027-04-15
+            trashed: null
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+            state: { id: c4379645-4c50-4d34-acae-e0d72270a7a3 }
+            assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+            project: null
+            cycle: { id: 8f09a308-75b7-4e7a-acdb-0c1b8ca82367 }
+            parent: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e }
+            labels: { nodes: [ { id: 05ec5b27-9de1-434e-a142-0872a509f496, name: Bug, parent: null }, { id: 8a7053fc-998a-44e4-a3c1-5c648097d6d4, name: Checkout, parent: { id: 4722335c-520e-4ece-a7b4-f22b88292e64 } } ] }
+      prepares: true
+      repeats: true
+      output: { state: In Progress, stage: doing }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($team: TeamFilter, $state: WorkflowStateFilter) { teams(filter: $team, first: 10) { nodes { id key name } } workflowStates(filter: $state, first: 100) { nodes { id name type } } }"
+              variables: { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } }, state: { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } }, name: { eqIgnoreCase: in progress } } }
+          answer:
+            data:
+              teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] }
+              workflowStates: { nodes: [ { id: 9854bbdb-6ba9-4e7c-ad57-75264388c207, name: In Progress, type: started } ] }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }"
+              variables: { id: 3639062f-54bb-4e63-abbf-312be22a1650, state: 9854bbdb-6ba9-4e7c-ad57-75264388c207 }
+          answer: { data: { issueUpdate: { success: true } } }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "query ($issue: String!) { issue(id: $issue) { state { name type } } }", variables: { issue: ENG-2 } } }
+        answer: { data: { issue: { state: { name: In Progress, type: started } } } }
+        output: { state: In Progress, stage: doing }
+  delete-issue:
+    - input: { issue: ENG-3 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+          variables: { issue: ENG-3 }
+      answer:
+        data:
+          issue:
+            id: 3523692e-2a94-49ab-a7ac-76a887eac39d
+            identifier: ENG-3
+            updatedAt: 2027-01-29T11:00:01.000Z
+            title: Clean up the old checkout
+            description: null
+            priority: 0
+            estimate: null
+            dueDate: null
+            trashed: null
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+            state: { id: 005d0035-ce96-4b5a-a81c-5b0af3ccc819 }
+            assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+            project: null
+            cycle: null
+            parent: null
+            labels: { nodes: [] }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "mutation ($id: String!) { issueDelete(id: $id) { success } }", variables: { id: 3523692e-2a94-49ab-a7ac-76a887eac39d } } }
+          answer: { data: { issueDelete: { success: true } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+            variables: { issue: ENG-3 }
+        answer:
+          data:
+            issue:
+              id: 3523692e-2a94-49ab-a7ac-76a887eac39d
+              identifier: ENG-3
+              updatedAt: 2027-03-30T11:00:01.000Z
+              title: Clean up the old checkout
+              description: null
+              priority: 0
+              estimate: null
+              dueDate: null
+              trashed: true
+              team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+              state: { id: 005d0035-ce96-4b5a-a81c-5b0af3ccc819 }
+              assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+              project: null
+              cycle: null
+              parent: null
+              labels: { nodes: [] }
+        output: {}
+      version: 2027-01-29T11:00:01.000Z
+  restore-issue:
+    - input: { issue: ENG-3 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+          variables: { issue: ENG-3 }
+      answer:
+        data:
+          issue:
+            id: 3523692e-2a94-49ab-a7ac-76a887eac39d
+            identifier: ENG-3
+            updatedAt: 2027-03-30T11:00:01.000Z
+            title: Clean up the old checkout
+            description: null
+            priority: 0
+            estimate: null
+            dueDate: null
+            trashed: true
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+            state: { id: 005d0035-ce96-4b5a-a81c-5b0af3ccc819 }
+            assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+            project: null
+            cycle: null
+            parent: null
+            labels: { nodes: [] }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "mutation ($id: String!) { issueUnarchive(id: $id) { success } }", variables: { id: 3523692e-2a94-49ab-a7ac-76a887eac39d } } }
+          answer: { data: { issueUnarchive: { success: true } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($issue: String!) { issue(id: $issue) { id identifier updatedAt title description priority estimate dueDate trashed team { id key } state { id } assignee { id } project { id } cycle { id } parent { id } labels(first: 250) { nodes { id name parent { id } } } } }"
+            variables: { issue: ENG-3 }
+        answer:
+          data:
+            issue:
+              id: 3523692e-2a94-49ab-a7ac-76a887eac39d
+              identifier: ENG-3
+              updatedAt: 2027-03-30T11:00:01.001Z
+              title: Clean up the old checkout
+              description: null
+              priority: 0
+              estimate: null
+              dueDate: null
+              trashed: null
+              team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG }
+              state: { id: 005d0035-ce96-4b5a-a81c-5b0af3ccc819 }
+              assignee: { id: 764ffe32-457b-43af-aceb-0945fe1394a3 }
+              project: null
+              cycle: null
+              parent: null
+              labels: { nodes: [] }
+        output: {}
+  write-comment:
+    - input: { issue: ENG-2, text: "It is **repaired**, [Mia](mention:mia)." }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($person: UserFilter) { users(filter: $person, first: 100) { nodes { id displayName name email url } } }"
+          variables: { person: { or: [ { or: [ { displayName: { eqIgnoreCase: mia } }, { email: { eqIgnoreCase: mia } }, { name: { eqIgnoreCase: mia } } ] } ] } }
+      answer: { data: { users: { nodes: [ { id: 764ffe32-457b-43af-aceb-0945fe1394a3, displayName: mia, name: Mia Member, email: member@acme.test, url: https://linear.app/acme/profiles/mia } ] } } }
+      prepares: true
+      repeats: true
+      output: { comment: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-7b8ef6d7 }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($input: CommentCreateInput!) { commentCreate(input: $input) { comment { id url } } }"
+              variables: { input: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, issueId: ENG-2, body: "It is **repaired**, https://linear.app/acme/profiles/mia." } }
+          answer: { data: { commentCreate: { comment: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-7b8ef6d7 } } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body: { query: "query ($id: ID!) { comments(filter: { id: { eq: $id } }, first: 1, includeArchived: true) { nodes { id url } } }", variables: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b } }
+        answer: { data: { comments: { nodes: [ { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-7b8ef6d7 } ] } } }
+        output: { comment: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-7b8ef6d7 }
+    - title: An answer to an answer stands in the same thread
+      input: { issue: ENG-2, text: Yes., answerTo: 09dbad99-18e9-42c2-a5ed-73601ad299bb }
+      request:
+        method: POST
+        path: /graphql
+        body: { query: "query ($id: ID!) { comments(filter: { id: { eq: $id } }, first: 1) { nodes { id parentId issue { id identifier } } } }", variables: { id: 09dbad99-18e9-42c2-a5ed-73601ad299bb } }
+      answer: { data: { comments: { nodes: [ { id: 09dbad99-18e9-42c2-a5ed-73601ad299bb, parentId: 3bb77a04-9e58-4429-a98c-3ea2871214b0, issue: { id: 3639062f-54bb-4e63-abbf-312be22a1650, identifier: ENG-2 } } ] } } }
+      prepares: true
+      repeats: true
+      output: { comment: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-7b8ef6d7 }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($input: CommentCreateInput!) { commentCreate(input: $input) { comment { id url } } }"
+              variables: { input: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, issueId: ENG-2, body: Yes., parentId: 3bb77a04-9e58-4429-a98c-3ea2871214b0 } }
+          answer: { data: { commentCreate: { comment: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-7b8ef6d7 } } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body: { query: "query ($id: ID!) { comments(filter: { id: { eq: $id } }, first: 1, includeArchived: true) { nodes { id url } } }", variables: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b } }
+        answer: { data: { comments: { nodes: [ { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-7b8ef6d7 } ] } } }
+        output: { comment: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-7b8ef6d7 }
+  delete-comment:
+    - input: { comment: 0162ceff-3cb4-414c-a951-fb82555723f0 }
+      request: { method: POST, path: /graphql, body: { query: "query ($id: ID!) { comments(filter: { id: { eq: $id } }, first: 1) { nodes { id } } }", variables: { id: 0162ceff-3cb4-414c-a951-fb82555723f0 } } }
+      answer: { data: { comments: { nodes: [ { id: 0162ceff-3cb4-414c-a951-fb82555723f0 } ] } } }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "mutation ($id: String!) { commentDelete(id: $id) { success } }", variables: { id: 0162ceff-3cb4-414c-a951-fb82555723f0 } } }
+          answer: { data: { commentDelete: { success: true } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body: { query: "query ($id: ID!) { comments(filter: { id: { eq: $id } }, first: 1, includeArchived: true) { nodes { id url } } }", variables: { id: 0162ceff-3cb4-414c-a951-fb82555723f0 } }
+        answer: { data: { comments: { nodes: [] } } }
+        output: {}
+  add-link:
+    - input: { issue: ENG-2, link: https://desk.acme.test/tickets/12, title: Ticket 12 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!, $after: String) { issue(id: $issue) { attachments(first: 100, after: $after) { nodes { id url } pageInfo { hasNextPage endCursor } } } }"
+          variables: { issue: ENG-2, after: null }
+      answer:
+        data:
+          issue: { attachments: { nodes: [ { id: cc19976e-c55c-4365-a81e-f093f6e0a460, url: https://status.acme.test/incidents/7 } ], pageInfo: { hasNextPage: false, endCursor: cc19976e-c55c-4365-a81e-f093f6e0a460 } } }
+      prepares: true
+      repeats: true
+      output: { number: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b }
+      then:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($id: String, $issue: String!, $link: String!, $title: String) { attachmentLinkURL(id: $id, issueId: $issue, url: $link, title: $title) { attachment { id } } }"
+              variables: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, issue: ENG-2, link: https://desk.acme.test/tickets/12, title: Ticket 12 }
+          answer: { data: { attachmentLinkURL: { attachment: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b } } } }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "query ($id: ID!) { attachments(filter: { id: { eq: $id } }, first: 1) { nodes { id } } }", variables: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b } } }
+        answer: { data: { attachments: { nodes: [ { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b } ] } } }
+        output: { number: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b }
+  remove-link:
+    - input: { number: cc19976e-c55c-4365-a81e-f093f6e0a460 }
+      request: { method: POST, path: /graphql, body: { query: "query ($id: ID!) { attachments(filter: { id: { eq: $id } }, first: 1) { nodes { id } } }", variables: { id: cc19976e-c55c-4365-a81e-f093f6e0a460 } } }
+      answer: { data: { attachments: { nodes: [ { id: cc19976e-c55c-4365-a81e-f093f6e0a460 } ] } } }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "mutation ($id: String!) { attachmentDelete(id: $id) { success } }", variables: { id: cc19976e-c55c-4365-a81e-f093f6e0a460 } } }
+          answer: { data: { attachmentDelete: { success: true } } }
+      look:
+        request: { method: POST, path: /graphql, body: { query: "query ($id: ID!) { attachments(filter: { id: { eq: $id } }, first: 1) { nodes { id } } }", variables: { id: cc19976e-c55c-4365-a81e-f093f6e0a460 } } }
+        answer: { data: { attachments: { nodes: [] } } }
+        output: {}
+  relate-issues:
+    - input: { issue: ENG-3, kind: blocked_by, to: ENG-1 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id relations(first: 250) { nodes { id type relatedIssue { id } } } inverseRelations(first: 250) { nodes { id type issue { id } } } } }"
+          variables: { issue: ENG-3 }
+      answer:
+        data:
+          issue:
+            id: 3523692e-2a94-49ab-a7ac-76a887eac39d
+            relations: { nodes: [] }
+            inverseRelations: { nodes: [ { id: 89181e14-1479-4ebf-a801-f92c974e4d45, type: related, issue: { id: 3639062f-54bb-4e63-abbf-312be22a1650 } } ] }
+      prepares: true
+      repeats: true
+      output: { issue: ENG-3, relation: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b }
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "query ($issue: String!) { issue(id: $issue) { id } }", variables: { issue: ENG-1 } } }
+          answer: { data: { issue: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e } } }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "mutation ($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { issueRelation { id } } }"
+              variables: { input: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, issueId: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e, relatedIssueId: 3523692e-2a94-49ab-a7ac-76a887eac39d, type: blocks } }
+          answer: { data: { issueRelationCreate: { issueRelation: { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b } } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($issue: String!) { issue(id: $issue) { id relations(first: 250) { nodes { id type relatedIssue { id } } } inverseRelations(first: 250) { nodes { id type issue { id } } } } }"
+            variables: { issue: ENG-3 }
+        answer:
+          data:
+            issue:
+              id: 3523692e-2a94-49ab-a7ac-76a887eac39d
+              relations: { nodes: [] }
+              inverseRelations:
+                nodes:
+                  - { id: 89181e14-1479-4ebf-a801-f92c974e4d45, type: related, issue: { id: 3639062f-54bb-4e63-abbf-312be22a1650 } }
+                  - { id: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b, type: blocks, issue: { id: 04647a43-07d1-49b0-a2eb-a4f5f0bed42e } }
+        output: { issue: ENG-3, relation: 7b8ef6d7-04ea-49ad-aa93-8e3c0684185b }
+  unrelate-issues:
+    - input: { issue: ENG-2, relation: 89181e14-1479-4ebf-a801-f92c974e4d45 }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($issue: String!) { issue(id: $issue) { id relations(first: 250) { nodes { id type relatedIssue { id } } } inverseRelations(first: 250) { nodes { id type issue { id } } } } }"
+          variables: { issue: ENG-2 }
+      answer:
+        data:
+          issue:
+            id: 3639062f-54bb-4e63-abbf-312be22a1650
+            relations: { nodes: [ { id: 89181e14-1479-4ebf-a801-f92c974e4d45, type: related, relatedIssue: { id: 3523692e-2a94-49ab-a7ac-76a887eac39d } } ] }
+            inverseRelations: { nodes: [ { id: e135f515-27e0-4a23-a7ac-a77c27386941, type: blocks, issue: { id: 2b78c6b8-8a34-468a-a6d9-5a184ef77a37 } } ] }
+      prepares: true
+      repeats: true
+      output: {}
+      then:
+        - request: { method: POST, path: /graphql, body: { query: "mutation ($id: String!) { issueRelationDelete(id: $id) { success } }", variables: { id: 89181e14-1479-4ebf-a801-f92c974e4d45 } } }
+          answer: { data: { issueRelationDelete: { success: true } } }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($issue: String!) { issue(id: $issue) { id relations(first: 250) { nodes { id type relatedIssue { id } } } inverseRelations(first: 250) { nodes { id type issue { id } } } } }"
+            variables: { issue: ENG-2 }
+        answer:
+          data:
+            issue:
+              id: 3639062f-54bb-4e63-abbf-312be22a1650
+              relations: { nodes: [] }
+              inverseRelations: { nodes: [ { id: e135f515-27e0-4a23-a7ac-a77c27386941, type: blocks, issue: { id: 2b78c6b8-8a34-468a-a6d9-5a184ef77a37 } } ] }
+        output: {}
+starts:
+  issue-made:
+    - input: { team: ENG }
+      event:
+        body:
+          action: create
+          actor: { id: 764ffe32-457b-43af-aceb-0945fe1394a3, type: user, name: Mia Member, email: member@acme.test, url: https://linear.app/acme/profiles/mia }
+          createdAt: 2027-03-30T10:20:00.000Z
+          data:
+            id: 32b3d6aa-d813-4c5e-ad58-404ce9c33a0d
+            createdAt: 2027-03-30T10:20:00.000Z
+            updatedAt: 2027-03-30T10:20:00.000Z
+            number: 4
+            title: The printer is on fire
+            description: Please help.
+            priority: 0
+            estimate: null
+            dueDate: null
+            identifier: ENG-4
+            teamId: 8e7d320b-42a9-46e6-a68a-d6b496ebb407
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering }
+            stateId: dd135784-c819-4f0d-a889-77f816aabab6
+            state: { id: dd135784-c819-4f0d-a889-77f816aabab6, name: Backlog, type: backlog }
+            labelIds: [ 05ec5b27-9de1-434e-a142-0872a509f496 ]
+            creatorId: 764ffe32-457b-43af-aceb-0945fe1394a3
+            url: https://linear.app/acme/issue/ENG-4/the-printer-is-on-fire
+          url: https://linear.app/acme/issue/ENG-4/the-printer-is-on-fire
+          type: Issue
+          organizationId: 28f0c91b-faad-4f0a-a533-c1e5d043765f
+          webhookTimestamp: 1806402000000
+          webhookId: 452259f5-339a-4e3e-acb9-7b013025d342
+      ask:
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } }
+            answer: { data: { teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] } } }
+          - { request: { method: POST, path: /graphql, body: { query: "{ viewer { id } }", variables: {} } }, answer: { data: { viewer: { id: e74f47a1-650a-4297-aa23-7117e743358d } } } }
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($filter: IssueFilter, $after: String) { issues(filter: $filter, first: 100, after: $after) { nodes { id identifier title description priority estimate dueDate url createdAt updatedAt completedAt canceledAt state { name type } team { key name } assignee { displayName name } creator { id displayName name } botActor { id name } labels(first: 25) { nodes { name } pageInfo { hasNextPage } } project { name } cycle { number } parent { identifier } } pageInfo { hasNextPage endCursor } } }"
+            variables: { filter: { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } }, createdAt: { gte: 2027-03-30T10:00:00Z, lte: 2027-03-30T11:00:00Z } }, after: null }
+        answer:
+          data:
+            issues:
+              nodes:
+                - id: 32b3d6aa-d813-4c5e-ad58-404ce9c33a0d
+                  identifier: ENG-4
+                  title: The printer is on fire
+                  description: Please help.
+                  priority: 0
+                  estimate: null
+                  dueDate: null
+                  url: https://linear.app/acme/issue/ENG-4/the-printer-is-on-fire
+                  createdAt: 2027-03-30T10:20:00.000Z
+                  updatedAt: 2027-03-30T10:20:00.000Z
+                  completedAt: null
+                  canceledAt: null
+                  state: { name: Backlog, type: backlog }
+                  team: { key: ENG, name: Engineering }
+                  assignee: null
+                  creator: { id: 764ffe32-457b-43af-aceb-0945fe1394a3, displayName: mia, name: Mia Member }
+                  botActor: null
+                  labels: { nodes: [ { name: Bug } ], pageInfo: { hasNextPage: false } }
+                  project: null
+                  cycle: null
+                  parent: null
+              pageInfo: { hasNextPage: false, endCursor: 32b3d6aa-d813-4c5e-ad58-404ce9c33a0d }
+        nothing: { data: { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }
+      output:
+        issue: ENG-4
+        id: 32b3d6aa-d813-4c5e-ad58-404ce9c33a0d
+        team: ENG
+        title: The printer is on fire
+        text: Please help.
+        state: Backlog
+        stage: backlog
+        priority: none
+        estimate: null
+        due: null
+        labels: [ Bug ]
+        assignee: null
+        assigneeName: null
+        author: mia
+        authorName: Mia Member
+        project: null
+        cycle: null
+        parent: null
+        madeAt: 2027-03-30T10:20:00.000Z
+        changedAt: 2027-03-30T10:20:00.000Z
+        closedAt: null
+        link: https://linear.app/acme/issue/ENG-4/the-printer-is-on-fire
+  issue-changed:
+    - input: {}
+      event:
+        body:
+          action: update
+          actor: { id: 764ffe32-457b-43af-aceb-0945fe1394a3, type: user, name: Mia Member, email: member@acme.test, url: https://linear.app/acme/profiles/mia }
+          createdAt: 2027-03-30T10:20:00.000Z
+          data:
+            id: 3639062f-54bb-4e63-abbf-312be22a1650
+            createdAt: 2027-03-10T09:00:00.000Z
+            updatedAt: 2027-03-30T10:20:00.000Z
+            number: 2
+            title: It fails
+            description: |
+              The customer sees `Error 500` and tries again.
+
+              ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+              * It began on **Monday**.
+              * See https://linear.app/acme/profiles/adam
+            priority: 2
+            estimate: 3
+            dueDate: 2027-04-15
+            identifier: ENG-2
+            teamId: 8e7d320b-42a9-46e6-a68a-d6b496ebb407
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering }
+            stateId: 68d92cb1-9d77-408e-a766-0a2d49ca9667
+            state: { id: 68d92cb1-9d77-408e-a766-0a2d49ca9667, name: In Review, type: started }
+            labelIds: [ 05ec5b27-9de1-434e-a142-0872a509f496, 81a825c9-45c2-48ca-a784-88fe41311eeb ]
+            creatorId: e74f47a1-650a-4297-aa23-7117e743358d
+            assigneeId: 764ffe32-457b-43af-aceb-0945fe1394a3
+            url: https://linear.app/acme/issue/ENG-2/it-fails
+          updatedFrom:
+            title: A payment over 1,000 € fails
+            stateId: c4379645-4c50-4d34-acae-e0d72270a7a3
+            priority: 1
+            labelIds: [ 05ec5b27-9de1-434e-a142-0872a509f496, 8a7053fc-998a-44e4-a3c1-5c648097d6d4 ]
+            updatedAt: 2027-03-30T10:20:00.000Z
+          url: https://linear.app/acme/issue/ENG-2/it-fails
+          type: Issue
+          organizationId: 28f0c91b-faad-4f0a-a533-c1e5d043765f
+          webhookTimestamp: 1806402000000
+          webhookId: 452259f5-339a-4e3e-acb9-7b013025d342
+      ask:
+        before: [ { request: { method: POST, path: /graphql, body: { query: "{ viewer { id } }", variables: {} } }, answer: { data: { viewer: { id: e74f47a1-650a-4297-aa23-7117e743358d } } } } ]
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($filter: IssueFilter, $after: String) { issues(filter: $filter, first: 20, after: $after, orderBy: updatedAt) { nodes { identifier id title url state { name type } team { key } history(first: 20) { nodes { id createdAt actorId actor { displayName name } botActor { id name } fromState { name type } toState { name type } fromTitle toTitle fromAssignee { displayName } toAssignee { displayName } fromPriority toPriority fromEstimate toEstimate fromDueDate toDueDate fromProject { name } toProject { name } fromCycle { number } toCycle { number } fromParent { identifier } toParent { identifier } fromTeam { key } toTeam { key } addedLabels { name } removedLabels { name } updatedDescription trashed } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }"
+            variables: { filter: { updatedAt: { gte: 2027-03-30T10:00:00Z } }, after: null }
+        answer:
+          data:
+            issues:
+              nodes:
+                - identifier: ENG-2
+                  id: 3639062f-54bb-4e63-abbf-312be22a1650
+                  title: It fails
+                  url: https://linear.app/acme/issue/ENG-2/it-fails
+                  state: { name: In Review, type: started }
+                  team: { key: ENG }
+                  history:
+                    nodes:
+                      - id: 6ae9ec4f-8303-4eff-a3b6-bcba49a0f6ed
+                        createdAt: 2027-03-30T10:20:00.000Z
+                        actorId: 764ffe32-457b-43af-aceb-0945fe1394a3
+                        actor: { displayName: mia, name: Mia Member }
+                        botActor: null
+                        fromState: { name: Todo, type: unstarted }
+                        toState: { name: In Review, type: started }
+                        fromTitle: A payment over 1,000 € fails
+                        toTitle: It fails
+                        fromAssignee: null
+                        toAssignee: null
+                        fromPriority: 1
+                        toPriority: 2
+                        fromEstimate: null
+                        toEstimate: null
+                        fromDueDate: null
+                        toDueDate: null
+                        fromProject: null
+                        toProject: null
+                        fromCycle: null
+                        toCycle: null
+                        fromParent: null
+                        toParent: null
+                        fromTeam: null
+                        toTeam: null
+                        addedLabels: [ { name: Invoices } ]
+                        removedLabels: [ { name: Checkout } ]
+                        updatedDescription: false
+                        trashed: null
+                    pageInfo: { hasNextPage: false, endCursor: 6ae9ec4f-8303-4eff-a3b6-bcba49a0f6ed }
+              pageInfo: { hasNextPage: false, endCursor: 3639062f-54bb-4e63-abbf-312be22a1650 }
+        nothing: { data: { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }
+      output:
+        issue: ENG-2
+        team: ENG
+        title: It fails
+        state: In Review
+        change: 6ae9ec4f-8303-4eff-a3b6-bcba49a0f6ed
+        by: mia
+        byName: Mia Member
+        at: 2027-03-30T10:20:00.000Z
+        link: https://linear.app/acme/issue/ENG-2/it-fails
+        changes:
+          - { field: title, from: "A payment over 1,000 € fails", to: It fails }
+          - { field: priority, from: urgent, to: high }
+          - { field: labels, from: Checkout, to: null }
+          - { field: labels, from: null, to: Invoices }
+  issue-moved:
+    - input: { team: ENG, state: [ Done ], stage: [ done ] }
+      event:
+        body:
+          action: update
+          actor: { id: 764ffe32-457b-43af-aceb-0945fe1394a3, type: user, name: Mia Member, email: member@acme.test, url: https://linear.app/acme/profiles/mia }
+          createdAt: 2027-03-30T10:20:00.000Z
+          data:
+            id: 3639062f-54bb-4e63-abbf-312be22a1650
+            createdAt: 2027-03-10T09:00:00.000Z
+            updatedAt: 2027-03-30T10:20:00.000Z
+            number: 2
+            title: A payment over 1,000 € fails
+            description: |
+              The customer sees `Error 500` and tries again.
+
+              ![The page](https://uploads.linear.app/28f0c91b-faad-4f0a-a533-c1e5d043765f/fa909ecf-0216-403c-aed8-4280ed726a11/d1d80511-c091-4daf-a39c-cf573dfaf0d9)
+
+              * It began on **Monday**.
+              * See https://linear.app/acme/profiles/adam
+            priority: 1
+            estimate: 3
+            dueDate: 2027-04-15
+            identifier: ENG-2
+            teamId: 8e7d320b-42a9-46e6-a68a-d6b496ebb407
+            team: { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering }
+            stateId: 005d0035-ce96-4b5a-a81c-5b0af3ccc819
+            state: { id: 005d0035-ce96-4b5a-a81c-5b0af3ccc819, name: Done, type: completed }
+            labelIds: [ 05ec5b27-9de1-434e-a142-0872a509f496, 8a7053fc-998a-44e4-a3c1-5c648097d6d4 ]
+            creatorId: e74f47a1-650a-4297-aa23-7117e743358d
+            assigneeId: 764ffe32-457b-43af-aceb-0945fe1394a3
+            url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+          updatedFrom: { stateId: c4379645-4c50-4d34-acae-e0d72270a7a3, updatedAt: 2027-03-30T10:20:00.000Z }
+          url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+          type: Issue
+          organizationId: 28f0c91b-faad-4f0a-a533-c1e5d043765f
+          webhookTimestamp: 1806402000000
+          webhookId: 452259f5-339a-4e3e-acb9-7b013025d342
+      ask:
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } }
+            answer: { data: { teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] } } }
+          - { request: { method: POST, path: /graphql, body: { query: "{ viewer { id } }", variables: {} } }, answer: { data: { viewer: { id: e74f47a1-650a-4297-aa23-7117e743358d } } } }
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($filter: IssueFilter, $after: String) { issues(filter: $filter, first: 20, after: $after, orderBy: updatedAt) { nodes { identifier id title url state { name type } team { key } history(first: 20) { nodes { id createdAt actorId actor { displayName name } botActor { id name } fromState { name type } toState { name type } fromTitle toTitle fromAssignee { displayName } toAssignee { displayName } fromPriority toPriority fromEstimate toEstimate fromDueDate toDueDate fromProject { name } toProject { name } fromCycle { number } toCycle { number } fromParent { identifier } toParent { identifier } fromTeam { key } toTeam { key } addedLabels { name } removedLabels { name } updatedDescription trashed } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }"
+            variables: { filter: { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } }, updatedAt: { gte: 2027-03-30T10:00:00Z } }, after: null }
+        answer:
+          data:
+            issues:
+              nodes:
+                - identifier: ENG-2
+                  id: 3639062f-54bb-4e63-abbf-312be22a1650
+                  title: A payment over 1,000 € fails
+                  url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+                  state: { name: Done, type: completed }
+                  team: { key: ENG }
+                  history:
+                    nodes:
+                      - id: cfac4eed-edd2-46dc-ae3f-ba41a9dfbdaa
+                        createdAt: 2027-03-30T10:20:00.000Z
+                        actorId: 764ffe32-457b-43af-aceb-0945fe1394a3
+                        actor: { displayName: mia, name: Mia Member }
+                        botActor: null
+                        fromState: { name: Todo, type: unstarted }
+                        toState: { name: Done, type: completed }
+                        fromTitle: null
+                        toTitle: null
+                        fromAssignee: null
+                        toAssignee: null
+                        fromPriority: null
+                        toPriority: null
+                        fromEstimate: null
+                        toEstimate: null
+                        fromDueDate: null
+                        toDueDate: null
+                        fromProject: null
+                        toProject: null
+                        fromCycle: null
+                        toCycle: null
+                        fromParent: null
+                        toParent: null
+                        fromTeam: null
+                        toTeam: null
+                        addedLabels: null
+                        removedLabels: null
+                        updatedDescription: false
+                        trashed: null
+                    pageInfo: { hasNextPage: false, endCursor: cfac4eed-edd2-46dc-ae3f-ba41a9dfbdaa }
+              pageInfo: { hasNextPage: false, endCursor: 3639062f-54bb-4e63-abbf-312be22a1650 }
+        nothing: { data: { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }
+      output:
+        issue: ENG-2
+        team: ENG
+        title: A payment over 1,000 € fails
+        from: Todo
+        state: Done
+        stage: done
+        change: cfac4eed-edd2-46dc-ae3f-ba41a9dfbdaa
+        by: mia
+        byName: Mia Member
+        at: 2027-03-30T10:20:00.000Z
+        link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails
+  comment-written:
+    - input: { team: ENG }
+      event:
+        body:
+          action: create
+          actor: { id: 764ffe32-457b-43af-aceb-0945fe1394a3, type: user, name: Mia Member, email: member@acme.test, url: https://linear.app/acme/profiles/mia }
+          createdAt: 2027-03-30T10:20:00.000Z
+          data:
+            id: 86e1d5d6-62f4-467b-aed2-ad007b16f821
+            createdAt: 2027-03-30T10:20:00.000Z
+            updatedAt: 2027-03-30T10:20:00.000Z
+            body: It is still so.
+            issueId: 3639062f-54bb-4e63-abbf-312be22a1650
+            userId: 764ffe32-457b-43af-aceb-0945fe1394a3
+            issue: { id: 3639062f-54bb-4e63-abbf-312be22a1650, title: "A payment over 1,000 € fails" }
+          url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-86e1d5d6
+          type: Comment
+          organizationId: 28f0c91b-faad-4f0a-a533-c1e5d043765f
+          webhookTimestamp: 1806402000000
+          webhookId: 452259f5-339a-4e3e-acb9-7b013025d342
+      ask:
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body: { query: "query ($team: TeamFilter) { teams(filter: $team, first: 10) { nodes { id key name } } }", variables: { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } }
+            answer: { data: { teams: { nodes: [ { id: 8e7d320b-42a9-46e6-a68a-d6b496ebb407, key: ENG, name: Engineering } ] } } }
+          - { request: { method: POST, path: /graphql, body: { query: "{ viewer { id } }", variables: {} } }, answer: { data: { viewer: { id: e74f47a1-650a-4297-aa23-7117e743358d } } } }
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($filter: CommentFilter, $after: String) { comments(filter: $filter, first: 100, after: $after) { nodes { id body createdAt updatedAt url parentId user { id displayName name } botActor { id name } externalUser { name } issue { identifier title team { key } } } pageInfo { hasNextPage endCursor } } }"
+            variables: { filter: { createdAt: { gte: 2027-03-30T10:00:00Z, lte: 2027-03-30T11:00:00Z }, issue: { team: { id: { eq: 8e7d320b-42a9-46e6-a68a-d6b496ebb407 } } } }, after: null }
+        answer:
+          data:
+            comments:
+              nodes:
+                - id: 86e1d5d6-62f4-467b-aed2-ad007b16f821
+                  body: It is still so.
+                  createdAt: 2027-03-30T10:20:00.000Z
+                  updatedAt: 2027-03-30T10:20:00.000Z
+                  url: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-86e1d5d6
+                  parentId: null
+                  user: { id: 764ffe32-457b-43af-aceb-0945fe1394a3, displayName: mia, name: Mia Member }
+                  botActor: null
+                  externalUser: null
+                  issue: { identifier: ENG-2, title: "A payment over 1,000 € fails", team: { key: ENG } }
+              pageInfo: { hasNextPage: false, endCursor: 86e1d5d6-62f4-467b-aed2-ad007b16f821 }
+        nothing: { data: { comments: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }
+      output:
+        issue: ENG-2
+        title: A payment over 1,000 € fails
+        team: ENG
+        comment: 86e1d5d6-62f4-467b-aed2-ad007b16f821
+        answerTo: null
+        by: mia
+        byName: Mia Member
+        text: It is still so.
+        at: 2027-03-30T10:20:00.000Z
+        changedAt: 2027-03-30T10:20:00.000Z
+        link: https://linear.app/acme/issue/ENG-2/a-payment-over-1-000-fails#comment-86e1d5d6
+tasks:
+  - { language: en, text: Which bugs of the checkout team are still open in Linear?, finds: find-issues }
+  - { language: en, text: Make an issue in Linear for this error, finds: make-issue }
+  - { language: en, text: Put the issue into the current cycle and give it to Mia, finds: change-issue }
+  - { language: en, text: Tell whoever reported the bug that it is repaired, finds: write-comment }
+  - { language: en, text: Set the issue to In Review, finds: move-issue }
+  - { language: en, text: Hang the ticket of the customer at the issue, finds: add-link }
+  - { language: en, text: "When a bug is done, tell the customer", finds: issue-moved }
+  - { language: en, text: Mark this as a duplicate of ENG-3, finds: relate-issues }
+  - { language: de, text: Welche Fehler sind in Linear noch offen?, finds: find-issues }
+  - { language: de, text: Lege für diesen Fehler ein Issue an, finds: make-issue }
+  - { language: de, text: Schreibe einen Kommentar zum Issue, finds: write-comment }
+  - { language: de, text: Setze das Issue auf In Progress, finds: move-issue }
+  - { language: de, text: "Wenn ein neues Issue in der Triage liegt, ordne es ein", finds: issue-made }

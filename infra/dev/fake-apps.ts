@@ -46,6 +46,7 @@ import { createTelegram } from './fake-apps/telegram.ts'
 import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
 import { createConfluence, createConfluenceDataCenter } from './fake-apps/confluence.ts'
 import { createGithub } from './fake-apps/github.ts'
+import { createLinear } from './fake-apps/linear.ts'
 import { createDynamics } from './fake-apps/dynamics.ts'
 import { createFreshdesk } from './fake-apps/freshdesk.ts'
 import { createTodoist } from './fake-apps/todoist.ts'
@@ -67,6 +68,7 @@ export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.
 export { DEV_JIRA, JIRA_FIELDS, jiraSignature, jiraToken } from './fake-apps/atlassian.ts'
 export { confluenceToken, DEV_CONFLUENCE } from './fake-apps/confluence.ts'
 export { DEV_GITHUB, githubSignature, githubToken } from './fake-apps/github.ts'
+export { DEV_LINEAR, linearKey, linearSignature } from './fake-apps/linear.ts'
 export { DEV_FRESHDESK } from './fake-apps/freshdesk.ts'
 export { DEV_HUBSPOT, hubspotSignature } from './fake-apps/hubspot.ts'
 export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
@@ -81,7 +83,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -94,7 +96,7 @@ export interface Apps {
   /** A made-up person does something, or a setting of an app, as `POST /_dev/<service>/<command>`. Throws `BadCommand`. */
   do(service: ServiceName, command: string, input?: Record<string, unknown>): Promise<any>
   /** Orders a fault, as `POST /_dev/faults`. Throws `BadOrder`. */
-  fault(order: { fault: FaultKind; times?: number; service?: ServiceName; method?: string; path?: string; pattern?: string; ms?: number; retry_after?: number; size?: number; as?: 'json' | 'text' | 'broken_json' }): FaultOrder
+  fault(order: { fault: FaultKind; times?: number; service?: ServiceName; method?: string; path?: string; pattern?: string; says?: string; ms?: number; retry_after?: number; size?: number; as?: 'json' | 'text' | 'broken_json' }): FaultOrder
   waitingFaults(): FaultOrder[]
   clearFaults(): number
   state(service: ServiceName): any
@@ -495,7 +497,7 @@ ${sections.join('\n')}
       entry.status = result.status
       await send(response, result, method === 'HEAD')
     }
-    const fault = faults.take('call', { service: service.name, method, path: `${call.host}${call.path}`, fixed: service.fixed })
+    const fault = faults.take('call', { service: service.name, method, path: `${call.host}${call.path}`, fixed: service.fixed, body: call.body })
     entry.fault = fault?.fault ?? null
     if (fault) options.log?.(`[fake-apps] ${fault.fault} on ${entry.what}`)
     switch (fault?.fault) {

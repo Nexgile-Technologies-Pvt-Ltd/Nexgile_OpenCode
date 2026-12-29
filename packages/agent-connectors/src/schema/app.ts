@@ -36,7 +36,7 @@ const KeySignInSchema = z.strictObject({
   as: z.union([
     z.literal('bearer'),
     z.literal('user').describe('The key stands in the place of the name of the user (HTTP Basic), and the password says nothing.'),
-    z.strictObject({ header: HeaderNameSchema }),
+    z.strictObject({ header: z.union([z.literal('Authorization'), HeaderNameSchema]) }).describe('The key stands in this header as it is. With "Authorization", there is no word in front of it.'),
     z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
   ]),
   title: WordsSchema.describe('What the key is called over there.'),
@@ -235,9 +235,13 @@ const SignatureSchema = z
     form: z.enum(['base64', 'hex']),
     before: line(50).describe('What stands in front of it, such as "sha256=".').optional(),
     of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}". "{address}" is our address that gets the event.'),
-    time: HeaderNameSchema.describe('The header with the time that is signed: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.').optional(),
+    time: z
+      .union([HeaderNameSchema, z.strictObject({ at: PlaceSchema.describe('The place in the body, when the whole body is signed.') })])
+      .describe('The header with the time that is signed, or its place in the body: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.')
+      .optional(),
     secret: z.enum(['client_secret', 'own']).describe('"client_secret": the one of the program. "own": one that is only for events.'),
   })
+  .refine(({ of, time }) => typeof time !== 'object' || of.includes('{body}'), { path: ['time'], message: 'A time in the body counts only when the body is signed.' })
   .describe('HMAC with SHA-256 over the bytes of the event.')
 export type AppSignature = z.infer<typeof SignatureSchema>
 

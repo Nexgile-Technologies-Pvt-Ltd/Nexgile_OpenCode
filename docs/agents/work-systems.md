@@ -212,3 +212,62 @@ GitHub does not tell the Runtime which rights a token has. A missing one shows w
 | Somebody has changed this issue since it was read | A colleague was faster, or has commented | Nothing. The step can read it again and decide anew |
 | The app is not installed there any more | Somebody has removed the installation, or its number is wrong | Install it again, and write down the new number |
 | It takes no more calls for now | 30 searches or 80 changes in a minute, or the calls of an hour are used up | Nothing. The Runtime waits until GitHub takes calls again |
+
+## Linear
+
+### Three ways to sign in
+
+```yaml
+issues:
+  kind: app
+  settings:
+    app: linear
+    sign_in: key
+    actions: [find-issues, read-issue, make-issue, write-comment]
+    only: { make-issue: { team: [ENG] } }                  # agents make issues in this team and in no other one
+  secret: { env: LINEAR_KEY }
+  events: { secret: { env: LINEAR_EVENTS } }               # only for events at once, see below
+```
+
+- **A personal API key** is the quickest way. In Linear, open "Settings", "Security & access", and make one of an account that belongs to the work. There you also choose what it may do ("Read", "Write", "Create issues", "Create comments") and which teams it sees. Whether members may make such keys, an administrator decides under "Settings", "Administration", "API".
+- **An application as itself**, with nobody's account behind it: under "Settings", "Administration", "API", make an OAuth application and turn on "Client credentials". Its comments have the name of the application. It sees all public teams.
+
+  ```yaml
+  sign_in: { program: { client_id: "…" } }
+  secret: { env: LINEAR_CLIENT_SECRET }
+  ```
+
+- **The own account of each person**, or one account to which an administrator agrees: the same application, with the address `https://<address of the Runtime>/connect/callback` as its callback URL, `client_id` and its secret. Then agents see and do only what the person may.
+
+| What the package does | The right |
+| --- | --- |
+| Finds and reads issues, comments, projects, cycles, people and files | `read` |
+| Makes issues and changes them, adds links | `issues:create`, or `write` |
+| Writes comments | `comments:create`, or `write` |
+| Deletes, restores, and relates issues to each other | `write` |
+
+Linear does not tell the Runtime which rights a key has. A missing one shows when an action needs it. For an application the form of the connection shows them.
+
+### What to know
+
+- **A team** is named by its key or its name, an issue by its key: `team: ENG`, `issue: ENG-12`. An issue that goes to another team gets a new key. The old one still finds it, and `id` stays the same.
+- **States, labels, projects and cycles belong to a team**, and they are named as they stand in Linear. "See the states, labels, projects and cycles of a team" gives them. A name that is not there is refused before anything leaves, with the names that are. `stage` says in every team how far an issue is: `triage`, `backlog`, `open`, `doing`, `done`, `canceled`.
+- **A group of labels allows one of them.** A new label of the group takes the place of the one before, and the step says so.
+- **The size** goes to the nearest one that the team knows: from 7 comes 8. The step says which one Linear has taken.
+- **Mentions** are `[Mia](mention:<name>)`, with their name in Linear or their mail address. They get a message from Linear, as when a person mentions them. Somebody who has left the company is refused. Issues that they still have can be found.
+- **The trash.** A deleted issue stays there for 30 days, and "Take an issue out of the trash" brings it back. A deleted comment does not come back.
+- **The search** by `words` looks into titles, texts and comments, and knows something new after a short time. Every other field needs no search and is right at once.
+- **Each new issue, comment, link and relation has a number that the Runtime has made.** When an answer gets lost, it looks for this number, also in the trash and in another team.
+- **Files** in an issue or a comment are read with the action "Read a file", by their link.
+- **Starts** ask every five minutes: a new issue, a changed one, one that went into another state, a new comment. Linear writes no history in the first three minutes of an issue, so a change in this time belongs to the new issue. When Linear should tell at once, open "Settings", "Administration", "API", "Webhooks", make one with the address that the Console shows and with "Issues" and "Comments", and enter its signing secret as `events`. A webhook for all public teams hears nothing of a private one: that team needs its own.
+
+### When something is refused
+
+| What the step says | What it means | What to do |
+| --- | --- | --- |
+| The sign-in is needed | The key is over or was taken away. A key is entered as it is, without "Bearer" | Make a new one and enter it on the page of the connection |
+| It needs the right "Change what the account may change" | The key or the application does not have it | Make a key with this right, or agree again |
+| There is no team "…" here | The name is another one, or the team is private and the account is no member | Look at "Find teams", or take the account into the team |
+| The team … has no state "…" | The states of this team have other names | Take one of those that the step names |
+| Somebody has changed this issue since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+| It takes no more calls for now | 2,500 calls in an hour with a key, 5,000 with an application | Nothing. The Runtime waits until Linear takes calls again |
