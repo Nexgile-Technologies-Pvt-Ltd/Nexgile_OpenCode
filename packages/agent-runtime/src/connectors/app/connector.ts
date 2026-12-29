@@ -437,7 +437,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const wanted = typeof given === 'string' && given !== '' ? given : null
     const isWanted = (other: string) => other.toLowerCase() === wanted?.toLowerCase()
     const no = (message: string) => new CallFailure('not_sent', 'value_not_allowed', message)
-    const hasOwn = way !== 'service_account' && !isProgram(way)
+    // a program has no mailbox where people work in theirs, and everywhere else it is an account of its own
+    const hasOwn = way !== 'service_account' && !(app.acts_for && isProgram(way))
     const named = wanted === null && !hasOwn ? people[0] : people.find(isWanted)
     if (named !== undefined) {
       const own = { ...input, [field]: named }
