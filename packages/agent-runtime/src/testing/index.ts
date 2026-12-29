@@ -5,6 +5,7 @@
 export { answerOf, type AnswerTable } from './answers.ts'
 export * from './azure-identity.ts'
 export * from './cases.ts'
+export { shop as SHOP_CERTIFICATE } from './certificates-of-senders.ts'
 export * from './company-network.ts'
 export * from './connector-tests.ts'
 export * from './embedding-vendors.ts'

@@ -8,6 +8,7 @@
 export const LATE = [
   'a2a',
   'access',
+  'addresses',
   'agents.change',
   'agents.changes',
   'agents.cost',

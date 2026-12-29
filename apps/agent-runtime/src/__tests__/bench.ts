@@ -232,6 +232,13 @@ for (const id of ['sundial', 'pendulum', 'hourglass', 'clepsydra', 'stopwatch', 
 BUDGET_AREAS.belltower = { parts: SCHEDULE_PARTS, settings: '    twoPeople: [schedules]\n' }
 BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedules]\n    schedules: { orders_returns__ofthefil: { title: Of the file, at: ["0 7 * * *"], timeZone: Europe/Berlin, input: { order: { time: day } } } }\n` }
 BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
+// and those with addresses for events (FLW-2): the normal way twice, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in the last one
+const ADDRESS_PARTS = ['budgets', 'event_addresses', 'schedules', 'settings']
+for (const id of ['doorbell', 'letterbox', 'porter', 'knocker', 'keyhole', 'gatepost', 'peephole', 'wicket']) BUDGET_AREAS[id] = { parts: ADDRESS_PARTS }
+BUDGET_AREAS.lintel = { parts: ADDRESS_PARTS, settings: '    twoPeople: [eventAddresses]\n' }
+const BY_FILE = { sign: { form: 'hmac', header: 'x-signature' }, input: { order: { from: 'body.id' } } }
+BUDGET_AREAS.portico = { parts: ADDRESS_PARTS, settings: `    locked: [eventAddresses]\n    eventAddresses: { orders_returns__ofthefil: ${JSON.stringify({ title: 'Of the file', ...BY_FILE })} }\n` }
+BUDGET_AREAS.vestibule = { parts: ADDRESS_PARTS, settings: `    eventAddresses: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, ...BY_FILE }])))}\n` }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -1253,6 +1260,20 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       select ${area}, 'past-' || ${schedule} || i, ${schedule}, date_trunc('day', now()) - i * interval '1 day', date_trunc('day', now()) - i * interval '1 day' + interval '2 seconds',
         case i when 2 then 'missed' else 'left_out' end, case i when 2 then 'late' else 'running' end, case i when 2 then 3 else 1 end
       from generate_series(1, ${count}::int) i`
+  },
+  /** So many events that came to an address in the last hours, each answered in another way. */
+  async pastArrivals({ area, address, count }: { area: string; address: string; count: number }) {
+    await installation.owner`delete from event_arrivals where area_id = ${area} and trigger_id = ${address}`
+    await installation.owner`insert into event_arrivals (area_id, id, trigger_id, at, event, event_id, outcome, status, why, place, field)
+      select ${area}, 'past-' || i, ${address}, now() - i * interval '1 minute', case when i % 10 = 0 then 'refund.made' else 'order.returned' end, 'evt-' || i,
+        case i % 4 when 0 then 'refused' when 1 then 'not_wanted' when 2 then 'not_proven' else 'hello' end, case i % 4 when 0 then 422 when 2 then 401 else 202 end,
+        case i % 4 when 0 then 'missing' when 2 then 'wrong_signature' else null end, case i % 4 when 0 then 'body.customer.id' else null end, case i % 4 when 0 then 'order' else null end
+      from generate_series(1, ${count}::int) i`
+  },
+  /** 15 days go by for what arrived: the lines are still there, and the messages are not. */
+  async forgetMessages({ area }: { area: string }) {
+    await installation.owner`delete from event_messages where area_id = ${area}`
+    await installation.owner`update event_arrivals set at = at - interval '15 days' where area_id = ${area}`
   },
   /** A release whose workflow begins with each task that is finished in the made-up Todoist, over the connection `with-key` (it works) or `to-dos` (an administrator has to connect it). */
   async appStarts({ area, connections = ['with-key', 'to-dos'] }: { area: string; connections?: string[] }) {

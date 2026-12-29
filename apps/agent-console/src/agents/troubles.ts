@@ -27,6 +27,7 @@ export const TROUBLES = [
   'connection.secret_ends',
   'content.harm',
   'event.refused',
+  'event_address.workflow_gone',
   'files.office_away',
   'files.scanner_away',
   'files.virus',
@@ -96,6 +97,8 @@ export const titleOf = (code: string): TextKey => {
 interface Repair {
   parts: string[]
   text: TextKey
+  /** What is open there. */
+  open?: string | undefined
   /** The part without which the area has no such page. */
   feature?: Feature
 }
@@ -119,6 +122,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'schedule') return { parts: ['starts', 'clock'], text: 'problems.to.schedules' }
+  if (group === 'event_address' || (code === 'event.refused' && about.trigger)) return { parts: ['starts', 'systems'], open: about.trigger, text: 'problems.to.addresses' }
   if (group === 'event' || group === 'start') return { parts: ['starts'], text: 'problems.to.starts' }
   return null
 }

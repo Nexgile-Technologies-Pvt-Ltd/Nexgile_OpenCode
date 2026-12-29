@@ -94,9 +94,9 @@ test('the list shows what starts runs, with the address of its events, its next 
   const eventsAt = `${address.origin}${address.path}/api/v1/events/finance`
   expect(body.starts).toEqual([
     { ...none, id: 'orders.returns.desk', package: 'orders', workflow: 'returns', name: 'desk', title: 'Taken back at the desk', kind: 'manual', isForYou: true, limit: { atOnce: null, perHour: 1 }, line: { waiting: 2, since: expect.any(String) } },
-    { ...none, id: 'orders.returns.from-app', package: 'orders', workflow: 'returns', name: 'from-app', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-app`, proof: 'access_key', hasSecret: true } },
+    { ...none, id: 'orders.returns.from-app', package: 'orders', workflow: 'returns', name: 'from-app', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-app`, proof: 'access_key', form: null, hasSecret: true } },
     // The settings of this Runtime name no secret for it
-    { ...none, id: 'orders.returns.from-shop', package: 'orders', workflow: 'returns', name: 'from-shop', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-shop`, proof: 'signature', hasSecret: false } },
+    { ...none, id: 'orders.returns.from-shop', package: 'orders', workflow: 'returns', name: 'from-shop', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-shop`, proof: 'signature', form: null, hasSecret: false } },
     { ...none, id: 'orders.returns.nightly', package: 'orders', workflow: 'returns', name: 'nightly', title: null, kind: 'schedule', schedule: { cron: '30 2 * * *', timeZone: 'Europe/Berlin', isNeverLate: true, nextAt: expect.any(String), lastAt: null, pausedAt: null } },
   ])
 })

@@ -8,7 +8,7 @@ import { addAreaEvent } from '../record/index.ts'
 import { type AreaSchedule, type AreaSchedules, keyOfSchedule, placeOfSchedule } from '../schedules/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import {
-  addScheduleStart, type AreaActor, type AreaTx, findTriggers, goOnWithSchedule, holdSchedules, holdSettings, lastScheduleStarts, listReleasesInUse, listSchedules, listScheduleStarts, moveSchedule, pauseSchedule, type ScheduleStartToSee, type Store, type TriggerRow,
+  addScheduleStart, type AreaActor, type AreaTx, findTriggers, goOnWithSchedule, holdArea, holdSchedules, holdSettings, lastScheduleStarts, listReleasesInUse, listSchedules, listScheduleStarts, moveSchedule, pauseSchedule, type ScheduleStartToSee, type Store, type TriggerRow,
 } from '../store/index.ts'
 import { titleOf } from './list.ts'
 import { areaPartOf, type CatchUp, followArea, isOwn, limitOf, scheduleOf, whyNotByClock } from './rows.ts'
@@ -191,6 +191,8 @@ export class ScheduleDesk {
 
   private async change(areaId: string, id: string, act: (tx: AreaTx, row: TriggerRow, now: Date) => Promise<void>): Promise<ScheduleChange> {
     const kind = await this.options.store.inArea(areaId, async (tx) => {
+      // the area first, as whoever brings its settings here does: otherwise the two wait for each other
+      await holdArea(tx)
       const [row] = await holdSchedules(tx, { id })
       if (!row || (row.goneAt && !row.byArea)) return 'not_there'
       if (row.goneAt) return 'gone'

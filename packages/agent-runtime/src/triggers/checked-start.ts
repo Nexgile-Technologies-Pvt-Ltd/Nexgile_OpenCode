@@ -65,9 +65,10 @@ function read(pkg: AgentPackage, id: string): CheckedStart {
   return { workflow, deadlineMs, keepMs: lengthOf(workflow.case.keep ?? KEEP), triggers: byName, key: keys.get('case.key')! }
 }
 
-/** The start that belongs to a row. A schedule of the area is in no file: it has the case of the workflow, and its input comes from the area. */
-export function triggerOf(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'settings' | 'byArea'>): CheckedTrigger | undefined {
+/** The start that belongs to a row. One that the area has made is in no file: it has the case of the workflow, and its input comes from the area. */
+export function triggerOf(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'kind' | 'settings' | 'byArea'>): CheckedTrigger | undefined {
   if (!isOwn(row)) return start.triggers.get(nameInFile(row))
+  if (row.kind === 'event') return { trigger: { id: nameInFile(row), kind: 'event', proof: 'signature', ...(areaPartOf(row)?.title !== undefined && { title: areaPartOf(row)!.title! }) }, key: start.key, input: null }
   const { cron, timeZone } = scheduleOf(row)
   const title = areaPartOf(row)?.title
   return { trigger: { id: nameInFile(row), kind: 'schedule', cron: String(cron), time_zone: timeZone, ...(title !== undefined && { title }) }, key: start.key, input: null }

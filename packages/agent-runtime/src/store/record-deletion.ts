@@ -9,6 +9,7 @@ import { forgetMemoryOf } from './agent-memory.ts'
 import { forgetTalks } from './a2a-talks.ts'
 import { forgetAskedTasks } from './a2a-tasks.ts'
 import { forgetAsked } from './asked-back.ts'
+import { forgetEventMessages } from './event-addresses.ts'
 import { forgetConnectionWaits } from './connection-tests.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { isCaseHeld } from './area-files.ts'
@@ -55,6 +56,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await sqlOf(tx)`select delete_run_records(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
   await endTeams(tx, runIds)
   await forgetHeaders(tx, runIds)
+  await forgetEventMessages(tx, runIds)
   await forgetAsked(tx, runIds)
   await forgetTalks(tx, runIds)
   await forgetAskedTasks(tx, runIds)
@@ -103,6 +105,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   if (row!.runs === null) return (await isCaseHeld(tx, caseId)) ? 'held' : 'open'
   const runs = JSON.parse(row!.runs) as string[]
   await forgetHeaders(tx, runs)
+  await forgetEventMessages(tx, runs)
   await forgetAsked(tx, runs)
   await forgetTalks(tx, runs)
   await forgetAskedTasks(tx, runs)
@@ -132,6 +135,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   if (!runs) return null
   await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))`
   await forgetHeaders(tx, runs)
+  await forgetEventMessages(tx, runs)
   await forgetAsked(tx, runs)
   await forgetTalks(tx, runs)
   await forgetAskedTasks(tx, runs)

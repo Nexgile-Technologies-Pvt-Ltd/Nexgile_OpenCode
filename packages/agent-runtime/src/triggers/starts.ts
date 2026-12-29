@@ -69,6 +69,10 @@ interface Asked {
   openTo?: readonly string[]
   /** `StartRequest.alsoWrite` */
   alsoWrite?: StartRequest['alsoWrite']
+  /** `EventStart` */
+  makesInput?: EventStart['makesInput']
+  ownCase?: string
+  onSameEvent?: EventStart['onSameEvent']
   /** Of `StartRequest.headers`, those that a connection of the area passes on. */
   passOn?: PassedOn
   wrongHeader?: WrongHeader
@@ -131,10 +135,10 @@ export class Starts {
   }
 
   /** For an event whose sender has shown who it is: `EventDoor` asks for that. */
-  async startByEvent({ areaId, trigger, id, accessKey, input, headers }: EventStart): Promise<StartResult> {
+  async startByEvent({ areaId, trigger, id, accessKey, input, headers, ...more }: EventStart): Promise<StartResult> {
     const sender = accessKey === null ? '' : `${accessKey} `
     const name = id === null ? null : this.nameOf(`${sender}${id}`, id)
-    const asked: Asked = { areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, ...this.passedOn(areaId, headers), name }
+    const asked: Asked = { areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, ...more, ...this.passedOn(areaId, headers), name }
     const { files } = this.options
     const brought = files?.isOn(areaId) ? files.broughtBy(areaId, giverOf(asked)) : null
     let isUsed = false
@@ -281,6 +285,7 @@ export class Starts {
       if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this ${asked.entry ? 'start' : 'schedule'} cannot be made: ${made.problem.message}`)
       input = made.value
     }
+    if (asked.makesInput) input = asked.makesInput(start.workflow.input)
     if (asked.filesBeside) {
       const filled = withFilesBeside(start.workflow.input, input as JsonObject, asked.filesBeside)
       if (filled.problems.length > 0) return this.refuseFiles(asked, row, filled.problems)
@@ -314,7 +319,7 @@ export class Starts {
     // the same start again names a file that its run has already, and gets this run
     if (problems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, problems)
     // the number of a file is another one each time that it is sent
-    const ownCase = asked.schedule ? caseOfPlanned(row, asked.schedule.plannedAt) : null
+    const ownCase = asked.schedule ? caseOfPlanned(row, asked.schedule.plannedAt) : (asked.ownCase ?? null)
     const given = ownCase === null ? evaluate(trigger.key, { input: withFiles(start.workflow.input, input, files, (_id, file) => file.digest ?? file.id), run }) : { ok: true as const, value: ownCase }
     if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`, emptyFieldsOf(trigger.key, input))
     const text = nameOfCase(given.value)
@@ -360,7 +365,10 @@ export class Starts {
         const { kept: names } = asked.name
         // when the case is there already, nobody has looked whether the input holds something that the area hides
         const known = await keepTriggerEvent(tx, { id: eventId, triggerId: row.id, key: names[hidesName ? 1 : 0], digest: inputDigest && this.same.write(inputDigest, checked?.hides !== false), at })
-        if (known) return this.sameAgain(known, inputDigest)
+        if (known) {
+          asked.onSameEvent?.()
+          return this.sameAgain(known, inputDigest)
+        }
       }
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
       if (taken.isTaken) {
@@ -428,6 +436,7 @@ export class Starts {
     // The same request again gets the run of the first one, whatever has become of the release since then: its sender got no answer, and
     // would take a refusal for the answer
     const again = async (event: TriggerEventRow): Promise<StartResult> => {
+      asked.onSameEvent?.()
       const digest = await this.digestOfInput(asked)
       return digest === 'wait' ? FILES_WAIT : this.sameAgain(event, digest)
     }

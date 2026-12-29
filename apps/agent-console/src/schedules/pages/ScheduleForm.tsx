@@ -4,9 +4,12 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { GoBack, type SettingButtonProps, useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
+import { type SettingButtonProps, useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import type { Setting } from '../../settings/words.ts'
 import { fieldOf } from '../../starts/input.ts'
+import { GoAway } from '../../starts/pages/GoAway.tsx'
+import { useNewOne } from '../../starts/pages/use-new-one.ts'
+import { WhichWorkflow } from '../../starts/pages/WhichWorkflow.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -129,7 +132,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
     return problems.size === 0
   }
 
-  const heard = useNewOne(area.id, one === null ? name : '')
+  const heard = useNewOne(area.id, `schedules.${name}`, () => client('schedules.get', { params: { area: area.id, schedule: idOf(name) } }))
   const forSending: SettingButtonProps = {
     area: area.id, me: me.id, at: one ? at : heard.at, refresh: one ? refresh : heard.ask,
     setting: setting ?? { name: `schedules.${name}`, value: null, from: 'nothing', file: null, may: 'free', second: choices.twoPeople ? 'always' : 'never', forRuns: 'at_once', change: null, problem: null },
@@ -178,7 +181,15 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
           </Link>
         </Notice>
       )}
-      {one === null && <WhichWorkflow choices={choices} draft={draft} error={wrongOf('workflow')} set={(part) => set('workflow', part)} />}
+      {one === null && (
+        <WhichWorkflow
+          workflows={choices.workflows}
+          chosen={draft.workflow}
+          error={wrongOf('workflow')}
+          // the title of the workflow, as long as nobody has written another one. Its fields are others
+          onChoose={(workflow, title, before) => set('workflow', { workflow, fields: {}, ...((draft.title.trim() === '' || draft.title === before) && { title }) })}
+        />
+      )}
       {one === null && <Title draft={draft} ofPackage={ofPackage} isOwn={isOwn} error={wrongOf('title')} set={(part) => set('title', part)} />}
       <WhenFields when={draft.when} timeZone={draft.timeZone} areaZone={choices.timeZone} error={wrongOf('when')} zoneError={wrongOf('timeZone')} onWhen={(when) => set('when', { when })} onZone={(timeZone) => set('timeZone', { timeZone })} />
       <div className="space-y-2">
@@ -278,7 +289,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
           {isChanged && <Button onClick={undo}>{t(one === null ? 'schedules.clear' : isBehind ? 'schedules.takeNew' : 'schedules.undo')}</Button>}
         </div>
       </div>
-      {one && setting && <Away {...forSending} setting={setting} title={nameOf(one.schedule)} isOwn={isOwn} onGoing={onGoing} onDone={() => {
+      {one && setting && <GoAway {...forSending} setting={setting} title={nameOf(one.schedule)} isOwn={isOwn} more={MORE} onGoing={onGoing} onDone={() => {
         undo()
         refresh()
         if (isOwn && setting.file === null) onRemoved('schedules.said.removed')
@@ -288,53 +299,9 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
   )
 }
 
+const MORE = { toFile: 'schedules.toFile.more', remove: 'schedules.remove.more', toPackage: 'schedules.toPackage.more' } as const satisfies Record<string, TextKey>
+
 const asSentence = (message: string): string => `${/^[a-z]/.test(message) ? 'This ' : ''}${message}${/[.!?]$/.test(message) ? '' : '.'}`
-
-/** After the answer to a new one got lost: whether it is there, or waits for a second administrator. */
-function useNewOne(area: string, name: string): { at: number | null; state: 'changed' | 'waits' | null; ask(): void } {
-  const { client, connection } = useConsole()
-  const [heard, setHeard] = useState<{ at: number; state: 'changed' | 'waits' | null } | null>(null)
-  const isWanted = useRef(false)
-  const ask = async (): Promise<void> => {
-    isWanted.current = true
-    let state: 'changed' | 'waits' | null = 'changed'
-    try {
-      try {
-        await client('schedules.get', { params: { area, schedule: idOf(name) } })
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.code !== 'not_found') return
-        state = (await client('settings.proposals', { params: { area } })).proposals.some((one) => one.name === `schedules.${name}`) ? 'waits' : null
-      }
-    } catch {
-      // it is asked again as soon as the Runtime answers
-      return
-    }
-    isWanted.current = false
-    setHeard({ at: Date.now(), state })
-  }
-  const now = useRef(ask)
-  now.current = ask
-  useEffect(() => connection.onBack(() => void (isWanted.current && now.current())), [connection])
-  return { at: heard?.at ?? null, state: heard?.state ?? null, ask: () => void ask() }
-}
-
-/** The way back: to what the package or the settings file says, or away with one that a page has made. */
-function Away({ title, isOwn, onDone, onGoing, ...props }: SettingButtonProps & { title: string; isOwn: boolean; onDone(): void; onGoing?(is: boolean): void }) {
-  const { t } = useTexts()
-  const { setting } = props
-  if (setting.change === null || setting.value === null || setting.may === 'locked') return isOwn && setting.file !== null ? <p className="text-label text-secondary">{t('schedules.ofFile')}</p> : null
-  const kind = setting.file !== null ? 'toFile' : isOwn ? 'remove' : 'toPackage'
-  return (
-    <GoBack
-      {...props}
-      to={0}
-      words={{ label: t(`schedules.${kind}`), title: t(`schedules.${kind}.title`, { title }), confirm: t(`schedules.${kind}.now`), more: <p className="text-label">{t(`schedules.${kind}.more`)}</p>, said: '' }}
-      onOpen={() => onGoing?.(true)}
-      onClose={() => onGoing?.(false)}
-      onDone={onDone}
-    />
-  )
-}
 
 /** What the person is about to keep, in the words of the list. */
 function Summary({ draft, choices, lines, setting }: { draft: ScheduleDraft; choices: Choices; lines: readonly string[]; setting: Setting }) {
@@ -352,46 +319,6 @@ function Summary({ draft, choices, lines, setting }: { draft: ScheduleDraft; cho
         {setting.second !== 'never' && <li>{t('changes.rule.second')}</li>}
       </ul>
     </>
-  )
-}
-
-function WhichWorkflow({ choices: { workflows }, draft, error, set }: { choices: Choices; draft: ScheduleDraft; error: ReactNode; set(part: Partial<ScheduleDraft>): void }) {
-  const { t } = useTexts()
-  const byPackage = Map.groupBy(workflows, (one) => one.package)
-  const chosen = workflows.find((one) => `${one.package}/${one.workflow}` === draft.workflow)
-  const why = new Set(workflows.flatMap(({ whyNot }) => (whyNot ? [whyNot] : [])))
-  return (
-    <div>
-      <Field field="workflow" label={t('schedules.form.workflow')} hint={chosen?.description ? visible(chosen.description) : undefined} error={error}>
-        {(shared) => (
-          <select
-            {...shared}
-            value={draft.workflow}
-            onChange={(event) => {
-              const next = workflows.find((one) => `${one.package}/${one.workflow}` === event.target.value)
-              // the title of the workflow, as long as nobody has written another one. Its fields are others
-              set({ workflow: event.target.value, fields: {}, ...((draft.title.trim() === '' || draft.title === chosen?.title) && { title: next?.title ?? '' }) })
-            }}
-          >
-            <option value="">{t('schedules.form.workflow.choose')}</option>
-            {[...byPackage].map(([id, ones]) => (
-              <optgroup key={id} label={visible(ones[0]!.packageTitle)}>
-                {ones.map(({ workflow, title, whyNot }) => (
-                  <option key={workflow} value={`${id}/${workflow}`} disabled={whyNot !== null}>
-                    {visible(title)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        )}
-      </Field>
-      {why.size > 0 && (
-        <p className="mt-1 text-label text-secondary">
-          {[...why].map((one) => t(`schedules.form.whyNot.${one}`)).join(' ')}
-        </p>
-      )}
-    </div>
   )
 }
 

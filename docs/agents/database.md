@@ -81,6 +81,9 @@ An area is a part of the company with its own agents, people, connections and li
 | `asked_back` | What a business system [asked before it did the work](mcp.md#a-server-that-asks-back): its questions, with signs in place of what the area hides, the text that goes back to it, and which read came of the answers. The answers of people are in `questions` | The gateway | With the values of the case |
 | `triggers` | What [starts runs](starts.md): the starts of the active releases with their limits, and the next time of a schedule. Also what [the area says about a schedule](schedules.md) (`by_area`), the schedules that it has made, and who has paused one | Program, from the active release and the settings of the area | Always, because runs name them. One that the active release no longer has says since when |
 | `schedule_starts` | What became of each time of [a schedule](schedules.md): the run, or why there is none, and who pressed **Start now**. No content | Program | 400 days |
+| `event_secrets` | The secrets of [the addresses for events](event-addresses.md#the-secret), encrypted: who made or entered each, when it was used last, and until when it holds | Pages of the Console | Until it holds no longer: 24 hours after the next one, or when somebody ends it, and then up to an hour more |
+| `event_messages` | The [messages of events](event-addresses.md#what-arrived), encrypted, without headers that hold a key | Program | 14 days, or fewer when the address says so. One that began a run goes with the personal data of its case |
+| `event_arrivals` | What became of each event: its name and id, the answer, the reason, the run, and who took it again or sent it as an example. Of a name in which the area hides something, nothing | Program | 30 days |
 | `app_starts` | How far the Runtime has asked a [ready connection](starts.md#something-that-happens-in-a-ready-connection) for what starts a workflow, when it asks again, and why it cannot | Program | As long as the active release has the start |
 | `trigger_events` | The names that senders gave to their events and requests, with the run of each. Of a name in which the area hides something, a digest | Program | 30 days |
 | `starts` | What a run needs to begin: which start (none for a message of a conversation), in whose name, with which access key, since when it waits in line, and whether the engine has it | Program | Always, with the row of the run |
@@ -335,7 +338,7 @@ Two transactions that hold a row each, and then want the row of the other one, w
 2. The run (`runs`), and then what belongs to it: its steps, its waits, its events.
 3. The case (`cases`). A start is the exception: it takes the case first, and its run is new, so nobody else has it.
 4. The counters of limits (`limit_counters`), by their ids. Everybody who uses the limit waits for this row, so nothing comes after it but the end of the transaction.
-5. The area (`areas`), because each event of its record changes this row. Who has to decide alone about the people or the releases of an area takes it first instead, before every other row.
+5. The area (`areas`), because each event of its record changes this row. Who has to decide alone about the people or the releases of an area takes it first instead, before every other row. So does who changes what [starts runs](starts.md) (`triggers`): a release that becomes active, a setting of a schedule or of an address for events, a pause, a new secret.
 
 Who puts what went wrong into groups holds the groups first, by their names in small letters, and then the cases by their ids (`putInGroups`). Such a transaction takes none of the rows above either.
 

@@ -160,7 +160,7 @@ test('on a phone, the button of a dialog stays under the finger while it is sent
 
 test('each request of the Console that changes something has its button here', () => {
   // a search whose text is too long for an address, what a link is good for and an entry of a long list, which stand in no address, what a server offers, what became of an action, and whether a program of an agent comes out the same. mcp.e2e.ts, other-agents.e2e.ts, kept-values.e2e.ts, repeat.e2e.ts and calculate.e2e.ts break those answers
-  const CHANGES_NOTHING: readonly string[] = ['knowledge_bases.search', 'actions.look', 'pages.find', 'outside_page.look', 'kept.look', 'mcp_servers.look', 'mcp_servers.look_again', 'mcp_servers.for_package', 'other_agents.look', 'other_agents.look_again', 'other_agents.for_package', 'runs.program_again', 'schedules.look']
+  const CHANGES_NOTHING: readonly string[] = ['event_addresses.look', 'knowledge_bases.search', 'actions.look', 'pages.find', 'outside_page.look', 'kept.look', 'mcp_servers.look', 'mcp_servers.look_again', 'mcp_servers.for_package', 'other_agents.look', 'other_agents.look_again', 'other_agents.for_package', 'runs.program_again', 'schedules.look']
   // a file goes on by itself after each of these faults, without a press. start-with-file.e2e.ts and knowledge-base-files.e2e.ts break it at each place.
   // Where somebody is in a short tour is kept without a word, and nothing is lost when it is not: tours.e2e.ts
   const BY_ITSELF: readonly string[] = ['files.begin', 'files.go_on', 'files.drop', 'knowledge_bases.begin_file', 'knowledge_bases.go_on_with_file', 'knowledge_bases.drop_file', 'my_tours.keep']
