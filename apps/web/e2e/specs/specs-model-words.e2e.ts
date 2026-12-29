@@ -19,6 +19,7 @@ import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { createSettledWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { itemField, itemRow, itemRows } from './support/item-screen.ts'
 import { untilStored } from './support/spec-editor.ts'
@@ -437,8 +438,9 @@ test.describe('the choice where the work is', () => {
     const key = await make('Keep the basket for sixty days')
     const eddie = team.people[EDDIE]!.page
     const title = eddie.locator('[data-item-title]')
-    const noChoice = async (what: string) => {
-      const read = eddie.waitForResponse(answer => answer.url().endsWith('/model-words'))
+    /** The item says nothing of a model, once the page has read what the words mean, or that they are switched off. */
+    const noChoice = async (what: string, last: '/model-words' | '/flags' = '/model-words') => {
+      const read = eddie.waitForResponse(answer => answer.url().endsWith(last))
       await openShown(eddie, team, path(key), title)
       await read
       await expect(title, what).toBeVisible()
@@ -467,8 +469,11 @@ test.describe('the choice where the work is', () => {
     await setFlag('specs.model_words', '--deny-org', team.orgSlug)
     try {
       await expect.poll(async () => words().then(() => 'read', (error: { code?: string }) => error.code), { timeout: 30_000 }).toBe('feature_disabled')
-      team.people[EDDIE]!.consoleGuard.allow(/\/model-words$/)
-      await noChoice('the switch off')
+      // what is switched off is not asked for
+      let asked = 0
+      eddie.on('request', request => { if (request.url().endsWith('/model-words')) asked++ })
+      await noChoice('the switch off', '/flags')
+      await holds(() => asked, 0, 1000, 'the reads of what the words mean')
       expect((await client.call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} })).model).toBe('strong')
     } finally {
       await setFlag('specs.model_words', '--remove-deny-org', team.orgSlug)
