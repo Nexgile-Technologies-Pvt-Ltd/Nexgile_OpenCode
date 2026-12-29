@@ -180,6 +180,24 @@ test('on a phone, everything to press is large enough for a finger', async ({ be
   await context.close()
 })
 
+test('the pages stand in groups, and somebody with one kind of pages sees no heading', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  await page.goto(`${bench.address}/areas/finance/access`)
+  const pages = page.getByRole('navigation', { name: 'Pages' })
+  const group = (name: string) => pages.getByRole('list', { name, exact: true }).getByRole('link')
+  await expect(group('Work').first()).toHaveText('Overview')
+  await expect(group('Knowledge and files').filter({ hasText: 'Approved documents' })).toBeVisible()
+  await expect(group('Set up').last()).toHaveText('People and keys')
+  await expect(group('Set up').last()).toHaveAttribute('aria-current', 'page')
+  // the order for the keyboard is the one that the eye sees
+  const places = await pages.getByRole('link').evaluateAll((links) => links.map((link) => link.getBoundingClientRect().top))
+  expect(places).toEqual(places.toSorted((a, b) => a - b))
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+  await expect(page.getByRole('navigation', { name: 'Seiten' }).getByRole('list')).toHaveCount(3)
+  await expect(page.getByRole('navigation', { name: 'Seiten' }).getByRole('list', { name: 'Wissen und Dateien' })).toBeVisible()
+})
+
 test('in a narrow window the pages stand behind one button, so that a page begins at its top', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
   await page.setViewportSize({ width: 390, height: 844 })

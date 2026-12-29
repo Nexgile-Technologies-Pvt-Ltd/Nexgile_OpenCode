@@ -20,6 +20,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | --- | --- |
 | Nobody is signed in | A page with **Sign in**. After it, the person is at the address that they opened, such as that of a link in an email, also when the first try [took too long](runtime.md#signing-in) |
 | A mail program took the full stop or the bracket after a link into it, or a chat has added something behind the id | The entry opens all the same: an id is read without such signs, and in capital letters too. When a part of the address of a list is missing, the page says so |
+| Somebody may open pages of more than one kind | The list of pages has headings: **Work** for every day, **Knowledge and files** for what the agents know, **Set up** for what an administrator changes seldom. Whoever sees the pages of one kind only sees no heading |
 | The window is narrower than 768 pixels, as on a phone | The pages of the area stand behind the button **All pages**, beside the name of the page that is open. So each page begins at its top |
 | The person goes back to a list with the button of the browser | It is at the place where they were, and the keyboard is at the link through which they went |
 | The session ends while a page is open | A dialog. The person signs in in another tab, and the page goes on with what was written into it. When it is another person, it starts anew |

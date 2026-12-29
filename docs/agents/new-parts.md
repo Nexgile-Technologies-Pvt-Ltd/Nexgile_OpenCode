@@ -21,7 +21,7 @@ On a developer's machine: `bun run agents:dev --features=chat,files` switches bo
 | --- | --- |
 | A route of the Runtime | `feature: 'chat'` in its line of the table (`apps/agent-runtime/src/http/routes.ts`). While it is off, people of the area get 404 as at an address that was never there, and everybody else the same answer as always. The description of the API names the switch |
 | Anything else in the Runtime | `hasFeature(settings, area, 'chat')` of `apps/agent-runtime/src/features.ts`. Work in the background asks it for each area, and does nothing for one that has it off |
-| A page of the Console | `feature: 'chat'` in its line of `PAGES` (`apps/agent-console/src/pages/index.ts`). While it is off, the page is neither in the navigation nor behind its address. A part of a page looks at `area.features` |
+| A page of the Console | `feature: 'chat'` in its line of `PAGES` (`apps/agent-console/src/pages/index.ts`). Its `group` says under which heading of the menu it stands, and it stands beside the other pages of that group. While it is off, the page is neither in the navigation nor behind its address. A part of a page looks at `area.features` |
 | A package that needs the part | The Runtime says at the installation which switch is missing, by its name, and does not activate the release |
 | A new name | `AREA_FEATURES` in `apps/agent-runtime/src/features.ts`, its line in the table of [runtime.md](runtime.md#new-parts-of-an-area), and its words in `apps/agent-console/src/pages/Overview.tsx` |
 
