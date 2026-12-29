@@ -113,15 +113,27 @@ export function useMoves(client: SpecsClient, orgId: string, onMoved: () => void
   return { saving, result, move, decline, undo, dismiss }
 }
 
+/** Time to read it and to press Undo. Whoever is at it, with the pointer or the keyboard, has as much again. */
+const STANDS_FOR_MS = 10_000
+
 /** What became of a move, at the lower edge of the page: the list above it stays where it is, ready for the next one. */
 export function MoveNotice({ moves }: { moves: Moves }) {
   const { t } = useTranslation()
-  const { result } = moves
+  const { result, dismiss } = moves
   const place = useRef<HTMLDivElement>(null)
   // the row that was moved is gone, and the focus with it
   useEffect(() => {
     if (result && isFocusLost()) place.current?.focus({ preventScroll: true })
   }, [result])
+  // what went well stands over the page for a while only; what did not go stays until somebody has read it
+  const isFine = result !== null && result.conflicts + result.failed === 0
+  useEffect(() => {
+    if (!isFine) return
+    const timer = setInterval(() => {
+      if (!place.current?.matches(':hover, :focus-visible, :has(:focus-visible)')) dismiss()
+    }, STANDS_FOR_MS)
+    return () => clearInterval(timer)
+  }, [isFine, result, dismiss])
   if (!result) return null
   const { moved, conflicts, failed, to, what } = result
   const parts = [

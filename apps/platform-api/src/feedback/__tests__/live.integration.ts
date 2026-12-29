@@ -325,7 +325,8 @@ describe('send, fix, release, message, new report, back again', () => {
     expect(first).toMatchObject({ status: 'shipped', liveSince: new Date(releasedAt).toISOString(), cameBack: false })
     expect(first.live).toMatchObject({ now: { since: new Date(releasedAt).toISOString(), source: 'release', version: '4.12', by: null }, back: null, told: null, tell: { emails: 4, members: 0, more: 0, silent: 2, tickets: [], goesOutAt: null } })
     const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(releasedAt)
-    expect(first.live.tell!.draft).toEqual({ subject: 'Fixed: The basket is empty', words: `You told us about this: The basket is empty.\n\nIt is fixed since ${day}, with version 4.12. Thank you for telling us.` })
+    const [orgRow] = await w.t.admin<{ name: string }[]>`select name from organizations where id = ${A}`
+    expect(first.live.tell!.draft).toEqual({ subject: 'Fixed: The basket is empty', words: `You told us about this: The basket is empty.\n\nIt is fixed since ${day}, with version 4.12. Thank you for telling us.\n\n${orgRow!.name}` })
     // the person who looks after the theme hears that a message waits, once, and nobody else
     expect((await noticesOf('specs.theme_live.ready')).filter((n) => n.payload.projectId === p.id)).toEqual([{ userId: P.second.userId, payload: { projectId: p.id, projectKey: p.key, themeKey: t.key, people: 4, byItself: false } }])
     expect(await mail()).toEqual([])
@@ -351,7 +352,10 @@ describe('send, fix, release, message, new report, back again', () => {
     await release(p, '4.13')
     await after()
     expect(await mail()).toEqual([])
-    expect(provider.messages.filter((x) => x.headers['X-Nexgile-Notification'] === 'feedback.live')).toHaveLength(4)
+    const sent = provider.messages.filter((x) => x.headers['X-Nexgile-Notification'] === 'feedback.live')
+    expect(sent).toHaveLength(4)
+    // they know the organisation that they wrote to, and nobody of the name of this product
+    expect([...new Set(sent.map((x) => x.from))]).toEqual([`"${orgRow!.name} via Nexgile" <no-reply@nexgile.example>`])
 
     // a report from the version before: an update solves it, and the theme stays live
     w.clock.now += 2 * DAY

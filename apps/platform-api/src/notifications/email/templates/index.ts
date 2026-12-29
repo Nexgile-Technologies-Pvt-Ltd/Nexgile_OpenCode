@@ -6,6 +6,7 @@
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
@@ -1153,7 +1154,10 @@ function feedbackLiveEmail(data: NotificationPayload<'specs.feedback.live'>, ctx
 /** FDB-3: to somebody outside who wrote and agreed that the team may write back: the words of the person who sent it, and one way to be forgotten. */
 function toldEmail(data: NotificationPayload<'feedback.live'>, ctx: RenderContext): EmailBody {
   const subject: Msg = { key: `${P}.feedback.live.subject`, params: { subject: data.subject } }
+  // somebody who wrote to a shop knows the shop, and nobody of the name of this product
+  const orgName = ctx.personal ? null : sayableName(ctx.orgName)
   return {
+    ...(orgName ? { from: { key: `${P}.feedback.live.from`, params: { orgName, product: ctx.product || 'Nexgile' } } } : {}),
     subject,
     heading: subject,
     paragraphs: data.words

@@ -4,7 +4,7 @@
  * `liveDraft` is what the page puts into the message for the person who sends it. It is made from the theme's title and the
  * date by a rule, without a model, and a person reads it before it goes out, so it may name the theme. `plainLiveDraft` is
  * what goes out by itself where a project allows that: nobody reads it before, so it names nothing that is the team's own (no
- * title, no name of a release, only a version's number). Neither ever repeats what somebody wrote: the address on a message
+ * title, no name of a release, only a version's number) besides who writes. Neither ever repeats what somebody wrote: the address on a message
  * was typed by its sender, and nobody checked that it is theirs. Pure and browser-safe.
  */
 import { withoutContactData } from './contact-data.ts';
@@ -60,12 +60,20 @@ export interface LiveMessageAbout {
   since: number;
   /** The name of the release, or the version somebody named. */
   version: string | null;
+  /** Who writes: the name of the organisation, as those outside know it. It stands under the message. */
+  from?: string | null | undefined;
   now: number;
 }
 
-const thanks = (is: string, m: Pick<LiveMessageAbout, 'since' | 'version' | 'now'>): string => {
-  const version = publicVersion(m.version);
-  return `${is} since ${liveDay(m.since, m.now)}${version ? `, with version ${version}` : ''}. Thank you for telling us.`;
+/** A name for people outside: an address in it is left out like everywhere in the message. */
+export const sayableName = (name: string | null | undefined): string | null => {
+  const said = name ? sayable(name) : null;
+  return said === null ? null : cut(said, 80);
+};
+
+const thanks = (is: string, m: Pick<LiveMessageAbout, 'since' | 'version' | 'from' | 'now'>): string => {
+  const [version, from] = [publicVersion(m.version), sayableName(m.from)];
+  return `${is} since ${liveDay(m.since, m.now)}${version ? `, with version ${version}` : ''}. Thank you for telling us.${from ? `\n\n${from}` : ''}`;
 };
 
 /** What the page puts into the message. */

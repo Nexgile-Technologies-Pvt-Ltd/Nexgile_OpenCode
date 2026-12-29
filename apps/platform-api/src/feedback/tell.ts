@@ -183,7 +183,9 @@ export async function kindOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'type'
 /** What the message starts with: what was sent before, else the rule's words; those that go out by themselves name nothing of the team's. */
 export async function draftOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'type' | 'title'>, life: LifeRow, now: number, plain: boolean): Promise<LiveDraft> {
   if (life.subject !== null && life.words !== null) return { subject: life.subject, words: life.words }
-  const about = { title: theme.title, kind: await kindOfTheme(tx, theme), since: new Date(life.liveAt).getTime(), version: life.version, now }
+  // a person's own space has no name that somebody outside knows
+  const [org] = await tx.named('feedback.tell_org')<{ name: string | null }>`select case when not personal then name end as name from organizations where id = ${tx.orgId}`
+  const about = { title: theme.title, kind: await kindOfTheme(tx, theme), since: new Date(life.liveAt).getTime(), version: life.version, from: org?.name, now }
   return plain ? plainLiveDraft(about) : liveDraft(about)
 }
 

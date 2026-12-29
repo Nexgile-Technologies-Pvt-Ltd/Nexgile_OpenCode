@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createCapturingLogger } from '../../../observability/logger.ts'
-import { EmailPermanentError, EmailTransientError, errorText, scrubAddresses, type EmailMessage } from '../provider.ts'
+import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, scrubAddresses, type EmailMessage } from '../provider.ts'
 import { createLogProvider, mimeText } from '../providers/log.ts'
 import { MemoryEmailProvider } from '../providers/memory.ts'
 import { createSmtpProvider, domainOf, smtpError } from '../providers/smtp.ts'
@@ -25,6 +25,33 @@ const signal = () => AbortSignal.timeout(5000)
 const cleanups: Array<() => void> = []
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.()
+})
+
+describe('another name before the same address', () => {
+  test('keeps the address, whatever stood before it', () => {
+    for (const [from, product] of [['Nexgile Staging <no-reply@nexgile.example>', 'Nexgile Staging'], ['"Nexgile, Inc." <no-reply@nexgile.example>', 'Nexgile, Inc.'], ['no-reply@nexgile.example', undefined], ['<no-reply@nexgile.example>', undefined]] as const) {
+      expect(nameOf(from)).toBe(product)
+      expect(fromNamed(from, 'Rain & Lamps')).toBe('"Rain & Lamps" <no-reply@nexgile.example>')
+    }
+  })
+
+  test('a name cannot end the quotation, add an address or begin another header', async () => {
+    const bad = 'Rain" <evil@evil.test>, \r\nBcc: x@evil.test\\\u202e'
+    const from = fromNamed('Nexgile <no-reply@nexgile.example>', bad)
+    expect(from).toBe('"Rain evil@evil.test , Bcc: x@evil.test" <no-reply@nexgile.example>')
+    const smtp = startFakeSmtp()
+    const p = createSmtpProvider({ url: smtp.url, requireTls: false })
+    cleanups.push(() => smtp.stop(), () => void p.close?.())
+    await p.send(msg({ from }), signal())
+    await p.send(msg({ from: fromNamed('Nexgile <no-reply@nexgile.example>', 'Müller & Söhne, Köln'), idempotencyKey: '0195d8a4-6c1e-7a00-8000-0000000000f2' }), signal())
+    expect(smtp.messages.map((m) => m.from)).toEqual(['no-reply@nexgile.example', 'no-reply@nexgile.example'])
+    expect(smtp.messages[0]!.data.split('\r\n\r\n')[0]).not.toMatch(/^Bcc:/m)
+  })
+
+  test('what is no address stays as it is, and so does one without another name', () => {
+    expect(fromNamed('', 'Rain')).toBe('')
+    expect(fromNamed('Nexgile <a@nexgile.example>', ' "\u202e ')).toBe('Nexgile <a@nexgile.example>')
+  })
 })
 
 describe('log provider', () => {

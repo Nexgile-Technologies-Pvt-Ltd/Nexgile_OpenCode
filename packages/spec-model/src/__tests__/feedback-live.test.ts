@@ -30,6 +30,16 @@ describe('the message', () => {
     });
   });
 
+  test('says who writes, unless the name is an address or nothing', () => {
+    const end = (from: string | null | undefined) => [liveDraft(about({ from })), plainLiveDraft(about({ from }))].map(({ words }) => words.split('Thank you for telling us.')[1]);
+    expect(end('Rain & Lamps')).toEqual(['\n\nRain & Lamps', '\n\nRain & Lamps']);
+    expect(end(' Rain\u202e &\r\nLamps. ')).toEqual(['\n\nRain & Lamps', '\n\nRain & Lamps']);
+    for (const from of [undefined, null, '', ' ', 'https://rain.example', 'shop.de', 'ada@shop.test', 'Call 030 1234 5678']) expect(end(from), String(from)).toEqual(['', '']);
+    const long = liveDraft(about({ from: '😀'.repeat(200) })).words;
+    expect([...long.split('\n\n').at(-1)!]).toHaveLength(80);
+    expect(long.isWellFormed()).toBe(true);
+  });
+
   test('that goes out by itself names neither the theme nor the release', () => {
     const all = (['bug', 'wish', null] as const).map((kind) => {
       const draft = plainLiveDraft({ kind, since: at('2026-12-30T08:00:00Z'), version: 'Falcon, with thanks to Olivia (4.12)', now: NOW });

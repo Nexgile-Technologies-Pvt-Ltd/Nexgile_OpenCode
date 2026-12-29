@@ -287,6 +287,9 @@ get it: **Send to 6 people**.
   address for nothing else. Who did not is counted ("2 people hear nothing") and not written to. An address gets at most three such emails a day.
 - **Members** who wrote are told in Nexgile. You are not told what you send yourself.
 - **Who wrote through a ticket** is listed with the ticket: a person answers there.
+- **It comes from you**: the email has your organisation's name at the top and as its sender ("Rain & Lamps via Nexgile"), since the people who
+  wrote to you do not know Nexgile. The draft thanks them in that name too, and above it stands who they will read it is from. A name that looks
+  like an address or a telephone number is left out.
 - The message holds no web address and no email address: whoever does not expect a link takes it for a fraud. It says why it came, and
   has one link for whoever wants to hear no more. That link takes their name and address from everything they sent to your organisation.
 - What becomes of the emails stands there until they are out: on their way, refused for now and tried again, or not delivered.

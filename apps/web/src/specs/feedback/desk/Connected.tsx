@@ -70,7 +70,7 @@ export function WhenLive({ theme, now, onMark }: { theme: Pick<ThemeDetail, 'liv
     return (
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary" data-desk-when-live="">
         <span>{t('specs.feedback.desk.connected.whenLive')}</span>
-        {onMark && <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={onMark} data-desk-mark="">{t('specs.feedback.desk.connected.markLive')}</button>}
+        {onMark && <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={onMark} data-desk-mark="">{t('specs.feedback.desk.live.mark.title')}</button>}
       </p>
     )
   }

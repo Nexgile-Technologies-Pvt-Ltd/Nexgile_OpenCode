@@ -35,7 +35,7 @@ import { partMayReceive } from '../parts.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
 import { INVITATION_EMAILS_PER_DAY, invitationEmailsSent, isInvitationEmail } from './invitation-limit.ts'
-import { EmailPermanentError, EmailTransientError, errorText, type EmailProvider } from './provider.ts'
+import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, type EmailProvider } from './provider.ts'
 import { suppressionOf, suppressIn } from './suppressions.ts'
 import { TemplateLinkError } from './templates/html.ts'
 import { renderDigest, renderEmail, type DigestItem } from './templates/index.ts'
@@ -140,6 +140,7 @@ export function retryDelayMs(attempt: number, retryAfterSeconds?: number): numbe
 export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendSummary> } {
   const limits: EmailLimits = { ...EMAIL_LIMITS, ...o.limits }
   const t = emailTranslator()
+  const product = nameOf(o.from)
 
   const system = <T>(name: string, fn: (tx: Tx) => Promise<T>) => o.db.system('email.send', fn, { name })
 
@@ -442,6 +443,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         orgName: org.name,
         orgSlug: org.slug,
         personal: org.personal,
+        ...(product ? { product } : {}),
         // a guest's email names no spec and no project of an organisation that is not theirs
         detail: leaderCheck.guest ? 'minimal' : org.detail,
         guest: leaderCheck.guest,
@@ -465,7 +467,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       const { providerMessageId } = await o.provider.send(
         {
           to: row.to_address,
-          from: o.from,
+          from: email.from ? fromNamed(o.from, email.from) : o.from,
           ...(o.replyTo ? { replyTo: o.replyTo } : {}),
           subject: email.subject,
           text: email.text,

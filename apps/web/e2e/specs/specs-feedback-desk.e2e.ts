@@ -370,7 +370,7 @@ test('FDB-2: what changes while the page is open: a message arrives, the item is
 })
 
 test('FDB-2: messages are dragged onto a theme, moved with the menu, several at once, declined and taken out, each with Undo; one that somebody changed meanwhile stays', async ({ browser, specsTeam }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(280_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const d = await deskOf(team, 'DSM', { [EDITOR]: 'editor' })
   const { orgId } = team
@@ -398,8 +398,11 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(notice(page)).toHaveText(en('specs.feedback.desk.move.undone_one', { count: 1 }))
   await expect(newLine(page, first!.key)).toBeVisible()
   expect(await stored(first!)).toEqual([null, 'new'])
-  await page.locator('[data-desk-dismiss]').click()
-  await expect(notice(page)).toHaveCount(0)
+  // it goes by itself, but not from under the pointer
+  await notice(page).hover()
+  await holds(() => notice(page).count(), 1, 12_000, 'the notice under the pointer')
+  await themeLine(page, pay.key).hover()
+  await expect(notice(page)).toHaveCount(0, { timeout: 12_000 })
 
   // let go beside every theme: nothing happens
   const line = (await newLine(page, first!.key).boundingBox())!
@@ -457,6 +460,9 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await page.locator('[data-desk-move-give]').click()
   await expect(notice(page)).toContainText(en('specs.feedback.desk.move.conflicts_one', { count: 1 }))
   await expect(notice(page)).toHaveAttribute('data-desk-moved', '1')
+  await holds(() => notice(page).count(), 1, 12_000, 'the notice that one was not moved')
+  await page.locator('[data-desk-dismiss]').click()
+  await expect(notice(page)).toHaveCount(0)
   const made = (await d.client.call('specs.themes.list', { params: { orgId, projectId: d.projectId }, query: {} })).items.find((t) => t.title === 'Other ways to pay')!
   expect(await stored(first!)).toEqual([made.key, 'triaged'])
   expect(await stored(second!)).toEqual([null, 'triaged'])

@@ -346,7 +346,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
       </div>
       {theme.live.back && <CameBackBox back={theme.live.back} orgSlug={org.slug} projectKey={project.key} now={now} />}
       {theme.live.now ? (
-        <LiveBox orgSlug={org.slug} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} busy={live.busy} problem={live.problem} onSend={live.send} onHold={live.hold} />
+        <LiveBox orgSlug={org.slug} from={org.personal ? null : org.name} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} busy={live.busy} problem={live.problem} onSend={live.send} onHold={live.hold} />
       ) : (
         <>
           {!isMarking && <FeedbackProblemNotice problem={live.problem} />}

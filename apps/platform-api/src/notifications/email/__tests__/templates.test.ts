@@ -598,6 +598,12 @@ describe('organisation detail', () => {
     expect(mail.text).toContain(`Hello,\n\nit is <i>fixed</i>.\n\nThank you.\n\n-- \nYou get this one email because you wrote to ${SAMPLE_ORG.name} on 2 December 2026 and agreed that they may write back.`)
     expect(mail.text).toContain(`Do not write to me again, and delete my address: ${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget`)
     expect(mail.html.match(/href="[^"]*"/g)).toEqual([`href="${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget"`])
+    // it comes from the organisation, as they know nobody of the name of this product; every other email keeps its sender
+    const from = (more: Partial<RenderContext>) => renderEmail('feedback.live', data, { ...ctx, ...more }).from
+    expect([from({}), from({ product: 'Nexgile Staging' })]).toEqual([`${SAMPLE_ORG.name} via Nexgile`, `${SAMPLE_ORG.name} via Nexgile Staging`])
+    expect(renderEmail('feedback.live', data, { ...ctx, orgName: '<b>Rain</b> & Lamps' }).html).toContain('&lt;b&gt;Rain&lt;/b&gt; &amp; Lamps via Nexgile</p>')
+    for (const none of [{ personal: true }, { orgName: 'https://rain.example' }]) expect(from(none)).toBeUndefined()
+    expect(renderEmail('specs.feedback.live', SAMPLE_PAYLOADS['specs.feedback.live'], ctx).from).toBeUndefined()
     // in a personal space it names no organisation
     const own = renderEmail('feedback.live', data, { ...ctx, personal: true })
     expect(own.text).toContain('because you wrote to us on 2 December 2026')
