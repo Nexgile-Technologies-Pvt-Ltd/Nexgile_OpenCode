@@ -439,6 +439,12 @@ describe('the answers side by side', () => {
     const found = async () => ((await w.t.admin`select text from spec_search_chunks where object_id = ${pointId}`) as Array<{ text: string }>)[0]!.text
     expect(await found()).toContain('Dispatch Person (Dispatch)')
     const texts = async () => ((await w.t.admin`select o.note, e.body from open_points o join open_point_events e on e.point_id = o.id where o.project_id = ${p.id} and e.event = 'comment'`) as Array<{ note: string; body: string }>)[0]!
+    // the history keeps the note as it was before somebody added to it
+    const address = `/api/v1/orgs/${A}/spec-projects/${p.id}/open-points/${(await points(p))[0]!.number}`
+    const made = OpenPointDetail.parse(ok(await call(P.ed, 'GET', address))).point
+    ok(await call(P.ed, 'PATCH', address, { note: `${made.note}\nWe ask the shop.`, updatedAt: made.updatedAt }))
+    const kept = async () => ((await w.t.admin`select e.body from open_point_events e join open_points o on o.id = e.point_id where o.project_id = ${p.id} and e.event = 'edited'`) as Array<{ body: string }>).map((e) => e.body).join()
+    expect(await kept()).toContain('Dispatch Person (Dispatch)')
     const was = await texts()
     expect(await forgetAnswerer(w.t.db, Bun.randomUUIDv7())).toBe(0)
     expect(await texts()).toEqual(was)
@@ -446,6 +452,8 @@ describe('the answers side by side', () => {
     const gone = (text: string) => text.replaceAll('Dispatch Person (Dispatch)', 'Someone who has left (Dispatch)')
     expect(await texts()).toEqual({ note: gone(was.note), body: gone(was.body) })
     expect(gone(was.body)).not.toBe(was.body)
+    expect(await kept()).not.toContain('Dispatch Person')
+    expect(await kept()).toContain('Someone who has left (Dispatch)')
     expect(await found()).not.toContain('Dispatch Person')
     expect(await found()).toContain('Sales Person (Sales)')
     expect(await forgetAnswerer(w.t.db, people[0]!.userId)).toBe(0)

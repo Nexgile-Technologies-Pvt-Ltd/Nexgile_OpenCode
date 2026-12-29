@@ -22,6 +22,11 @@ describe('the note of a disagreement without the name of somebody whose account 
     for (const name of ['Beck, Ben', 'Dr: Beck', '$& (Ben) [x]*', '贝克', '👩‍💻']) expect(noteWithoutName(`Anna, ${name}: ${wrong}\n${name}: ${right}`, name)).toBe(`Anna, Someone who has left: ${wrong}\nSomeone who has left: ${right}`)
   })
 
+  test('a line that ends in the middle, because the note was too long', () => {
+    for (const end of ['', 'the', 'the rule is right as it is', 'it is not right, this is', 'it is not right, this is: Three da', 'it is not right. What is, they']) expect(noteWithoutName(`Anna Arndt: ${right}\nBen Beck: ${end}…`, 'Ben Beck')).toBe(`Anna Arndt: ${right}\nSomeone who has left: ${end}…`)
+    for (const line of ['Ben Beck: he knows…', 'Ben Beck…', 'Please ask Ben Beck: the…', ': the…']) expect(noteWithoutName(line, 'Ben Beck')).toBe(line)
+  })
+
   test('a note that is full stays within its length', () => {
     const lines = Array.from({ length: 11 }, () => `Bo: it is not right, this is: ${'😀'.repeat(330)}`).join('\n')
     const without = noteWithoutName(lines, 'Bo')

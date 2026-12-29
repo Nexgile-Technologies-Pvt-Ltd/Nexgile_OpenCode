@@ -1,7 +1,8 @@
 /**
  * Answers to questions and personal data (OPS-07, QAL-1). An answer (`question_asks`) goes with the person who was asked, by an id. What is made
  * of the answers says in words who said what (settle.ts, who.ts): the note of an open point or a comment on it ("Ada Byron (Dispatch): until it is
- * sent"), and the source of a requirement ("… 14 days (Ada Byron (Dispatch))"); of somebody without a name it has the email address.
+ * sent"), what was kept of the note when somebody edited the point, and the source of a requirement ("… 14 days (Ada Byron (Dispatch))"); of
+ * somebody without a name it has the email address.
  *
  * When an account is deleted, the step `question_sets.person` writes "Someone who has left (Dispatch)" there. What they said stays. It looks only
  * at what was made of the questions that this person was asked, so nobody of the same name loses theirs; where two people of one name were asked
@@ -83,7 +84,7 @@ export async function forgetAnswerer(db: Db, userId: string): Promise<number> {
           changed += 1
         }
         const comments = await tx.named('specs.question_sets.comments_naming')<{ id: string; body: string }>`
-          select id, body from open_point_events where org_id = ${orgId} and project_id = ${projectId} and event = 'comment' and body is not null
+          select id, body from open_point_events where org_id = ${orgId} and project_id = ${projectId} and event in ('comment', 'edited') and body is not null
             and exists (select 1 from jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') n where position(n in open_point_events.body) > 0) order by id for update`
         for (const c of comments) {
           const body = without(c.body, c.body)

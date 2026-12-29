@@ -97,15 +97,26 @@ function pointOf(rule: LockedRule, verdict: Verdict, confirmedBy: string | null)
 
 /** What a line of such a note says after the names: whatever else a person wrote there since stays as it is. */
 const WHO_SAID = /^(.+?)(: (?:the rule is right as it is\.|it is not right, this is: .*|it is not right\. What is, they did not say\.))$/su
+const SAID = ['the rule is right as it is.', 'it is not right, this is: ', 'it is not right. What is, they did not say.']
+
+/** The names in front of such a line and what follows them; also of the last line of a note that was too long, which ends in the middle. */
+function whoSaid(line: string): [string, string] | null {
+  const said = WHO_SAID.exec(line)
+  if (said) return [said[1]!, said[2]!]
+  if (!line.endsWith('…')) return null
+  const at = line.lastIndexOf(': ')
+  const begun = line.slice(at + 2, -1)
+  return at > 0 && SAID.some((s) => s.startsWith(begun)) ? [line.slice(0, at), line.slice(at)] : null
+}
 
 /** The note of a disagreement without the name of somebody whose account is deleted; the same note when it does not name them. */
 export function noteWithoutName(note: string, name: string): string {
   if (name === '' || !note.includes(name)) return note
   const lines = note.split('\n').map((line) => {
-    const said = WHO_SAID.exec(line)
+    const said = whoSaid(line)
     if (!said) return line
-    const who = `, ${said[1]!}, `.replaceAll(`, ${name}, `, `, ${LEFT}, `).slice(2, -2)
-    return `${who}${said[2]!}`
+    const who = `, ${said[0]}, `.replaceAll(`, ${name}, `, `, ${LEFT}, `).slice(2, -2)
+    return `${who}${said[1]}`
   })
   return cut(lines.join('\n'), OPEN_POINT_LIMITS.noteChars)
 }
