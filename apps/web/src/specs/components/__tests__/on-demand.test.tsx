@@ -1,6 +1,6 @@
-/** Code that a page does without at first (`../on-demand.tsx`): asked for once, tried again after a failure, not fetched ahead on a slow line. */
+/** Code that a page does without at first (`../on-demand.tsx`): asked for once, tried again after a failure. */
 import { describe, expect, test } from 'bun:test'
-import { isSlowLine, OnItsWay, partCode } from '../on-demand'
+import { OnItsWay, partCode } from '../on-demand'
 import { en, render, textOf } from '../../__tests__/fixtures'
 
 const gone = () => new TypeError('Failed to fetch dynamically imported module: https://app.example.test/assets/Part-1.js')
@@ -27,11 +27,6 @@ describe('partCode', () => {
     expect(await part.fetch()).toBe('the part')
     expect(asked).toBe(2)
   })
-})
-
-test('a slow line is what the browser says is one, or where somebody saves data', () => {
-  expect([undefined, {}, { effectiveType: '4g' }, { effectiveType: '4g', saveData: false }].map((line) => isSlowLine(line ?? {}))).toEqual([false, false, false, false])
-  expect([{ effectiveType: '3g' }, { effectiveType: '2g' }, { effectiveType: 'slow-2g' }, { effectiveType: '4g', saveData: true }].map((line) => isSlowLine(line))).toEqual([true, true, true, true])
 })
 
 describe('what stands there until then', () => {

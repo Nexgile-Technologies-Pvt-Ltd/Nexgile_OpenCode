@@ -12,6 +12,7 @@ import { orgSlugOfPath, productAreaOf, type ProductArea } from './product-area'
 import { currentPath, matchPattern, navigateShell, useShellPath, useShellSearch, workspaceReturnUrl } from './router'
 import { warmProduct } from './routes'
 import { useKnownSession, type Membership, type SessionSnapshot } from './session'
+import { isSlowLine } from './slow-line'
 
 export function ProductNav() {
   const target = productNavTarget(useShellPath(), useKnownSession())
@@ -29,7 +30,7 @@ export function productNavTarget(path: string, snap: SessionSnapshot): { org: Me
   return org ? { org, userId: snap.session.user.id, area: productAreaOf(path) } : null
 }
 
-/** The page that the person opened comes first. */
+/** The page that the person opened comes first. On a slow line it is not there after this, and all of it is for the page. */
 const WARM_AFTER_MS = 2_000
 
 function ProductNavFor({ org, area, userId }: { org: Membership; area: ProductArea | null; userId: string }) {
@@ -47,6 +48,7 @@ function ProductNavFor({ org, area, userId }: { org: Membership; area: ProductAr
     let idle = 0
     // Not at once: while a page waits for its first answer the browser is idle too, and the code and words of the other areas made that page late
     const later = setTimeout(() => {
+      if (isSlowLine()) return
       idle = window.requestIdleCallback(() => {
         if (area !== 'agents') warmProduct('agents')
         if (area !== 'specs' && specsOn) warmProduct('specs')

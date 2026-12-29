@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { loadAgain, newBuild } from '../../shell/new-build'
+import { isSlowLine } from '../../shell/slow-line'
 import type { SpecsProblem } from '../specs-errors'
 import { SkeletonRows, SpecsProblemNotice } from './parts'
 
@@ -75,16 +76,6 @@ export function OnItsWay({ part: { problem, again }, rows = 3 }: { part: Pick<On
     )
   }
   return <SkeletonRows rows={rows} />
-}
-
-interface Line {
-  saveData?: boolean
-  /** `slow-2g`, `2g`, `3g` or `4g`, as the browser measured it. Firefox and Safari do not say. */
-  effectiveType?: string
-}
-
-export function isSlowLine(line: Line | undefined = (navigator as { connection?: Line }).connection): boolean {
-  return line?.saveData === true || /[23]g$/.test(line?.effectiveType ?? '')
 }
 
 /** So long after the page: what the page itself asks for goes first. */
