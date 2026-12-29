@@ -5,7 +5,8 @@
  */
 import type { StudioTry, StudioTryChat } from '@nexgile/platform-client'
 import type { StudioClient } from '../../home-store'
-import { isForGood, TryStore, type SeenTry, type TryStoreDeps } from '../try-store'
+import type { SeenTry } from '../seen'
+import { isForGood, TryStore, type TryStoreDeps } from '../try-store'
 import { isOpenTry, type SeenAnswer, type SeenChat, type SeenTurn } from './talk'
 
 export interface ChatSnapshot {

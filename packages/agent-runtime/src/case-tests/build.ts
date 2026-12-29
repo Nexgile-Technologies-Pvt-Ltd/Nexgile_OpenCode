@@ -156,6 +156,7 @@ class Builder {
   private readonly ids: ReadonlySet<string>
   private readonly clock: TestClock
   private readonly heard: readonly Heard[]
+  private readonly came: ReadonlyMap<SeenAsk, Came>
 
   constructor(
     private readonly pkg: AgentPackage,
@@ -165,7 +166,8 @@ class Builder {
     for (const { workflow } of seen.runs) if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void this.steps.set(`${workflow}\n${step.id}`, step))
     this.ids = new Set(seen.runs.map(({ id }) => id))
     this.heard = this.hear()
-    this.clock = new TestClock(seen.runs, this.heard)
+    this.came = cameOf(seen.runs)
+    this.clock = new TestClock(seen.runs, this.heard, this.came)
   }
 
   build(): BuiltCase | { problem: NoTestOf } {
@@ -375,14 +377,14 @@ class Builder {
   // ── the people ────────────────────────────────────────────────────────────
 
   private answers(): Array<Both<'answers'>> {
-    const asks = this.seen.runs.flatMap(({ asks, place }) => asks.map((ask) => ({ ...ask, place: `${place}${ask.requestKey}`, step: ask.requestKey.split('/')[0]! }))).filter(({ end }) => end !== 'withdrawn')
+    const asks = this.seen.runs.flatMap(({ asks, place }) => asks.map((ask) => ({ ...ask, place: `${place}${ask.requestKey}`, step: ask.requestKey.split('/')[0]!, came: this.came.get(ask)! }))).filter(({ came }) => came !== 'nothing')
     const compare = byPlace(this.pkg.workflows, this.seen.runs[0].workflow)
     // a person answers what waits side by side in any order, and a test does it in the order of the list
     const inOrder = new Map([...Map.groupBy(asks, ({ step }) => step)].map(([step, ofStep]) => [step, sideBySide(ofStep, (a, b) => compare(a.place, b.place)).values()]))
     return asks.sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime()).flatMap(({ step }) => this.saidTo(inOrder.get(step)!.next().value!, step))
   }
 
-  private saidTo(ask: SeenAsk, step: string): Array<Both<'answers'>> {
+  private saidTo(ask: SeenAsk & { came: Came }, step: string): Array<Both<'answers'>> {
     const role = (id: string | null): Pick<Answer, 'by'> => (id === null ? {} : { by: `role:${id.replace(/^role:/, '')}` })
     const none = (id: string | null) => ({ shape: { step, ...role(id), answer: 'none' as const }, data: {} })
     if (ask.end === 'over') return [none(ask.role), ...(ask.standIn !== null && ask.standInAskedAt ? [none(ask.standIn)] : [])]
@@ -398,6 +400,8 @@ class Builder {
       const reason = `${one.reason ?? ''}${wanted}`.trim().slice(0, PACKAGE_LIMITS.reason)
       out.push({ shape, data: { ...(ask.kind === 'question' && { value: this.withFiles(ask.answer ?? {}) }), ...(reason !== '' && { reason }) } })
     }
+    // the time of the run was over first
+    if (ask.came === 'in_vain') out.push(none(ask.role), ...(ask.standIn !== null && ask.standInAskedAt ? [none(ask.standIn)] : []))
     return out
   }
 
@@ -546,6 +550,26 @@ function sideBySide<T extends Pick<SeenAsk, 'askedAt' | 'endedAt'>>(asks: readon
   return [...[first, ...others.filter(isBeside)].sort(compare), ...sideBySide(others.filter((one) => !isBeside(one)), compare)]
 }
 
+/** What came of a question: an answer, nothing until some time was over, or nothing that a test comes to. */
+type Came = 'answer' | 'in_vain' | 'nothing'
+
+/**
+ * A question that was taken back counts too when the run stood still for it: until its whole time was over, or until something else came that it waited
+ * for. A test stands still there as well, and says that nobody answers. What was taken back without a halt, or was asked once more because it had
+ * changed, nobody had to answer.
+ */
+function cameOf(runs: readonly SeenRun[]): Map<SeenAsk, Came> {
+  const ends = runs.flatMap(({ asks, steps }) => [...asks.filter(({ end }) => end !== 'withdrawn'), ...steps.filter(({ kind }) => kind === 'wait')].map(({ endedAt }) => endedAt))
+  const came = (run: SeenRun, ask: SeenAsk): Came => {
+    if (ask.end !== 'withdrawn') return ask.end === 'over' ? 'in_vain' : 'answer'
+    if (run.asks.some((other) => other !== ask && other.requestKey === ask.requestKey && other.askedAt >= ask.askedAt)) return 'nothing'
+    if (ask.said.filter(({ answer }) => answer === 'yes').length >= (ask.peopleNeeded ?? Infinity)) return 'answer'
+    const wasStill = [...ends, ...(run.state === 'overdue' ? [ask.endedAt] : [])].some((at) => at !== null && at > ask.askedAt && (ask.endedAt === null || at <= ask.endedAt))
+    return wasStill ? 'in_vain' : 'nothing'
+  }
+  return new Map(runs.flatMap((run) => run.asks.map((ask) => [ask, came(run, ask)] as const)))
+}
+
 /**
  * How late it is in the test at a moment of the real case. In a test only the waiting takes time: for the answers of people, which it gives after
  * whole minutes, for days, and for flows of other packages.
@@ -554,9 +578,9 @@ class TestClock {
   private readonly waits: Array<{ from: number; to: number; ms: number }>
   private readonly known = new Map<number, number>()
 
-  constructor(runs: readonly SeenRun[], heard: readonly Heard[]) {
+  constructor(runs: readonly SeenRun[], heard: readonly Heard[], came: ReadonlyMap<SeenAsk, Came>) {
     const wait = (from: Date, to: Date | null) => (to === null ? [] : [{ from: from.getTime(), to: to.getTime(), ms: Math.floor((to.getTime() - from.getTime()) / MINUTE) * MINUTE }])
-    this.waits = [...heard.flatMap(({ from, to }) => wait(from, to)), ...runs.flatMap(({ asks, steps }) => [...asks.flatMap(({ askedAt, endedAt, end }) => (end === 'withdrawn' ? [] : wait(askedAt, endedAt))), ...steps.flatMap(({ kind, startedAt, endedAt }: SeenStep) => (kind === 'wait' ? wait(startedAt, endedAt) : []))])]
+    this.waits = [...heard.flatMap(({ from, to }) => wait(from, to)), ...runs.flatMap(({ asks, steps }) => [...asks.flatMap((ask) => (came.get(ask) === 'nothing' ? [] : wait(ask.askedAt, ask.endedAt))), ...steps.flatMap(({ kind, startedAt, endedAt }: SeenStep) => (kind === 'wait' ? wait(startedAt, endedAt) : []))])]
       .filter(({ ms }) => ms > 0).sort((a, b) => a.from - b.from)
   }
 

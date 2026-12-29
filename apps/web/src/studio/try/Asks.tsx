@@ -21,7 +21,7 @@ import { isGroup, isText, keepUnsent, unsentOf, useUnsentText } from '../unsent'
 import { amountWords, conditionWords, roleWords } from '../words'
 import { Refused, Shown } from './parts'
 import { isOpen, wordsOfTool } from './steps'
-import type { SaidToTry } from './try-store'
+import type { SaidToTry } from './seen'
 import { useSaying, type Say, type Saying } from './use-saying'
 import { ASK_STATES } from './words'
 

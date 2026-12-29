@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Step } from '@nexgile/agent-spec/schema'
 import { testOf } from '../as-test'
-import type { SeenTry } from '../try-store'
+import type { SeenTry } from '../seen'
 import { wholeTry } from '../whole-try'
 import { AT, DONE, INPUT, LATER, MODEL, question, REFUND, said, seen, step, tried } from './made-up'
 

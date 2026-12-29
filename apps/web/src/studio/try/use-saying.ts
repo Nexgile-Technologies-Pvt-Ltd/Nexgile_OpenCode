@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { usePress } from '../meanwhile'
-import type { SaidHere, SaidToTry } from './try-store'
+import type { SaidHere, SaidToTry } from './seen'
 import { tryProblem } from './words'
 
 /** What a person says to a running try. `say` answers with its number. */

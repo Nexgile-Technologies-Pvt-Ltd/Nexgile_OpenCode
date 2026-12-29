@@ -1,6 +1,7 @@
 /**
  * A test out of a case of each ready project (LIB, QUA-3): the project works with the program itself and a made-up model that answers what a good one does, somebody makes a test of the case, and
- * it passes with nothing of the real one in it. One case of each project; `NEXGILE_ALL_CASES=1` takes every one, which are over 300 and need half an hour.
+ * it passes with nothing of the real one in it. The same as a try in Studio, whose page makes a test too (STU-10). Of each project its first case and the first try in which nobody answers;
+ * `NEXGILE_ALL_CASES=1` takes every one as both, which are over 300 and need most of an hour.
  */
 import { isDeepStrictEqual } from 'node:util'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
@@ -17,6 +18,7 @@ import { type BenchWorld, startBenchWorld } from './bench-world.ts'
 import { withDesk } from './desk-connection.ts'
 import { sayingWhatAGoodModelSays, saysOf } from './ready-says.ts'
 import { AS_IT_WAS, madeTest, realCase } from './real-cases.ts'
+import { realTry, testOfTry } from './real-tries.ts'
 import type { Asked, Script, ScriptAnswer } from './scripted-model.ts'
 
 const isEach = process.env.NEXGILE_ALL_CASES === '1'
@@ -51,13 +53,14 @@ function readsTheSame(heard: Heard[]): Script {
 }
 
 // the conversations of the help desk make no test: a test begins with a workflow
-test.each(OWN_READY_IDS.filter((id) => id !== 'help-desk'))('%s: a case of it becomes a test that passes', async (id) => {
+test.each(OWN_READY_IDS.filter((id) => id !== 'help-desk'))('%s: a case of it and a try of it become tests that pass', async (id) => {
   const read = readPackage(await filesOfReady(id))
   if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
   const { model } = read.package
   const pkg: AgentPackage = { ...model, tests: Object.fromEntries(Object.entries(model.tests).map(([test, { expect: { judge: _, ...rest }, ...one }]) => [test, { ...one, expect: rest }])) }
   const script = sayingWhatAGoodModelSays(pkg, saysOf(id))
   const cases = Object.values(pkg.tests).filter(({ workflow }) => workflow !== undefined)
+  const tries = isEach ? cases : [cases.find(({ answers = [] }) => answers.some(({ answer }) => answer === 'none')) ?? cases[0]!]
   const bad: object[] = []
   for (const one of isEach ? cases : cases.slice(0, 1)) {
     const heard: Heard[] = []
@@ -74,5 +77,12 @@ test.each(OWN_READY_IDS.filter((id) => id !== 'help-desk'))('%s: a case of it be
     const again = (await runTests(bench, { ...pkg, tests: { [file.test.id]: file.test } })).results[0]!
     if (result.result !== 'passed' || again.result !== 'passed') bad.push({ case: one.id, real: says(result), made: says(again), file: file.text })
   }
+  world.model.script = script
+  for (const one of tries) {
+    const tried = await realTry(bench, { ...read.package, model: pkg }, one)
+    const { test: ofTry, text } = testOfTry({ ...read.package, model: pkg }, tried.seen, one)
+    const after = (await runTests(bench, { ...pkg, tests: { [ofTry.id]: ofTry } })).results[0]!
+    if (tried.result.result !== 'passed' || after.result !== 'passed') bad.push({ case: one.id, try: says(tried.result), made: says(after), file: text })
+  }
   expect(bad).toEqual([])
-}, isEach ? 900_000 : 120_000)
+}, isEach ? 1_800_000 : 120_000)

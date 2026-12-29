@@ -5,7 +5,7 @@ import { TRY_TOLD, TryToldInput, type TryAsk, type TrySource, type TryTool, type
 import type { StudioTry, StudioTryMessageFile } from '@nexgile/platform-client'
 import { nameOf } from '../../project/name'
 import { endedWith } from '../steps'
-import type { SeenTry } from '../try-store'
+import type { SeenTry } from '../seen'
 
 export interface SeenAnswer {
   try: StudioTry

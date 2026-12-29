@@ -4,6 +4,7 @@ import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
+import type { TryAsk } from '@nexgile/agent-spec/studio-link'
 import { groupOf, isValid, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
 import { studioProjectPath } from '../../paths'
 import { canBeTest, handedInOf, idFrom, testOf } from '../as-test'
@@ -402,6 +403,34 @@ describe('a test case of a try', () => {
     const decide = (number: number, ask: string, answer: 'yes' | 'no') => said(number, { do: 'decide', ask, answer, reason: answer === 'no' ? 'Too much' : null })
     const { answers } = testIn(made({ steps: [...books, other], said: [decide(1, 'ask-2', 'yes'), said(2, { do: 'answer', ask: 'ask-9', answer: { note: 'We call' } }), decide(3, 'ask-1', 'yes'), decide(4, 'ask-2', 'no'), decide(5, 'ask-1', 'yes')] })).package.model.tests['lamp-arrived-broken']!
     expect(answers!.map(({ step, answer }) => [step, answer])).toEqual([['book', 'yes'], ['ask-finance', undefined], ['book', 'yes'], ['book', 'yes'], ['book', 'no']])
+  })
+  test('says of everybody who was asked in vain that nobody answers, at the place where the time for it was over', () => {
+    const at = (second: number) => new Date(Date.parse(AT) + second * 1_000).toISOString()
+    const asked = (key: string, id: string, from: number, to: number | null, state: TryAsk['state']): Parameters<typeof step>[0] => ({ key, id, kind: 'ask', startedAt: at(from), endedAt: to === null ? null : at(to), asks: [question({}, {}, { id: key, role: 'finance-lead', state })] })
+    const answersIn = (state: 'done' | 'failed' | 'overdue', asks: ReturnType<typeof asked>[], words: ReturnType<typeof said>[] = []) =>
+      testIn(made({ try: tried({ ...DONE, state }), steps: asks.map(step), said: words })).package.model.tests['lamp-arrived-broken']!.answers?.map((one) => `${one.step} ${one.by} ${one.answer ?? String(one.value!.note)}`)
+    const says = (ask: string) => said(1, { do: 'answer', ask, answer: { note: ask } })
+
+    expect(answersIn('failed', [asked('ask-finance', 'ask-finance', 0, 3, 'over')])).toEqual(['ask-finance role:finance-lead none'])
+    // one after the other, and beside each other in the order of the list
+    expect(answersIn('done', [asked('ask-finance/1', 'ask-finance', 0, 3, 'over'), asked('ask-finance/2', 'ask-finance', 3, 4, 'answered')], [says('ask-finance/2')])).toEqual(['ask-finance role:finance-lead none', 'ask-finance role:finance-lead ask-finance/2'])
+    expect(answersIn('done', [asked('ask-finance/1', 'ask-finance', 0, 2, 'answered'), asked('ask-finance/2', 'ask-finance', 0, 1, 'over')], [says('ask-finance/1')])).toEqual(['ask-finance role:finance-lead ask-finance/1', 'ask-finance role:finance-lead none'])
+    // the time of the run was over first, or somebody else has ended it
+    expect(answersIn('overdue', [asked('ask-finance', 'ask-finance', 0, null, 'withdrawn')])).toEqual(['ask-finance role:finance-lead none'])
+    expect(answersIn('failed', [asked('book', 'book', 0, 2, 'answered'), asked('ask-finance', 'ask-finance', 1, null, 'withdrawn')], [says('book')])).toEqual(['book role:finance-lead book', 'ask-finance role:finance-lead none'])
+    const inner = (code: string): Parameters<typeof step>[0] => ({ key: 'pay/1', id: 'pay', kind: 'workflow', state: 'failed', endedAt: at(9), problem: { code, message: 'It ended.' } })
+    const asking = asked('pay/1>ask-finance', 'ask-finance', 0, null, 'withdrawn')
+    expect([answersIn('done', [inner('run_overdue'), asking]), answersIn('done', [inner('run_failed'), asking]), answersIn('done', [inner('run_overdue'), { ...asking, key: 'pay/10>ask-finance' }])]).toEqual([['ask-finance role:finance-lead none'], undefined, undefined])
+    // taken back before the run stood still
+    expect(answersIn('failed', [asked('book', 'book', 0, 1, 'answered'), asked('ask-finance', 'ask-finance', 1, null, 'withdrawn')], [says('book')])).toEqual(['book role:finance-lead book'])
+    expect(answersIn('failed', [asked('ask-finance', 'ask-finance', 1, null, 'withdrawn')])).toBeUndefined()
+  })
+  test('has the yes of the first of two people, and that the second one said nothing', () => {
+    const both = (given: number, state: TryAsk['state']) => testIn(made({ try: tried({ ...DONE, state: 'overdue' }), steps: [step({ key: 'book', kind: 'action', asks: [approval({ needed: 2, given }, { state })] })] })).package.model.tests['lamp-arrived-broken']!.answers!.map(({ answer }) => answer)
+    expect(both(1, 'over')).toEqual(['yes', 'none'])
+    expect(both(1, 'withdrawn')).toEqual(['yes', 'none'])
+    // both had said yes when the time of the run was over
+    expect(both(2, 'withdrawn')).toEqual(['yes'])
   })
   test('of a failed one says so, and an action that was refused was not done', () => {
     const { expect: expected } = testIn(made({ try: tried({ ...DONE, state: 'failed' }), said: [], steps: [step({ key: 'book', state: 'failed', tools: [{ key: 'b', kind: 'action', id: 'book-refund', input: { value: {} }, state: 'refused', output: null, problem: null }] })] })).package.model.tests['lamp-arrived-broken']!

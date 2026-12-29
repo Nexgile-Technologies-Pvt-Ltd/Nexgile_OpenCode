@@ -186,8 +186,25 @@ describe('what people said', () => {
       { step: 'decide', by: 'role:boss', answer: 'none' }, { step: 'decide', by: 'role:deputy', answer: 'yes', after: '2m' },
     ])
   })
-  test('nothing of a question for which the run did not wait any more', () => {
+  test('nothing of a question that was taken back before the run stood still, or asked once more because it had changed', () => {
     expect(answersOf({ end: 'withdrawn' }).shape.answers).toEqual([])
+    const again = built(seen(run({ state: 'overdue', asks: [ask({ end: 'withdrawn', said: [said()], peopleNeeded: 1 }), ask({ askedAt: at(9), endedAt: at(20), said: [said({ at: at(12) })] })] })))
+    expect(again.shape.answers).toEqual([{ step: 'decide', by: 'role:boss', answer: 'yes', after: '3m' }])
+  })
+  test('nobody, when the time of the run was over first, or when something else came for which it waited', () => {
+    const none = { step: 'decide', by: 'role:boss', answer: 'none' as const }
+    const answers = (own: Partial<SeenAsk>, more: Partial<SeenRun>) => built(seen(run({ ...more, asks: [ask({ end: 'withdrawn', ...own }), ...(more.asks ?? [])] }))).shape.answers
+    expect(answers({}, { state: 'overdue' })).toEqual([none])
+    expect(answers({ standIn: 'role:deputy', standInAskedAt: at(5) }, { state: 'overdue' })).toEqual([none, { ...none, by: 'role:deputy' }])
+    // it was asked when the run was over already
+    expect(answers({ endedAt: at(1) }, { state: 'overdue' })).toEqual([])
+    // the first of two has said yes, or both have
+    expect(answers({ peopleNeeded: 2, said: [said()] }, { state: 'overdue' })).toEqual([{ ...none, answer: 'yes', after: '4m' }, none])
+    expect(answers({ peopleNeeded: 2, said: [said(), said({ person: 'person-2', at: at(6) })] }, { state: 'overdue' })).toEqual([{ ...none, answer: 'yes', after: '4m' }, { ...none, answer: 'yes', after: '5m' }])
+    // somebody else has answered in between, or a day was over; before it was asked or after it was taken back is not in between
+    const other = (endedAt: Date) => ask({ id: 'a-2', requestKey: 'other', askedAt: at(0), endedAt, said: [said({ at: endedAt, answer: 'no' })] })
+    expect([1, 7, 9, 10].map((minute) => answers({}, { state: 'failed', asks: [other(at(minute))] }).map(({ step }) => step))).toEqual([['other'], ['other', 'decide'], ['other', 'decide'], ['other']])
+    expect(answers({}, { state: 'failed', steps: [step({ key: 'day', step: 'day', kind: 'wait', endedAt: at(8) })] })).toEqual([none])
   })
 })
 

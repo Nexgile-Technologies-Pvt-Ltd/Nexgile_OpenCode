@@ -22,7 +22,8 @@ import type { TryPlace } from './place'
 import { areasFor, keyOfStart, thingOf } from './start'
 import { namesOf } from './steps'
 import { TryColumn } from './TryColumn'
-import { TryStore, type SeenTry } from './try-store'
+import type { SeenTry } from './seen'
+import { TryStore } from './try-store'
 import { goneOn } from './words'
 
 export interface TryPageProps {
