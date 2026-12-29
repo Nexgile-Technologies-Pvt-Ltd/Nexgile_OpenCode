@@ -236,6 +236,8 @@ guest and somebody with a part of the project do not see them.
   of theirs leads you on.
 - **After the sixth step** you read "Your first change is built", with three ways on. Then the steps leave the menu. **Help**,
   **Get started with this project** opens them again.
+- **Whoever comes later** does not find Get started in the menu: when the first work item was done before you got your role, the project's first change is not yours to
+  build. [Where to begin](#go-on-where-you-were) on the home is for you, and **Help** opens the six steps for you too.
 - **Have an old system instead?** opens [What the old system does](old-systems.md).
 
 ## The project's home
@@ -378,6 +380,18 @@ builds it. Without a reason the line says what it is and when you opened it.
 
 Which things you opened is kept in your browser only, never on the server: another browser or computer starts with an empty list, and so does this one after you sign
 out. The server is asked only what these things are now. What is gone, or what you may not see any more, is left out.
+
+**Where to begin** stands there for somebody who opened fewer than three things so far, for example because they are new in a project that has run for a
+year:
+
+- the documents that say **what the project is about**: Product, Problem and Users before the others, and only those with a text of their own;
+- the two specs that **changed last**;
+- **how many work items nobody has** in Backlog and Ready, with the way to their list. Only people who may be given a work item read it;
+- **who runs the project**: its own Owners, or its Admins when you are the Owner;
+- **Let the agent show me around** puts a question into the agent's box. You can change it, and nothing is sent before you press Send.
+
+What you opened leaves the list. Somebody with a part of the project reads what is in their part, and a guest reads no names. A project with nothing written has no such
+list: its empty pages say what to do first.
 
 ## Start with the agent
 
@@ -600,4 +614,4 @@ organisation's limit of projects like a new one.
   is kept, and retrying never creates the project or spec twice.
 - **"This key is already used in this organisation"**: choose another key.
 - **"Page not found"** for a project's address: the project doesn't exist in this organisation, or you are not in it
-  and it is private. Ask one of its owners to add you.
+  and it is private. Ask one of its owners to add you. The page opens by itself once they did.

@@ -26,6 +26,7 @@ A project's address is `/o/<organisation>/specs/<KEY>`. The last column of the t
 | | **Skills** | See, change and make the instructions that the agent follows for one kind of work | `/skills` |
 
 Below the line stand **All tools**, **Settings** and, until the first change is built, **Get started** with six steps.
+Whoever joins later finds **Where to begin** on **Home** instead, and the six steps under **Help**.
 You see only the places that you may use and that your organisation has not switched off. In a programme, which holds
 several projects together, **Projects** is in the menu too.
 
@@ -161,5 +162,5 @@ Until the end of 2026 the pages of a project were tabs in one line, and some had
 - A place is missing in your menu: your role or your organisation does not have it. **Members** in the project's
   settings says which role you have and who the Owners and Admins are; they can change it.
 - "Page not found" for a project: it does not exist in this organisation, or it is private and you have no role in
-  it. Ask one of its Owners to add you.
+  it. Ask one of its Owners to add you. The page opens by itself once they did.
 - Anything else: **Help > Report a problem** ([Get help](./cloud-help.md)).

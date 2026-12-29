@@ -87,14 +87,18 @@ export function goOnEntries(recents: readonly RecentEntry[], opened: ProjectOpen
   return entries.slice(0, GO_ON_SHOWN)
 }
 
-/** What the last opened things are now; read again with `refresh`. A failed question changes nothing. */
-export function useOpened(client: SpecsClient, orgId: string, projectId: string, recents: readonly RecentEntry[], isOn: boolean): { opened: ProjectOpened | null; refresh(): Promise<void> } {
+/**
+ * What the last opened things are now, and where to begin for somebody who opened next to nothing; read again with `refresh`. A failed
+ * question changes nothing. `isAsked`: it was answered, or failed.
+ */
+export function useOpened(client: SpecsClient, orgId: string, projectId: string, recents: readonly RecentEntry[], isOn: boolean): { opened: ProjectOpened | null; isAsked: boolean; refresh(): Promise<void> } {
   const [opened, setOpened] = useState<ProjectOpened | null>(null)
+  const [isAsked, setIsAsked] = useState(false)
   const generation = useRef(0)
   const idsOf = (kind: RecentEntry['kind']) => recents.slice(0, Math.min(ASKED, PROJECT_HOME_LIMITS.opened)).flatMap((e) => (e.kind === kind ? [e.id] : [])).join(',')
   const [documents, workItems, files] = [idsOf('document'), idsOf('workItem'), idsOf('file')]
   const refresh = useCallback(async () => {
-    if (!isOn || (!documents && !workItems && !files)) return
+    if (!isOn) return
     const gen = ++generation.current
     try {
       const answer = await client.call('specs.projects.opened', { params: { orgId, projectId }, query: { documents, workItems, files } })
@@ -102,6 +106,7 @@ export function useOpened(client: SpecsClient, orgId: string, projectId: string,
     } catch {
       // the list is there without it
     }
+    if (gen === generation.current) setIsAsked(true)
   }, [client, orgId, projectId, documents, workItems, files, isOn])
   useEffect(() => {
     const answers = generation
@@ -110,5 +115,5 @@ export function useOpened(client: SpecsClient, orgId: string, projectId: string,
       answers.current++
     }
   }, [refresh])
-  return { opened, refresh }
+  return { opened, isAsked, refresh }
 }

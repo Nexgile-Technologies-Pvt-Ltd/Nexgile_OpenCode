@@ -57,6 +57,7 @@ import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScree
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { browser, keepAsking, REOPENS_MS } from '../hooks/use-comes-back'
+import { useSpecsNotices } from '../hooks/use-notices'
 import { RightsHold, useOwnRights } from '../hooks/use-own-rights'
 import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import { agentDrawerSnapshot, questionContext } from '../agent/chat/drawer-state'
@@ -133,7 +134,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   // SHL-4: what agents do now, and what the last things are that the person opened
   const homeWork = newScreens && home.status === 'ready' && home.home.agentsAtWork ? { work: home.home.agentsAtWork, asked: home.asked } : null
   const atWork = useAgentsAtWork({ client, orgId: org.orgId, projectId: project.id }, homeWork)
-  const { opened, refresh: refreshOpened } = useOpened(client, org.orgId, project.id, recents, newScreens)
+  const { opened, isAsked, refresh: refreshOpened } = useOpened(client, org.orgId, project.id, recents, newScreens)
   const clock = useClock(newScreens)
   const place = useMemo<HomePlace>(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   // ACC-4: how the person left the checklist, in this browser; the focus follows Hide and Show
@@ -223,7 +224,16 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
             />
             <div className="flex min-w-0 flex-col gap-4">
               {!part && home.status !== 'error' && (homeWork || home.status === 'loading') && <AgentsAtWorkView {...atWork} place={place} now={clock} locale={locale} />}
-              <GoOnView recents={recents} opened={opened} now={clock} locale={locale} />
+              <GoOnView
+                recents={recents}
+                opened={opened}
+                isAsked={isAsked}
+                place={place}
+                project={project}
+                now={clock}
+                locale={locale}
+                onShowAround={mayAsk ? (from) => void fillFromHome(agent(), t('specs.project.begin.prompt'), from) : null}
+              />
             </div>
           </div>
         </div>
@@ -370,8 +380,10 @@ export function WithProject({ projectKey, client = platform, render }: { project
     const project = await look()
     if (project) replace(project)
   }
-  const isGoneNow = state.status === 'notFound' && wasOpen
-  useEffect(() => (isGoneNow ? keepAsking(() => comesBack.current(), browser(), REOPENS_MS) : undefined), [isGoneNow])
+  // Gone, or never open to them: whoever asked for access stands on this page until somebody gave it
+  const isClosed = state.status === 'notFound'
+  useEffect(() => (isClosed ? keepAsking(() => comesBack.current(), browser(), REOPENS_MS) : undefined), [isClosed])
+  useSpecsNotices(org.orgId, isClosed, () => void comesBack.current())
   // The project had this key before: its address of today. A page where somebody writes stays at the one it was opened at, which goes on
   // leading here, since every page behind another key begins anew
   const isRight = useRef<string | null>(null)

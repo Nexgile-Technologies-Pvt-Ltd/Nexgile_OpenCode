@@ -66,7 +66,6 @@ import { PROJECT_HOME_LIMITS, type ProjectHome, type ProjectHomePrompt, type SPE
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
-import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
@@ -115,9 +114,7 @@ import { ruleChecksOn } from './rule-checks/service.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 import { menuCountHandlers } from './menu-counts.ts'
-
-/** The lines of the starter product and steering documents: none of them is a team's own text. */
-const PRODUCT_STARTER_LINES = starterLines(STARTER_PROJECT_DOCS.map((d) => d.markdown))
+import { PRODUCT_STARTER_LINES } from './where-to-begin.ts'
 
 // ---- prompts ----
 

@@ -4,10 +4,12 @@
  * matter to this person: an approval they were asked for, comments and suggestions that wait for them, an item that is blocked or that an agent builds.
  *
  * The ids come from a browser, so every one is read with the person's own rights: what they may not see is left out like what is gone.
+ * Somebody who has opened next to nothing here is told where to begin, too (`where-to-begin.ts`).
+ *
  * Runs belong to the whole project, so somebody with a part of it, and a guest, are not told that an agent builds an item.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CLOUD_RUN_ACTIVE_STATUSES, WORK_ITEM_LIMITS, workItemKey, type ProjectOpened, type ProjectOpenedDocument, type ProjectOpenedFile, type ProjectOpenedWorkItem, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import { CLOUD_RUN_ACTIVE_STATUSES, PROJECT_HOME_LIMITS, WORK_ITEM_LIMITS, workItemKey, type ProjectOpened, type ProjectOpenedDocument, type ProjectOpenedFile, type ProjectOpenedWorkItem, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
@@ -16,8 +18,10 @@ import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from './au
 import { openApprovals, suggestedTo } from './home-lists.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { deputiesNow } from './deputies/store.ts'
+import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, hasFactsBehind } from './document-facts.ts'
 import { findPrivateArea } from './private-areas/store.ts'
 import { waitingThreads } from './waiting-threads.ts'
+import { whereToBegin } from './where-to-begin.ts'
 
 const uuids = (ids: readonly string[]): string => `{${ids.join(',')}}`
 
@@ -69,6 +73,8 @@ export function openedHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HOME_R
       async handle(ctx, { params, query }) {
         traceProject(ctx, params.projectId)
         const actor = actorOf(ctx)
+        const beginsHere = query.documents.length + query.workItems.length + query.files.length < PROJECT_HOME_LIMITS.beginsBelow
+        let isBehind = false
         const read = async (tx: OrgTx): Promise<ProjectOpened> => {
           const project = await findLiveProject(tx, params.projectId)
           if (!project) throw new ApiError('not_found')
@@ -78,13 +84,21 @@ export function openedHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HOME_R
           const approvals = query.documents.length === 0 ? [] : await openApprovals(tx, project, userId, role, deputiesNow(deps, tx.orgId))
           // KNW-3: what the person keeps for themselves here is theirs to go on with, too
           const areaId = (await findPrivateArea(tx, project.id, userId))?.id ?? null
+          isBehind = beginsHere && (await hasFactsBehind(tx, project.id))
+          const begin = beginsHere ? await whereToBegin(tx, project.id, { userId, allowed, isGuest: guest === true }) : null
           return {
             documents: await openedDocuments(tx, project, areaId, query.documents, { userId, mayDecide: allowed.includes('suggestion.decide') }, new Set(approvals.map((a) => a.documentId))),
             workItems: await openedWorkItems(tx, project, query.workItems, !areas && !guest),
             files: await openedFiles(tx, project, areaId, query.files, userId),
+            ...(begin ? { begin } : {}),
           }
         }
-        return deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.opened' })
+        const answer = () => deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.opened' })
+        const now = await answer()
+        // whether somebody wrote in a spec is a fact of its text, which may be behind it
+        if (!isBehind) return now
+        await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
+        return answer()
       },
     },
   }

@@ -27,6 +27,7 @@ import { sessionStore } from '../../shell/session'
 import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
 import { specsProblem } from '../specs-errors'
 import { useComesBack } from './use-comes-back'
+import { useSpecsNotices } from './use-notices'
 
 export type SpecsClient = Pick<PlatformClient, 'call'>
 
@@ -84,6 +85,8 @@ export function useSpecsProjects(orgId: string, client?: SpecsClient): { snapsho
   const store = useMemo(() => projectsStore(orgId, client), [orgId, client])
   const snapshot = useListStore(store)
   usePeriodicRefresh(() => void store.refresh(), PROJECTS_REFRESH_MS)
+  // somebody was given a role: the project is there at once
+  useSpecsNotices(orgId, true, (type) => type === 'specs.member.added' && void store.refresh())
   return { snapshot, store }
 }
 

@@ -137,7 +137,7 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, LATE_ITEM_STATUSES, PAGE_ALERT_KINDS, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type PageAlertKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, LATE_ITEM_STATUSES, PAGE_ALERT_KINDS, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, UNTAKEN_ITEM_STATUSES, type KnowledgeConnectionKind, type PageAlertKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -1537,6 +1537,9 @@ export const lateItemsPath = (orgSlug: string, key: string): string => `${workIt
 
 /** The person's own work, for a notice about several items given to them at once. */
 export const givenItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=mine&assignee=me`
+
+/** The work items that nobody has and that somebody could take now, as many as the project's home says (QAL). */
+export const untakenItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=all&status=${UNTAKEN_ITEM_STATUSES.join(',')}&assignee=none`
 
 /** One **Check against code** (SAG-08) in its panel above the work items, and the proposal of it that is in view (SHL-3). */
 export interface AskedCheck {

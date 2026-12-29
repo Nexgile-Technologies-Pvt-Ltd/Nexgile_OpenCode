@@ -1300,8 +1300,13 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
   // the new home has four of them (SHL-4)
   const tasks = (...numbers: number[]) => numbers.slice(0, HAS_NEW_SCREENS ? 4 : 5).map((n) => `CW-${n} Task ${n}`)
 
+  // nothing was opened: the new home says where to begin, with the six items that nobody has
+  const nothingOpened = async (p: Page) => {
+    await expect(p.locator(HAS_NEW_SCREENS ? '[data-home-begin="free"]' : '[data-home-continue-empty]')).toBeVisible()
+    await expect(p.locator('[data-home-recent-link]')).toHaveCount(0)
+  }
   await page.goto(home)
-  await expect(page.locator('[data-home-continue-empty]')).toBeVisible()
+  await nothingOpened(page)
   for (const item of items) await open(item.key)
   expect(await listed()).toEqual(tasks(6, 5, 4, 3, 2))
   await open('CW-3')
@@ -1315,7 +1320,7 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
     const otherPage = await other.newPage()
     await otherPage.context().addCookies(await page.context().cookies())
     await otherPage.goto(home)
-    await expect(otherPage.locator('[data-home-continue-empty]')).toBeVisible()
+    await nothingOpened(otherPage)
   } finally {
     await other.close()
   }

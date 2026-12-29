@@ -107,7 +107,14 @@ export const PROJECT_HOME_LIMITS = {
   chatQuestionDays: 35,
   /** SHL-4: the documents, and the work items, that one question about the last opened ones may name. */
   opened: 10,
+  /** QAL: with fewer things opened than this the answer says where to begin: so many documents of each kind, and so many names. */
+  beginsBelow: 3,
+  begin: 2,
+  beginPeople: 3,
 } as const
+
+/** QAL: of the work items that nobody has, those that somebody could take now. */
+export const UNTAKEN_ITEM_STATUSES = ['backlog', 'ready'] as const satisfies ReadonlyArray<(typeof WORK_ITEM_STATUSES)[number]>
 
 /**
  * The prompt chips, in the order they show:
@@ -661,6 +668,8 @@ export const ProjectFirstSteps = z.strictObject({
   }),
   /** Who may connect code; empty when the person may do it. */
   connectors: z.array(z.string().max(200)).max(FIRST_STEPS_CONNECTORS),
+  /** QAL: the project had finished work before the person got a role on it, so its first change is not theirs to build. */
+  cameLater: z.literal(true).optional(),
 })
 export type ProjectFirstSteps = z.infer<typeof ProjectFirstSteps>
 
@@ -703,7 +712,26 @@ export type ProjectOpenedWorkItem = z.infer<typeof ProjectOpenedWorkItem>
 export const ProjectOpenedFile = z.strictObject({ fileId: Id, name: z.string().max(300) })
 export type ProjectOpenedFile = z.infer<typeof ProjectOpenedFile>
 
-export const ProjectOpened = z.strictObject({ documents: z.array(ProjectOpenedDocument), workItems: z.array(ProjectOpenedWorkItem), files: z.array(ProjectOpenedFile) })
+/** QAL: what somebody who has opened next to nothing in the project reads first, which work nobody has, and whom they can ask. */
+export const ProjectBegin = z.strictObject({
+  /** The documents that say what the project is about. */
+  about: z.array(z.strictObject({ documentId: Id, kind: z.enum(['product', 'steering']), name: z.string().max(64), title: z.string().max(200) })).max(PROJECT_HOME_LIMITS.begin),
+  /** The specs that changed last, by their requirements or bug report. */
+  changed: z.array(z.strictObject({ documentId: Id, specSlug: z.string().max(200), kind: z.enum(['requirements', 'bugfix']), title: z.string().max(200), at: Timestamp })).max(PROJECT_HOME_LIMITS.begin),
+  /** Work items in Backlog or Ready that nobody has; 0 for somebody who may not take one. */
+  free: z.int().min(0),
+  /** Whoever runs the project, without the person; empty for a guest. */
+  people: z.array(z.string().max(200)).max(PROJECT_HOME_LIMITS.beginPeople),
+})
+export type ProjectBegin = z.infer<typeof ProjectBegin>
+
+export const ProjectOpened = z.strictObject({
+  documents: z.array(ProjectOpenedDocument),
+  workItems: z.array(ProjectOpenedWorkItem),
+  files: z.array(ProjectOpenedFile),
+  /** Only while the question names fewer than `beginsBelow` things, and the project has something to begin with. */
+  begin: ProjectBegin.optional(),
+})
 export type ProjectOpened = z.infer<typeof ProjectOpened>
 
 export const SPECS_HOME_ROUTES = {

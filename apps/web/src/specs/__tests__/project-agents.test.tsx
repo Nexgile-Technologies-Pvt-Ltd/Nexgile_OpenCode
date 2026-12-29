@@ -5,10 +5,11 @@
  * that a line changes by itself says `e2e/specs/specs-home-agents.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_WORK_KINDS, AGENT_WORK_STATES, type AgentsAtWork, type AgentWork, type AgentWorkKind, type ProjectOpened, type ProjectOpenedDocument, type ProjectOpenedWorkItem } from '@nexgile/platform-client'
+import { AGENT_WORK_KINDS, AGENT_WORK_STATES, type AgentsAtWork, type AgentWork, type AgentWorkKind, type ProjectBegin, type ProjectOpened, type ProjectOpenedDocument, type ProjectOpenedWorkItem } from '@nexgile/platform-client'
 import { AgentsAtWorkView, type AgentsAtWorkProps } from '../home/AgentsAtWork'
 import { belowWords, idleWords, knownWork, nextTimeWords, partsText, recordingTime, retryHref, sideWords, waitWords, workHref, workParts, WORK_KIND_KEYS } from '../home/agents-at-work'
-import { GoOnView } from '../home/GoOn'
+import { beginEntries, type BeginOf } from '../home/begin'
+import { GoOnView, type GoOnViewProps } from '../home/GoOn'
 import { GO_ON_SHOWN, goOnEntries } from '../home/opened'
 import type { RecentEntry } from '../home/recent'
 import { newerWork, nextQuestion, ReadSoon, WORK_GAP_MS, WORK_SETTLE_MS } from '../home/use-agents-at-work'
@@ -330,6 +331,10 @@ describe('go on where you were', () => {
   const item = (n: number, over: Partial<ProjectOpenedWorkItem> = {}): ProjectOpenedWorkItem => ({ workItemId: ID(n), key: `SHOP-${n}`, title: 'Pay by card', status: 'in_progress', blockedReason: null, agentAtWork: false, ...over })
   const lines = (recents: RecentEntry[], opened: ProjectOpened | null) => goOnEntries(recents, opened, en, NOW, 'en').map((e) => [e.itemKey, e.name, e.detail, e.isUrgent])
 
+  const MEMBER = { allowed: [] } as unknown as GoOnViewProps['project']
+  const box = (recents: RecentEntry[], opened: ProjectOpened | null, over: Partial<GoOnViewProps> = {}) =>
+    render(<GoOnView recents={recents} opened={opened} isAsked place={PLACE} project={MEMBER} now={NOW} locale="en" onShowAround={() => {}} {...over} />)
+
   test('as in the picture: a requirement, a design, a blocked item, a page of knowledge', () => {
     const recents = [recent(20), recent(21), recent(12, 'workItem'), recent(22)]
     const opened = { documents: [doc(20), doc(21, { kind: 'design', specName: 'Checkout service' }), doc(22, { kind: 'knowledge', specName: null, title: 'Kick-off with customer service' })], workItems: [item(12, { status: 'blocked', blockedReason: 'the card provider has not answered' })], files: [] }
@@ -383,11 +388,75 @@ describe('go on where you were', () => {
   })
 
   test('the box: nothing opened yet says so; names stay text', () => {
-    const view = (recents: RecentEntry[], opened: ProjectOpened | null = null) => render(<GoOnView recents={recents} opened={opened} now={NOW} locale="en" />)
+    const view = (recents: RecentEntry[], opened: ProjectOpened | null = null, isAsked = true) => box(recents, opened, { isAsked })
     expect(view([])).toContain('data-home-continue-empty')
     expect(textOf(view([]))).toContain('Go on where you were')
+    expect(textOf(view([]))).not.toContain('Reading where to begin')
+    // before the answer it may still say where to begin
+    expect(view([], null, false)).not.toContain('data-home-continue-empty')
+    expect(textOf(view([], null, false))).toContain('Reading where to begin')
+    expect(textOf(view([recent(1)], null, false))).not.toContain('Reading where to begin')
     const html = view([recent(1, 'document', '<img src=x onerror=alert(1)>')])
     expect(html).not.toContain('<img')
     expect(view([recent(1)], { documents: [], workItems: [], files: [] })).toContain('data-home-continue-empty')
+  })
+
+  describe('where to begin', () => {
+    const BEGIN: ProjectBegin = {
+      about: [{ documentId: ID(31), kind: 'product', name: 'product', title: 'The shop' }, { documentId: ID(32), kind: 'steering', name: 'users', title: 'Who buys' }],
+      changed: [{ documentId: ID(33), specSlug: 'saved-basket', kind: 'requirements', title: 'Saved basket', at: AGO(120) }, { documentId: ID(34), specSlug: 'empty', kind: 'bugfix', title: 'Basket is empty', at: AGO(3000) }],
+      free: 1234,
+      people: ['Olivia Owner', 'Eddie Editor'],
+    }
+    const begin = (over: Partial<ProjectBegin> = {}, more: Partial<BeginOf> = {}) =>
+      beginEntries({ ...BEGIN, ...over }, { place: PLACE, project: MEMBER, opened: new Set(), now: NOW, locale: 'en', ...more }, en).map((e) => [e.name, e.detail, e.href])
+    const answer = (over: Partial<ProjectBegin> = {}, documents: ProjectOpenedDocument[] = []): ProjectOpened => ({ documents, workItems: [], files: [], begin: { ...BEGIN, ...over } })
+
+    test('what it is about, what changed last, what nobody has and who runs it, each with the way there', () => {
+      expect(begin()).toEqual([
+        ['The shop', 'What the project is about', '/o/acme/specs/SHOP/product/product'],
+        ['Who buys', 'What the project is about', '/o/acme/specs/SHOP/product/users'],
+        ['Saved basket', 'Requirement, changed 2 hours ago', '/o/acme/specs/SHOP/s/saved-basket/requirements'],
+        ['Basket is empty', 'Bug report, changed 2 days ago', '/o/acme/specs/SHOP/s/empty/bugfix'],
+        ['1,234 work items that nobody has', 'You can take one', '/o/acme/specs/SHOP/items?view=all&status=backlog,ready&assignee=none'],
+        ['Olivia Owner and Eddie Editor run the project', 'Ask them what you do not find', '/o/acme/specs/SHOP/settings/members'],
+      ])
+      for (const [, , href] of begin()) expect(matchSpecsRoute(href!.split('?')[0]!.slice('/o/acme/specs/'.length)).page).not.toBe('notFound')
+    })
+
+    test('one of each has its own words; nothing of a kind has no line', () => {
+      expect(begin({ about: [], changed: [], free: 1, people: ['Olivia Owner'] }).map(([name, detail]) => [name, detail])).toEqual([
+        ['1 work item that nobody has', 'You can take it'],
+        ['Olivia Owner runs the project', 'Ask them what you do not find'],
+      ])
+      expect(begin({ about: [], changed: [], free: 0, people: [] })).toEqual([])
+      expect(beginEntries(undefined, { place: PLACE, project: MEMBER, opened: new Set(), now: NOW, locale: 'en' }, en)).toEqual([])
+    })
+
+    test('what was opened is no place to begin any more; whoever sees less has no page of the people', () => {
+      expect(begin({}, { opened: new Set([ID(31), ID(33)]) }).map(([name]) => name)).toEqual(['Who buys', 'Basket is empty', '1,234 work items that nobody has', 'Olivia Owner and Eddie Editor run the project'])
+      const guest = begin({ people: ['Olivia Owner'] }, { project: { ...MEMBER, guest: true } })
+      expect(guest.at(-1)).toEqual(['Olivia Owner runs the project', 'Ask them what you do not find', null])
+    })
+
+    test('the box: its title alone for somebody who opened nothing, below their list for somebody who opened something', () => {
+      const first = box([], answer())
+      expect(textOf(first)).toContain('Where to begin')
+      expect(textOf(first)).not.toContain('Go on where you were')
+      expect(first).toMatch(/<h2[^>]*>Where to begin/)
+      expect(first).not.toContain('data-home-continue-empty')
+      const second = box([recent(31, 'document', 'The shop')], answer({}, [doc(31, { kind: 'product', specName: null, title: 'The shop' })]))
+      expect(second).toMatch(/<h2[^>]*>Go on where you were[^]*<h3[^>]*>Where to begin/)
+      expect(second.match(/The shop/g)).toHaveLength(1)
+      // everything in it was opened
+      const over = box([recent(31)], answer({ about: [BEGIN.about[0]!], changed: [], free: 0, people: [] }, [doc(31)]))
+      expect(over).not.toContain('data-home-where-to-begin')
+    })
+
+    test('the agent shows somebody around only where they may ask it; a name with a tag in it stays text', () => {
+      expect(box([], answer())).toContain('data-home-show-around')
+      expect(box([], answer(), { onShowAround: null })).not.toContain('data-home-show-around')
+      expect(box([], answer({ people: ['<img src=x onerror=alert(1)>'], about: [{ ...BEGIN.about[0]!, title: '<b>x</b>' }] }))).not.toMatch(/<img|<b>/)
+    })
   })
 })
