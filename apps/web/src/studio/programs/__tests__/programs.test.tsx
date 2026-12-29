@@ -9,11 +9,13 @@ import { join } from 'node:path'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { isProgramLibrary, PROGRAM_LIBRARIES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { ORG_ROLES, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, StudioSent, type OrgRole, type StudioScope } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { matchStudioRoute, studioProgramsPath } from '../../paths'
 import { ANSWER, EXAMPLES, FILES, isExample, requestWith, studioAddress, VALUES } from '../examples'
+import { Libraries } from '../Libraries'
 import { BuildServer, Rights } from '../ProgramsPage'
 import { chosenRights, OPENS, PEOPLE_ONLY, rightsInAddress } from '../rights'
 
@@ -78,5 +80,22 @@ describe('the examples', () => {
       const part = line.replace(/ \\$/, '').trim().replace('$ID', '$PROJECT')
       expect([part, page.includes(part)]).toEqual([part, true])
     }
+  })
+})
+
+describe('the libraries for programs that start runs (OPN-5)', () => {
+  const plain = (text: string) => text.replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&gt;', '>').replaceAll('&lt;', '<').replaceAll('&amp;', '&')
+  test('each language has a tab, and shows its example whole', () => {
+    expect(['python', 'csharp', 'ruby', null, '', 'toString'].map(isProgramLibrary)).toEqual([true, true, false, false, false, false])
+    for (const open of PROGRAM_LIBRARIES) {
+      const html = plain(show(<Libraries open={open} onOpen={() => {}} />))
+      expect([open, html.match(/role="tab"/g)?.length, html.match(/aria-selected="true"/g)?.length]).toEqual([open, PROGRAM_LIBRARIES.length, 1])
+      expect(html).toContain(programExample(open))
+      expect(html).toContain(`aria-label="the example for ${PROGRAM_LIBRARY_NAMES[open]}"`)
+    }
+  })
+  test('it says that nothing starts twice, and what the program needs', () => {
+    const html = show(<Libraries open="python" onOpen={() => {}} />)
+    for (const text of ['Tries again by itself with the same key, so nothing starts twice.', 'NEXGILE_RUNTIME', 'NEXGILE_ACCESS_KEY', 'A token of Studio opens no Runtime.', '/docs/agents/program-libraries.md']) expect(html).toContain(text)
   })
 })

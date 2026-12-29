@@ -1,0 +1,62 @@
+/**
+ * The small libraries for programs that start runs (OPN-5, docs/agents/program-libraries.md), as Studio and the Console show them: a run and its
+ * result in each language. `sdks/clients/<language>/examples` holds the same as programs that are run against a real Runtime, and
+ * `scripts/__tests__/agent-clients.test.ts` compares.
+ */
+export const PROGRAM_LIBRARIES = ['python', 'typescript', 'java', 'csharp'] as const
+export type ProgramLibrary = (typeof PROGRAM_LIBRARIES)[number]
+export const isProgramLibrary = (name: string | null): name is ProgramLibrary => (PROGRAM_LIBRARIES as readonly (string | null)[]).includes(name)
+
+/** Names of languages are the same in each language of a page. */
+export const PROGRAM_LIBRARY_NAMES: Readonly<Record<ProgramLibrary, string>> = { python: 'Python', typescript: 'TypeScript', java: 'Java', csharp: 'C#' }
+
+export const PROGRAM_LIBRARIES_GUIDE = 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md'
+/** What each of them reads from the environment of the program. */
+export const PROGRAM_LIBRARY_VALUES = { address: 'NEXGILE_RUNTIME', key: 'NEXGILE_ACCESS_KEY' } as const
+
+/** `area`: the id of an area, which holds small letters, digits and `-` and so ends no text of a program. */
+export const programExample = (library: ProgramLibrary, area = 'finance'): string => EXAMPLES[library](area)
+
+const EXAMPLES: Readonly<Record<ProgramLibrary, (area: string) => string>> = {
+  python: (area) => `from nexgile_runtime import Runtime
+
+finance = Runtime().area("${area}")
+run = finance.start("refund",
+    {"letterId": "letter-104"},
+    key="letter-104")
+for event in run.events():
+    print(event.name)
+print(run.result().output)
+`,
+  typescript: (area) => `import { Runtime } from '@nexgile/runtime'
+
+const finance = new Runtime().area('${area}')
+const run = await finance.start('refund',
+  { letterId: 'letter-104' },
+  { key: 'letter-104' })
+for await (const event of run.events())
+  console.log(event.name)
+console.log((await run.result()).output)
+`,
+  java: (area) => `import com.nexgile.runtime.NexgileRuntime;
+import java.util.Map;
+
+var finance = new NexgileRuntime().area("${area}");
+var run = finance.start("refund",
+    Map.of("letterId", "letter-104"),
+    "letter-104");
+run.events().forEach(event ->
+    System.out.println(event.name()));
+System.out.println(run.result().output());
+`,
+  csharp: (area) => `using Nexgile.Runtime;
+
+var finance = new NexgileRuntime().Area("${area}");
+var run = await finance.StartAsync("refund",
+    new { letterId = "letter-104" },
+    key: "letter-104");
+await foreach (var happened in run.EventsAsync())
+    Console.WriteLine(happened.Name);
+Console.WriteLine((await run.ResultAsync()).Output);
+`,
+}

@@ -45,6 +45,8 @@ Console.WriteLine((await run.ResultAsync()).Output);
 
 The events are only for a program that wants to show or keep what happens. Without them, `result` waits.
 
+The same stands to copy in the Console, on the page **For programs** of an area that has it, there with the area and the address of your Runtime, and in Studio under **Studio for programs**.
+
 ## Get one
 
 They are on no public registry yet, so take them from a checkout of this repository. Each language has its page there:

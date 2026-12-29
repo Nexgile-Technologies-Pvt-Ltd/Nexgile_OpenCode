@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
+import { PROGRAM_LIBRARIES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { CLIENTS, madeFiles, madeNow, oldFiles, readMade } from '../agent-clients.ts'
 import type { OpenApi, Wanted } from '../agent-clients/model.ts'
 import { differs, filled } from '../agent-clients/match.ts'
@@ -109,6 +110,19 @@ describe('what the guides show', () => {
     }
   })
 
+  test.each([...PROGRAM_LIBRARIES])('and so does what the pages of Studio and the Console show: %s', (library) => {
+    const inOne = (text: string): string => text.replaceAll(/\s+/g, '')
+    const program = { python: 'refund.py', typescript: 'refund.mjs', java: 'Refund.java', csharp: 'Refund.cs' }[library]
+    const letter = { python: '{"letterId":"letter-104"}', typescript: "{letterId:'letter-104'}", java: 'Map.of("letterId","letter-104")', csharp: 'new{letterId="letter-104"}' }[library]
+    const run = inOne(readFileSync(join(CLIENTS, library, 'examples', program), 'utf8'))
+    const [first, ...rest] = programExample(library).trimEnd().split('\n\n')
+    for (const line of first!.split('\n')) expect(run).toContain(inOne(line))
+    // the program sends a whole letter, and the page only its number: what goes in is another thing for each agent
+    expect(inOne(rest.join('\n')).split(letter)).toHaveLength(2)
+    expect(run).toContain(inOne(rest.join('\n')).replace(letter, library === 'csharp' ? 'Letter' : 'LETTER'))
+    expect(inOne(programExample(library, 'my-area'))).toBe(inOne(programExample(library)).replace(/(area|Area)\((["'])finance/, '$1($2my-area'))
+    for (const name of Object.values(PROGRAM_LIBRARY_VALUES)) expect(read(`${library}/README.md`)).toContain(name)
+  })
   test('a run and its result are at most six lines', () => {
     for (const { code } of shown(join(CLIENTS, '../../docs/agents/program-libraries.md')).slice(0, 4)) expect(plain(code).split('\n').length).toBeLessThanOrEqual(6)
   })

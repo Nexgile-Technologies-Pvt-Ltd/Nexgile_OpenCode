@@ -1,14 +1,15 @@
 /**
  * `/o/:orgSlug/studio/programs` (OPN-1, docs/agents/studio-for-programs.md): what a program may do in Studio with a token, what only people do,
- * and how a build server sends a package. **Make a token** opens the dialog of the account page with the rights that are ticked here; the token
+ * how a build server sends a package, and the libraries with which a program starts runs (OPN-5). **Make a token** opens the dialog of the account page with the rights that are ticked here; the token
  * belongs to the person, and never does more than they may do themselves.
  *
  * The ticked rights and the open example stand in the address, so that they are still there after a sign-in again and in a second tab. What was
  * typed for a token waits in the tab (`../unsent`): making one needs a recent sign-in, and the dialog is open with it again afterwards.
  */
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Copy, Download, FileJson2, KeyRound, LockKeyhole } from 'lucide-react'
+import { ArrowLeft, Download, FileJson2, KeyRound, LockKeyhole } from 'lucide-react'
+import { isProgramLibrary, PROGRAM_LIBRARIES, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
 import type { StudioScope } from '@nexgile/platform-client'
 import { CreateTokenDialog } from '../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../account/tokens/TokenRevealDialog'
@@ -23,11 +24,11 @@ import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioPath } from '../paths'
 import { saveAs } from '../save-as'
 import { keepUnsent, unsentOf } from '../unsent'
+import { Libraries } from './Libraries'
+import { CODE, CopiedLine, CopyButton, ExampleTabs, LINK, type Copied } from './parts'
 import { ANSWER, EXAMPLES, FILES, isExample, OPENAPI_PATH, requestWith, SCRIPT_PATH, studioAddress, VALUES, type Example } from './examples'
 import { chosenRights, OPENS, PEOPLE_ONLY, RIGHTS, rightsInAddress } from './rights'
 
-const LINK = 'inline-flex min-h-6 items-center gap-1.5 text-label-sm font-medium text-accent underline-offset-4 hover:underline'
-const CODE = 'min-w-0 overflow-auto whitespace-pre rounded-lg border border-border bg-sunken p-3 text-start font-mono text-label-sm [font-variant-ligatures:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 /** The three columns of the picture; one below the other on a phone. */
 const COLUMNS = 'sm:grid sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)_minmax(0,2fr)] sm:gap-x-4'
 
@@ -93,19 +94,6 @@ const NAMES: Readonly<Record<Example, string>> = {
   azure: 'studio.programs.build.azure',
 }
 
-type Copied = { what: string; done: boolean } | null
-
-function CopyButton({ text, name, label, copied, onCopied }: { text: string; name: string; label: string; copied: Copied; onCopied(copied: Copied): void }) {
-  const { t } = useTranslation()
-  const copy = () => {
-    // No clipboard: an insecure page, or the browser says no. The text can still be selected
-    const write = async () => navigator.clipboard.writeText(text)
-    void write().then(() => onCopied({ what: name, done: true }), () => onCopied({ what: name, done: false }))
-  }
-  const isDone = copied?.what === name && copied.done
-  return <SecondaryButton onClick={copy} aria-label={label} className="min-h-9 shrink-0 gap-1.5" data-programs-copy={name}><Copy aria-hidden="true" className="size-4 shrink-0" />{t(isDone ? 'studio.programs.build.copied' : 'studio.programs.build.copy')}</SecondaryButton>
-}
-
 /** One of the values that a build server has to know, with what it is. */
 function Value({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -145,20 +133,10 @@ function Steps({ example, address, onOpen, copied, onCopied }: { example: Exclud
 export function BuildServer({ address, open, onOpen }: { address: string; open: Example; onOpen(example: Example): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const tabs = useRef<Partial<Record<Example, HTMLButtonElement | null>>>({})
   const [copied, setCopied] = useState<Copied>(null)
   const choose = (example: Example) => {
     setCopied(null)
     onOpen(example)
-  }
-  const onKey = (event: KeyboardEvent<HTMLElement>, at: number) => {
-    const isRtl = getComputedStyle(event.currentTarget).direction === 'rtl'
-    const next = ({ ArrowRight: at + (isRtl ? -1 : 1), ArrowLeft: at + (isRtl ? 1 : -1), Home: 0, End: EXAMPLES.length - 1 } as Partial<Record<string, number>>)[event.key]
-    if (next === undefined) return
-    event.preventDefault()
-    const example = EXAMPLES[(next + EXAMPLES.length) % EXAMPLES.length]!
-    choose(example)
-    tabs.current[example]?.focus()
   }
   const file = open === 'request' ? null : FILES[open]
   const text = file ? file.text : requestWith(address)
@@ -170,19 +148,9 @@ export function BuildServer({ address, open, onOpen }: { address: string; open: 
         <a href={OPENAPI_PATH} target="_blank" rel="noreferrer" className={LINK} data-programs-openapi=""><FileJson2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.programs.build.openapi')}<span className="sr-only"> {t('studio.programs.build.newTab')}</span></a>
       </div>
       <p className="text-label-sm text-secondary">{t('studio.programs.build.text')}</p>
-      <div role="tablist" aria-labelledby={`${id}-title`} className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-sunken p-1 max-sm:w-full">
-        {EXAMPLES.map((example, at) => (
-          <button
-            key={example} ref={(element) => { tabs.current[example] = element }} type="button" role="tab" id={`${id}-tab-${example}`} aria-selected={open === example} aria-controls={`${id}-panel`} tabIndex={open === example ? 0 : -1}
-            onClick={() => choose(example)} onKeyDown={(event) => onKey(event, at)} data-programs-tab={example}
-            className={`rounded-md px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${open === example ? 'bg-raised text-foreground shadow-lift-1' : 'text-secondary hover:text-foreground'}`}
-          >
-            {t(NAMES[example])}
-          </button>
-        ))}
-      </div>
+      <ExampleTabs id={id} names={EXAMPLES} open={open} onOpen={choose} nameOf={(example) => t(NAMES[example])} />
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${open}`} className="flex min-w-0 flex-col gap-3">
-        {open === 'request' ? <p className="text-label-sm">{t('studio.programs.build.requestText')}</p> : <Steps example={open} address={address} onOpen={(next) => { choose(next); tabs.current[next]?.focus() }} copied={copied} onCopied={setCopied} />}
+        {open === 'request' ? <p className="text-label-sm">{t('studio.programs.build.requestText')}</p> : <Steps example={open} address={address} onOpen={(next) => { choose(next); document.getElementById(`${id}-tab-${next}`)?.focus() }} copied={copied} onCopied={setCopied} />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <p id={`${id}-name`} dir={file ? 'ltr' : undefined} className={`min-w-0 text-label-sm font-medium wrap-anywhere ${file ? 'font-mono' : ''}`}>{name}</p>
           <div className="flex min-w-0 flex-wrap gap-2">
@@ -201,7 +169,7 @@ export function BuildServer({ address, open, onOpen }: { address: string; open: 
             <pre dir="ltr" tabIndex={0} role="region" aria-labelledby={`${id}-answer`} className={CODE} data-programs-answer=""><code>{ANSWER}</code></pre>
           </>
         )}
-        <p role="status" className="text-label-sm empty:sr-only" data-programs-copied={copied ? (copied.done ? 'yes' : 'no') : ''}>{copied && t(copied.done ? 'studio.programs.build.wasCopied' : 'studio.programs.build.copyFailed')}</p>
+        <CopiedLine copied={copied} />
       </div>
     </section>
   )
@@ -216,6 +184,10 @@ export default function ProgramsPage() {
   const [open, setOpen] = useState<Example>(() => {
     const named = new URLSearchParams(window.location.search).get('example')
     return isExample(named) ? named : EXAMPLES[0]
+  })
+  const [library, setLibrary] = useState<ProgramLibrary>(() => {
+    const named = new URLSearchParams(window.location.search).get('library')
+    return isProgramLibrary(named) ? named : PROGRAM_LIBRARIES[0]
   })
   const unsent = `programs-token.${org.orgId}`
   const [typed, setTyped] = useState(() => unsentOf(unsent, isTokenForm))
@@ -240,21 +212,32 @@ export default function ProgramsPage() {
           <PrimaryButton ref={makeButton} onClick={() => setIsMaking(true)} className={HEADER_ACTION} data-programs-make=""><KeyRound aria-hidden="true" className="size-4 shrink-0" />{t('studio.programs.make')}</PrimaryButton>
         </div>
       </header>
-      <Rights
-        who={org} chosen={chosen}
-        onChoose={(next) => {
-          setRights(next)
-          putInAddress('rights', rightsInAddress(next))
-        }}
-        tokens={<ShellLink href={addressWithPlace({ pathname: '/account/api-tokens', search: '', hash: '' }, org.orgId)} className={LINK} data-programs-tokens="">{t('studio.programs.tokens')}</ShellLink>}
-      />
-      <BuildServer
-        address={studioAddress(window.location.origin, org.orgId)} open={open}
-        onOpen={(example) => {
-          setOpen(example)
-          putInAddress('example', example)
-        }}
-      />
+      <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,13fr)_minmax(0,7fr)]">
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
+          <Rights
+            who={org} chosen={chosen}
+            onChoose={(next) => {
+              setRights(next)
+              putInAddress('rights', rightsInAddress(next))
+            }}
+            tokens={<ShellLink href={addressWithPlace({ pathname: '/account/api-tokens', search: '', hash: '' }, org.orgId)} className={LINK} data-programs-tokens="">{t('studio.programs.tokens')}</ShellLink>}
+          />
+          <BuildServer
+            address={studioAddress(window.location.origin, org.orgId)} open={open}
+            onOpen={(example) => {
+              setOpen(example)
+              putInAddress('example', example)
+            }}
+          />
+        </div>
+        <Libraries
+          open={library}
+          onOpen={(next) => {
+            setLibrary(next)
+            putInAddress('library', next)
+          }}
+        />
+      </div>
       {isMaking && (
         <CreateTokenDialog
           orgId={org.orgId} role={org} scopes={RIGHTS} chosen={chosen} typed={typed} onTyped={(values) => keepUnsent(unsent, values)} onClose={closeForm}

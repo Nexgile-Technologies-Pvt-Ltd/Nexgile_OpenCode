@@ -1,5 +1,6 @@
 /** The page "For programs" (OPN-2): how other programs follow runs, which addresses are called, and what was sent there. */
 import type { Locator, Page } from '@playwright/test'
+import { PROGRAM_LIBRARIES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { saidIn } from './support/said.ts'
@@ -213,7 +214,8 @@ test('who may do what: an administrator changes, an operator tests and sends aga
     await bench.signInAs(context, 'Rita', { foghorn: [role] })
     seen[role] = [await buttons(''), await buttons(`/${id}`), await buttons(`/calls?webhook=${id}`)]
   }
-  expect(seen).toEqual({ operator: [['Send a test'], ['Send a test'], ['Find', 'Send again']], auditor: [[], [], ['Find']] })
+  // to copy an example changes nothing, so whoever sees the page may do it
+  expect(seen).toEqual({ operator: [['Copy the example', 'Send a test'], ['Send a test'], ['Find', 'Send again']], auditor: [['Copy the example'], [], ['Find']] })
   await bench.signInAs(context, 'Paul', { foghorn: ['approver'] })
   await open(page, bench, 'foghorn')
   await expect(page.getByRole('navigation', { name: 'Pages' })).not.toContainText('For programs')
@@ -347,4 +349,58 @@ test('a hundred addresses and a thousand calls: each page is there in less than 
   await main(page).getByLabel('Address, event or workflow').fill('nobody')
   await page.keyboard.press('Enter')
   await expect(card(page)).toContainText('No address fits.')
+})
+
+test('the libraries for programs: a run in each language with the names of this area, to copy, and what such a program needs', async ({ page, context, bench, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
+  await open(page, bench, 'buoy')
+  const libraries = main(page).getByRole('region', { name: 'Libraries for your programs', exact: true })
+  await expect(libraries).toContainText('Tries again by itself with the same key, so nothing starts twice.')
+  await expect(libraries.getByRole('radio', { name: 'Python', exact: true })).toBeChecked()
+  // the address that the program needs is the one of this Runtime
+  await expect(libraries.getByRole('definition').first()).toHaveText(new URL(bench.address).href.replace(/\/$/, ''))
+  for (const library of PROGRAM_LIBRARIES) {
+    const name = PROGRAM_LIBRARY_NAMES[library]
+    const way = libraries.getByRole('radio', { name, exact: true })
+    if (library !== 'python') await page.keyboard.press('ArrowRight')
+    else await way.focus()
+    await expect(way).toBeFocused()
+    await expect(way).toBeChecked()
+    const shown = libraries.getByRole('group', { name: `The example for ${name}`, exact: true })
+    expect(await shown.evaluate((element) => element.textContent)).toBe(programExample(library, 'buoy').trimEnd())
+    await expect(shown).toContainText('"letter-104"'.replaceAll('"', library === 'typescript' ? "'" : '"'))
+    await libraries.getByRole('button', { name: 'Copy the example' }).press('Enter')
+    await expect(saidIn(libraries)).toHaveText('The example is in the clipboard.')
+    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(programExample(library, 'buoy').trimEnd())
+    await way.focus()
+  }
+  expect(new URL(page.url()).search).toBe('?library=csharp')
+  await page.reload()
+  await expect(libraries.getByRole('radio', { name: 'C#', exact: true })).toBeChecked()
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  for (const width of [1440, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page)
+  }
+  await libraries.getByRole('link', { name: 'People and keys' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
+
+  // whoever may not see the keys reads where they are, and gets no link that leads nowhere
+  await bench.signInAs(context, 'Otto Operator', { buoy: ['operator'] })
+  await open(page, bench, 'buoy', '?library=nothing')
+  await expect(libraries.getByRole('radio', { name: 'Python', exact: true })).toBeChecked()
+  await expect(libraries).toContainText('An access key of this area, which an administrator makes under People and keys')
+})
+
+test('a browser that does not copy: the example is marked, for the keys of the person', async ({ page, context, bench }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) }, configurable: true }))
+  await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
+  await open(page, bench, 'buoy', '?library=java')
+  await press(page, 'Copy the example')
+  await expect(main(page).getByText('The browser did not copy it. The example is marked: copy it by hand.')).toBeVisible()
+  expect((await page.evaluate(() => getSelection()!.toString())).trim()).toBe(programExample('java', 'buoy').trimEnd())
 })
