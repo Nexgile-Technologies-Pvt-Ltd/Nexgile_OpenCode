@@ -253,7 +253,7 @@ timeout: 5m
 | `instructions` | yes | text | What the agent has to do, and what it must not do. |
 | `model` | yes | text | The role of the model in models.yaml, such as "main". |
 | `model_labels` |  | list: text | Labels that each model of this agent and of its helpers must have, such as "eu". An administrator of the area says which connection has them. A model without one of them never answers for this agent, also when all others are away. |
-| `temperature` |  | text | How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it. |
+| `temperature` |  | text | How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. Some models do not know it. |
 | `top_p` |  | text | From how many of the likely next words the model chooses, in quotes: "0.9" leaves out the most unlikely ones. Without it, the setting of the area holds. Choose this or "temperature": many models take only one of them. |
 | `mode` | yes | `read`, `act` | "read": it can only look. "act": it may also use the actions in its list. |
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
@@ -271,11 +271,11 @@ timeout: 5m
 | `memory.propose.kinds` | yes | list: text | What is worth keeping, each kind in a few words: ["How the customer wants to be reached", "Where their goods go"]. Anything else is not proposed. |
 | `memory.propose.ask` |  | `true`, `false` | Whether a person has to say yes before something is kept. Only "false" keeps it at once, and what contradicts the memory asks a person all the same. |
 | `memory.propose.model` |  | text | The role of the model that looks through the case, such as "small". Without it, the model of the agent does. |
-| `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case. |
+| `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is "calculate". The files of its input are inside, and charts and tables that a program writes become files of the case. |
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files. |
-| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". With "picture" it gets the tool "make-picture" too, where the settings of the area name a model for the role "picture". |
+| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", a table as "xlsx" or "csv". "picture" adds the tool "make-picture", where the area names a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
 | `write_files.templates[].template` | yes | text | A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim". |
 | `write_files.templates[].name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it. |
@@ -287,7 +287,7 @@ timeout: 5m
 | `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
-| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also when nothing is written: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 | `chat` |  | fields | Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval. |
 | `chat.open_to` | yes | list: text | Who may talk with it: [role:employee]. Each person sees their own conversations and no others. |
@@ -313,7 +313,7 @@ timeout: 5m
 | `team.helpers[].expects.input` | yes | [shape](#shapes-of-data) of the type `object` | What it is given. |
 | `team.helpers[].expects.output` |  | [shape](#shapes-of-data) of the type `object` | What has to come back. What else the other one gives is left out. Without it, only that it is done. |
 | `team.helpers[].expects.changes` |  | `true`, `false` | true: it may change something in a business system. Without it, a release that changes something is not taken. |
-| `team.helpers[].hands_over` |  | list: text | The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. Not for an agent of another package: it has rights of its own. |
+| `team.helpers[].hands_over` |  | list: text | The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. Not for an agent of another package. |
 | `team.tools` |  | list: text | What only its helpers use. A helper may never do more than the agent that asks it, so each tool of a helper stands here or in "tools". |
 | `team.at_once` |  | whole number | How many helpers work side by side, those of its helpers too. 4 when nothing is written. Those that can change something work one after the other. |
 | `open_to` |  | list: text | The packages whose agents may ask this one as a helper, by their names: [offers]. It works with the rights, limits and approvals of this package, and only its answer goes back. Without it, no other package can. |
@@ -693,7 +693,7 @@ For `classify`, `rank`, `improve`, `plan`:
 | `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
-| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also when nothing is written: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 
 **`kind: read`**

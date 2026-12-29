@@ -4,7 +4,7 @@
  *
  * - what a Viewer, a Commenter and an Editor from outside do in the project, and that nothing else of the organisation is there;
  * - with the last day over, every way in is closed by the job of the next minute: pages, live document, events, API token, connected
- *   tool; and what they looked after waits for somebody;
+ *   tool; and what they looked after waits for somebody, as it does from the moment a guest deletes their account;
  * - 14 days and 1 day before it, who gave the access is asked; an extension is in the audit log with who gave it;
  * - the review: what nobody confirmed is paused, and one click gives the same rights back;
  * - the last day of a member; the switch; the agent's allowance.
@@ -20,7 +20,9 @@ import * as Y from 'yjs'
 import { guestInvitationRows, guestRows } from '../../../../test/helpers/guests.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { addMember, BASE, uniqueEmail, type Answer, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { adminRestoreUser } from '../../../admin/restore.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { tellLeft } from '../../../handover/service.ts'
 import { registerApiTokenHooks } from '../../../modules/api-tokens/hooks.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import type { SpecsVerb } from '../../activity.ts'
@@ -486,6 +488,44 @@ describe('the last day', () => {
     expect((await audits('specs.guest.access_ended')).at(-1)).toMatchObject({ actorType: 'system', details: { reason: 'expired' } })
     expect((await audits('api_token.revoked')).at(-1)).toMatchObject({ actorType: 'system', details: { reason: 'member_removed' } })
     s.w.clock.now = start
+  })
+
+  test('a guest who deletes their account leaves what they looked after at once; told once, also when their last day comes; and it is theirs again when support brings them back', async () => {
+    const hand = async () => ((await call(s.P.lead, 'GET', s.of('/handover'))).body.items as Array<{ userId: string; name: string; count: number }>).filter((p) => p.userId === ed.userId)
+    const told = async () => (await s.w.t.admin`select payload->>'count' as count from notifications where org_id = ${s.A} and user_id = ${s.P.lead.userId} and type = 'handover.left' and payload->>'personName' = 'Gone Guest'`).length
+    const tell = async () => {
+      const jobs = (await s.w.t.admin`select id, payload from jobs where kind = 'handover.left' and org_id = ${s.A} and status = 'queued'`) as Array<{ id: string; payload: { at: string } }>
+      for (const j of jobs) {
+        await s.w.t.db.withOrg(s.A, (tx) => tellLeft(tx, s.w.deps.notifier, new Date(j.payload.at)))
+        await s.w.t.admin`delete from jobs where id = ${j.id}`
+      }
+    }
+    const ed = await newGuest('editor', { endsOn: dayFrom(5) }, 'Gone Guest')
+    const items = await Promise.all(['One', 'Two'].map((title) => call(ed, 'POST', s.of('/work-items'), { title, assigneeId: ed.userId })))
+    expect(items.map((i) => i.status)).toEqual([201, 201])
+    expect(await hand()).toEqual([])
+
+    expect((await call(ed, 'DELETE', '/api/v1/me')).status).toBe(202)
+    expect(await hand()).toMatchObject([{ userId: ed.userId, name: 'Gone Guest', count: 2 }])
+    await tell()
+    expect(await told()).toBe(1)
+    // nobody can give them more, and the list of the guests says why
+    expect((await call(s.P.lead, 'GET', s.of('/members'))).body.guests.map((g: { userId: string }) => g.userId)).not.toContain(ed.userId)
+    expect(await entryOf(ed)).toMatchObject({ accountDeleted: true })
+
+    // brought back by support: theirs again
+    expect((await adminRestoreUser({ ...s.w.deps, db: s.w.t.db } as never, ed.email, { reason: 'SUP-1', operator: 'ops@nexgile.test' })).kind).toBe('restored')
+    expect(await hand()).toEqual([])
+    expect((await entryOf(ed))!.accountDeleted).toBeUndefined()
+
+    // deleted again, and their last day comes before the account is gone for good: that is nothing new
+    const again = await s.w.signIn(ed.email)
+    expect((await call(again, 'DELETE', '/api/v1/me')).status).toBe(202)
+    await tell()
+    const before = await told()
+    expect((await minute(s.w.clock.now + 6 * DAY)).ended).toBeGreaterThan(0)
+    await tell()
+    expect([await told(), (await hand())[0]?.count]).toEqual([before, 2])
   })
 
   test('taken back by a person it ends at once, tokens too', async () => {

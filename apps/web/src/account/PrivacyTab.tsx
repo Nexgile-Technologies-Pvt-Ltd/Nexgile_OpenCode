@@ -25,9 +25,11 @@ import { ExportsStore } from '../privacy/exports'
 import { deleteAccountProblem } from '../privacy/privacy-errors'
 import { ConfirmByTyping } from '../settings/components/ConfirmByTyping'
 import { SettingsCard } from '../settings/components/SettingsCard'
+import { useFlag } from '../shell/flags'
 import { platform } from '../shell/platform'
 import { sessionStore, useSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
+import { HANDOVER_FLAG } from '../specs/handover/model'
 
 /** The names joined as the person's language joins a list ("Acme, Globex and Initech"). */
 function joinNames(names: string[], locale: string): string {
@@ -109,6 +111,9 @@ function DeleteAccount() {
   const [open, setOpen] = useState(false)
   const email = session?.user.email ?? null
   const phrase = t('web.privacy.delete.confirmPhrase')
+  // a personal space goes with the account; in an organisation somebody else has to go on (SGN-9)
+  const shared = session?.memberships.find(m => !m.personal)
+  const handover = useFlag(HANDOVER_FLAG, shared?.orgId ?? null)
 
   return (
     <>
@@ -117,7 +122,12 @@ function DeleteAccount() {
         <ConfirmByTyping
           name="delete-account"
           title={t('web.privacy.delete.confirmTitle')}
-          description={<p>{t('web.privacy.delete.confirmDescription', { days: DELETION_GRACE_DAYS })}</p>}
+          description={
+            <>
+              <p>{t('web.privacy.delete.confirmDescription', { days: DELETION_GRACE_DAYS })}</p>
+              {shared && handover && <p data-delete-account-leaving="">{t('web.privacy.delete.leaving')}</p>}
+            </>
+          }
           expected={email ?? phrase}
           typeLabel={email ? t('web.privacy.delete.typeEmail') : t('web.privacy.delete.typePhrase')}
           confirmLabel={t('web.privacy.delete.action')}

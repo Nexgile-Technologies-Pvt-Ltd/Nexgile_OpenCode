@@ -7,6 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AskedPerson, AskedState, QuestionKind, QuestionSet, QuestionSetGap, QuestionSetState, QuestionSetSummary } from '@nexgile/platform-client'
+import { hasAccount } from '../../modules/identity/has-account.ts'
 import { dayOf } from '../guests/store.ts'
 
 export interface SetRow {
@@ -48,7 +49,7 @@ export const nextUpdate = (tx: OrgTx, now: Date) => tx.fragment`updated_at = gre
  * opened their link yet or whose access is good at `now`.
  */
 export const mayAnswer = (tx: OrgTx, now: Date) => tx.fragment`(p.ended_at is null and (p.email is not null
-  or exists (select 1 from memberships m where m.org_id = p.org_id and m.user_id = p.user_id)
+  or exists (select 1 from memberships m where m.org_id = p.org_id and m.user_id = p.user_id and ${hasAccount(tx, tx.fragment`m.user_id`)})
   or exists (select 1 from org_guest_grants gr left join org_guests g on g.org_id = gr.org_id and g.id = gr.guest_id
     where gr.org_id = p.org_id and gr.question_person_id = p.id and gr.ended_at is null and gr.ends_at > ${now} and (g.id is null or (g.user_id = p.user_id and g.ended_at is null)))))`
 

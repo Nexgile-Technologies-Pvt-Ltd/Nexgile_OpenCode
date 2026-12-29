@@ -60,7 +60,7 @@ const HelperSchema = z
       .min(1)
       .max(PACKAGE_LIMITS.tools)
       .superRefine(noneTwice)
-      .describe('The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. Not for an agent of another package: it has rights of its own.')
+      .describe('The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. Not for an agent of another package.')
       .optional(),
   })
   .superRefine((value, ctx) => {
@@ -169,7 +169,7 @@ export const WriteFilesSchema = z
       .array(z.enum(KINDS_OF_AGENT))
       .min(1)
       .superRefine(noneTwice)
-      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". With "picture" it gets the tool "make-picture" too, where the settings of the area name a model for the role "picture".')
+      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", a table as "xlsx" or "csv". "picture" adds the tool "make-picture", where the area names a model for the role "picture".')
       .optional(),
     templates: z
       .array(TemplateOfAgentSchema)
@@ -251,7 +251,7 @@ export const AgentSchema = z
       .superRefine(noneTwice)
       .describe('Labels that each model of this agent and of its helpers must have, such as "eu". An administrator of the area says which connection has them. A model without one of them never answers for this agent, also when all others are away.')
       .optional(),
-    temperature: TemperatureSchema.describe('How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it.').optional(),
+    temperature: TemperatureSchema.describe('How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. Some models do not know it.').optional(),
     top_p: TopPSchema.describe('From how many of the likely next words the model chooses, in quotes: "0.9" leaves out the most unlikely ones. Without it, the setting of the area holds. Choose this or "temperature": many models take only one of them.').optional(),
     mode: z.enum(['read', 'act']).describe('"read": it can only look. "act": it may also use the actions in its list.'),
     tools: z
@@ -270,7 +270,7 @@ export const AgentSchema = z
       .optional(),
     prompts: PromptsSchema.describe('Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do.').optional(),
     memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
-    calculate: CalculateSchema.describe('The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case.').optional(),
+    calculate: CalculateSchema.describe('The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is "calculate". The files of its input are inside, and charts and tables that a program writes become files of the case.').optional(),
     write_files: WriteFilesSchema.describe('The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),

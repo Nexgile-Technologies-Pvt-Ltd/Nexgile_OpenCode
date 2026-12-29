@@ -30,7 +30,7 @@ import { ShellLink } from '../components/parts'
 import { dayWords } from '../deputies/model'
 import { useNameWords } from '../hooks/useDocumentNames'
 import { DESIGN_LEVEL_KEYS, DOCUMENT_NAME_KEYS, FLOW_KEYS } from '../phase'
-import { buildWords, groupWords, nameOf, readyToApprove, statusWords, stepsOf, stepWords, unwritten, type SpecItems, type StepAction, type StepView } from './model'
+import { buildWords, groupWords, nameOf, readyToApprove, statusWords, stepsOf, stepWords, shortWords, unwritten, type SpecItems, type StepAction, type StepView } from './model'
 import { PlanStep, SpecLine, Step, StepList, type PlanPlace } from './SpecSteps'
 import type { DocumentMenuEntry } from '../editor/document-menu'
 
@@ -152,7 +152,7 @@ export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAc
         <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-raised px-3 py-2 text-label-sm text-destructive" data-short-steps={short.length}>
           {short.map((s) => (
             <li key={`${s.phase}:${s.id}`} className="break-words">
-              {t(s.people >= s.required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: words.document(s.phase), step: s.name, people: s.people, required: s.required })}
+              {t(shortWords(s), { file: words.document(s.phase), step: s.name, people: s.people, required: s.required })}
             </li>
           ))}
         </ul>

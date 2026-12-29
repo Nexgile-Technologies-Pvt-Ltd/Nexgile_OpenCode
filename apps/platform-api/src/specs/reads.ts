@@ -132,13 +132,15 @@ export interface MemberView {
   displayName: string | null
   role: SpecsRole
   orgRole: OrgRole | null
+  /** They deleted their account: a member for some days more, who cannot come. */
+  gone: boolean
   addedBy: string | null
   addedAt: Date
   updatedAt: Date
 }
 
 const MEMBER_VIEW = (tx: OrgTx) => tx.fragment`
-  pm.user_id as "userId", u.display_name as "displayName", pm.role, m.role as "orgRole", pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
+  pm.user_id as "userId", u.display_name as "displayName", pm.role, m.role as "orgRole", u.deleted_at is not null as gone, pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
 
 /** The project's members, in the order they were added. */
 export async function listMembers(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<MemberView>> {

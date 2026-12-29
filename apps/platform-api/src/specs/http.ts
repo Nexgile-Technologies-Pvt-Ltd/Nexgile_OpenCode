@@ -118,8 +118,9 @@ export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjec
 }
 
 export function memberJson(m: MemberView) {
-  const countsAs = combineRoles(m.orgRole, m.role, 'private')
-  return { userId: m.userId, displayName: m.displayName, role: m.role, ...(m.orgRole === 'viewer' && countsAs && countsAs !== m.role ? { countsAs } : {}), addedBy: m.addedBy, addedAt: iso(m.addedAt), updatedAt: iso(m.updatedAt) }
+  // whoever deleted their account can be given nothing any more, as somebody who may only look
+  const countsAs = m.gone ? 'viewer' : m.orgRole === 'viewer' ? combineRoles(m.orgRole, m.role, 'private') : null
+  return { userId: m.userId, displayName: m.displayName, role: m.role, ...(countsAs && countsAs !== m.role ? { countsAs } : {}), ...(m.gone ? { accountDeleted: true as const } : {}), addedBy: m.addedBy, addedAt: iso(m.addedAt), updatedAt: iso(m.updatedAt) }
 }
 
 export function repositoryJson(r: RepositoryView) {

@@ -451,9 +451,9 @@ export const SpecApprovals = z.strictObject({
     /** SGN-1 (absent when no step ever sent a phase back). */
     sendBacks: z.array(SpecPhaseSendBack).max(200).optional(),
   }),
-  /** SGN-1, for people who may change the policy: steps that cannot get their approvals from the people there are. */
+  /** SGN-1, for people who may change the policy: steps that cannot get their approvals from the people there are. A phase without steps has one list, with no `id` and an empty name. */
   shortSteps: z
-    .array(z.strictObject({ phase: SpecPhaseSchema, id: ApprovalStepId, name: z.string().max(APPROVAL_LIMITS.stepNameChars), people: z.number().int().min(0), required: z.number().int().min(1) }))
+    .array(z.strictObject({ phase: SpecPhaseSchema, id: ApprovalStepId.optional(), name: z.string().max(APPROVAL_LIMITS.stepNameChars), people: z.number().int().min(0), required: z.number().int().min(1) }))
     .max(4 * APPROVAL_LIMITS.steps)
     .optional(),
 })

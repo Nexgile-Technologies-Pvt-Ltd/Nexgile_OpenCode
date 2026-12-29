@@ -100,6 +100,8 @@ export interface Person {
   userId: string
   displayName: string | null
   role?: string
+  /** Named where they are, and offered no more. */
+  accountDeleted?: true | undefined
 }
 
 export interface TestCaseViewProps {
@@ -708,7 +710,7 @@ export function TestCaseView(props: TestCaseViewProps) {
                     <label htmlFor={id('mention')} className={label}>{t('specs.tests.page.mention')}</label>
                     <select id={id('mention')} className={`${FIELD} w-56 max-w-full`} value={mention} onChange={(event) => setMention(event.target.value)} data-case-mention-pick="">
                       <option value="">{t('specs.tests.page.mentionNone')}</option>
-                      {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+                      {people.filter((p) => !p.accountDeleted).map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
                     </select>
                   </div>
                   <SecondaryButton
@@ -1002,7 +1004,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           allowed={state.allowed}
           events={events.items}
           comments={comments.items}
-          people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
+          people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m), accountDeleted: m.accountDeleted }))}
           specs={specs.items.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
           now={serverNow()}
           saving={saving}

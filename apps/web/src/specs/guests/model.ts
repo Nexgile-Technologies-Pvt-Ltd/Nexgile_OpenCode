@@ -154,7 +154,7 @@ export function grantsFor(entry: GuestEntry, document: { documentId: string; spe
 
 /** The accesses of these guests that somebody is to confirm, also those nobody confirmed in time (SGN-10). */
 export function toConfirm(items: readonly GuestEntry[]): GuestGrant[] {
-  return items.filter(entry => entry.state === 'active').flatMap(entry => entry.grants.filter(grant => !grant.over && (grant.confirmBy !== undefined || grant.pausedAt !== undefined)))
+  return items.filter(entry => entry.state === 'active' && !entry.accountDeleted).flatMap(entry => entry.grants.filter(grant => !grant.over && (grant.confirmBy !== undefined || grant.pausedAt !== undefined)))
 }
 
 /** Until when **Extend** gives an access that is nearly over; null while it has more than two weeks. */

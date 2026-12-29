@@ -20,6 +20,7 @@ import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MA
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
+import { hasAccount } from '../modules/identity/has-account.ts'
 import type { MemberRemoved } from '../modules/orgs/hooks.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
@@ -309,13 +310,14 @@ export async function memberRole(tx: OrgTx, projectId: string, userId: string): 
  * 409 `last_owner` when `userId` is the project's only owner (the project row is locked, so this is exact). The
  * deferred trigger checks the same again when the change is made (`checkOwnersNow`). An owner with the organisation's
  * view-only role may only look at the project, so beside an owner who acts as one they do not count: nobody would be
- * left to give the role to somebody else.
+ * left to give the role to somebody else. Nor does one whose account is deleted, who is a member for some days more.
  */
 async function refuseLastOwner(tx: OrgTx, projectId: string, userId: string): Promise<void> {
   const rows = await tx.named('specs.member.other_owners')<{ kept: boolean }>`
     select exists (
       select 1 from spec_project_members o join memberships om on om.org_id = o.org_id and om.user_id = o.user_id
       where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and o.role = 'owner' and o.user_id <> ${userId}
+        and ${hasAccount(tx, tx.fragment`o.user_id`)}
         and (om.role <> 'viewer' or exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = ${userId} and m.role = 'viewer'))) as kept`
   if (!rows[0]?.kept) throw lastOwner()
 }
@@ -351,7 +353,7 @@ export interface PutMemberResult {
  */
 export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, userId: string, role: SpecsRole, was?: SpecsRole | null): Promise<PutMemberResult> {
   // the membership before the project, as `removeOrgMember` locks them: a removal in progress is waited for, and then they are gone
-  const orgMember = await tx.named('specs.member.org_member')<{ ok: number }>`select 1 as ok from memberships where org_id = ${tx.orgId} and user_id = ${userId} for share`
+  const orgMember = await tx.named('specs.member.org_member')<{ ok: number }>`select 1 as ok from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and ${hasAccount(tx, tx.fragment`m.user_id`)} for share of m`
   const project = await requireProject(tx, projectId, { forUpdate: true })
   if (orgMember.length === 0) throw new ApiError('not_org_member')
   const from = await memberRole(tx, projectId, userId)

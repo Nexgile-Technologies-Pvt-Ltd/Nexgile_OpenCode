@@ -8,6 +8,11 @@
  *   the home page of the project shows what has nobody, and its Owner passes that on there. axe and 320 px.
  * - Ann leaves by herself: the Owner hears of it and finds her work on the home page; a Viewer sees that it has nobody,
  *   without a button. Passing on in one project alone, before somebody leaves, leaves the other project as it is.
+ * - Ann is taken off one project: the same list first, what is undecided waits on its home page and is hers no more; an
+ *   approval that only she could give says so to the Owner; the history names her; with a list that cannot be read she is
+ *   removed all the same. Back on it, what still names her is hers again.
+ * - Kim deletes their account: the dialog says what then waits; the lists say so while they are still a member, their things
+ *   wait at once, an Admin is told, and no list offers them any more.
  * - A connection is Ben's only once he says yes: No tells who asked, Yes makes it his.
  */
 import type { Locator, Page } from '@playwright/test'
@@ -44,17 +49,17 @@ const assigneeOf = async (team: SpecsTeam, key: string) => (await clientOf(team)
 const notices = async (team: SpecsTeam, page: Page, type: string) =>
   (await clientOf(team, page).call('me.notifications.list', { query: { orgId: team.orgId, limit: 50 } })).items.filter((n) => n.type === type)
 
-/** Billing and Shipping, where Ann writes: three work items, a spec, an automation that runs as her, and a chat of her own. */
-async function annsWork(team: SpecsTeam): Promise<{ billing: SpecProjectDetail; shipping: SpecProjectDetail; items: string[]; shippingItem: string; automationId: string }> {
+/** Billing and Shipping, where `who` writes: three work items, a spec, an automation that runs as them, and a chat of their own. */
+async function annsWork(team: SpecsTeam, who = ANN): Promise<{ billing: SpecProjectDetail; shipping: SpecProjectDetail; items: string[]; shippingItem: string; automationId: string }> {
   const billing = await createProject(team, { name: 'Billing', key: 'BIL' })
   const shipping = await createProject(team, { name: 'Shipping', key: 'SHP' })
-  for (const project of [billing, shipping]) await addProjectMember(team, project.id, ANN, 'editor')
-  const ann = clientOf(team, team.people[ANN]!)
-  const assigneeId = userIdOf(team, ANN)
+  for (const project of [billing, shipping]) await addProjectMember(team, project.id, who, 'editor')
+  const ann = clientOf(team, team.people[who]!)
+  const assigneeId = userIdOf(team, who)
   const make = (projectId: string, title: string) => ann.call('specs.workItems.create', { params: { orgId: team.orgId, projectId }, body: { title, assigneeId } })
   const items = [await make(billing.id, 'Send <b>the</b> invoice'), await make(billing.id, 'Take the payment'), await make(billing.id, 'Print a receipt')]
   const other = await make(shipping.id, 'Pack the box')
-  await createSpec(team, billing.id, { name: 'Invoices', type: 'feature' }, { as: team.people[ANN]! })
+  await createSpec(team, billing.id, { name: 'Invoices', type: 'feature' }, { as: team.people[who]! })
   const { automation } = await ann.call('specs.automations.create', {
     params: { orgId: team.orgId, projectId: billing.id },
     body: { name: 'Morning refine', trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'UTC' }, action: { type: 'agent_job', kind: 'refine', target: 'steering-tech', instruction: 'Tighten the criteria' } },
@@ -188,6 +193,133 @@ test('SGN-9: passed on in one project alone; somebody leaves by themselves: its 
   await dialog(owner, 'pass-on-result').getByRole('button', { name: en('web.settings.members.done') }).click()
   await expect(owner.locator('[data-left-behind]')).toHaveAttribute('data-left-count', '1')
   expect(await assigneeOf(team, work.shippingItem)).toBe(team.owner.userId)
+})
+
+test('SGN-9: somebody is taken off one project: its list first, what nobody took waits on its home page, no approval waits for them; back again; axe', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: ANN, orgRole: 'editor' }, { email: BEN, orgRole: 'admin' }, { email: CORA, orgRole: 'viewer' }])
+  const work = await annsWork(team)
+  const annId = userIdOf(team, ANN)
+  const [owner, ann, ben] = [team.owner.page, team.people[ANN]!.page, team.people[BEN]!.page]
+  const spec = await createSpec(team, work.billing.id, { name: 'Refunds', type: 'feature' })
+  const api = clientOf(team)
+  await addProjectMember(team, work.billing.id, BEN, 'admin')
+  await api.call('specs.approvals.updatePolicy', { params: { orgId: team.orgId, specId: spec.id }, body: { approverRoles: [], approvers: [annId] } })
+  const members = specsPaths.settings(team.orgSlug, 'BIL', 'members')
+  const row = owner.locator(`[data-settings-table="project-members"] tr[data-row-key="${annId}"]`)
+  const remove = dialog(owner, 'remove-project-member')
+
+  await openShown(owner, team, members, row)
+  await row.getByRole('button', { name: en('specs.members.removeOf', { name: 'Eddie Editor' }) }).click()
+  await expect(remove).toContainText(en('specs.members.removeTitleEmail', { name: 'Eddie Editor', email: ANN }))
+  await expect(remove).toContainText(en('specs.members.removeDescription'))
+  await expect(remove).toContainText(en('specs.handover.onlyProject', { project: 'Billing' }))
+  await expect.poll(() => counts(remove)).toEqual({ spec: 1, approval_step: 1, work_item: 3, automation: 1 })
+  await expect(remove).not.toContainText(CHAT)
+  await expectNoSeriousViolations(owner)
+  await owner.setViewportSize({ width: 320, height: 800 })
+  await fits(owner)
+  await owner.setViewportSize({ width: 1280, height: 800 })
+  // the items go to Ben, the rest is for the project's Owners to decide
+  await group(remove, 'work_item').locator('[data-handover-to]').selectOption('person')
+  await choosePerson(group(remove, 'work_item'), en('specs.handover.newPersonFor', { what: en('specs.handover.kinds.workItem_other', { count: 3 }) }), 'adam', 'Adam Admin')
+  await remove.locator('[data-pass-on-submit]').dblclick()
+  await expect(owner.getByRole('dialog')).toHaveCount(0)
+  await expect(owner.locator('[data-members-settings]')).toContainText(en('specs.members.removed', { name: 'Eddie Editor' }))
+  await expect(row).toHaveCount(0)
+  await expect(leftPanel(owner)).toContainText(en('specs.handover.left.things_other', { count: 3, name: 'Eddie Editor' }))
+  expect(await assigneeOf(team, work.items[0]!)).toBe(userIdOf(team, BEN))
+  // the other project is as it was, and Ann still works in it
+  expect(await assigneeOf(team, work.shippingItem)).toBe(annId)
+  team.people[ANN]!.consoleGuard.allow(/status of 404/)
+  await openShown(ann, team, specsPaths.project(team.orgSlug, 'BIL'), ann.getByRole('heading', { name: 'Page not found' }))
+  await openShown(ann, team, `/o/${team.orgSlug}/specs`, ann.getByRole('link', { name: 'Shipping' }).first())
+  await expect(ann.getByRole('link', { name: 'Billing' })).toHaveCount(0)
+
+  // Ben, an Admin of the project, hears of it; the history says whom the Owner removed
+  await expect.poll(async () => (await notices(team, ben, 'handover.left')).map((n) => [n.payload?.projectKey, n.payload?.count]), { timeout: 60_000 }).toEqual([['BIL', 3]])
+  await openShown(owner, team, specsPaths.project(team.orgSlug, 'BIL'), leftPanel(owner))
+  await expect(owner.getByText('removed Eddie Editor').first()).toBeVisible()
+  // the spec that only Ann could approve says that nobody can
+  await openShown(owner, team, specsPaths.spec(team.orgSlug, 'BIL', spec.slug), owner.getByText(en('specs.frame.alert.short.title')).first())
+  await expect(owner.getByText('Approvals it needs: 1. People who can approve it: 0.').first()).toBeVisible()
+
+  // on the project again: nothing of the spec's rules is Ann's until somebody says so, and what waits can go back to her
+  await openShown(owner, team, members, leftPanel(owner))
+  await addProjectMember(team, work.billing.id, ANN, 'editor')
+  await leftPanel(owner).getByRole('button').click()
+  const rest = dialog(owner, 'pass-on')
+  await expect.poll(() => counts(rest)).toEqual({ spec: 1, approval_step: 1 })
+  await choosePerson(rest, en('specs.handover.newPerson'), 'eddie', 'Eddie Editor')
+  await rest.locator('[data-pass-on-submit]').click()
+  await expect(dialog(owner, 'pass-on-result')).toContainText(en('specs.handover.result.passed_other', { count: 2 }))
+  await dialog(owner, 'pass-on-result').getByRole('button', { name: en('web.settings.members.done') }).click()
+  await expect(leftPanel(owner)).toHaveCount(0)
+  expect((await api.call('specs.approvals.get', { params: { orgId: team.orgId, specId: spec.id } })).policy.approvers).toEqual([annId])
+
+  // the list cannot be read: taking the access away does not wait for it
+  await openShown(owner, team, members, row)
+  team.owner.consoleGuard.allow(/status of 503/)
+  await owner.route(`**/handover/${annId}*`, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }))
+  await row.getByRole('button', { name: en('specs.members.removeOf', { name: 'Eddie Editor' }) }).click()
+  await expect(remove.locator('[data-handover-failed]')).toContainText(en('specs.handover.removeAnyway'))
+  await remove.locator('[data-pass-on-submit]').click()
+  await expect(row).toHaveCount(0)
+  await expect(leftPanel(owner)).toContainText('Eddie Editor')
+})
+
+test('SGN-9: somebody deletes their account: the dialog says what then waits, everything waits at once, its Admin is told, and nobody can choose them; axe', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  // an account of this test's own: it is deleted
+  const kimEmail = `sgn9-kim-${crypto.randomUUID().slice(0, 8)}@example.test`
+  const team = await specsTeam(browser, [{ email: kimEmail, orgRole: 'editor' }, { email: BEN, orgRole: 'admin' }])
+  const kim = team.people[kimEmail]!
+  await clientOf(team, kim).call('me.update', { body: { displayName: 'Kim Example' } })
+  const work = await annsWork(team, kimEmail)
+  const [owner, ben] = [team.owner.page, team.people[BEN]!.page]
+  await addProjectMember(team, work.billing.id, BEN, 'admin')
+  const spec = await createSpec(team, work.billing.id, { name: 'Refunds', type: 'feature' })
+  await clientOf(team).call('specs.approvals.updatePolicy', { params: { orgId: team.orgId, specId: spec.id }, body: { approverRoles: [], approvers: [kim.userId] } })
+  const gone = en('web.settings.members.accountDeleted', { days: 7 })
+
+  // the bell's last requests can meet the ended session
+  kim.consoleGuard.allow(/status of 401/)
+  const open = kim.page.getByRole('button', { name: en('web.privacy.delete.action') })
+  await openShown(kim.page, team, '/account/privacy', open)
+  await open.click()
+  const sure = dialog(kim.page, 'delete-account')
+  await expect(sure.locator('[data-delete-account-leaving]')).toHaveText(en('web.privacy.delete.leaving'))
+  await expectNoSeriousViolations(kim.page)
+  await kim.page.setViewportSize({ width: 320, height: 800 })
+  await fits(kim.page)
+  await sure.getByRole('textbox').fill(kimEmail)
+  await sure.getByRole('button', { name: en('web.privacy.delete.action') }).click()
+  await expect(kim.page).toHaveURL(/\/sign-in/)
+
+  // still a member, for the days in which support can bring the account back; what they looked after waits already
+  await openShown(owner, team, membersUrl(team), memberRow(owner, kim.userId))
+  await expect(memberRow(owner, kim.userId)).toContainText(gone)
+  await expect(memberRow(owner, kim.userId).getByRole('combobox')).toHaveCount(0)
+  await expect(owner.locator('[data-left-behind-list]')).toContainText(/7 things that were with Kim Example/)
+  await expectNoSeriousViolations(owner)
+  await openShown(owner, team, specsPaths.settings(team.orgSlug, 'BIL', 'members'), leftPanel(owner))
+  const row = owner.locator(`[data-settings-table="project-members"] tr[data-row-key="${kim.userId}"]`)
+  await expect(row).toContainText(gone)
+  await expect(row.getByRole('combobox')).toHaveCount(0)
+  await expect.poll(async () => (await notices(team, ben, 'handover.left')).map((n) => [n.payload?.projectKey, n.payload?.count]), { timeout: 60_000 }).toEqual([['BIL', 6]])
+
+  // passed on to somebody who is here: Kim is not offered
+  await leftPanel(owner).getByRole('button').click()
+  const rest = dialog(owner, 'pass-on')
+  await expect.poll(() => counts(rest)).toEqual({ spec: 1, approval_step: 1, work_item: 3, automation: 1 })
+  await rest.getByLabel(en('specs.handover.newPerson'), { exact: true }).fill('kim')
+  await expect(rest).toContainText(en('specs.members.noMatch'))
+  await expect(rest.getByRole('option', { name: /Kim/ })).toHaveCount(0)
+  await openShown(owner, team, specsPaths.spec(team.orgSlug, 'BIL', spec.slug), owner.getByText(en('specs.frame.alert.short.title')).first())
+  await expect(owner.getByText('Approvals it needs: 1. People who can approve it: 0.').first()).toBeVisible()
+  // in the other project too, on its home page
+  await openShown(owner, team, specsPaths.project(team.orgSlug, 'SHP'), leftPanel(owner))
+  await expect(leftPanel(owner)).toContainText(en('specs.handover.left.things_one', { count: 1, name: 'Kim Example' }))
 })
 
 test('SGN-9: a connection is somebody\'s only once they say yes; a no tells who asked', async ({ browser, specsTeam }) => {

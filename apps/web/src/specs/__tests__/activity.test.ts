@@ -1,6 +1,7 @@
 /**
  * SPC-16 step 7: the sentences of the recent activity. An entry holds ids only (SPC-01), so people and specs are named
- * from what the page loaded; anyone or anything unknown is "Someone" or "a spec"; agents, automations and GitHub are
+ * from what the page loaded; who is not in the organisation any more is "a former member", an account that is gone "Someone",
+ * an unknown spec "a spec"; agents, automations and GitHub are
  * named as such; a verb this page does not know is a plain "made a change".
  */
 import { describe, expect, test } from 'bun:test'
@@ -91,13 +92,13 @@ describe('activityWords', () => {
     expect(guest('Cora Customer (client.test)', { actorName: 'Cora Customer' })).toBe('Cora Customer (guest, client.test)')
     expect(guest('client.test', {})).toBe('Guest from client.test')
     expect(say(entry({ ...approved, actorName: 'Lena Left' }))).toBe('Lena Left approved requirements.md of Dark mode toggle')
-    expect(say(entry(approved))).toBe('Someone approved requirements.md of Dark mode toggle')
+    expect(say(entry(approved))).toBe('A former member approved requirements.md of Dark mode toggle')
   })
 
   test('SGN-8: what a deputy did reads with both names', () => {
     const approved = { verb: 'specs.phase.approval_added', objectType: 'spec', objectId: SPEC }
     expect(say(entry({ ...approved, data: { phase: 'requirements', forUserId: BOB } }))).toBe('Alice for Bob approved requirements.md of Dark mode toggle')
-    expect(say(entry({ ...approved, data: { phase: 'requirements', forUserId: '00000000-0000-4000-8000-0000000000e8' } }))).toBe('Alice for Someone approved requirements.md of Dark mode toggle')
+    expect(say(entry({ ...approved, data: { phase: 'requirements', forUserId: '00000000-0000-4000-8000-0000000000e8' } }))).toBe('Alice for a former member approved requirements.md of Dark mode toggle')
   })
 
   test("RPL-4: an area's next step dismissed and brought back (no name in the entry)", () => {
@@ -439,7 +440,14 @@ describe('activityWords', () => {
 
   test('unknown people and specs, agents and GitHub', () => {
     expect(say(entry({ actorUserId: null }))).toBe('Someone created the project')
-    expect(say(entry({ actorUserId: '00000000-0000-4000-8000-0000000000ff' }))).toBe('Someone created the project')
+    expect(say(entry({ actorUserId: '00000000-0000-4000-8000-0000000000ff' }))).toBe('A former member created the project')
+    // whom somebody took off the project is in no list, and is named by the entry; by nobody once they left the organisation
+    const removed = { verb: 'specs.member.removed', objectType: 'user', objectId: '00000000-0000-4000-8000-0000000000ff', data: { project_id: 'p', role: 'editor' } }
+    expect(say(entry({ ...removed, personName: 'Kim Example' }))).toBe('Alice removed Kim Example')
+    expect(say(entry(removed))).toBe('Alice removed a former member')
+    // a guest does not get everybody's name, so nobody "left" for them
+    const asGuest = activityWords(entry(removed), { ...lookup, isGuest: true }, (key, values) => en(key, values))
+    expect(en(asGuest.key, asGuest.values)).toBe('Alice removed Someone')
     expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: 'gone' }))).toBe('Alice deleted a spec')
     expect(say(entry({ source: 'agent', verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('An agent created Dark mode toggle')
     expect(say(entry({ source: 'automation' }))).toBe('An automation created the project')

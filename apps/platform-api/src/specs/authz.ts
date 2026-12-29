@@ -69,6 +69,7 @@ import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { noteDocumentOpened } from '../knowledge/private/opened.ts'
+import { hasAccount } from '../modules/identity/has-account.ts'
 import { areasOn } from './areas/reach.ts'
 
 /** Project roles (highest first) and project actions: the client's lists (packages/platform-client/src/schemas/specs.ts). */
@@ -353,7 +354,7 @@ export async function effectiveAccess(tx: OrgTx, actor: Caller, project: SpecsPr
     from memberships m
     join organizations o on o.id = m.org_id
     left join spec_project_members pm on pm.project_id = ${project.id} and pm.user_id = m.user_id
-    where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null`
+    where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null and ${hasAccount(tx, tx.fragment`m.user_id`)}`
   const row = rows[0]
   return row ? withAreaRole(tx, actor.userId, project, accessOf(row, project)) : guestAccess(tx, actor.userId, project)
 }
@@ -448,7 +449,7 @@ export async function effectiveDocumentAccess(
     join organizations o on o.id = m.org_id
     left join spec_project_members pm on pm.project_id = ${project.id} and pm.user_id = m.user_id
     left join spec_document_shares ds on ds.org_id = m.org_id and ds.document_id = ${documentId} and ds.project_id = ${project.id} and ds.user_id = m.user_id
-    where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null`
+    where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null and ${hasAccount(tx, tx.fragment`m.user_id`)}`
   const row = rows[0]
   if (!row) return { ...(await guestAccess(tx, actor.userId, project)), shareRole: null }
   const access = await withAreaRole(tx, actor.userId, project, accessOf(row, project))
@@ -845,7 +846,7 @@ export async function projectPeople(tx: OrgTx, project: SpecsProjectRef): Promis
   const rows = await tx.named('specs.authz.people')<{ id: string; name: string | null; orgRole: OrgRole; projectRole: string | null; readOnly: boolean }>`
     select m.user_id as id, left(u.display_name, 200) as name, m.role as "orgRole", pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
     from memberships m join users u on u.id = m.user_id left join spec_project_members pm on pm.org_id = m.org_id and pm.project_id = ${project.id} and pm.user_id = m.user_id
-    where m.org_id = ${tx.orgId}`
+    where m.org_id = ${tx.orgId} and u.deleted_at is null`
   const out = new Map<string, ProjectPerson>()
   for (const r of rows) {
     const access = accessOf({ ...r, projectRole: isSpecsRole(r.projectRole) ? r.projectRole : null }, project)

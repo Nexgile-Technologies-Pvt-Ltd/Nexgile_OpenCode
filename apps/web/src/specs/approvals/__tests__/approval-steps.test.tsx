@@ -136,6 +136,8 @@ describe('the workflow bar with steps', () => {
     const html = bar(view({}, { mayManagePolicy: true, shortSteps: [{ phase: 'requirements', id: 'security', name: 'Security', people: 1, required: 2 }, { phase: 'design', id: 'business', name: 'Business', people: 2, required: 1 }] }))
     expect(textOf(html)).toContain('requirements.md: nobody can complete Security. Approvals it needs: 2. People who can approve there: 1.')
     expect(textOf(html)).toContain('design.md: nobody can complete Business. Its people are needed in another step too')
+    // a phase without steps: one list of people, which has no name
+    expect(textOf(bar(view({}, { mayManagePolicy: true, shortSteps: [{ phase: 'tasks', name: '', people: 0, required: 1 }] })))).toContain('tasks.md: too few people may approve it. Approvals it needs: 1. People who can approve it: 0.')
     expect(bar(view({}))).not.toContain('data-short-steps')
   })
 

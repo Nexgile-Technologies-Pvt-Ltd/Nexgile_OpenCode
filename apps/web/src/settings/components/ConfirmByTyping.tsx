@@ -65,7 +65,7 @@ export function ConfirmByTyping({ title, description, expected, typeLabel, confi
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-typed`} className="text-label-sm font-medium">
-          {typeLabel} <span className="break-all font-mono" data-confirm-expected="">{expected}</span>
+          {typeLabel} <span className="inline-block max-w-full font-mono wrap-anywhere" data-confirm-expected="">{expected}</span>
         </label>
         <input
           id={`${id}-typed`}

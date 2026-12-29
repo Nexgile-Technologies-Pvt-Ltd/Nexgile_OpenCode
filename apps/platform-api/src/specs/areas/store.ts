@@ -33,10 +33,11 @@ export async function listAreaMembers(tx: OrgTx, projectId: string): Promise<Spe
 
 /** Whom the project's lists of people name beside its members. Somebody with a part themselves reads no other. */
 export async function peopleWithParts(tx: OrgTx, projectId: string): Promise<SpecProjectPartPerson[]> {
-  return tx.named('specs.areas.people')<SpecProjectPartPerson>`
-    select a.user_id as "userId", left(u.display_name, 200) as "displayName", a.role
+  const rows = await tx.named('specs.areas.people')<SpecProjectPartPerson & { gone: boolean }>`
+    select a.user_id as "userId", left(u.display_name, 200) as "displayName", a.role, u.deleted_at is not null as gone
     from spec_project_area_members a join spec_projects p on p.org_id = a.org_id and p.id = a.project_id and p.visibility = 'private' join users u on u.id = a.user_id
     where a.org_id = ${tx.orgId} and a.project_id = ${projectId} order by lower(u.display_name) nulls last, a.user_id limit ${SPECS_AREA_LIMITS.membersPerProject}`
+  return rows.map(({ gone, ...one }) => (gone ? { ...one, accountDeleted: true } : one))
 }
 
 export async function readAreaMember(tx: OrgTx, projectId: string, userId: string): Promise<SpecAreaMember | null> {

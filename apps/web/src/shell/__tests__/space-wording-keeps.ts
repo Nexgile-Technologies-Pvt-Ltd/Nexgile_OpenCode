@@ -321,6 +321,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Notifications a personal space never gets
   'web.notifications.types.invitation.received.description': 'organisations',
   'web.notifications.types.invitation.received.title': 'organisations',
+  'web.notifications.types.handover.left.description': 'team',
   'web.notifications.types.member.joined.description': 'team',
   'web.notifications.types.org.deletion_scheduled.description': 'team',
   'web.notifications.types.org.deletion_scheduled.title': 'team',
@@ -527,6 +528,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.welcome.you.description': 'organisations',
 
   // Settings: members, a role below owner, leaving, deleting or handing over the space, and a workspace whose owner left
+  'web.privacy.delete.leaving': 'team',
   'web.privacy.export.bySomeoneElse': 'team',
   'web.privacy.export.notAllowed': 'team',
   // RPO-15: read by editors and viewers of a project, who may not say which repositories are forks

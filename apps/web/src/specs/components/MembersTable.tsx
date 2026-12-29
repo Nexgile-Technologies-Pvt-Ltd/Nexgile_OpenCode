@@ -14,7 +14,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Member, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
+import { DELETION_GRACE_DAYS, type Member, type SpecProjectDetail, type SpecProjectMember, type SpecsRole } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -88,6 +88,14 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const orgRoles = useMemo(() => new Map((people.status === 'ready' ? people.value.people : []).map(p => [p.userId, p])), [people])
   const unnamed = t('specs.members.unnamed')
   const nameOf = (m: Pick<SpecProjectMember, 'userId' | 'displayName'>) => m.displayName || orgRoles.get(m.userId)?.email || unnamed
+  /** Somebody was taken out of the project, whichever way. */
+  function gone(member: SpecProjectMember) {
+    memberList.update(items => items.filter(m => m.userId !== member.userId))
+    setRoleChanges(count => count + 1)
+    setProblem(null)
+    setNotice(t('specs.members.removed', { name: nameOf(member) }))
+    if (member.userId === userId) onProjectChanged()
+  }
   /** SEC-013: two people can look alike by name ("Adam" and "Аdam"), so the question names the address too. */
   const removeTitleOf = (m: Pick<SpecProjectMember, 'userId' | 'displayName'>) => {
     const email = orgRoles.get(m.userId)?.email
@@ -119,6 +127,8 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       const updated = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId }, body: { role, was: member.role } })
       memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
       setRoleChanges(count => count + 1)
+      // what a lower role does not let them look after any more has nobody now
+      left.refresh()
       setNotice(roleNotice('specs.members.roleChanged', nameOf(member), updated))
       // The person's own role: the project's `allowed` changes with it
       if (member.userId === userId) onProjectChanged()
@@ -143,6 +153,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
               {m.userId === userId && <span className="font-normal text-foreground/70"> {t('specs.members.you')}</span>}
             </span>
             {email && email !== nameOf(m) && <span className="break-all text-foreground/70">{email}</span>}
+            {m.accountDeleted && <span className="text-foreground/70" data-member-account-deleted="">{t('web.settings.members.accountDeleted', { days: DELETION_GRACE_DAYS })}</span>}
             {note && <span className="text-foreground/70" data-org-note={note}>{t(ORG_NOTE_KEYS[note])}</span>}
           </div>
         )
@@ -153,7 +164,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       header: t('specs.members.columnRole'),
       cell: (m) => {
         const controls = memberControls(project, m)
-        if (controls.roleOptions.length === 0 || isFixed(m)) return <span data-member-role={m.role}>{t(ROLE_KEYS[m.role])}</span>
+        if (controls.roleOptions.length === 0 || isFixed(m) || m.accountDeleted) return <span data-member-role={m.role}>{t(ROLE_KEYS[m.role])}</span>
         return (
           <div className="flex min-w-0 flex-col gap-1">
             <span aria-hidden="true" className="hidden text-muted-foreground @max-[34rem]:block">{t('specs.members.columnRole')}</span>
@@ -214,6 +225,8 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
               const added = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: person.userId }, body: { role, was: null } })
               memberList.update(items => [...items.filter(m => m.userId !== added.userId), added])
               setRoleChanges(count => count + 1)
+              // who comes back has again what nobody took meanwhile
+              left.refresh()
               setNotice(roleNotice('specs.members.added', personLabel(person, unnamed), added))
               return true
             } catch (error) {
@@ -250,7 +263,26 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       {passing && (
         <PassOnDialog client={client} orgId={org.orgId} project={project} from={passing.userId} name={nameOf(passing)} mode="pass" onClose={() => setPassing(null)} onDone={left.refresh} />
       )}
-      {removing && (
+      {removing && mayPassOn && (
+        <PassOnDialog
+          client={client}
+          orgId={org.orgId}
+          project={project}
+          from={removing.userId}
+          name={nameOf(removing)}
+          mode="remove"
+          title={removeTitleOf(removing)}
+          describe={error => specsProblem(error)}
+          isMe={removing.userId === userId}
+          onClose={() => setRemoving(null)}
+          onDone={result => {
+            // what stayed is passed on in the same dialog, of somebody who is gone by then
+            if (result.removed) gone(removing)
+            left.refresh()
+          }}
+        />
+      )}
+      {removing && !mayPassOn && (
         <ConfirmDialog
           name="remove-project-member"
           danger
@@ -259,7 +291,6 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
             <>
               <p>{t('specs.members.removeDescription')}</p>
               <WhoLeaves isMe={removing.userId === userId} />
-              {mayPassOn && <p>{t('specs.handover.removeFromProject')}</p>}
             </>
           }
           confirmLabel={t('specs.members.remove')}
@@ -269,12 +300,8 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
           onConfirm={async () => {
             const member = removing
             await client.call('specs.members.remove', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId } })
-            memberList.update(items => items.filter(m => m.userId !== member.userId))
-            setRoleChanges(count => count + 1)
-            setProblem(null)
-            setNotice(t('specs.members.removed', { name: nameOf(member) }))
+            gone(member)
             setRemoving(null)
-            if (member.userId === userId) onProjectChanged()
           }}
         />
       )}

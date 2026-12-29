@@ -14,7 +14,7 @@ function useApprovers(client: StudioClient, orgId: string): Approver[] | null | 
     let isHere = true
     const read = async (role: 'owner' | 'admin') => (await client.call('orgs.members.list', { params: { orgId }, query: { role, limit: 100 } })).items
     Promise.all([read('owner'), read('admin')]).then(
-      (lists) => { if (isHere) setPeople(lists.flat().flatMap(({ email, displayName }) => (email ? [{ email, name: displayName }] : []))) },
+      (lists) => { if (isHere) setPeople(lists.flat().flatMap(({ email, displayName, accountDeleted }) => (email && !accountDeleted ? [{ email, name: displayName }] : []))) },
       () => { if (isHere) setPeople('failed') },
     )
     return () => { isHere = false }

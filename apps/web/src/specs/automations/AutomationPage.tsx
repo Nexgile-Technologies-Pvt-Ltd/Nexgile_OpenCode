@@ -267,7 +267,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
     let live = true
     const params = { orgId, projectId }
     allMembers(client, params).then(
-      (items) => live && setMembers(items.filter((m) => m.role !== 'viewer').map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
+      (items) => live && setMembers(items.filter((m) => m.role !== 'viewer' && !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
       () => undefined,
     )
     allSpecs(client, params).then(

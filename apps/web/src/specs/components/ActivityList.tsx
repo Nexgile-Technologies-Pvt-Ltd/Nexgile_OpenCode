@@ -21,6 +21,8 @@ import { SPECS_CONTROL, SPECS_PANEL } from './SpecsScreen'
 
 export interface ActivityLookup {
   person(userId: string): string | null
+  /** The reader is a guest, who does not get the name of everybody: a person without one did not leave. */
+  isGuest?: boolean
   spec(specId: string): string | null
   /** What a document of a spec is called; without it, its file. */
   document?: DocumentName
@@ -629,15 +631,17 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const cut = (name: string) => apart(cutName(name))
   const someone = t('specs.project.activity.someone')
   const sourceKey = SOURCE_KEYS[entry.source]
-  const own = cut((entry.actorUserId && lookup.person(entry.actorUserId)) || entry.actorName || someone)
+  // the organisation names its people only while they are in it
+  const nameless = (id: string | undefined, atStart = false) => (id && !lookup.isGuest ? t(atStart ? 'specs.project.activity.formerMemberDid' : 'specs.project.activity.formerMember') : someone)
+  const own = cut((entry.actorUserId && lookup.person(entry.actorUserId)) || entry.actorName || nameless(entry.actorUserId ?? undefined, true))
   // SGN-8: what a deputy approved, sent back or reopened reads with both names
   const forWhom = typeof entry.data.forUserId === 'string' ? entry.data.forUserId : null
-  const name = forWhom ? t('specs.deputies.nameFor', { name: own, person: cut(lookup.person(forWhom) || someone) }) : own
+  const name = forWhom ? t('specs.deputies.nameFor', { name: own, person: cut(lookup.person(forWhom) || nameless(forWhom)) }) : own
   // A guest by the name in the entry: `lookup` knows them as "Katja Brandt (example.org)", which would say the domain twice
   const guest = entry.guest && (entry.actorName ? t('specs.guests.nameWithMark', { name: cut(entry.actorName), domain: entry.guest.domain }) : t('specs.guests.from', { domain: entry.guest.domain }))
   const actor = sourceKey ? t(sourceKey) : (guest ?? name)
   const values: Record<string, string> = { actor }
-  if (entry.objectType === 'user') values.person = cut(lookup.person(entry.objectId) || someone)
+  if (entry.objectType === 'user') values.person = cut(lookup.person(entry.objectId) || entry.personName || nameless(entry.objectId))
   const aboutPhase = entry.verb.startsWith('specs.phase.') && !PLAN_PHASE_VERBS.has(entry.verb)
   const aboutApproval = aboutPhase || entry.verb === 'specs.approval_policy.changed'
   if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || entry.verb.startsWith('specs.impact.') || entry.verb.startsWith('specs.rule_change.') || aboutApproval) {

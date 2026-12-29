@@ -5,17 +5,20 @@
  *
  * 1. every organisation where they are the only member is deleted, each with its own request (source `account`);
  * 2. the person is marked deleted, their request is made (hard delete 7 days later) and an email to them is queued;
- * 3. they are disabled (`disableUser`): every session ends, and the job does the rest.
+ * 3. what they looked after in their other organisations, also as a guest, is written down, and whoever manages it is told (SGN-9): they stay a
+ *    member there while support can bring the account back, and cannot sign in;
+ * 4. they are disabled (`disableUser`): every session ends, and the job does the rest.
  */
-import type { Tx } from '@nexgile/db'
+import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
+import { accountDeleted } from '../handover/service.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { disableUser } from '../modules/identity/disable.ts'
 import { OrgStore, type Actor } from '../modules/orgs/store.ts'
 import { enqueueAccountDeletedEmail } from './account-email.ts'
 import { createOrgDeletionRequest, createUserDeletionRequest, type DeletionRequest, type DeletionSource, type RequestedBy } from './requests.ts'
 
-export type AccountDeletionDeps = Pick<AppDeps, 'db' | 'config' | 'now' | 'logger' | 'auditSink'>
+export type AccountDeletionDeps = Pick<AppDeps, 'db' | 'config' | 'now' | 'logger' | 'auditSink'> & Partial<Pick<AppDeps, 'flags'>>
 
 interface MembershipFacts {
   orgId: string
@@ -44,16 +47,23 @@ async function membershipFacts(deps: AccountDeletionDeps, userId: string): Promi
   for (const m of mine) {
     const facts = await deps.db.withOrg(
       m.org_id,
+      // somebody else whose account is deleted already is a member for some days more, and cannot come: they do not count
       (tx) => tx.named('privacy.org_counts')<{ name: string; members: number; owners: number }>`
-        select o.name, (select count(*)::int from memberships where org_id = o.id) as members,
-          (select count(*)::int from memberships where org_id = o.id and role = 'owner') as owners
-        from organizations o where o.id = ${m.org_id} and o.deleted_at is null`,
+        select o.name, here.members, here.owners
+        from organizations o, lateral (
+          select count(*)::int as members, (count(*) filter (where m.role = 'owner'))::int as owners
+          from memberships m join users u on u.id = m.user_id where m.org_id = o.id and (u.deleted_at is null or m.user_id = ${userId})) here
+        where o.id = ${m.org_id} and o.deleted_at is null`,
       { name: 'privacy.org_counts', userId },
     )
     if (facts[0]) out.push({ orgId: m.org_id, role: m.role, ...facts[0] })
   }
   return out
 }
+
+/** The organisations somebody is a guest of (SGN-10), also those that let no guest in at the moment. */
+export const guestOf = async (db: Db, userId: string): Promise<string[]> =>
+  (await db.withUser(userId, (tx: Tx) => tx.named('privacy.guest_of')<{ orgId: string }>`select org_id::text as "orgId" from org_guests where user_id = ${userId}::uuid and ended_at is null order by 1`, { name: 'privacy.guest_of' })).map((r) => r.orgId)
 
 export interface AccountDeletionInput {
   /** `api` (the person) or `operator` (support). */
@@ -109,6 +119,14 @@ export async function requestAccountDeletion(deps: AccountDeletionDeps, userId: 
     { name: 'privacy.user_delete_request' },
   )
   await enqueueAccountDeletedEmail(deps.db, made.request)
+  if (made.created) {
+    for (const orgId of [...facts.filter((f) => f.members > 1).map((f) => f.orgId), ...(await guestOf(deps.db, userId))]) {
+      if (deps.flags && !deps.flags.isEnabled('specs.handover', { orgId })) continue
+      // not as this person: a guest's transaction sees only what the guest may see
+      const count = await deps.db.withOrg(orgId, (tx) => accountDeleted(tx, userId, made.request.requestedAt), { name: 'privacy.account_left' })
+      if (count > 0) deps.logger.info('A deleted account left things nobody looks after', { event: 'handover.left', org_id: orgId, user_id: userId, count })
+    }
+  }
   // Every session ends now and the person cannot sign in again; the job does the rest.
   const sessionsEnded = await disableUser(deps, userId, 'account_deleted')
   return { request: made.request, created: made.created, orgsDeleted: alone.length, sessionsEnded }

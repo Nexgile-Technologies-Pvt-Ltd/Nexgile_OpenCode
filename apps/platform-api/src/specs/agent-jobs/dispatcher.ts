@@ -43,6 +43,7 @@ import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-cli
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobTools, type SpecAgentKnowledgeSnippet, type SpecAgentSystem } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
+import { hasAccount } from '../../modules/identity/has-account.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, noteFiles } from '../../knowledge/labels/kept.ts'
@@ -301,8 +302,8 @@ export async function projectRunnerFacts(tx: OrgTx, projectId: string, onDemand:
   // The owner: the project's creator while still an owner, else its longest-standing owner. The organisation's
   // knowledge project (DRD-8) has no members: the organisation's longest-standing owner.
   const owners = project?.kind === 'org_knowledge' ? await tx.named('specs.agent_jobs.org_owners')<{ userId: string }>`
-    select user_id as "userId" from memberships where org_id = ${tx.orgId} and role = 'owner' order by created_at, user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
-    select user_id as "userId" from spec_project_members where org_id = ${tx.orgId} and project_id = ${projectId} and role = 'owner' order by created_at, user_id`
+    select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
+    select m.user_id as "userId" from spec_project_members m where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id`
   const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
   const { main, reading } = readingSplit(await connectedRepositories(tx, projectId))
   const workspaceId = project?.workspaceId ?? null

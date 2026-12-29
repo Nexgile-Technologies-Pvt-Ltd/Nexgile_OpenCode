@@ -29,6 +29,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
+import { hasAccount } from '../identity/has-account.ts'
 import type { RunnerQuota } from './quota.ts'
 import type { RunnersConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -187,7 +188,7 @@ async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx:
 /** The owner of the organisation who has been one of its members for the longest time. Every organisation has an owner. */
 async function firstOwner(tx: OrgTx): Promise<string> {
   const [row] = await tx.named('runners.studio_workspace_owner')<{ userId: string }>`
-    select user_id as "userId" from memberships where org_id = ${tx.orgId} and role = 'owner' order by created_at, user_id limit 1`
+    select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id limit 1`
   if (!row) throw ownerNotMember()
   return row.userId
 }
@@ -208,7 +209,7 @@ export async function createStudioWorkspace(deps: AgentWorkspaceDeps, orgId: str
       if (!(await lockMembership(tx, ownerUserId))) throw ownerNotMember()
       await lockOrgLimits(tx)
       const [existing] = await tx.named('runners.studio_workspace_existing')<{ id: string; ownerLeft: boolean }>`
-        select w.id, not exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as "ownerLeft"
+        select w.id, not exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id and ${hasAccount(tx, tx.fragment`m.user_id`)}) as "ownerLeft"
         from workspaces w where w.org_id = ${tx.orgId} and w.kind = 'studio_agent' and w.desired_state <> 'deleted' and w.state <> 'deleted'
         order by w.created_at limit 1`
       if (existing) return { ws: (await getWorkspace(tx, existing.id)) as WorkspaceRow, created: false, ownerLeft: existing.ownerLeft ? ownerUserId : null }

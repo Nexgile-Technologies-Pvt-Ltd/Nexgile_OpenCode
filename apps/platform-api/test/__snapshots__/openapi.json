@@ -23583,6 +23583,10 @@
                           "auditor": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "accountDeleted": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -23804,6 +23808,10 @@
                       "const": true
                     },
                     "auditor": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "accountDeleted": {
                       "type": "boolean",
                       "const": true
                     }

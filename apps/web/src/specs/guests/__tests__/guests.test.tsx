@@ -84,6 +84,17 @@ describe('the list', () => {
     expect(['invited', 'active', 'ended'].map(state => domainShutOut({ state: state as GuestEntry['state'], domain: 'client.test' }, ['partner.test']))).toEqual([true, true, false])
   })
 
+  test('a guest who deleted their account: the list says so and when they are gone, and offers nothing to change', () => {
+    const says = en('web.settings.members.accountDeleted', { days: 7 })
+    const asked = [entry(1, { accountDeleted: true, grants: [grant(41, { confirmBy: '2027-04-10' })] })]
+    const html = list(asked)
+    expect(textOf(html)).toContain(says)
+    expect(html).toContain('data-guest-grant=')
+    expect(html).not.toMatch(/data-guest-grant-end|<select|type="date"/)
+    expect(toConfirm(asked)).toEqual([])
+    expect(textOf(list([entry(1)]))).not.toContain(says)
+  })
+
   test('an invitation nobody accepted is sent again or withdrawn, and its access is only read', () => {
     const html = list([entry(2, { state: 'invited', userId: null, name: null, invitationExpiresAt: '2026-12-30T10:00:00.000Z' }), entry(3, { state: 'invitation_over', userId: null, name: null })])
     expect(html.match(/data-guest-resend="/g)).toHaveLength(2)

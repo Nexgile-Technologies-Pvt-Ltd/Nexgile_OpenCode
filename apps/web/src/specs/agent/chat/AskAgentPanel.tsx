@@ -1583,7 +1583,7 @@ function usePeople(pick: PickSource | undefined, wanted: boolean): MentionPerson
     let stale = false
     allMembers(pick.client, pick).then(
       (items) => {
-        if (!stale) setPeople(items.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName }] : [])))
+        if (!stale) setPeople(items.flatMap((m) => (m.displayName && !m.accountDeleted ? [{ userId: m.userId, name: m.displayName }] : [])))
       },
       () => {
         // the items can still be picked

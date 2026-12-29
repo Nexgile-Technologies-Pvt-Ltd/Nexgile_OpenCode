@@ -238,6 +238,10 @@ export function isMyTurn(approvals: Pick<SpecApprovals, 'phases'>, step: StepVie
   return status !== undefined && stillAsked(status).some((person) => person.userId === userId || (step.standsInFor !== null && person.userId === step.standsInFor.userId))
 }
 
+/** Why a phase cannot get its approvals; a phase without steps has one list of people, which has no name. */
+export const shortWords = (s: NonNullable<SpecApprovals['shortSteps']>[number]): string =>
+  s.name === '' ? 'specs.approvals.bar.listShort' : s.people >= s.required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort'
+
 /** The bar's status line: Quick, the file waiting for approval, or every phase approved. */
 export function statusWords(approvals: SpecApprovals, documentName: DocumentName = documentFileName): Words {
   if (!approvals.gated) return { key: 'specs.approvals.bar.noGates' }

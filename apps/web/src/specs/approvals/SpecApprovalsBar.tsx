@@ -24,7 +24,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget, type PointsOfSpec } from './ApproveDialog'
-import { isMyTurn, nameOf, nextToWrite, rehearsalOf, stepsOf, textChangeShows, unwritten, withNobodyElse, type SpecItems, type StepAction, type StepView } from './model'
+import { isMyTurn, nameOf, nextToWrite, rehearsalOf, shortWords, stepsOf, textChangeShows, unwritten, withNobodyElse, type SpecItems, type StepAction, type StepView } from './model'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
 import { dayWords } from '../deputies/model'
@@ -231,7 +231,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       weight: 80,
       kind: 'warning',
       title: t('specs.frame.alert.short.title'),
-      text: t(short[0].people >= short[0].required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: words.document(short[0].phase), step: short[0].name, people: short[0].people, required: short[0].required }),
+      text: t(shortWords(short[0]), { file: words.document(short[0].phase), step: short[0].name, people: short[0].people, required: short[0].required }),
       main: { label: t('specs.approvals.policy.open'), onPress: openPolicy },
     },
   ])

@@ -42,6 +42,8 @@ describe('typing a mention', () => {
     expect(mentionCandidates(PEOPLE, 'x')).toEqual([])
     const many = Array.from({ length: 20 }, (_, i) => ({ userId: `${i}`, name: `Person ${String(i).padStart(2, '0')}` }))
     expect(mentionCandidates(many, 'p')).toHaveLength(8)
+    // somebody whose account is deleted is named in the comments there are, and in no new one
+    expect(mentionCandidates([...PEOPLE, { userId: 'x', name: 'Ann Gone', gone: true }], 'an').map((p) => p.name)).toEqual(['Ana Silva'])
   })
 
   test('a guest who wrote a comment can be mentioned, though no list of the project names them', () => {

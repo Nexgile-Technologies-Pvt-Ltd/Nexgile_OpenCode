@@ -93,7 +93,7 @@ function orgJson(o: OrgRow) {
 
 /** A member as the caller may see them: emails only for owners and admins (privacy). */
 function memberJson(m: MemberRow, callerRole: OrgRole, callerId: string | null) {
-  const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt), ...(m.studioApprover && { studioApprover: true as const }), ...(m.auditor && { auditor: true as const }) }
+  const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt), ...(m.studioApprover && { studioApprover: true as const }), ...(m.auditor && { auditor: true as const }), ...(m.gone && { accountDeleted: true as const }) }
   // a last day (SGN-10) is between the member and those who set it
   const end = m.endsAt ? { endsOn: lastDayOf(m.endsAt) } : {}
   const group = m.roleGroup ? { roleGroup: m.roleGroup } : {}

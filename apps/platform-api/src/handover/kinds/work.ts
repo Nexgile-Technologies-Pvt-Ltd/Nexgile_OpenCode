@@ -324,7 +324,7 @@ const demand: OwnedKind = (() => {
       return tx.named('handover.left')<Thing>`
         select ${columns(tx)} from ${from(tx)}
         where x.org_id = ${tx.orgId} and x.demand_id = any(${demandIds(rows.map((r) => r.objectId))}::uuid[]) and x.project_id = any(${projectIds(rows.map((r) => r.objectId))}::uuid[])
-          and ${open(tx)} and ${unowned(tx, tx.fragment`x.owner_user_id`)}
+          and ${open(tx)} and ${unowned(tx, tx.fragment`x.owner_user_id`, { project: tx.fragment`x.project_id`, need: 'role' })}
         order by x.project_id, x.demand_id`
     },
     async give(tx, _env, g) {

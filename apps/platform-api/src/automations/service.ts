@@ -421,7 +421,10 @@ export async function pauseAutomation(tx: OrgTx, env: AutomationsEnv, row: Autom
   env.log.info('Automation paused', { event: 'automations.paused', automation_id: row.id, project_id: row.projectId, reason })
   const projectKey = await projectKeyOf(tx, row.projectId)
   if (!projectKey) return saved
-  const recipients = [...new Set([row.createdBy, row.runAsUserId, ...(await projectAdmins(tx, row.projectId))].filter((id): id is string => id !== null))]
+  // who made it and whose rights it has, unless the project is closed to them: the notice would lead them to no page
+  const theirs: string[] = []
+  for (const id of new Set([row.createdBy, row.runAsUserId])) if (id && (await projectRoleOf(tx, id, row.projectId))) theirs.push(id)
+  const recipients = [...new Set([...theirs, ...(await projectAdmins(tx, row.projectId))])]
   if (recipients.length > 0) {
     await env.notifier.notify(tx, {
       type: 'automations.paused',

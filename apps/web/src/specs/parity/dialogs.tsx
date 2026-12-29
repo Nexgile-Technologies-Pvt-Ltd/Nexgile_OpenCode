@@ -239,7 +239,7 @@ export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me
         <Field id={`${id}-second`} label={t('specs.parity.decide.second')} hint={t('specs.parity.decide.secondHint')}>
           <select id={`${id}-second`} className={SPECS_FIELD} value={second} disabled={busy} onChange={(event) => setSecond(event.target.value)} aria-describedby={describedBy(`${id}-second`, true, false)} data-parity-second="">
             <option value="">{t('specs.parity.decide.anyAdmin')}</option>
-            {(members.value ?? []).filter((m) => m.userId !== me).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
+            {(members.value ?? []).filter((m) => m.userId !== me && !m.accountDeleted).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
           </select>
         </Field>
       )}

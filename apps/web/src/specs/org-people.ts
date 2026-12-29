@@ -12,7 +12,7 @@ export const ORG_PEOPLE_MAX_PAGES = 20
 export const PICKER_MAX_SHOWN = 50
 
 /** Somebody the type-ahead can offer: a member, or a person of another list (RUL-3: who can be asked in a project). */
-export type Pickable = Pick<Member, 'userId' | 'displayName' | 'email'>
+export type Pickable = Pick<Member, 'userId' | 'displayName' | 'email' | 'accountDeleted'>
 
 export interface OrgPeople<P extends Pickable = Member> {
   people: P[]
@@ -57,11 +57,11 @@ export interface PickerMatches<P extends Pickable = Member> {
   leftOut?: P
 }
 
-/** The people the type-ahead offers for `query`: not already in the project, matching by name or email. */
+/** The people the type-ahead offers for `query`: not already in the project, matching by name or email. Never one whose account is deleted. */
 export function matchPeople<P extends Pickable>(people: readonly P[], exclude: ReadonlySet<string>, query: string, max = PICKER_MAX_SHOWN): PickerMatches<P> {
   const needle = folded(query.trim())
   if (needle === '') return { shown: [], more: false }
-  const matching = people.filter(p => folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle))
+  const matching = people.filter(p => !p.accountDeleted).filter(p => folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle))
   const found = matching.filter(p => !exclude.has(p.userId))
   if (found.length === 0) return { shown: [], more: false, ...(matching[0] ? { leftOut: matching[0] } : {}) }
   found.sort((a, b) => (a.displayName ?? a.email ?? '').localeCompare(b.displayName ?? b.email ?? ''))

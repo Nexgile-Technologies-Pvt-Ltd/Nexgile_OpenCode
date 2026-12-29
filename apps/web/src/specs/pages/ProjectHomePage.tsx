@@ -193,8 +193,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     for (const m of members.items) if (m.displayName) people.set(m.userId, m.displayName)
     if (session?.user.displayName) people.set(session.user.id, session.user.displayName)
     const specs = new Map(snapshot.items.map(s => [s.id, s.title]))
-    return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null, document: documentName }
-  }, [members.items, session?.user.displayName, session?.user.id, snapshot.items, documentName])
+    return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null, document: documentName, isGuest: Boolean(org.guest) }
+  }, [org.guest, members.items, session?.user.displayName, session?.user.id, snapshot.items, documentName])
 
   const locale = i18n.language || 'en'
   const mayAsk = guestMayAsk(org.guest, agentForGuest)

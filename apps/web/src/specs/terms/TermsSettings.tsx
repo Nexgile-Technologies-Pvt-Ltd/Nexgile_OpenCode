@@ -52,7 +52,7 @@ async function readPeople(client: SpecsClient, orgId: string, projectId: string,
   try {
     for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
       const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-      for (const member of answer.items) out.push({ id: member.userId, name: member.displayName ?? unnamed })
+      for (const member of answer.items) if (!member.accountDeleted) out.push({ id: member.userId, name: member.displayName ?? unnamed })
       if (!answer.nextCursor || answer.nextCursor === cursor) break
       cursor = answer.nextCursor
     }

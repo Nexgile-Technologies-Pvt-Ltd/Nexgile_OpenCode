@@ -79,7 +79,7 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
       const out: ThemePerson[] = []
       let isPart = false
       // a guest of the project does not see who is in the organisation: the project's own members then
-      const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
+      const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), () => [])
       let cursor: string | undefined
       try {
         for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {

@@ -458,7 +458,7 @@ describe('project events', () => {
 // ---- generated work items ----
 
 describe('the run-as person loses the project (AUTO-1)', () => {
-  test('removed from the project: its activity job pauses the automations they run there and tells people; others stay on; a second delivery does nothing', async () => {
+  test('removed from the project: its activity job pauses the automations they run there and tells who can go on; others stay on; a second delivery does nothing', async () => {
     const p = await project()
     const elsewhere = await project()
     const trigger = { type: 'schedule', cron: '0 9 * * *', timezone: 'UTC' }
@@ -475,11 +475,12 @@ describe('the run-as person loses the project (AUTO-1)', () => {
     expect([paused.state, paused.pausedReason, paused.nextRunAt, paused.lastRun]).toEqual(['paused', 'run_as_no_access', null, null])
     expect([(await view(kept.id)).state, (await view(other.id)).state]).toEqual(['active', 'active'])
     const told = (await w.t.admin`select user_id as "userId" from notifications where type = 'automations.paused' and payload->>'automationId' = ${theirs.id} order by user_id`) as Array<{ userId: string }>
-    expect(told.map((r) => r.userId).sort()).toEqual([P.editor.userId, P.owner.userId].sort())
+    // not the person who was removed: the project is closed to them, and the notice would lead them to no page
+    expect(told.map((r) => r.userId)).toEqual([P.owner.userId])
     // the same job again (a retry after a crash): already paused, nobody is told twice
     const [done] = (await w.t.admin`select id, org_id as "orgId", payload from jobs where kind = ${kind} and org_id = ${A} and status = 'done' order by created_at desc limit 1`) as Array<{ id: string; orgId: string; payload: Record<string, unknown> }>
     await registry.get(kind)!.handler(done!.payload, jobContext(kind, { id: done!.id, orgId: done!.orgId, attempt: 2, maxAttempts: 5 }, w.clock.now))
-    expect(((await w.t.admin`select count(*)::int as n from notifications where type = 'automations.paused' and payload->>'automationId' = ${theirs.id}`) as Array<{ n: number }>)[0]!.n).toBe(2)
+    expect(((await w.t.admin`select count(*)::int as n from notifications where type = 'automations.paused' and payload->>'automationId' = ${theirs.id}`) as Array<{ n: number }>)[0]!.n).toBe(1)
   })
 })
 

@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SpecActivityPage } from '@nexgile/platform-client'
-import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../store.ts'
 
@@ -91,6 +91,25 @@ describe('the feed of a project', () => {
       cursor = page.nextCursor
     } while (cursor !== null)
     expect(seen).toEqual([made.program!, made.monday!])
+  })
+
+  test('whom somebody added, gave another role and removed is named, who is no member any more too', async () => {
+    const kim = await w.signIn(`activity-kim-${Date.now().toString(36)}@a.test`)
+    await w.t.admin`update users set display_name = 'Kim Example' where id = ${kim.userId}`
+    await addMember(w, c.orgA.id, kim, 'editor')
+    const at = `/api/v1/orgs/${c.orgA.id}/spec-projects/${projectId}/members/${kim.userId}`
+    for (const [method, body] of [['PUT', { role: 'viewer' }], ['PUT', { role: 'editor' }], ['DELETE', undefined]] as const) {
+      w.clock.now += 1000
+      expect((await w.call(owner, method, at, body)).status).toBeLessThan(300)
+    }
+    const people = async () => (await feed('?limit=50')).items.filter((one) => one.objectType === 'user').map((one) => [one.verb, one.objectId === kim.userId, one.personName])
+    const three = ['specs.member.removed', 'specs.member.role_changed', 'specs.member.added'].map((verb) => [verb, true, 'Kim Example'])
+    expect(await people()).toEqual(three)
+    expect((await w.call(owner, 'DELETE', `/api/v1/orgs/${c.orgA.id}/members/${kim.userId}`)).status).toBeLessThan(300)
+    // the organisation names its people only while they are in it; what is about something else names nobody
+    expect((await people()).map(([, , name]) => name)).toEqual([undefined, undefined, undefined])
+    expect((await feed('?limit=50')).items.filter((one) => one.objectType !== 'user').some((one) => 'personName' in one)).toBe(false)
+    await w.t.admin`delete from spec_activity where project_id = ${projectId} and object_type = 'user'`
   })
 
   test('another filter, or one that is none, is refused; a stranger learns nothing', async () => {

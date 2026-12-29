@@ -328,7 +328,7 @@ export async function projectPeople(tx: OrgTx, projectId: string): Promise<Proje
     join organizations o on o.id = m.org_id
     left join users u on u.id = m.user_id
     left join spec_project_members pm on pm.project_id = ${projectId} and pm.user_id = m.user_id
-    where m.org_id = ${tx.orgId} and o.deleted_at is null`
+    where m.org_id = ${tx.orgId} and o.deleted_at is null and u.deleted_at is null`
   return rows.flatMap((r) => {
     const role = combineRoles(r.orgRole, r.projectRole, project.visibility)
     return role ? [{ userId: r.userId, displayName: r.displayName ? r.displayName.slice(0, 200) : null, role }] : []
@@ -2077,8 +2077,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const short = managesPolicy
     ? flow.flatMap((phase) => {
         const now = standings.get(phase)!
-        if (!now.stepped || workflow.approvals[phase]) return []
-        return shortSteps(now.steps, idsOf(forPhase(people, phase)), { allowSamePerson, given: now.given }).map((s) => ({ phase, id: s.stepId, name: s.name ?? '', people: s.people, required: s.required }))
+        if (workflow.approvals[phase]) return []
+        return shortSteps(now.steps, idsOf(forPhase(people, phase)), { allowSamePerson, given: now.given }).map((s) => ({ phase, ...(s.stepId === DEFAULT_STEP_ID ? {} : { id: s.stepId }), name: s.name ?? '', people: s.people, required: s.required }))
       })
     : []
   const points = openPoints && gated ? await openPointsOfSpec(tx, specId, DECIDED_KINDS, APPROVAL_LIMITS.openPointsListed) : null
@@ -2243,6 +2243,31 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
   return out
 }
 
+// ---- somebody leaves ----
+
+/**
+ * A person who left the organisation, or this project, is no longer named in its policies and its review requests (a request of only
+ * them goes): nothing waits for somebody who cannot come. Call it after `withdrawStaleApprovals`, which reads the policies.
+ */
+export async function forgetApprover(tx: OrgTx, userId: string, projectId: string | null = null): Promise<void> {
+  const here = projectId ? tx.fragment`and project_id = ${projectId}` : tx.fragment``
+  await tx.named('specs.approvals.policy_forget')`
+    update specs set approval_policy = jsonb_set(approval_policy, '{approvers}', (approval_policy -> 'approvers') - ${userId}::text)
+    where org_id = ${tx.orgId} ${here} and jsonb_exists(approval_policy -> 'approvers', ${userId}::text)`
+  const stepped = await tx.named('specs.approvals.steps_naming')<{ id: string; approvalSteps: unknown }>`
+    select id, approval_steps as "approvalSteps" from specs
+    where org_id = ${tx.orgId} ${here} and approval_steps is not null and strpos(approval_steps::text, ${userId}) > 0 for no key update`
+  for (const row of stepped) {
+    const rules = withoutPerson(row.approvalSteps, userId)
+    if (rules) await tx.named('specs.approvals.steps_forget')`update specs set approval_steps = ${rules}::jsonb where id = ${row.id} and org_id = ${tx.orgId}`
+  }
+  await tx.named('specs.approvals.requests_forget')`
+    update spec_review_requests set requested_of = array_remove(requested_of, ${userId}::uuid)
+    where org_id = ${tx.orgId} ${here} and ${userId}::uuid = any(requested_of) and cardinality(requested_of) > 1`
+  await tx.named('specs.approvals.requests_forget_only')`
+    delete from spec_review_requests where org_id = ${tx.orgId} ${here} and requested_of = array[${userId}::uuid]`
+}
+
 // ---- start ----
 
 /**
@@ -2255,25 +2280,9 @@ export function startApprovals(env: ApprovalsEnv): () => void {
   const eventsOf = (audit: SpecsEventContext['audit']): SpecsEventContext => ({ audit, ...(env.events.onActivityJob ? { onActivityJob: env.events.onActivityJob } : {}) })
   const offRemoved = registerOnMemberRemoved('specs.approvals', async (tx, e) => {
     await withdrawStaleApprovals(tx, eventsOf(e.audit), { userId: e.userId }, e.at)
-    // a person who left is no longer named in any policy or review request of the organisation (a request of only
-    // them goes)
-    await tx.named('specs.approvals.policy_forget')`
-      update specs set approval_policy = jsonb_set(approval_policy, '{approvers}', (approval_policy -> 'approvers') - ${e.userId}::text)
-      where org_id = ${tx.orgId} and jsonb_exists(approval_policy -> 'approvers', ${e.userId}::text)`
-    const stepped = await tx.named('specs.approvals.steps_naming')<{ id: string; approvalSteps: unknown }>`
-      select id, approval_steps as "approvalSteps" from specs
-      where org_id = ${tx.orgId} and approval_steps is not null and strpos(approval_steps::text, ${e.userId}) > 0 for no key update`
-    for (const row of stepped) {
-      const rules = withoutPerson(row.approvalSteps, e.userId)
-      if (rules) await tx.named('specs.approvals.steps_forget')`update specs set approval_steps = ${rules}::jsonb where id = ${row.id} and org_id = ${tx.orgId}`
-    }
+    await forgetApprover(tx, e.userId)
     await forgetPersonInTemplates(tx, e.userId)
     await forgetDeputiesOf(tx, e.userId)
-    await tx.named('specs.approvals.requests_forget')`
-      update spec_review_requests set requested_of = array_remove(requested_of, ${e.userId}::uuid)
-      where org_id = ${tx.orgId} and ${e.userId}::uuid = any(requested_of) and cardinality(requested_of) > 1`
-    await tx.named('specs.approvals.requests_forget_only')`
-      delete from spec_review_requests where org_id = ${tx.orgId} and requested_of = array[${e.userId}::uuid]`
   })
   // an organisation admin demoted, or an owner: their effective role on projects without a role of their own drops
   const offRoleChanged = registerOnMemberRoleChanged('specs.approvals', async (tx, e) => {

@@ -1,7 +1,8 @@
 /**
  * The people of a project, for the lists of its work items: everybody with a role in it (names, the assignee filter), and
  * who can be given an item, as the server counts it: Editors and above, also those with a role on a part of the project
- * (SGN-7), and the organisation's Owners and Admins, who act as Admin of every project.
+ * (SGN-7), and the organisation's Owners and Admins, who act as Admin of every project. Whoever deleted their account is named
+ * where they are, and is given nothing.
  */
 import { useEffect, useState } from 'react'
 import type { Member, SpecProjectDetail, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
@@ -40,7 +41,7 @@ const byName = (a: ProjectPerson, b: ProjectPerson) => (a.displayName ?? '').loc
 export function editorsOf(page: { items: readonly SpecProjectMember[]; parts?: readonly SpecProjectPartPerson[] }): ProjectPerson[] {
   return [
     ...page.items.filter((m) => WORK_ITEM_EDITORS.includes(roleThatCounts(m))).map(named),
-    ...(page.parts ?? []).filter((p) => WORK_ITEM_EDITORS.includes(p.role)).map((p) => ({ ...named(p), onPart: true as const })),
+    ...(page.parts ?? []).filter((p) => !p.accountDeleted && WORK_ITEM_EDITORS.includes(p.role)).map((p) => ({ ...named(p), onPart: true as const })),
   ]
 }
 
@@ -52,9 +53,9 @@ export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyA
 }
 
 /** Whoever manages the project: its Owners and Admins, then those of the organisation, each once. */
-export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ProjectPerson[] {
+export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'accountDeleted'>>): ProjectPerson[] {
   const admins = members.filter((m) => ['owner', 'admin'].includes(roleThatCounts(m))).map(named).sort(byName)
-  return [...admins, ...withOrgAdmins([], people).filter((one) => !admins.some((other) => other.userId === one.userId))]
+  return [...admins, ...withOrgAdmins([], people.filter((p) => !p.accountDeleted)).filter((one) => !admins.some((other) => other.userId === one.userId))]
 }
 
 /** Without those who only have a role on a part of the project: what is chosen for all of its items cannot name them. */
@@ -85,7 +86,7 @@ export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, org
     isPart = true
   }
   const all = await orgPeople
-  return { people: withOrgAdmins(people, all), assignees: withOrgAdmins(editors, all), ...(isPart ? { isPart } : {}) }
+  return { people: withOrgAdmins(people, all), assignees: withOrgAdmins(editors, all.filter((p) => !p.accountDeleted)), ...(isPart ? { isPart } : {}) }
 }
 
 async function loadMembers(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): Promise<SpecProjectMember[]> {

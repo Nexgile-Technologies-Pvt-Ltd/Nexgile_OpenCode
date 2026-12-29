@@ -97,7 +97,7 @@ describe('the activity of a share', () => {
     expect(say(entry('specs.document.share_changed', { project_id: 'p', document_id: DOC, from: 'commenter', to: 'viewer' }))).toBe('Alice made Bob Viewer on a shared document')
     expect(say(entry('specs.document.unshared', { project_id: 'p', document_id: DOC, role: 'viewer' }))).toBe('Alice stopped sharing a document with Bob')
     expect(say(entry('specs.document.shared', { role: 'superuser' }))).toBe('Alice made a change')
-    expect(say({ ...entry('specs.document.shared', { role: 'viewer' }), objectId: '00000000-0000-4000-8000-0000000000ff' })).toBe('Alice shared a document with Someone as Viewer')
+    expect(say({ ...entry('specs.document.shared', { role: 'viewer' }), objectId: '00000000-0000-4000-8000-0000000000ff' })).toBe('Alice shared a document with a former member as Viewer')
   })
 })
 

@@ -139,6 +139,9 @@ describe('an item to do', () => {
     expect((await s.w.call(s.P.lead, 'DELETE', s.of(`/area-members/${s.P.sue.userId}`))).status).toBe(204)
     expect(await now()).toEqual([null, null])
     expect(await assignee(key)).toBe(s.P.sue.userId)
+    // SGN-9: the two open ones wait for somebody, and are named as Sue's
+    const left = (await s.w.call(s.P.lead, 'GET', s.of(`/handover/${s.P.sue.userId}`))).body as { person: { member: boolean }; groups: Array<{ kind: string; count: number }> }
+    expect([left.person.member, left.groups.find((g) => g.kind === 'work_item')?.count]).toEqual([false, 2])
     await s.give(s.P.sue, 'editor', [s.features.shipping])
   })
 })

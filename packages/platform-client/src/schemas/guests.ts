@@ -151,6 +151,8 @@ export const GuestEntry = z.strictObject({
   state: z.enum(GUEST_STATES),
   userId: Id.nullable(),
   name: Name,
+  /** They deleted their account: they cannot sign in, and are gone for good when support cannot bring it back any more. */
+  accountDeleted: z.literal(true).optional(),
   /** The invited address; null for a guest whose account has none any more. */
   email: z.string().max(320).nullable(),
   domain: z.string().max(255),

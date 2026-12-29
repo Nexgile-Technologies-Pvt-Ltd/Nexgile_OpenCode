@@ -3,7 +3,7 @@
  * list with its groups and counts, never naming a private chat; what stayed and why; and the sentence of each refusal.
  */
 import { describe, expect, test } from 'bun:test'
-import { HANDOVER_KINDS, HANDOVER_REFUSALS, HandoverGroup, PassOnBody, PassOnOrgBody, PassOnResult, PlatformApiError, type HandoverKind, type HandoverThing, type Member, type PlatformErrorCode } from '@nexgile/platform-client'
+import { HANDOVER_KINDS, HANDOVER_REFUSALS, HandoverGroup, PassOnBody, PassOnResult, PlatformApiError, type HandoverKind, type HandoverThing, type Member, type PlatformErrorCode } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import type { PeopleLoad } from '../../components/PersonPicker'
 import { HandoverRequestsList } from '../HandoverRequests'
@@ -58,8 +58,8 @@ describe('what the choices send', () => {
     const groups = HANDOVER_KINDS.map(kind => group(kind, 1))
     for (const mode of ['pass', 'remove', 'left'] as const) {
       const body = { groups: toSend(groups, mode, all('person', SAM), {}).groups, left: mode === 'left' }
-      expect(PassOnBody.safeParse(body).success).toBe(true)
-      expect(PassOnOrgBody.safeParse({ ...body, remove: mode === 'remove' }).success).toBe(true)
+      expect(PassOnBody.parse(body).remove).toBe(false)
+      expect(PassOnBody.parse({ ...body, remove: mode === 'remove' }).remove).toBe(mode === 'remove')
     }
   })
 
