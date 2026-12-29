@@ -1,7 +1,7 @@
 /** The file of evidence as a document (LNK-4): its parts, its number and what it says of a source that is not for its maker. */
 import { describe, expect, test } from 'bun:test'
 import type { JSONContent } from '@tiptap/core'
-import type { ConnectionNode, Connections, RequirementSource } from '@nexgile/platform-client'
+import type { ConnectionNode, Connections, OldSpecDifference, OldSpecsOfRule, RequirementSource } from '@nexgile/platform-client'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
 import { translator } from '../../../doc-files/words.ts'
 import { checkNumber, evidenceFile } from '../document.ts'
@@ -45,7 +45,7 @@ const full: Connections = {
     { kind: 'test', count: 1, shown: 1, states: { proved: 1 } },
   ] as Connections['groups'],
 }
-const part = (more: Partial<EvidencePart> = {}): EvidencePart => ({ place: criterion, parent: null, answer: full, sources: [source()], agreed: [{ by: 'Olivia Owner', at: new Date('2026-12-21T09:00:00Z'), revision: 14, isOld: false, step: null }], ...more })
+const part = (more: Partial<EvidencePart> = {}): EvidencePart => ({ place: criterion, parent: null, answer: full, sources: [source()], agreed: [{ by: 'Olivia Owner', at: new Date('2026-12-21T09:00:00Z'), revision: 14, isOld: false, step: null }], handbook: null, ...more })
 const evidence = (more: Partial<Evidence> = {}, first: Partial<EvidencePart> = {}): Evidence => ({
   org: 'Acme Dev',
   project: { key: 'SHOP', name: 'Storefront' },
@@ -55,6 +55,7 @@ const evidence = (more: Partial<Evidence> = {}, first: Partial<EvidencePart> = {
   whole: full,
   parts: [part(first)],
   rest: [],
+  points: new Map(),
   documents: new Map([[DESIGN, { ...page, id: DESIGN, kind: 'design', revision: 4, sha256: 'b'.repeat(64), spec: { id: DESIGN, title: 'Checkout service' } }]]),
   tests: new Map([[TEST, { version: 3, last: { result: 'pass', at: new Date('2026-12-28T05:00:00Z'), version: 3, by: 'Eddie Editor', isByAgent: false, run: 'Release 4' } }]]),
   commits: new Map([[PULL, COMMIT]]),
@@ -135,6 +136,74 @@ test('a source that its maker may not open is there, and nothing else of it', ()
   expect(words.split('A source that the person who made this file may not open').length).toBe(2)
   expect(words).toContain('Decided in a source that the person who made this file may not open')
   for (const said of ['Board minutes', 'A secret', 'files.example']) expect(words).not.toContain(said)
+})
+
+describe('the old handbook', () => {
+  const [RULE, POINT] = ['61', '62'].map((n) => `01a2273d-97a2-7000-9e62-918f72541d${n}`) as [string, string]
+  const SAYS = 'after 60 days a second one with costs of 10 euros.'
+  const WHY = 'The council raised the costs in 2015.'
+  const side = (more: Partial<NonNullable<OldSpecDifference['handbook']>> = {}) => ({ hidden: false, quote: SAYS, silent: null, files: [{ id: FILE, name: 'Handbook 2009.pdf', headingPath: [], page: 4, year: 2009 }], ...more })
+  const hidden = side({ hidden: true, quote: null, files: [] })
+  const olivia = { id: RULE, name: 'Olivia Owner' }
+  const decision = (more: Partial<NonNullable<OldSpecDifference['decision']>> = {}) => ({ outcome: 'code' as const, reason: WHY, by: olivia, at: '2026-12-29T00:47:37Z', expert: null, answer: null, bug: null, ...more })
+  const differs = (more: Partial<OldSpecDifference> = {}): OldSpecDifference =>
+    ({ id: RULE, kind: 'value', state: 'open', title: null, amount: 10, today: { side: 'rule', text: 'The second reminder adds 12.50 euros', heading: null, ruleId: RULE, changed: false, document: null, places: [] }, handbook: side(), point: null, decision: null, ...more })
+  const of = (differences: OldSpecDifference[], same: OldSpecsOfRule['same'] = [], more: Partial<Evidence> = {}, sources = [source()]) =>
+    file(evidence(more, { sources, handbook: { looked: true, same, differences: differences.map((difference) => ({ planId: RULE, difference })) } })).words
+  const row = (words: string) => words.split('In the old handbook\n')[1]?.split('\nWho asked for it')[0]
+
+  test('nobody looked there: nothing is said of it', () => expect(file(evidence()).words).not.toContain('In the old handbook'))
+  test('it says the same: the file, the page and its words', () => {
+    const words = of([], [side()])
+    expect(row(words)).toBe(`Handbook 2009.pdf\n: says the same, page 4\n“${SAYS}”`)
+    expect(lacks(words)).toBe('Nothing')
+  })
+  test('without a page its chapter stands there, and how many copies say it too', () => {
+    const at = { id: FILE, name: 'Handbook 2009.pdf', headingPath: ['Invoices', 'Reminders'], page: null, year: null }
+    expect(row(of([], [side({ files: [at, at, at] })]))).toStartWith('Handbook 2009.pdf\n: says the same, Reminders (and 2 more files say it like this)\n')
+    expect(row(of([], [side({ files: [at, at] })]))).toContain('(and one more file says it like this)')
+  })
+  test('it says something else and nobody decided: that is missing', () => {
+    const words = of([differs()])
+    expect(row(words)).toBe(`Handbook 2009.pdf\n: another number or value, page 4\n“${SAYS}”`)
+    expect(lacks(words)).toBe('“Handbook 2009.pdf” says something else, and nobody has decided yet which of the two is right.')
+  })
+  test('the code is right: who said so, when and why', () => {
+    const words = of([differs({ state: 'decided', decision: decision() })])
+    expect(row(words)).toEndWith(`Olivia Owner, on 29 December 2026: the code is right, and the handbook is out of date.\nWhy: ${WHY}`)
+    expect(lacks(words)).toBe('Nothing')
+  })
+  test('the handbook is right: the code is to be changed, with the bug if there is one', () => {
+    expect(row(of([differs({ state: 'decided', decision: decision({ outcome: 'handbook', bug: { id: RULE, key: 'BUG-3' } }) })]))).toContain('the handbook is right, and the code is to be changed (BUG-3).')
+    expect(row(of([differs({ state: 'decided', decision: decision({ outcome: 'handbook', by: null }) })]))).toContain('Someone, on 29 December 2026: the handbook is right, and the code is to be changed.')
+  })
+  test('somebody was asked: who, and that it is not decided', () => {
+    const words = of([differs({ state: 'asked', decision: decision({ outcome: 'expert', reason: null, expert: { id: POINT, name: 'Eddie Editor' } }) })])
+    expect(row(words)).toEndWith('Eddie Editor was asked on 29 December 2026 which of the two is right.')
+    expect(lacks(words)).toContain('nobody has decided yet')
+  })
+  test('of other words than those of now it says that', () => expect(row(of([differs({ today: { ...differs().today, changed: true } })]))).toEndWith('It was compared with an earlier wording of this rule.'))
+  test('only the code says it: that is no gap', () => {
+    const words = of([differs({ kind: 'only_code', handbook: null, amount: null })])
+    expect([row(words), lacks(words)]).toEqual(['No old file speaks of it.', 'Nothing'])
+  })
+  test('a handbook that its maker may not open is there, and nothing else of it', () => {
+    const words = of([differs({ handbook: hidden, state: 'decided', decision: decision() }), differs({ handbook: hidden })], [hidden])
+    expect(row(words)).toBe('A source that the person who made this file may not open')
+    expect(lacks(words)).toBe('An old handbook says something else, and nobody has decided yet which of the two is right.')
+    expect(words).not.toContain(WHY)
+  })
+  test('decided at an open point that is a source of the rule: who, when and why stand there, the reason once', () => {
+    const said = source({ kind: 'statement', name: 'OP-5', refId: POINT, fileId: null, fileVersion: null, quote: 'The second reminder adds 12.50 euros.' })
+    const points = (verdict: 'keep' | 'fix' | null, reason: string | null = WHY) => ({ points: new Map([[POINT, { by: 'Olivia Owner', at: new Date('2026-12-29T00:47:37Z'), verdict, reason }]]) })
+    const point = { number: 5, status: 'decided' as const, verdict: 'keep' as const }
+    const words = of([differs({ state: 'decided', point, decision: decision() })], [], points('keep'), [said])
+    expect(words).toContain(`Decided by Olivia Owner on 29 December 2026: the rule is right as it is.\nWhy: ${WHY}`)
+    expect(words.split(WHY)).toHaveLength(2)
+    expect(row(of([differs({ state: 'decided', point })], [], points('keep'), [said]))).toEndWith('It was decided at the open point OP-5.')
+    expect(of([], [], points('fix', null), [said])).toContain('Decided by Olivia Owner on 29 December 2026: the code is wrong, and is to be changed.')
+    expect(of([], [], points(null, ' '), [said])).toContain('Decided by Olivia Owner on 29 December 2026.\n')
+  })
 })
 
 test('what is missing is a sentence for each gap', () => {

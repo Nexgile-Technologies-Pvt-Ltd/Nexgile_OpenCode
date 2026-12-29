@@ -12,6 +12,7 @@ import { knowledgeFilePassages } from '../../knowledge/text.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import { bugRef, decisionsOf, differencesOf, documentsOf, FILE_FROM, handbookSide, personJson, sha256, shown, type PassageRow } from './differences.ts'
 import { isWaiting } from './known.ts'
 
@@ -19,27 +20,44 @@ const L = OLD_SPEC_DIFFERENCE_LIMITS
 
 /** What the old files of every comparison of the project say about a rule. */
 export async function ofRule(tx: OrgTx, projectId: string, ruleId: string, at: Date): Promise<OldSpecsOfRule> {
+  const said = (await ofRules(tx, projectId, [ruleId], at)).get(ruleId)
+  if (!said) throw new ApiError('not_found')
+  return said
+}
+
+/** The same of several rules at once; a rule that is not in the project (any more) is left out. */
+export async function ofRules(tx: OrgTx, projectId: string, ruleIds: readonly string[], at: Date): Promise<Map<string, OldSpecsOfRule>> {
   await syncProjectRules(tx, projectId, at)
-  const rule = (await rulesOfNow(tx, [ruleId])).get(ruleId)
-  const [mine] = await tx.named('specs.old_specs.rule_here')<{ id: string }>`select id from feature_rules where org_id = ${tx.orgId} and id = ${ruleId} and project_id = ${projectId} and gone_at is null`
-  if (!rule || !mine) throw new ApiError('not_found')
-  const looked = await tx.named('specs.old_specs.rule_looked')<{ one: number }>`
-    select 1 as one from old_spec_rules where org_id = ${tx.orgId} and rule_id = ${ruleId} and text_key = ${rule.textKey} and state in ('same', 'differs', 'only_code') limit 1`
-  const same = await tx.named('specs.old_specs.rule_same')<PassageRow & { planId: string; hidden: boolean }>`
-    select k.plan_id as "planId", k.quote, null as silent, k.page, k.heading_path as "headingPath", f.id as "fileId", f.name as "fileName", ${FILE_FROM(tx)} as "from"
-    from old_spec_rules k join old_spec_files o on o.org_id = k.org_id and o.id = k.plan_file_id join knowledge_files f on f.org_id = o.org_id and f.id = o.file_id and f.status <> 'deleted'
-      join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
-    where k.org_id = ${tx.orgId} and k.rule_id = ${ruleId} and k.text_key = ${rule.textKey} and k.state = 'same' order by k.id limit 50`
+  const here = await tx.named('specs.old_specs.rules_here')<{ id: string }>`
+    select id from feature_rules where org_id = ${tx.orgId} and id = any(${uuidArray(ruleIds)}::uuid[]) and project_id = ${projectId} and gone_at is null`
+  const keys = new Map([...(await rulesOfNow(tx, here.map((r) => r.id)))].map(([id, r]) => [id, r.textKey]))
+  if (keys.size === 0) return new Map()
+  const ids = uuidArray([...keys.keys()])
+  // what was said of a rule holds for the words it had
+  const ofNow = <R extends { ruleId: string; textKey: string }>(rows: readonly R[]) => rows.filter((r) => keys.get(r.ruleId) === r.textKey)
+  const looked = new Set(
+    ofNow(await tx.named('specs.old_specs.rules_looked')<{ ruleId: string; textKey: string }>`
+      select distinct rule_id as "ruleId", text_key as "textKey" from old_spec_rules where org_id = ${tx.orgId} and rule_id = any(${ids}::uuid[]) and state in ('same', 'differs', 'only_code')`).map((r) => r.ruleId),
+  )
+  const same = Map.groupBy(
+    ofNow(await tx.named('specs.old_specs.rules_same')<PassageRow & { ruleId: string; textKey: string }>`
+      select k.rule_id as "ruleId", k.text_key as "textKey", k.quote, null as silent, k.page, k.heading_path as "headingPath", f.id as "fileId", f.name as "fileName", ${FILE_FROM(tx)} as "from"
+      from old_spec_rules k join old_spec_files o on o.org_id = k.org_id and o.id = k.plan_file_id join knowledge_files f on f.org_id = o.org_id and f.id = o.file_id and f.status <> 'deleted'
+        join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
+      where k.org_id = ${tx.orgId} and k.rule_id = any(${ids}::uuid[]) and k.state = 'same' order by k.id`),
+    (r) => r.ruleId,
+  )
   const plans = await tx.named('specs.old_specs.rule_plans')<{ id: string }>`
     select id from old_spec_plans p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and (
-      exists (select 1 from old_spec_findings x where x.org_id = p.org_id and x.plan_id = p.id and x.rule_id = ${ruleId})
-      or exists (select 1 from old_spec_rules k where k.org_id = p.org_id and k.plan_id = p.id and k.rule_id = ${ruleId} and k.state = 'only_code')) order by p.created_at desc, p.id desc`
-  const differences: OldSpecsOfRule['differences'] = []
+      exists (select 1 from old_spec_findings x where x.org_id = p.org_id and x.plan_id = p.id and x.rule_id = any(${ids}::uuid[]))
+      or exists (select 1 from old_spec_rules k where k.org_id = p.org_id and k.plan_id = p.id and k.rule_id = any(${ids}::uuid[]) and k.state = 'only_code')) order by p.created_at desc, p.id desc`
+  const differences = new Map([...keys.keys()].map((id): [string, OldSpecsOfRule['differences']] => [id, []]))
   for (const plan of plans) {
-    const about = (await differencesOf(tx, { id: plan.id, projectId }, at)).all.filter((d) => d.ruleId === ruleId)
-    differences.push(...(await shown(tx, projectId, about)).map((difference) => ({ planId: plan.id, difference })))
+    const about = (await differencesOf(tx, { id: plan.id, projectId }, at)).all.filter((d) => d.ruleId !== null && keys.has(d.ruleId))
+    const ruleOf = new Map(about.map((d) => [d.id, d.ruleId!]))
+    for (const difference of await shown(tx, projectId, about)) differences.get(ruleOf.get(difference.id)!)!.push({ planId: plan.id, difference })
   }
-  return { looked: looked.length > 0 || differences.length > 0, same: same.map((s) => handbookSide([s])), differences: differences.slice(0, 100) }
+  return new Map([...differences].map(([id, mine]) => [id, { looked: looked.has(id) || mine.length > 0, same: (same.get(id) ?? []).slice(0, 50).map((s) => handbookSide([s])), differences: mine.slice(0, 100) }]))
 }
 
 /** What was decided about statements of a file, in the order in which they stand in it. A statement that has other words by now has no decision. */

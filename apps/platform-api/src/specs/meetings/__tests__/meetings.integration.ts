@@ -831,6 +831,25 @@ describe('what the agent answers', () => {
     expect((await w.t.admin`select anchor, quote, heading_path as path from requirement_sources where file_id = ${notes} and activated_at is not null`) as unknown[]).toEqual([{ anchor: '1.3', quote: 'We decided that a failed merge is tried again.', path: ['Notes of Monday', 'Basket'] }])
   })
 
+  test('typed notes that name who speaks: the name goes with the words to the requirement, unless the project keeps no names', async () => {
+    const words = 'We try a failed merge again.'
+    const point = { ...base, text: 'IF the merge of the two baskets fails THEN THE SYSTEM SHALL try it again', short: 'again', quote: words }
+    for (const kept of [true, false]) {
+      const shop = await newShop()
+      await w.t.admin`update spec_projects set speaker_names = ${kept} where id = ${shop.id}`
+      const notes = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: shop.id, name: 'Notes.txt', createdBy: P.eddie.userId, chunks: [{ path: [], text: `Mia Member: It fails sometimes.\nOlivia Owner: ${words}\nMia Member: Good.` }] })
+      agent.script = saying([point])
+      good(await press(P.eddie, shop, notes))
+      await agent.settle()
+      const [card] = (await seen(P.eddie, shop, notes)).points
+      const quote = kept ? `Olivia Owner: ${words}` : words
+      expect(card).toMatchObject({ second: null, speaker: null, quote })
+      const done = good(await suggest(P.eddie, shop, notes, [card!.id])).points[0]!
+      await accept(P.owner, done.id)
+      expect((await w.t.admin`select quote from requirement_sources where file_id = ${notes} and activated_at is not null`) as unknown[]).toEqual([{ quote }])
+    }
+  })
+
   test('the folders and pages of the project are in the prompt, those that share its words first', async () => {
     const shop = await newShop()
     await read(shop, WEEKLY_MEETING)

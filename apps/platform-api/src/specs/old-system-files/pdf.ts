@@ -73,7 +73,7 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
   const ruleOf = (r: DataRule): JSONContent[] => [
     paragraph([[...plain(`${ruleName(r)} `, true), ...(r.ref === null && r.text.length <= 60 ? [] : said(r.text))]]),
     paragraph([
-      ...fact(t('specs.oldSystemFiles.file.column.state'), [w.state(r.state), ...(r.confirmed ? [by(r.confirmed.by, r.confirmed.at)] : [])].join(', ')),
+      ...fact(t('specs.oldSystemFiles.file.column.state'), [w.stateOf(r), ...(r.confirmed ? [by(r.confirmed.by, r.confirmed.at)] : [])].join(', ')),
       ...fact(t('specs.oldSystemFiles.file.column.otherwise'), r.otherwise.map((o) => `${by(o.by, o.at)}: ${w.otherwise(o)}`).join(' ')),
       ...fact(t('specs.oldSystemFiles.file.column.reason'), r.reason ?? ''),
       ...fact(t('specs.oldSystemFiles.file.column.code'), places(r.code)),
@@ -81,6 +81,7 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
       ...fact(t('specs.oldSystemFiles.file.column.handbook'), w.handbook(r)),
       ...fact(t('specs.oldSystemFiles.file.column.quote'), said(r.handbook?.quote ?? '')),
       ...fact(t('specs.oldSystemFiles.file.column.differs'), r.differences.map((n) => `${n}, ${w.difference(data.differences[n - 1]!.kind)}`).join('; ')),
+      ...fact(t('specs.oldSystemFiles.file.column.sources'), w.sources(r)),
       ...fact(t('specs.oldSystemFiles.file.column.tests'), r.tests.map((c) => `${c.key} ${c.title}`).join('; ')),
     ]),
   ]

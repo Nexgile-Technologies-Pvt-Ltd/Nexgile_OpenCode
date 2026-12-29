@@ -17,7 +17,9 @@ import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDiff
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asReader } from '@nexgile/db'
-import { addMember } from '../../../../test/helpers/two-orgs.ts'
+import { authHeaders } from '../../../../test/helpers/sign-in.ts'
+import { addMember, BASE } from '../../../../test/helpers/two-orgs.ts'
+import { pdfFile, plainText } from '../../../doc-files/__tests__/pdf-files.ts'
 import { storeConversion } from '../../../knowledge/ingest.ts'
 import { savePageRead } from '../../../knowledge/page-store.ts'
 import { fileNow, pagesNow, storePages } from '../../../knowledge/page-text.ts'
@@ -1353,6 +1355,61 @@ describe('whose answer counts', () => {
     const ids = [(await about(s, s.id, 'bonus')).id, (await about(s, s.id, 'letters')).id]
     for (const personId of [P.viewer.userId, P.outsider.userId]) for (const one of ids) expect(answered(await decide(s, s.id, { outcome: 'expert', differences: [one], personId }))).toEqual([400, 'validation_failed', null])
     expect(await decisions(s)).toBe(0)
+  })
+})
+
+describe('the file of evidence of a rule', () => {
+  /** What the file for an auditor says at a rule, without its spaces: a line ends where the page does. */
+  const file = async (s: Scene, name: RuleName, who = P.viewer) => {
+    const [r] = (await w.t.admin`select ref from feature_rules where document_id = ${s.feature} and text = ${RULES[name]} and gone_at is null`) as Array<{ ref: string }>
+    const res = await app.fetch(`${BASE}${org()}/spec-projects/${s.projectId}/connections/evidence?${new URLSearchParams({ of: `requirement:${s.feature}/${r!.ref}` })}`, { headers: authHeaders(who, BASE) })
+    if (res.status !== 200) throw new Error(`answered ${res.status} ${await res.text()}`)
+    const pdf = await pdfFile(new Uint8Array(await res.arrayBuffer()))
+    const text = tight(pdf.pages.map((p) => p.tree.map((e) => e.text).join('\n')).join('\n'))
+    return { text, says: (words: string) => text.includes(tight(words)), lacks: text.split(tight('What is missing'))[1]!.split(tight('About this file'))[0]! }
+  }
+  const tight = (words: string) => plainText(words).replace(/\s+/g, '')
+
+  test('has the words of the handbook, and who decided which of the two is right, when and why; only of this rule', async () => {
+    const s = await compared()
+    const open = await file(s, 'fee')
+    expect([open.says('In the old handbook'), open.says('handbook-2009.pdf: another number or value, page 42'), open.says(SAYS.fee.text)]).toEqual([true, true, true])
+    expect(open.lacks).toContain(tight('“handbook-2009.pdf” says something else, and nobody has decided yet which of the two is right.'))
+    for (const other of [SAYS.age.text, SAYS.cancel.text, SAYS.loan.text]) expect(open.says(other)).toBe(false)
+
+    const reason = 'The board raised it in 2015; the handbook was never changed.'
+    await decided(s, s.id, { outcome: 'code', differences: [(await about(s, s.id, 'fee')).id], reason })
+    const right = await file(s, 'fee')
+    expect(right.says('the code is right, and the handbook is out of date.')).toBe(true)
+    // at the open point that both sides had, which is a source of the rule now: its reason stands there, once
+    expect(right.text).toMatch(new RegExp(`OP-\\d+:Statement,.*Decidedby.*:theruleisrightasitis\\.${tight(`Why: ${reason}`)}`))
+    expect(right.text.split(tight(`Why: ${reason}`))).toHaveLength(2)
+    expect(right.lacks).not.toContain(tight('says something else'))
+
+    await decided(s, s.id, { outcome: 'handbook', differences: [(await about(s, s.id, 'age')).id], reason: 'The law says so.' })
+    const [bug] = await bugs(s)
+    expect((await file(s, 'age')).says(`the handbook is right, and the code is to be changed (BUG-${bug!.number}).`)).toBe(true)
+
+    // in other words the same, only in the code, and a rule that nobody looked for
+    expect((await file(s, 'cancel')).says(`handbook-2009.pdf: says the same, page 56 “${SAYS.cancel.text}”`)).toBe(true)
+    expect((await file(s, 'waiting')).says('In the old handbook No old file speaks of it.')).toBe(true)
+    expect((await file(s, 'unproven')).says('In the old handbook')).toBe(false)
+  })
+
+  test('says of a handbook for named people only that there is one; switched off, nothing', async () => {
+    const s = await compared()
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    expect((await file(s, 'fee', P.editor)).says(SAYS.fee.text)).toBe(true)
+    const theirs = await file(s, 'fee')
+    expect(theirs.says('In the old handbook A source that the person who made this file may not open')).toBe(true)
+    expect(theirs.lacks).toContain(tight('An old handbook says something else, and nobody has decided yet which of the two is right.'))
+    for (const word of [SAYS.fee.text, 'handbook-2009.pdf', 'another number']) expect(theirs.says(word)).toBe(false)
+    on['specs.old_specs'] = false
+    try {
+      expect((await file(s, 'fee', P.editor)).says('handbook')).toBe(false)
+    } finally {
+      delete on['specs.old_specs']
+    }
   })
 })
 
