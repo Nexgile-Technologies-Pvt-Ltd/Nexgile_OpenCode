@@ -56,7 +56,7 @@ import { ASKED_ONE_BY_ONE, BAR_ARIA_KEY, barKeyLabel, changeAfter, changedDocume
 import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { useEverywhere } from './everywhere'
 import { useRunDecision } from './RunDecision'
-import { useMarksInDocument, withMarks } from './marks-in-document'
+import { marksStoreOf, useMarksInDocument, withMarks } from './marks-in-document'
 import { clearOpenChanges, goThrough, openChangeOf, setOpenChanges, useGoingTo, wentThrough } from './open-review'
 import { bulkOutcome, idsBulkBody, inDocumentOrder } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
@@ -338,7 +338,7 @@ function useChosenInText(editor: Editor | null, choose: (ids: readonly { id: str
       due = null
       if (editor.isDestroyed || !editor.view.hasFocus()) return
       const pos = editor.state.selection.from
-      latest.current([...suggestionsIn(editor.state.doc)].filter(([, m]) => pos >= m.from && pos <= m.to).map(([id, m]) => ({ id, from: m.from })))
+      latest.current([...marksStoreOf(editor).get()].filter(([, m]) => pos >= m.from && pos <= m.to).map(([id, m]) => ({ id, from: m.from })))
     }
     const onSelection = () => {
       if (isPressed) due = read

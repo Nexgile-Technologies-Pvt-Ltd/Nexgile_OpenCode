@@ -18,13 +18,14 @@
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 %, light and dark, a finger; axe; the bar never lies over the change.
  */
 import type { Page, Request, Route } from '@playwright/test'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { answerPlayer } from './support/answer-progress.ts'
-import { agentAtWork, aShop, nineChanges, waitingIn, type Shop } from './support/changed-documents.ts'
+import { answerPlayer, type AnswerPlayer } from './support/answer-progress.ts'
+import { agentAtWork, aShop, nineChanges, waitingIn, type AgentAtWork, type Shop } from './support/changed-documents.ts'
 import { openPanel } from './support/side-panel.ts'
 import { comment } from './support/findings.ts'
 import { chooseMode } from './support/document-actions.ts'
@@ -305,50 +306,57 @@ test('LIV-5: the box fills while the agent works, within a second of each write;
   test.setTimeout(240_000)
   const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DB')
   const { merge, checkout } = shop.documents
-  const agent = await agentAtWork(team, ANA, shop.project.id)
-  const player = await answerPlayer(team.orgId, agent.chatId)
   const nine = nineChanges(shop)
+  let agent!: AgentAtWork
+  let player!: AnswerPlayer
+  let lost = ''
   try {
-    await ana.setViewportSize({ width: 1440, height: 900 })
-    await open(ana, team, shop, 'merge', `?chat=${agent.chatId}`)
-    const chatItem = ana.locator(`[data-chat-item="${agent.chatId}"]`)
-    const answer = ana.locator('[data-answer-waiting], [data-answer-progress]')
-    await expect(chatItem.or(answer).first()).toBeVisible({ timeout: 20_000 })
-    if (!(await answer.first().isVisible())) await chatItem.click()
-    await expect(answer.first()).toBeVisible()
-    await expect(box(ana), 'nothing is changed yet').toHaveCount(0)
-
-    // it begins to write: the document stands there before its first change does
-    await player.play({ steps: [{ id: 'w1', state: 'running', tool: 'suggest_spec_change', target: { kind: 'document', ref: merge } }] })
-    await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'writing', { timeout: 1_000 })
-    await expect(line(ana, merge)).toContainText('being written')
-    await expect(box(ana).locator('h3')).toHaveText('1 document changed')
-    await expect(line(ana, merge).getByRole('link'), 'there is nothing to go to yet').toHaveCount(0)
-
-    // each write, from the call of the tool to the box
     const took: Array<{ all: number; after: number }> = []
-    const writes = async (i: number, documentId: string, counts: string) => {
-      const seen = boxSays(ana, documentId, counts)
-      const [id] = await agent.change([nine[i]!])
-      const at = await seen
-      took.push({ all: at - agent.last().asked, after: Math.max(0, at - agent.last().written) })
-      return id!
-    }
-    await writes(0, merge, '0/1')
-    await writes(1, merge, '1/1')
-    const lost = await writes(2, merge, '2/1')
-    await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'writing')
-    await expect(counter(ana)).toHaveText(/ of 3 changes$/)
-    await expect.poll(() => numbers(ana, merge)).toEqual(same(3))
+    // times are measured, so no other test has the machine meanwhile; from the question on, because an answer ends when it waits for too long
+    const { busy, othersRunning } = await alone(async () => {
+      agent = await agentAtWork(team, ANA, shop.project.id)
+      player = await answerPlayer(team.orgId, agent.chatId)
+      await ana.setViewportSize({ width: 1440, height: 900 })
+      await open(ana, team, shop, 'merge', `?chat=${agent.chatId}`)
+      const chatItem = ana.locator(`[data-chat-item="${agent.chatId}"]`)
+      // at work, or still waiting for its runner to start
+      const answer = ana.locator('[data-chat-message="agent"][data-answer-status="streaming"]')
+      await expect(chatItem.or(answer).first()).toBeVisible({ timeout: 20_000 })
+      if (!(await answer.first().isVisible())) await chatItem.click()
+      await expect(answer.first()).toBeVisible()
+      await expect(box(ana), 'nothing is changed yet').toHaveCount(0)
 
-    // it goes on in the design; the first document waits for the person, who decides there while the agent writes elsewhere
-    await player.play({ steps: [{ id: 'w1', state: 'done' }, { id: 'w2', state: 'running', tool: 'suggest_spec_change', target: { kind: 'document', ref: checkout } }] })
-    await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'waits', { timeout: 1_000 })
-    await expect(line(ana, checkout)).toHaveAttribute('data-changed-state', 'writing')
-    await expect(box(ana).locator('h3')).toHaveText('2 documents changed')
-    await writes(6, checkout, '1/0')
-    await writes(7, checkout, '2/0')
-    console.log(`[liv-5] from the agent's write to the box: ${took.map((ms) => Math.round(ms.all)).join(', ')} ms with the write itself, ${took.map((ms) => Math.round(ms.after)).join(', ')} ms after it`)
+      // it begins to write: the document stands there before its first change does
+      await player.play({ steps: [{ id: 'w1', state: 'running', tool: 'suggest_spec_change', target: { kind: 'document', ref: merge } }] })
+      await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'writing', { timeout: 1_000 })
+      await expect(line(ana, merge)).toContainText('being written')
+      await expect(box(ana).locator('h3')).toHaveText('1 document changed')
+      await expect(line(ana, merge).getByRole('link'), 'there is nothing to go to yet').toHaveCount(0)
+
+      // each write, from the call of the tool to the box
+      const writes = async (i: number, documentId: string, counts: string) => {
+        const seen = boxSays(ana, documentId, counts)
+        const [id] = await agent.change([nine[i]!])
+        const at = await seen
+        took.push({ all: at - agent.last().asked, after: Math.max(0, at - agent.last().written) })
+        return id!
+      }
+      await writes(0, merge, '0/1')
+      await writes(1, merge, '1/1')
+      lost = await writes(2, merge, '2/1')
+      await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'writing')
+      await expect(counter(ana)).toHaveText(/ of 3 changes$/)
+      await expect.poll(() => numbers(ana, merge)).toEqual(same(3))
+
+      // it goes on in the design; the first document waits for the person, who decides there while the agent writes elsewhere
+      await player.play({ steps: [{ id: 'w1', state: 'done' }, { id: 'w2', state: 'running', tool: 'suggest_spec_change', target: { kind: 'document', ref: checkout } }] })
+      await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'waits', { timeout: 1_000 })
+      await expect(line(ana, checkout)).toHaveAttribute('data-changed-state', 'writing')
+      await expect(box(ana).locator('h3')).toHaveText('2 documents changed')
+      await writes(6, checkout, '1/0')
+      await writes(7, checkout, '2/0')
+    })
+    console.log(`[liv-5] from the agent's write to the box: ${took.map((ms) => Math.round(ms.all)).join(', ')} ms with the write itself, ${took.map((ms) => Math.round(ms.after)).join(', ')} ms after it; ${othersRunning} other tests ran, ${busy === null ? '?' : Math.round(busy * 100)} % of the machine was busy before`)
     expect(Math.max(...took.map((ms) => ms.all)), 'from the write to the box').toBeLessThan(1_000)
     if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/at-work.png` })
 
@@ -403,8 +411,8 @@ test('LIV-5: the box fills while the agent works, within a second of each write;
     }
     await second.close()
   } finally {
-    await player.close()
-    await agent.close()
+    await player?.close()
+    await agent?.close()
   }
 })
 

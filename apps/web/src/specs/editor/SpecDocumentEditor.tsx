@@ -1082,7 +1082,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
       if (Date.now() - announcer.lastAt < ANNOUNCE_EVERY_MS || editor.isDestroyed) return
       const ystate = ySyncPluginKey.getState(editor.state) as { doc: Y.Doc; type: Y.XmlFragment; binding: { mapping: Map<unknown, unknown> } | null } | undefined
       if (!ystate?.binding) return
-      const outline = outlineOf(editor.state.doc)
+      // read for the caret of somebody else only: one's own moves with every key
+      let outline: readonly OutlineEntry[] | null = null
       const carets: Array<{ id: string; name: string; section: string | null }> = []
       for (const [clientId, state] of awareness.getStates()) {
         if (clientId === awareness.clientID) continue
@@ -1095,7 +1096,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
           pos = null
         }
         if (pos === null) continue
-        carets.push({ id: person.user.id, name: typeof person.user.name === 'string' ? person.user.name : '?', section: sectionAt(outline, pos) })
+        carets.push({ id: person.user.id, name: typeof person.user.name === 'string' ? person.user.name : '?', section: sectionAt((outline ??= outlineOf(editor.state.doc)), pos) })
       }
       const next = nextAnnouncement(announcer, carets, Date.now())
       if (next) onAnnounce(t('specs.editor.presence.editingIn', next))

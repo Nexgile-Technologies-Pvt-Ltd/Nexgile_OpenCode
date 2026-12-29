@@ -62,6 +62,27 @@ async function onDevelopmentServer(page: Page): Promise<boolean> {
 }
 
 /**
+ * Counts how often React draws something, for pages that open after this. Whatever it draws while somebody writes costs more than itself: it
+ * walks through the whole text each time to keep the caret where it is.
+ */
+async function countDrawings(page: Page): Promise<{ since(): Promise<number> }> {
+  await page.addInitScript(() => {
+    const counted = window as unknown as { __drawings: number; __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }
+    counted.__drawings = 0
+    counted.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { supportsFiber: true, renderers: new Map(), inject: () => 1, onCommitFiberUnmount: () => {}, onPostCommitFiberRoot: () => {}, onCommitFiberRoot: () => { counted.__drawings++ } }
+  })
+  let last = 0
+  return {
+    async since() {
+      const now = await page.evaluate(() => (window as unknown as { __drawings: number }).__drawings)
+      const drawn = now - last
+      last = now
+      return drawn
+    },
+  }
+}
+
+/**
  * AC8's journey: the person types " typing words" 12 times (156 keys) after the introduction of a 200 KB document
  * while 20 remote carets move; the carets are drawn, keep moving, and the text arrives. Returns the input-to-paint of
  * each key (ms).
@@ -107,11 +128,14 @@ async function typeAmongTwoHundredFindings(page: Page, browser: Browser, browser
   for (let from = 1; from <= 200; from += 20) {
     await Promise.all(Array.from({ length: 20 }, (_, i) => comment(team, documentId, { exact: `WHEN item ${from + i} is saved`, kind: kinds[(from + i) % 5] as NewFinding['kind'], body: `Finding ${from + i}` })))
   }
+  const drawings = await countDrawings(page)
   await openDocument(page, team, target, 'requirements', '?perf=1')
   await expect(editorContent(page).locator('[data-finding-chip]')).toHaveCount(200, { timeout: 30_000 })
   await caretAtEndOf(page, INTRODUCTION)
   await page.evaluate(() => (window as unknown as { __specEditorPerf: Perf }).__specEditorPerf.reset())
+  await drawings.since()
   for (let i = 0; i < 12; i++) await page.keyboard.type(' typing words', { delay: 40 })
+  expect(await drawings.since(), 'the list beside the text is drawn when the text rests, not for each of 156 keys').toBeLessThan(40)
   const samples = (await perfOf(page))!.inputToPaint
   expect(samples.length).toBeGreaterThanOrEqual(150)
   const sorted = [...samples].sort((x, y) => x - y)

@@ -706,7 +706,8 @@ test('the owner rejects a suggestion and says why, and accepts one that takes an
   // the document is open all the time: the notice of the next one leads to it there
   const later = await suggest(COMMENTER, { kind: 'replace', exact: '15 minutes', text: '20 minutes' })
   await clientOf(team).call('specs.suggestions.reject', { params: { orgId: team.orgId, suggestionId: later.id }, body: { note: 'Not this year.' } })
-  await commenter.locator('[data-sonner-toast]').getByRole('button', { name: en('web.notifications.toast.view') }).first().click()
+  // the same people are in other tests at this moment: a notice from there names its organisation
+  await commenter.locator('[data-sonner-toast]').filter({ hasNotText: /E2E \d+ [\da-f]{8}/ }).getByRole('button', { name: en('web.notifications.toast.view') }).first().click()
   await expect(decided(commenter, later.id)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
   await expect(decided(commenter, later.id)).toContainText('Not this year.')
 })
