@@ -9,10 +9,11 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
-import { missingRights, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
+import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
 import { type AppFunctions, type AppPrepares, type AskHow, ChangedThere, FIELD_READERS, type FieldReaders, FUNCTIONS, type KindName, NotAllowed, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
+import { isProgram } from '@nexgile/agent-connectors/settings'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
@@ -117,7 +118,11 @@ interface Prepared {
   app: AppDescription
   action: ActionDescription
   input: JsonObject
+  /** What this call needs, by the names that they have for whoever signs in. */
+  needs: readonly string[]
 }
+/** What a call can need: an action, a start, or the question which fields there are. */
+type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input'>>
 /** What has a function in place of one request: an action, the look for one, or the question of a start. */
 interface OfFunction extends Pick<Prepared, 'system' | 'app'> {
   action: Pick<ActionDescription, 'code' | 'answer'>
@@ -161,7 +166,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const base = system.settings.addresses[at]!
     // the link to a file holds the right to it, and whoever keeps the files is told nothing of our sign-in
     const isStore = system.settings.app.stores?.includes(at) === true
-    if (isStore && (how.link === undefined || method !== 'GET')) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link.`)
+    if (isStore && (how.link === undefined || !(method === 'GET' || (method === 'PUT' && how.bytes !== undefined)))) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link, or the place for one.`)
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
@@ -187,7 +192,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const { value, notes } = await valueIn(response, system.name)
       const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals, isChange }) : null
       if (refused) throw refused
-      return { ...said, value, notes: status === 202 && !isRead ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
+      return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
@@ -336,10 +341,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const wanted = outputSchemaOf(call.outputSchema)
     return withNewFields(call, () => through(kind, call, async (opened) => {
       const work = await prepared(kind, operation, call, opened)
-      const { system, action, input } = work
+      const { system, action, input, needs } = work
       const hasKey = action.repeat === 'key' && call.key !== null
       const values = kind === 'read' ? {} : runOf(call)
-      return telling(system, action, async () => {
+      return telling(system, { needs }, async () => {
         const how = openedFor(action, wanted)
         const { own, reading, shape } = how
         const early = new Set<string>()
@@ -407,8 +412,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const problem = boundProblem(action, (Object.hasOwn(only, operation.action) && only[operation.action]) || {}, input, call.connection)
     if (problem !== null) throw not('value_not_allowed', problem)
     const own = await inName(system, action, input, call.connection)
-    await lookAtRights(own.system, rightsOf(action), call.connection)
-    return { system: own.system, app, action, input: withCodes(action.codes, own.input) }
+    await lookAtRights(own.system, own.needs, call.connection)
+    return { system: own.system, app, action, input: withCodes(action.codes, own.input), needs: own.needs }
   }
 
   /** Who has signed in, in the words of the system. */
@@ -421,24 +426,65 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /**
-   * In whose name this happens, where a service account can say it. The settings hold it to a list, whatever its key may do over there. An account
-   * of a person or of the area is that one and no other, so nobody believes that something was done in another name.
+   * In whose name this happens, and what it needs. The settings hold it to a list, whatever a service account or a program may do over there. An
+   * account of a person or of the area is that one and no other beside those of the list, so nobody believes that something was done in another name.
    */
-  async function inName(system: System, needs: { right: string | string[] }, input: JsonObject, connection: string): Promise<{ system: System; input: JsonObject }> {
-    const { app, acts_for } = system.settings
-    const field = app.sign_in.service_account?.person
-    if (field === undefined) return { system, input }
-    const given = input[field]
+  async function inName(system: System, one: Needing, input: JsonObject, connection: string): Promise<{ system: System; input: JsonObject; needs: string[] }> {
+    const { app, way, acts_for: people = [] } = system.settings
+    const field = app.sign_in.service_account?.person ?? app.acts_for?.field
+    if (field === undefined || (app.acts_for && !Object.hasOwn(one.input?.properties ?? {}, field))) return { system, input, needs: neededFor(system, one, input, connection) }
+    const { [field]: given, ...others } = input
     const wanted = typeof given === 'string' && given !== '' ? given : null
-    const isWanted = (one: string) => one.toLowerCase() === wanted?.toLowerCase()
+    const isWanted = (other: string) => other.toLowerCase() === wanted?.toLowerCase()
     const no = (message: string) => new CallFailure('not_sent', 'value_not_allowed', message)
-    if (acts_for) {
-      const person = wanted === null ? acts_for[0]! : acts_for.find(isWanted)
-      if (person === undefined) throw no(`The settings of the connection "${connection}" do not allow work in this name ("${field}"). An administrator writes down for whom its service account works.`)
-      return { system: system.as(inNameOf(system.settings, person, rightsOf(needs))), input: { ...input, [field]: person } }
+    const hasOwn = way !== 'service_account' && !isProgram(way)
+    const named = wanted === null && !hasOwn ? people[0] : people.find(isWanted)
+    if (named !== undefined) {
+      const own = { ...input, [field]: named }
+      const needs = neededFor(system, one, own, connection)
+      return { system: way === 'service_account' ? system.as(inNameOf(system.settings, named, needs)) : system, input: own, needs }
     }
-    if (wanted !== null && !isWanted((await whose(system)).name)) throw no(`The connection "${connection}" works with one account, and "${field}" names another one. Only a service account works in several names.`)
-    return { system, input }
+    if (way === 'service_account') throw no(`The settings of the connection "${connection}" do not allow work in this name ("${field}"). An administrator writes down for whom its service account works.`)
+    if (!hasOwn && people.length === 0) throw no(`The connection "${connection}" signs in as a program, which has no mailbox of its own, and its settings name none. An administrator writes down in which ones it may work ("acts_for").`)
+    if (wanted !== null && (!hasOwn || !isWanted((await whose(system)).name))) {
+      if (app.acts_for) throw no(`The settings of the connection "${connection}" do not allow work in this mailbox ("${field}"). An administrator writes down in which ones it may work ("acts_for").`)
+      throw no(`The connection "${connection}" works with one account, and "${field}" names another one. Only a service account works in several names.`)
+    }
+    // the own mailbox needs no name, and nothing more than the right for it
+    const own = app.acts_for ? others : input
+    return { system, input: own, needs: neededFor(system, one, own, connection) }
+  }
+
+  /** The rights for this call, by the names that they have for whoever signs in. Some things only a person can do, whatever an administrator allows. */
+  function neededFor({ settings: { app, way } }: System, one: Needing, input: JsonObject, connection: string): string[] {
+    const needs = rightsFor(one, input)
+    if (!isProgram(way)) return needs
+    const names = needs.map((right) => ofProgram(app, right))
+    if (!names.includes(null)) return names as string[]
+    // one of its fields can lead to where a program may go
+    const other = Object.entries(one.right_with ?? {}).find(([field, right]) => !Object.hasOwn(input, field) && rightsOf({ right }).every((name) => ofProgram(app, name) !== null))
+    const title = other && (one.input?.properties[other[0]]?.title ?? other[0])
+    throw new CallFailure('not_sent', 'person_needed', `${app.name} lets only a person do this, and the connection "${connection}" signs in as a program.${title === undefined ? '' : ` It works with a value for "${title}".`} It also works with a connection that has the account of a person or of the area.`)
+  }
+
+  /** Into which of the mailboxes in the settings the account does not get, for one kind of thing that the area allows there. */
+  async function closedTo(system: System, people: readonly string[]): Promise<string[]> {
+    const { app, allowed } = system.settings
+    const { field, looks } = app.acts_for!
+    const allowsThis = rightsNeeded(app, allowed, { hasMailboxes: true })
+    const wanted = looks.filter(({ right }) => missingRights(app, [right], allowsThis).length === 0)
+    const isClosed = async (person: string): Promise<boolean> => {
+      try {
+        for (const { request } of wanted) await asked(system, request, { input: { [field]: person }, run: {} }, undefined, { isRead: true })
+        return false
+      } catch (error) {
+        if (!(error instanceof CallFailure) || error.kind !== 'refused' || !['not_allowed', 'not_found'].includes(error.code)) throw error
+        return true
+      }
+    }
+    // the line in front of the system says how many go at once
+    const all = await Promise.all(people.map(isClosed))
+    return people.filter((_, index) => all[index])
   }
 
   /** What a service account may do for the first one on its list, right by right, because its service only says no to all of them together. */
@@ -478,9 +524,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const { app } = opened.settings
       if (!app.fields_of) throw new CallFailure('not_sent', 'no_fields', `The records of ${app.name} have the same fields in every company.`)
       const { right } = app.fields_of
-      const { system } = await inName(opened, { right }, {}, call.connection)
-      await lookAtRights(system, rightsOf({ right }), call.connection)
-      return telling(system, { right }, async () => {
+      const { system, needs } = await inName(opened, { right }, {}, call.connection)
+      await lookAtRights(system, needs, call.connection)
+      return telling(system, { needs }, async () => {
         try {
           found = { value: await work(system, readsOnly(system, { input: {}, run: {} })) }
         } catch (error) {
@@ -576,9 +622,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const start = startOf(opened.settings, { connection, ...named })
         const problem = choiceProblem(opened.settings, { connection, start: named.start, chosen })
         if (problem !== null) throw new CallFailure('not_sent', 'value_not_allowed', problem)
-        const { system, input } = await inName(opened, start, chosen, connection)
-        await lookAtRights(system, rightsOf(start), connection)
-        return telling(system, { right: start.right, needs: start.about?.en }, async () => {
+        const { system, input, needs } = await inName(opened, start, chosen, connection)
+        await lookAtRights(system, needs, connection)
+        return telling(system, { needs, more: start.about?.en }, async () => {
           const { request, code, answer = {}, prepare, open_end: isOpen = false } = start.ask
           const run: Run = { since: atSecond(since), until: atSecond(until, 1) }
           const given = await preparedFor(system, asker, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
@@ -605,9 +651,15 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     async account(areaId, connection, forPerson, signal, { withinMs = ACCOUNT_MS, asksForEach = false } = {}): Promise<AppAccount> {
       const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: withinMs }, async (system) => {
         const done = { kind: 'done', at: now().toISOString(), version: null, more: false, notes: [] as string[] } as const
-        if (system.settings.acts_for) return { ...done, output: await telling(system.as(inNameOf(system.settings, system.settings.acts_for[0]!, [])), { right: [] }, () => accountOfService(system, asksForEach)) }
-        const { name, id, at } = await whose(system)
-        return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null }, at: at.toISOString() }
+        const { app, sign_in, way: signsIn, acts_for = [] } = system.settings
+        if (signsIn === 'service_account') return { ...done, output: await telling(system.as(inNameOf(system.settings, acts_for[0]!, [])), { needs: [] }, () => accountOfService(system, asksForEach)) }
+        const isItself = isProgram(signsIn) && app.account.of_program === 'itself'
+        // that it gets an access is all that a program can show
+        if (isItself) await system.scope()
+        const client = isItself ? (sign_in as { oauth: { client_id: string } }).oauth.client_id : null
+        const { name, id, at } = client === null ? await whose(system) : { name: client, id: client, at: now() }
+        const without = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : []
+        return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...(without.length > 0 && { without }) }, at: at.toISOString() }
       }, signal)
       return outcome.kind === 'done' ? { ok: true, ...(outcome.output as Omit<Extract<AppAccount, { ok: true }>, 'ok'>) } : { ok: false, code: outcome.code, message: outcome.message }
     },
@@ -666,27 +718,28 @@ function runOf({ key, attemptId, expectVersion }: Pick<ToolCall, 'key' | 'attemp
 const needsAnswer = (output: DataSchema): boolean => output.type === 'object' && (output.required?.length ?? 0) > 0
 
 /** Whether the service that gave the access says what it may do. Of a key, nobody does. */
-function tellsRights({ app, sign_in, acts_for }: OpenApp): boolean {
-  if (typeof sign_in !== 'object' || acts_for) return false
+function tellsRights({ app, sign_in, way }: OpenApp): boolean {
+  if (typeof sign_in !== 'object' || way === 'service_account') return false
   // what came with a consent is kept beside its tokens
   if ('person' in sign_in || 'area' in sign_in) return true
   return 'oauth' in sign_in && (sign_in.oauth.signed ? app.sign_in.certificate : app.sign_in.program)?.told_in !== 'nowhere'
 }
 
 /** Which right is missing, and where somebody gives it. */
-function rightWords({ app, acts_for }: OpenApp, rights: readonly string[]): string {
-  const names = rights.map((right) => `"${app.rights[right]?.title.en ?? right}" (${right})`)
-  return `${names.length === 0 ? '' : ` It needs the ${names.length === 1 ? 'right' : 'rights'} ${names.join(' and ')}.`} An administrator of ${app.name} gives it here: ${acts_for ? app.sign_in.service_account!.page : app.rights_page}`
+function rightWords({ app, way }: OpenApp, rights: readonly string[]): string {
+  const titleOf = (name: string) => (app.rights[name] ?? Object.values(app.rights).find(({ of_program }) => of_program === name))?.title.en ?? name
+  const names = rights.map((right) => `"${titleOf(right)}" (${right})`)
+  return `${names.length === 0 ? '' : ` It needs the ${names.length === 1 ? 'right' : 'rights'} ${names.join(' and ')}.`} An administrator of ${app.name} gives it here: ${way === 'service_account' ? app.sign_in.service_account!.page : app.rights_page}`
 }
 
 /** When the system says that the account may not do this, the person who reads it has to know which right to ask for. */
-async function telling<T>({ settings }: System, action: { right: string | string[]; needs?: string | undefined }, work: () => Promise<T>): Promise<T> {
+async function telling<T>({ settings }: System, { needs, more }: { needs: readonly string[]; more?: string | undefined }, work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
-    if (settings.acts_for && error instanceof TokenRefused) throw ofServiceAccount(settings, error, rightsOf(action))
+    if (settings.way === 'service_account' && error instanceof TokenRefused) throw ofServiceAccount(settings, error, needs)
     if (!(error instanceof CallFailure) || error.code !== 'not_allowed') throw error
-    throw new CallFailure(error.kind, error.code, `${error.message}${action.needs ? ` ${action.needs}` : ''}${rightWords(settings, rightsOf(action))}`, error.mayPass, error.waitMs)
+    throw new CallFailure(error.kind, error.code, `${error.message}${more ? ` ${more}` : ''}${rightWords(settings, needs)}`, error.mayPass, error.waitMs)
   }
 }
 
@@ -715,7 +768,9 @@ function linkIn({ settings: { hosts, made_up }, name }: System, { at = 'api' }: 
   const { url, real } = hosts[at]!
   // a store with many hosts: https://*.example.com
   if (real.startsWith('https://*.')) {
-    const to = URL.canParse(link) ? new URL(link) : null
+    // the made-up copy names its own hosts, with the one of the system as the first part of the path
+    const said = made_up !== undefined && link.startsWith(`${made_up}/`) ? `https://${link.slice(made_up.length + 1)}` : link
+    const to = URL.canParse(said) ? new URL(said) : null
     if (to && to.origin.startsWith('https://') && to.port === '' && to.username === '' && to.password === '' && to.hash === '' && to.hostname.endsWith(real.slice('https://*'.length))) return placed(to.href, made_up)
     throw elsewhere(name, what)
   }

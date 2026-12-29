@@ -12,9 +12,10 @@ import app8 from './intercom.ts'
 import app9 from './jira.ts'
 import app10 from './jira-data-center.ts'
 import app11 from './linear.ts'
-import app12 from './salesforce.ts'
-import app13 from './todoist.ts'
-import app14 from './trello.ts'
-import app15 from './zendesk.ts'
+import app12 from './microsoft-365.ts'
+import app13 from './salesforce.ts'
+import app14 from './todoist.ts'
+import app15 from './trello.ts'
+import app16 from './zendesk.ts'
 
-export default { "asana": app0, "confluence": app1, "confluence-data-center": app2, "dynamics": app3, "freshdesk": app4, "github": app5, "google-workspace": app6, "hubspot": app7, "intercom": app8, "jira": app9, "jira-data-center": app10, "linear": app11, "salesforce": app12, "todoist": app13, "trello": app14, "zendesk": app15 } as Readonly<Record<string, AppDescription>>
+export default { "asana": app0, "confluence": app1, "confluence-data-center": app2, "dynamics": app3, "freshdesk": app4, "github": app5, "google-workspace": app6, "hubspot": app7, "intercom": app8, "jira": app9, "jira-data-center": app10, "linear": app11, "microsoft-365": app12, "salesforce": app13, "todoist": app14, "trello": app15, "zendesk": app16 } as Readonly<Record<string, AppDescription>>

@@ -1,5 +1,5 @@
 /** Which rights the actions of a system need, and what of them an account does not have. */
-import { type AppDescription, rightsOf } from '../schema/index.ts'
+import { type ActionDescription, type AppDescription, rightsOf } from '../schema/index.ts'
 
 type Rights = Pick<AppDescription, 'rights'>
 
@@ -23,13 +23,44 @@ export interface Chosen {
   starts: ReadonlySet<string> | null
 }
 
-/** The fewest rights with which these actions and starts work. An id that the system does not have needs none. */
-export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of'>, { actions, starts }: Chosen = { actions: null, starts: null }): string[] {
+/** What of a connection its rights depend on. */
+export interface SignedInAs {
+  /** A program signs in without a person: some rights have other names then, and some do not exist. */
+  isProgram?: boolean
+  /** The settings name mailboxes beside the one of the account, or for a program (`acts_for`). */
+  hasMailboxes?: boolean
+}
+type Needing = Pick<ActionDescription, 'right' | 'right_with'>
+
+/** The name that a right has for a program. Null: only a person can have it. */
+export const ofProgram = ({ rights }: Rights, right: string): string | null => {
+  const name = Object.hasOwn(rights, right) ? rights[right]!.of_program : undefined
+  return name === undefined ? right : name
+}
+
+/** The fewest rights with which these actions and starts work, by the names that they have for whoever signs in. An id that the system does not have needs none. */
+export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of' | 'acts_for'>, { actions, starts }: Chosen = { actions: null, starts: null }, { isProgram = false, hasMailboxes = false }: SignedInAs = {}): string[] {
   const of = <One,>(all: Readonly<Record<string, One>>, chosen: ReadonlySet<string> | null) => Object.entries(all).filter(([id]) => chosen === null || chosen.has(id)).map(([, one]) => one)
   const used = of(app.actions, actions)
   // somebody has to say which fields the company has added
   const looks = app.fields_of !== undefined && used.some((one) => one.own_fields !== undefined) ? [app.fields_of] : []
-  return fewestRights(app, [...used, ...looks, ...of(app.starts ?? {}, starts)].flatMap(rightsOf))
+  const all = [...used, ...looks, ...of(app.starts ?? {}, starts)].flatMap(({ right, right_with: more = {} }: Needing): string[] => {
+    const mailbox = app.acts_for?.field
+    const isForMailbox = mailbox !== undefined && Object.hasOwn(more, mailbox)
+    return [
+      // a program has no mailbox of its own, so it needs the right for one of the others or none
+      ...(isProgram && isForMailbox ? [] : rightsOf({ right })),
+      ...Object.entries(more).flatMap(([field, one]) => (field === mailbox && !hasMailboxes ? [] : rightsOf({ right: one }))),
+    ]
+  })
+  const fewest = fewestRights(app, all)
+  return isProgram ? [...new Set(fewest.flatMap((one) => ofProgram(app, one) ?? []))].sort() : fewest
+}
+
+/** What one call needs, by what its input says. The names are those of the catalogue. */
+export function rightsFor({ right, right_with: more = {} }: Needing, input: Readonly<Record<string, unknown>>): string[] {
+  const others = Object.entries(more).filter(([field]) => Object.hasOwn(input, field) && input[field] !== null && input[field] !== '')
+  return others.length === 0 ? rightsOf({ right }) : [...new Set(others.flatMap(([, one]) => rightsOf({ right: one })))]
 }
 
 /**
@@ -41,10 +72,15 @@ export const rightsOutOf = (app: Rights, needed: readonly string[], all: readonl
 /** The rights as a service writes them into the answer with a token (RFC 6749, 3.3). Some put a comma between two. */
 export const rightsIn = (scope: string): string[] => scope.split(/[\s,]+/).filter((one) => one !== '')
 
-/** What of `needed` is not there. Capitals and small letters are the same: services give a right back in other letters than it was asked for. */
-export function missingRights(app: Rights, needed: Iterable<string>, granted: Iterable<string>): string[] {
+/**
+ * What of `needed` is not there. Capitals and small letters are the same: services give a right back in other letters than it was asked for, and some
+ * with their own address in front of it (`told_after`).
+ */
+export function missingRights(app: Rights & Partial<Pick<AppDescription, 'sign_in'>>, needed: Iterable<string>, granted: Iterable<string>): string[] {
   const small = (text: string) => text.toLowerCase()
+  const front = small(app.sign_in?.consent?.told_after ?? '')
+  const bare = (text: string) => (front !== '' && small(text).startsWith(front) ? small(text).slice(front.length) : small(text))
   const names = new Map(Object.keys(app.rights).map((name) => [small(name), name]))
-  const has = new Set([...granted].flatMap((one) => [small(one), ...[...withSmaller(app, names.get(small(one)) ?? one)].map(small)]))
+  const has = new Set([...granted].map(bare).flatMap((one) => [one, ...[...withSmaller(app, names.get(one) ?? one)].map(small)]))
   return [...new Set(needed)].filter((one) => !has.has(small(one)))
 }

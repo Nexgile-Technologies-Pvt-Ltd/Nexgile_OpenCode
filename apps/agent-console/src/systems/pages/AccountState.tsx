@@ -31,6 +31,8 @@ export function AccountState({ area, app, connection, isAdministrator, known }: 
   const { t, language } = useTexts()
   const { name, ready: { way, account, look, lacks, isMadeUp, actsFor } } = connection
   const state = stateOf(connection)
+  // an account has a mailbox of its own, and a program has none
+  const hasOwn = way === 'area' || way === 'person'
   const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt))
   return (
     <>
@@ -38,8 +40,8 @@ export function AccountState({ area, app, connection, isAdministrator, known }: 
         <Whose connection={connection} />
       </p>
       {isMadeUp && <p className="text-label">{t('connections.account.madeUp', { system: app.name })}</p>}
-      {actsFor && <ActsFor addresses={actsFor} />}
-      {look?.account && !actsFor && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
+      {actsFor && <ActsFor addresses={actsFor} words={way === 'service_account' ? 'connections.account.actsFor' : hasOwn ? 'connections.account.mailboxes.beside' : 'connections.account.mailboxes'} />}
+      {look?.account && (!actsFor || hasOwn) && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
       {account?.state === 'ready' && at !== null && (
         <p className="text-label break-words">{account.agreedBy?.name ? t('connections.account.agreed', { name: visible(account.agreedBy.name), at }) : t('connections.account.agreed.unknown', { at })}</p>
       )}
@@ -52,8 +54,8 @@ export function AccountState({ area, app, connection, isAdministrator, known }: 
   )
 }
 
-/** In whose names a service account works. A long list opens on demand. */
-function ActsFor({ addresses }: { addresses: readonly string[] }) {
+/** In whose names a service account works, or in which mailboxes a program does or an account beside its own. A long list opens on demand. */
+function ActsFor({ addresses, words }: { addresses: readonly string[]; words: 'connections.account.actsFor' | 'connections.account.mailboxes' | 'connections.account.mailboxes.beside' }) {
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
   const list = useRef<HTMLUListElement>(null)
@@ -64,7 +66,7 @@ function ActsFor({ addresses }: { addresses: readonly string[] }) {
   }, [isWhole])
   return (
     <div className="space-y-1 text-label">
-      <p>{t('connections.account.actsFor', { count: addresses.length })}</p>
+      <p>{t(words, { count: addresses.length })}</p>
       <ul ref={list} className="list-disc ps-5">
         {(isCut ? addresses.slice(0, FIRST_ADDRESSES) : addresses).map((one) => (
           <li key={one} tabIndex={-1} className="break-all">

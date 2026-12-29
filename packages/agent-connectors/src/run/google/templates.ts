@@ -10,7 +10,9 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
 import { type DriveFile, EVERYWHERE, folderIn, KINDS, nameIsFree, quoted, realFile } from './drive.ts'
-import { type Asks, got, isText, listed, sent } from './common.ts'
+import { type Asks, got, sent } from '../asking.ts'
+import { isText } from '../common.ts'
+import { listed } from './common.ts'
 
 /** `{{customer}}`, also with blanks inside. */
 const PLACE = /\{\{\s*([^{}\n]{1,200}?)\s*\}\}/g

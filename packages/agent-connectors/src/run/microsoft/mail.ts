@@ -1,0 +1,426 @@
+/**
+ * Outlook: https://learn.microsoft.com/en-us/graph/api/resources/mail-api-overview
+ *
+ * Graph knows no key against repeats, and says no number of a mail that it has sent. So a mail goes out as a draft first. A draft keeps its number
+ * when it is sent, as every request here asks for numbers that stay (https://learn.microsoft.com/en-us/graph/outlook-immutable-id): a second try reads
+ * by it whether the mail has gone out. A mark that only programs see says which draft is ours.
+ */
+import { BadInput } from '../../calls/fill.ts'
+import type { Json, JsonObject } from '../../json.ts'
+import { addressesIn, type Asks, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
+import { isText } from '../common.ts'
+import { base64Of, wholeOf } from '../files.ts'
+import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
+import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
+import { textOfPage } from '../texts/page.ts'
+import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
+
+interface Somebody { emailAddress?: { name?: string; address?: string } }
+interface Mail {
+  id: string
+  conversationId?: string
+  subject?: string | null
+  bodyPreview?: string
+  from?: Somebody
+  toRecipients?: Somebody[]
+  ccRecipients?: Somebody[]
+  receivedDateTime?: string
+  isRead?: boolean
+  isDraft?: boolean
+  hasAttachments?: boolean
+  parentFolderId?: string
+  body?: { contentType?: string; content?: string }
+  attachments?: Attached[]
+}
+interface Attached { '@odata.type'?: string; id: string; name?: string | null; contentType?: string | null; size?: number; isInline?: boolean }
+interface Folder { id: string; displayName: string; childFolderCount?: number; totalItemCount?: number; unreadItemCount?: number }
+type Box = ReturnType<typeof boxOf>
+
+const MB = 1024 * 1024
+/** A company can allow more, and many do not: https://learn.microsoft.com/en-us/office365/servicedescriptions/exchange-online-service-description/exchange-online-limits#message-limits */
+export const MOST_SENT = 25 * MB
+/** "This operation limits the size of the attachment you can add to under 3 MB": https://learn.microsoft.com/en-us/graph/api/message-post-attachments */
+const MOST_AT_ONCE = 3 * MB
+const MOST_TEXT = 100_000
+const SHOWN = 'id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId'
+const ATTACHED = 'id,name,contentType,size,isInline'
+/** Only programs see it: https://learn.microsoft.com/en-us/graph/api/resources/extended-properties-overview */
+const MARK = 'String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall'
+
+const mailsOf = (all: readonly Somebody[] | undefined): string[] => (all ?? []).flatMap(({ emailAddress }) => (isText(emailAddress?.address) ? [emailAddress.address] : []))
+
+function shown(mail: Mail): JsonObject {
+  const from = mail.from?.emailAddress
+  return {
+    mail: mail.id, conversation: mail.conversationId ?? '', from: from?.address ?? '', fromName: isText(from?.name) && from.name !== from.address ? from.name : null,
+    to: mailsOf(mail.toRecipients), cc: mailsOf(mail.ccRecipients), subject: mail.subject ?? '', at: timeOf(mail.receivedDateTime),
+    about: (mail.bodyPreview ?? '').replace(/\s+/g, ' ').trim(), isUnread: mail.isRead === false, isDraft: mail.isDraft === true, hasFiles: mail.hasAttachments === true,
+  }
+}
+
+// ── Folders ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Graph knows them by these names in every language: https://learn.microsoft.com/en-us/graph/api/resources/mailfolder */
+const OF_OUTLOOK = ['inbox', 'drafts', 'sentitems', 'deleteditems', 'archive', 'junkemail', 'outbox']
+const MOST_FOLDERS = 500
+
+/** All of them with their whole names, "Invoices/2026". */
+async function foldersOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box): Promise<Array<Folder & { path: string }>> {
+  const all: Array<Folder & { path: string }> = []
+  const query = { $select: 'id,displayName,childFolderCount,totalItemCount,unreadItemCount' }
+  const below: Array<Folder & { path: string }> = []
+  const take = (found: readonly Folder[], path: string): void => {
+    for (const one of found) {
+      const folder = { ...one, path: path + one.displayName }
+      all.push(folder)
+      if ((one.childFolderCount ?? 0) > 0) below.push(folder)
+    }
+  }
+  take((await listed<Folder>(parts, `${box.path}/mailFolders`, MOST_FOLDERS, { values: box.values, query })).all, '')
+  for (let folder = below.shift(); folder !== undefined; folder = below.shift()) {
+    if (all.length >= MOST_FOLDERS) {
+      parts.note(`This mailbox has more folders than these ${MOST_FOLDERS}.`)
+      break
+    }
+    take((await listed<Folder>(parts, `${box.path}/mailFolders/{folder}/childFolders`, MOST_FOLDERS - all.length, { values: { ...box.values, folder: folder.id }, query })).all, `${folder.path}/`)
+  }
+  return all
+}
+
+const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+/** By its number, by the name that Outlook gives it in every language, or by the name that the person sees. */
+async function folderNamed(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, asked: string): Promise<string> {
+  const name = asked.trim()
+  const known = name.toLowerCase().replace(/ /g, '')
+  if (OF_OUTLOOK.includes(known)) return known
+  const all = await foldersOf(parts, box)
+  const found = all.filter((one) => one.id === name || sameName(one.path, name))
+  if (found.length === 0) found.push(...all.filter((one) => sameName(one.displayName, name)))
+  if (found.length === 1) return found[0]!.id
+  const names = (found.length === 0 ? all : found).slice(0, 50).map(({ path }) => `"${path}"`).join(', ')
+  throw new BadInput(found.length === 0 ? `This mailbox has no folder "${name.slice(0, 100)}". It has ${names}.` : `This mailbox has more than one folder "${name.slice(0, 100)}": ${names}. Say the whole name, or its number.`)
+}
+
+const findFolders: AppFunction = async (parts) => ({
+  folders: (await foldersOf(parts, boxOf(parts.input))).map(({ id, path, totalItemCount, unreadItemCount }) => ({ folder: id, name: path, mails: totalItemCount ?? 0, unread: unreadItemCount ?? 0 })),
+})
+
+// ── Finding and reading ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** "A $search request returns up to 1,000 results": https://learn.microsoft.com/en-us/graph/search-query-parameter */
+const MOST_SEARCHED = 1_000
+const DAY = 24 * 60 * 60_000
+/** A value of the search. A quotation mark would end it. */
+const phrase = (value: string): string => `"${value.replace(/["\\\s]+/g, ' ').trim()}"`
+/** All of the words, and several in quotation marks as they stand there. No word of the input is one of the search itself. */
+const wordsIn = (value: string): string[] => [...value.matchAll(/"([^"]*)"|[^\s"]+/g)].map(([word, whole]) => phrase(whole ?? word)).filter((one) => one !== '""')
+const dayOf = (time: number): string => new Date(time).toISOString().slice(0, 10)
+
+const findMails: AppFunction = async (parts) => {
+  const { words, from, to, subject, folder, since, until, isUnread, hasFile } = parts.input
+  const box = boxOf(parts.input)
+  const after = isText(since) ? timeIn(since, 'since') : null
+  const before = isText(until) ? timeIn(until, 'until') : null
+  const search = [...(isText(words) ? wordsIn(words) : []), ...(isText(from) ? [`from:${phrase(from)}`] : []), ...(isText(to) ? [`to:${phrase(to)}`] : []), ...(isText(subject) ? [`subject:${phrase(subject)}`] : [])]
+  const path = `${box.path}${isText(folder) ? '/mailFolders/{folder}' : ''}/messages`
+  const values = { ...box.values, ...(isText(folder) && { folder: await folderNamed(parts, box, folder) }) }
+  // whoever looks for a mail means none that was thrown away
+  let away: string[] | null = isText(folder) ? [] : null
+  const meets = async (mails: Mail[]): Promise<Mail[]> => {
+    away ??= [await numberOf('junkemail'), await numberOf('deleteditems')]
+    return mails.filter((mail) => {
+      const at = Date.parse(mail.receivedDateTime!)
+      return !away!.includes(mail.parentFolderId!) && (after === null || at >= after) && (before === null || at < before) && (isUnread !== true || mail.isRead === false) && (hasFile !== true || mail.hasAttachments === true)
+    })
+  }
+  const numberOf = async (name: string): Promise<string> => ((await got(parts, `${box.path}/mailFolders/{name}`, { values: { ...box.values, name }, query: { $select: 'id' } })) as unknown as Folder).id
+  if (search.length === 0) {
+    // what sorts the list has to stand first in the filter: https://learn.microsoft.com/en-us/graph/api/user-list-messages
+    const filter = [
+      `receivedDateTime ge ${instant(after ?? 0)}`, ...(before === null ? [] : [`receivedDateTime lt ${instant(before)}`]), ...(isUnread === true ? ['isRead eq false'] : []), ...(hasFile === true ? ['hasAttachments eq true'] : []),
+    ].join(' and ')
+    const { all } = await listed<Mail>(parts, path, parts.limit + 1, { values, query: { $select: SHOWN, $filter: filter, $orderby: 'receivedDateTime desc' } }, meets)
+    return { mails: all.map(shown) }
+  }
+  // the search knows only whole days, in the time zone of the mailbox
+  if (after !== null) search.push(`received>=${dayOf(after - DAY)}`)
+  if (before !== null) search.push(`received<=${dayOf(before + DAY)}`)
+  if (hasFile === true) search.push('hasAttachments:true')
+  const { all, seen } = await listed<Mail>(parts, path, parts.limit + 1, { values, query: { $select: SHOWN, $search: `"${search.join(' ').replaceAll('"', '\\"')}"` } }, meets)
+  if (seen >= MOST_SEARCHED && all.length <= parts.limit) parts.note(`The search of Outlook looks through the newest ${MOST_SEARCHED.toLocaleString('en')} mails that it finds. Narrow it with a time or a folder to see older ones.`)
+  return { mails: all.map(shown).sort((a, b) => Date.parse(b.at as string) - Date.parse(a.at as string)) }
+}
+
+const isSigned = (one: Attached): boolean => /^multipart\/signed/i.test(one.contentType ?? '')
+const isSealed = (one: Attached): boolean => /^application\/(x-)?pkcs7-mime/i.test(one.contentType ?? '')
+const isSignature = ({ type }: MimePart): boolean => /^application\/(x-)?pkcs7-signature$/.test(type)
+const typeOf = (one: Attached): string => (one['@odata.type'] ?? '').replace(/^#?microsoft\.graph\./, '')
+
+/** What lies beside the text of a mail, without the pictures in it. */
+async function attachedTo(parts: Asks, box: Box, mail: Mail): Promise<Attached[]> {
+  if (mail.hasAttachments !== true) return []
+  const all = mail.attachments ?? (await listed<Attached>(parts, `${box.path}/messages/{mail}/attachments`, 1_000, { values: { ...box.values, mail: mail.id }, query: { $select: ATTACHED }, page: null })).all
+  return all.filter((one) => one.isInline !== true)
+}
+async function bytesOf({ ask }: Asks, box: Box, mail: string, file: string, most: number): Promise<Uint8Array> {
+  return (await ask({ method: 'GET', path: `${box.path}/messages/{mail}/attachments/{file}/$value` }, { ...box.values, mail, file }, { asFile: most })).file!.bytes
+}
+
+const plain = (text: string): string => text.replace(/\r\n?/g, '\n').trim()
+/** The text of a mail in its own form: the plain one, or the page when there is no other. */
+function textOfParts(all: readonly MimePart[]): string {
+  const of = (type: string): string[] => all.filter((one) => one.type === type && one.name === null).map((one) => textFrom(one.bytes, one.line))
+  const text = plain(of('text/plain').join('\n'))
+  return text !== '' ? text : of('text/html').map(textOfPage).join('\n\n').trim()
+}
+const isText_ = ({ type, name }: MimePart): boolean => name === null && (type === 'text/plain' || type === 'text/html')
+
+/** What a mail holds. A signed one comes from Graph as one file, with the text and the files in it. */
+interface Content { text: string; files: Array<{ about: { name: string; type: string | null; size: number; isLink?: true }; bytes(): Promise<Uint8Array> }> }
+async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, mail: Mail, attached: readonly Attached[]): Promise<Content> {
+  const [first] = attached
+  if (first && isSealed(first)) parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is encrypted. Only the mail program of whoever got it can read it.`)
+  if (first && isSigned(first)) {
+    parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is signed. Nobody has checked the signature here.`)
+    const all = everyPart(partsOf(await bytesOf(parts, box, mail.id, first.id, MOST_SENT * 2)))
+    return {
+      text: textOfParts(all),
+      files: all.filter((one) => !isText_(one) && !isSignature(one) && !one.isInline).map(({ name, type, bytes }) => ({ about: { name: name ?? (type === 'message/rfc822' ? 'mail.eml' : 'file'), type, size: bytes.length }, bytes: async () => bytes })),
+    }
+  }
+  const { contentType = 'text', content = '' } = mail.body ?? {}
+  return {
+    text: contentType.toLowerCase() === 'html' ? textOfPage(content).trim() : plain(content),
+    files: attached.map((one) => {
+      // a mail, an event or a person that was attached. Its name is the subject of it.
+      const isItem = typeOf(one) === 'itemAttachment'
+      const isLink = typeOf(one) === 'referenceAttachment'
+      const name = isText(one.name) ? one.name : 'file'
+      return { about: { name: isItem && !/\.(eml|ics|vcf)$/i.test(name) ? `${name}.eml` : name, type: isItem ? 'message/rfc822' : (one.contentType ?? null), size: one.size ?? 0, ...(isLink && { isLink }) }, bytes: () => bytesOf(parts, box, mail.id, one.id, MOST_SENT * 2) }
+    }),
+  }
+}
+
+function shortened(parts: Pick<FunctionParts, 'note'>, mail: Mail, text: string, most: number): string {
+  if (text.length <= most) return text
+  parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is longer: its first ${most.toLocaleString('en')} signs stand here.`)
+  return text.slice(0, most).toWellFormed()
+}
+
+const MOST_FILES = 20
+/** With its page in it a mail can be longer than other answers. */
+const MOST_PAGE = 40 * MB
+const readMail: AppFunction = async (parts) => {
+  const { input } = parts
+  const box = boxOf(input)
+  const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
+  const { text, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
+  const only = textsIn(input.onlyFiles).map((name) => name.trim().toLowerCase())
+  const wanted = files.filter(({ about }) => !about.isLink && input.withFiles !== false && (only.length === 0 || only.includes(about.name.toLowerCase())))
+  const missing = textsIn(input.onlyFiles).find((name) => !files.some(({ about }) => sameName(about.name, name.trim())))
+  if (missing !== undefined) throw new BadInput(`This mail has no file "${missing.slice(0, 100)}". ${files.length === 0 ? 'It has none at all.' : `It has ${files.slice(0, 50).map(({ about }) => `"${about.name}"`).join(', ')}.`}`)
+  const kept: Json[] = []
+  let count = 0
+  let size = 0
+  for (const one of files) {
+    if (!wanted.includes(one) || count === MOST_FILES || size + one.about.size > MOST_SENT * 2) {
+      kept.push(one.about)
+      continue
+    }
+    const bytes = await one.bytes()
+    count++
+    size += bytes.length
+    const about = { ...one.about, size: bytes.length, ...(one.about.type === 'message/rfc822' && itemIn(bytes, one.about.name)) }
+    kept.push({ ...about, file: parts.keep({ name: about.name, type: about.type, bytes }) })
+  }
+  if (count < wanted.length) parts.note(`This mail has ${files.length} files, and ${count} of them came with it. Name the others in "onlyFiles" to get them.`)
+  return { ...shown(mail), text: shortened(parts, mail, text, MOST_TEXT), files: kept }
+}
+/** Graph says only that something of Outlook is attached. What it is stands at its beginning: https://learn.microsoft.com/en-us/graph/api/attachment-get */
+function itemIn(bytes: Uint8Array, name: string): { name: string; type: string } | null {
+  const begin = new TextDecoder().decode(bytes.subarray(0, 40))
+  const kind = /^\s*BEGIN:VCALENDAR/i.test(begin) ? ['ics', 'text/calendar'] : /^\s*BEGIN:VCARD/i.test(begin) ? ['vcf', 'text/vcard'] : null
+  return kind && { name: name.replace(/\.eml$/i, `.${kind[0]}`), type: kind[1]! }
+}
+
+const MOST_READ = 100
+const readConversation: AppFunction = async (parts) => {
+  const { input } = parts
+  const box = boxOf(input)
+  // together with an order Graph calls this filter too complex, so they are sorted here
+  const { all } = await listed<Mail>(parts, `${box.path}/messages`, MOST_SEARCHED, {
+    values: box.values, query: { $select: `${SHOWN},body`, $filter: `conversationId eq ${quoted(String(input.conversation))}`, $expand: `attachments($select=${ATTACHED})` }, page: 20, asFile: MOST_PAGE,
+  }, (mails) => mails.filter(({ isDraft }) => isDraft !== true))
+  all.sort((a, b) => Date.parse(a.receivedDateTime!) - Date.parse(b.receivedDateTime!))
+  const last = all.slice(-Math.min(parts.limit, MOST_READ))
+  if (last.length < all.length) parts.note(`This conversation has ${all.length} mails. These are the last ${last.length}.`)
+  const most = Math.max(2_000, Math.floor((3 * MOST_TEXT) / Math.max(last.length, 1)))
+  const mails: Json[] = []
+  for (const mail of last) {
+    const { text, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
+    mails.push({ ...shown(mail), text: shortened(parts, mail, text, most), files: files.map(({ about }) => about.name) })
+  }
+  return { mails }
+}
+
+// ── Writing ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const somebody = (address: string): Json => ({ emailAddress: { address } })
+interface Made { draft: string; conversation: string }
+
+async function filesFor(parts: Pick<FunctionParts, 'input' | 'file'>): Promise<AppFile[]> {
+  const files = textsIn(parts.input.files).map((id) => parts.file(id))
+  const size = files.reduce((sum, file) => sum + file.size, 0)
+  if (size > MOST_SENT) throw new BadInput(`These files have ${Math.ceil(size / 100_000) / 10} MB together, and a mail takes at most 25 MB. Put them into OneDrive or SharePoint and send the links.`)
+  return files
+}
+
+async function attach(parts: FunctionParts, box: Box, draft: string, file: AppFile): Promise<void> {
+  const path = `${box.path}/messages/{draft}/attachments`
+  const values = { ...box.values, draft }
+  if (file.size < MOST_AT_ONCE) {
+    const body = { '@odata.type': '#microsoft.graph.fileAttachment', name: file.name, contentType: file.type, contentBytes: base64Of(await wholeOf(file, MOST_AT_ONCE)) }
+    await sent(parts, 'POST', path, { values, body, how: { prepares: true } })
+    return
+  }
+  const { value } = await sent(parts, 'POST', `${path}/createUploadSession`, { values, body: { AttachmentItem: { attachmentType: 'file', name: file.name, size: file.size, contentType: file.type } }, how: { prepares: true, mayRepeat: true } })
+  await sentInParts(parts, 'mail-files', (value as { uploadUrl: string }).uploadUrl, file, { prepares: true })
+}
+
+/** Nobody but its owner sees a draft, so when something goes wrong here, nothing has happened. */
+async function makeDraft(parts: FunctionParts, box: Box, answered: Json | undefined): Promise<Made> {
+  const { input } = parts
+  const [to, cc, bcc] = [addressesIn(input.to), addressesIn(input.cc), addressesIn(input.bcc)]
+  const files = await filesFor(parts)
+  const marks = { singleValueExtendedProperties: [{ id: MARK, value: parts.run.uuid! }] }
+  const content = {
+    body: { contentType: 'text', content: String(input.text ?? '') }, ...(to.length > 0 && { toRecipients: to.map(somebody) }), ccRecipients: cc.map(somebody), bccRecipients: bcc.map(somebody),
+    ...(isText(input.mailbox) && { from: somebody(input.mailbox) }), ...marks,
+  }
+  const how = { prepares: true } as const
+  // Graph writes the old mail below its answer. Only what somebody has seen before goes out, so our text takes the place of all of it.
+  const { value } = isText(answered)
+    ? await sent(parts, 'POST', `${box.path}/messages/{answered}/createReply`, { values: { ...box.values, answered }, body: { message: marks }, how })
+    : await sent(parts, 'POST', `${box.path}/messages`, { values: box.values, body: { subject: String(input.subject ?? ''), ...content }, how })
+  const { id, conversationId = '' } = value as unknown as Mail
+  if (!isText(id)) throw new TypeError('This is no draft.')
+  try {
+    if (isText(answered)) await sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body: content, how: { ...how, mayRepeat: true } })
+    for (const file of files) await attach(parts, box, id, file)
+  } catch (error) {
+    await thrownAway(parts, box, id).catch(() => undefined)
+    throw error
+  }
+  return { draft: id, conversation: conversationId }
+}
+const thrownAway = (parts: Asks, box: Box, draft: string): Promise<unknown> => sent(parts, 'DELETE', `${box.path}/messages/{draft}`, { values: { ...box.values, draft }, how: { takes: [404], prepares: true, mayRepeat: true } })
+
+/** What a try before this one has begun and not finished. */
+async function cleared(parts: FunctionParts, box: Box): Promise<void> {
+  const filter = `singleValueExtendedProperties/Any(ep: ep/id eq ${quoted(MARK)} and ep/value eq ${quoted(parts.run.uuid!)})`
+  const { all } = await listed<Mail>(parts, `${box.path}/mailFolders/drafts/messages`, 10, { values: box.values, query: { $select: 'id,isDraft', $filter: filter } })
+  for (const { id } of all) await thrownAway(parts, box, id)
+}
+
+/** The draft of this call, whole and with its files. It is made once, however often the call runs. */
+async function readyDraft(parts: FunctionParts, box: Box, answered: Json | undefined): Promise<Made & { isNew: boolean }> {
+  const { known, writeDown } = parts
+  if (known !== null && isText(known.draft)) return { draft: known.draft, conversation: String(known.conversation), isNew: false }
+  if (known === null) await writeDown({ begun: true })
+  else await cleared(parts, box)
+  const made = await makeDraft(parts, box, answered)
+  await writeDown({ ...made })
+  return { ...made, isNew: true }
+}
+
+const draftMail: AppFunction = async (parts) => {
+  const { draft, conversation } = await readyDraft(parts, boxOf(parts.input), parts.input.answerTo)
+  return { draft, conversation }
+}
+
+/** Null: there is no such mail any more. */
+async function mailWith({ ask }: Asks, box: Box, mail: string, select: string): Promise<Mail | null> {
+  const { status, value } = await ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: select } }, { ...box.values, mail }, { takes: [404] })
+  return status === 404 ? null : (value as unknown as Mail)
+}
+
+/** Only a draft: the number of any other mail would throw that one away. */
+const deleteDraft: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  const box = boxOf(input)
+  const draft = String(input.draft)
+  const mail = await mailWith(parts, box, draft, 'id,isDraft,parentFolderId')
+  if (mail === null && known === null) throw new BadInput(`There is no draft "${draft.slice(0, 40)}".`)
+  if (mail?.isDraft === false) throw new BadInput('This mail is no draft: it was sent, or it came from somebody.')
+  if (known === null) await writeDown({ begun: true, folder: mail!.parentFolderId ?? '' })
+  // the first try has thrown it away already, so it lies in another folder now
+  else if (mail === null || mail.parentFolderId !== known.folder) return {}
+  await sent(parts, 'DELETE', `${box.path}/messages/{draft}`, { values: { ...box.values, draft }, how: { mayRepeat: true, takes: [404] } })
+  return {}
+}
+
+const GONE = 'The draft of this mail is gone: the try before this one has sent it, or somebody has deleted it. Look among the sent mails.'
+const sendMail = (isAnswer: boolean): AppFunction => async (parts) => {
+  const { input, writeDown } = parts
+  if (addressesIn(input.to).length === 0) throw new BadInput('Say to whom it goes.')
+  const box = boxOf(input)
+  const { draft, conversation, isNew } = await readyDraft(parts, box, isAnswer ? input.mail : undefined)
+  const answer = { mail: draft, conversation }
+  if (!isNew) {
+    const mail = await mailWith(parts, box, draft, 'id,isDraft')
+    if (mail === null) parts.note(GONE)
+    if (mail === null || mail.isDraft === false) return answer
+  }
+  try {
+    const { status } = await sent(parts, 'POST', `${box.path}/messages/{draft}/send`, { values: { ...box.values, draft }, how: isNew ? {} : { takes: [404] } })
+    if (status === 404) parts.note(GONE)
+  } catch (error) {
+    // nobody has sent it, so nobody should find it among the drafts and wonder
+    if (refusalIn(error) !== null) await writeDown({ begun: true }).then(() => thrownAway(parts, box, draft)).catch(() => undefined)
+    throw error
+  }
+  return answer
+}
+
+// ── Moving and marking ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Gives the folder where it was, so the same action puts it back. A mail keeps its number here when it is moved. */
+const moveMail: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  const box = boxOf(input)
+  const mail = String(input.mail)
+  const to = await folderNamed(parts, box, String(input.folder))
+  let folder = known === null ? null : String(known.folder)
+  if (folder === null) {
+    folder = ((await got(parts, `${box.path}/messages/{mail}`, { values: { ...box.values, mail }, query: { $select: 'id,parentFolderId' } })) as unknown as Mail).parentFolderId!
+    await writeDown({ folder })
+  }
+  await sent(parts, 'POST', `${box.path}/messages/{mail}/move`, { values: { ...box.values, mail }, body: { destinationId: to }, how: { mayRepeat: true } })
+  return { folder }
+}
+
+interface Marks { isRead?: boolean; flag?: { flagStatus?: string }; categories?: string[] }
+/** Gives what stood there before, in the words of the input. */
+const markMail: AppFunction = async (parts) => {
+  const { input, known, writeDown } = parts
+  const box = boxOf(input)
+  const values = { ...box.values, mail: input.mail! }
+  const body = {
+    ...(typeof input.isRead === 'boolean' && { isRead: input.isRead }), ...(typeof input.isFlagged === 'boolean' && { flag: { flagStatus: input.isFlagged ? 'flagged' : 'notFlagged' } }),
+    ...(Array.isArray(input.categories) && { categories: textsIn(input.categories) }),
+  }
+  if (Object.keys(body).length === 0) throw new BadInput('Say what to change: "isRead", "isFlagged" or "categories".')
+  let before = known
+  if (before === null) {
+    const { isRead, flag, categories } = (await got(parts, `${box.path}/messages/{mail}`, { values, query: { $select: 'id,isRead,flag,categories' } })) as unknown as Marks
+    before = { ...('isRead' in body && { isRead: isRead === true }), ...('flag' in body && { isFlagged: flag?.flagStatus === 'flagged' }), ...('categories' in body && { categories: categories ?? [] }) }
+    await writeDown(before)
+  }
+  await sent(parts, 'PATCH', `${box.path}/messages/{mail}`, { values, body, how: { mayRepeat: true } })
+  return before
+}
+
+export const RUN: Readonly<Record<string, AppFunction>> = {
+  'find-mails': findMails, 'read-mail': readMail, 'read-conversation': readConversation, 'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(false), 'answer-mail': sendMail(true),
+  'move-mail': moveMail, 'mark-mail': markMail,
+}

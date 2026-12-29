@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { shownExamples } from '../src/catalogue/example.ts'
 import { summaryOf } from '../src/catalogue/summary.ts'
 import { AppDescriptionSchema, type ActionDescription, type AppDescription, type Examples, rightsOf, type StartDescription } from '../src/schema/index.ts'
+import { guideOf } from './guide.ts'
 import { appIds, APPS, readApp, readExamples } from './read.ts'
 
 const FILES = join(import.meta.dir, '..', 'src', 'catalogue', 'files')
@@ -28,7 +29,7 @@ const digestOf = (value: unknown): string => createHash('sha256').update(JSON.st
 function formOf(one: ActionDescription | StartDescription): string {
   const bare = (value: unknown): unknown => (Array.isArray(value) ? value.map(bare) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).filter(([name, inside]) => !((name === 'title' || name === 'description') && typeof inside === 'string')).map(([name, inside]) => [name, bare(inside)])) : value)
   const { input, output } = one
-  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null } : { id: one.ask.id }) })
+  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...(one.right_with && { right_with: one.right_with }), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null } : { id: one.ask.id }) })
 }
 
 export function versionsOf(app: AppDescription): Record<string, string> {
@@ -74,7 +75,7 @@ if (import.meta.main) {
     console.error(problems.join('\n'))
     process.exit(1)
   }
-  const wanted = new Map<string, string>([...[...modulesOf(apps)].map(([name, text]): [string, string] => [join(FILES, name), text]), [versionsPath, `${JSON.stringify(sorted(now), null, 2)}\n`], [join(APPS, 'app.schema.json'), schemaFile()]])
+  const wanted = new Map<string, string>([...[...modulesOf(apps)].map(([name, text]): [string, string] => [join(FILES, name), text]), [versionsPath, `${JSON.stringify(sorted(now), null, 2)}\n`], [join(APPS, 'app.schema.json'), schemaFile()], ...apps.flatMap((app): Array<[string, string]> => { const guide = guideOf(app); return guide ? [[guide.path, guide.text]] : [] })])
   const gone = existsSync(FILES) ? readdirSync(FILES).map((name) => join(FILES, name)).filter((path) => !wanted.has(path)) : []
   const old = [...wanted].filter(([path, text]) => !existsSync(path) || readFileSync(path, 'utf8') !== text).map(([path]) => path)
   if (isCheck && old.length + gone.length > 0) {

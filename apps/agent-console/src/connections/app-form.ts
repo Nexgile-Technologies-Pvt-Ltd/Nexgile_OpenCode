@@ -3,7 +3,7 @@
  * site, how somebody signs in there, and what of it an area can allow, its description says (docs/agents/ready-connections.md).
  */
 import type { AppDescription, Words as Said } from '@nexgile/agent-connectors/schema'
-import { isInstalled, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
+import { isInstalled, mailboxesOf, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { type Draft, emptyDraft, type Form, type FormField, linesOf, PEOPLE, type SecretPart } from '../http-services/form.ts'
 import { type FormWords, INSTALLED, OF_APP, partWords } from '../http-services/words.ts'
 
@@ -15,9 +15,13 @@ const USER = 'user'
 export function formOfApp(form: Form, app: AppDescription): Form {
   const own = Object.entries(app.settings ?? {}).map(([name, { optional = false }]) => ({ name, type: 'text' as const, isRequired: !optional, longest: 200 }))
   const ways: readonly string[] = waysOf(app)
-  // where the program works as itself, there is no account to name
   const fieldsOf = (way: string, fields: readonly FormField[]): FormField[] =>
-    way !== 'certificate' ? [...fields] : fields.flatMap((field) => (field.name !== USER ? [field] : app.sign_in.certificate?.account ? [{ ...field, isRequired: true }] : []))
+    fields.flatMap((field) => {
+      // where the program works as itself, there is no account to name
+      if (field.name === USER && way === 'certificate') return app.sign_in.certificate?.account ? [{ ...field, isRequired: true }] : []
+      // only where a system has mailboxes can the settings name some
+      return field.name === PEOPLE && way !== 'service_account' && mailboxesOf(app, way as SignInWay) === null ? [] : [field]
+    })
   return {
     ...form,
     fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts'].includes(name))],
@@ -49,11 +53,14 @@ export function wordsOfApp(app: AppDescription, language: 'en' | 'de'): FormWord
   }
 }
 
-/** Whether a service account would work in the name of somebody who is not on its list now. */
+/** Those whose rights over there hold for everybody, so only their list says for whom they work. */
+const REACHES_ALL = ['service_account', 'program', 'certificate']
+/** Whether a service account or a program would work for somebody, or in a mailbox, that is not on its list now. */
 export function worksForMore(before: Draft, now: Draft): boolean {
-  const namesIn = ({ way, values }: Draft): string[] => (way === 'service_account' ? linesOf(values[`service_account.${PEOPLE}`]).map((one) => one.toLowerCase()) : [])
+  if (before.way !== now.way || !REACHES_ALL.includes(now.way)) return false
+  const namesIn = ({ way, values }: Draft): string[] => linesOf(values[`${way}.${PEOPLE}`]).map((one) => one.toLowerCase())
   const were = namesIn(before)
-  return were.length > 0 && namesIn(now).some((one) => !were.includes(one))
+  return namesIn(now).some((one) => !were.includes(one))
 }
 
 /** What the area allows. Null: everything that the catalogue has. */

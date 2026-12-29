@@ -10,8 +10,9 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
-import { DAY, dateOf, dayAt, dayOf, minuteAt, momentAt, written } from './clock.ts'
-import { type Asks, got, isText, sent, timeIn } from './common.ts'
+import { DAY, dateOf, dayAt, dayOf, minuteAt, momentAt, written } from '../clock.ts'
+import { type Asks, got, sent, timeIn } from '../asking.ts'
+import { isText } from '../common.ts'
 
 interface Format { type?: string; pattern?: string }
 interface Value { numberValue?: number; stringValue?: string; boolValue?: boolean; formulaValue?: string; errorValue?: { type?: string } }

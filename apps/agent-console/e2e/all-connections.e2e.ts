@@ -41,6 +41,7 @@ interface Systems {
   servicely: { url: string; user: string; password: string }
   todoist: { url: string; key: string }
   google: { url: string; key: string }
+  microsoft: { url: string; client: string; key: string; tenant: string }
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
   signIn: { authorize_url: string; token_url: string }
@@ -829,6 +830,42 @@ test('Google Workspace with a service account: the form asks for the list and th
   expect(await meetings('editor@acme.test')).toContain('value_not_allowed')
   expect(JSON.stringify(await get('connections/office')) + (await page.content())).not.toContain('PRIVATE KEY')
   await remove(page, 'office')
+})
+
+test('Microsoft 365 as a program: the form asks for the mailboxes, and agents reach none that is not on the list', async ({ context, bench }) => {
+  const { page, systems: { microsoft }, reads, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=microsoft-365')
+  const mailboxes = field(page, 'Mailboxes in which it works')
+  const mails = (mailbox?: string) => reads('mails', { app: 'microsoft-365', action: 'find-folders', version: '1' }, { ...(mailbox && { mailbox }) })
+  await settled(page)
+  await field(page, 'Name of the connection').fill('mails')
+  await main(page).getByRole('radio', { name: /Each person/ }).check()
+  await expect(mailboxes).toHaveCount(0)
+  await expect(field(page, 'Shared mailboxes beside the own one')).toBeVisible()
+  await main(page).getByRole('radio', { name: 'Program', exact: true }).check()
+  await expect(mailboxes).toBeVisible()
+  await main(page).getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(microsoft.url)
+  await main(page).getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  await field(page, 'Client ID, or application ID').fill(microsoft.client)
+  await main(page).getByLabel(/^Tenant of your company/).fill(microsoft.tenant)
+  await secret(page, 'Client secret').fill(microsoft.key)
+  await mailboxes.fill('invoices@fabrikam.test\nno address')
+  await confirmOnly(page, 'Connect it')
+  await expect(dialog(page).getByRole('alert')).toContainText('address')
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  await mailboxes.fill('invoices@fabrikam.test')
+  await expectAccessible(page)
+  await nothingIsCut(page)
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'mails')).toBeVisible()
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('“mails” works.')
+  // the first mailbox is meant when nothing names one
+  expect(await mails()).toEqual(await mails('invoices@fabrikam.test'))
+  // the rights of the program would open this one, too
+  expect(await mails('service-desk@fabrikam.test')).toContain('value_not_allowed')
+  expect(JSON.stringify(await get('connections/mails')) + (await page.content())).not.toContain(microsoft.key)
+  await remove(page, 'mails')
 })
 
 test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', async ({ context, bench }) => {

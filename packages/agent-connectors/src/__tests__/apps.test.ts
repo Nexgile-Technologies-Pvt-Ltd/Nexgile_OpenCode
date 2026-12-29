@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
+import { guideOf, rightsTable } from '../../scripts/guide.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
 import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withMade, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
@@ -131,6 +132,29 @@ test('the files that the programs read are those of today', () => {
   for (const [name, text] of modulesOf(apps)) expect(readFileSync(join(import.meta.dir, '..', 'catalogue', 'files', name), 'utf8') === text ? name : `${name} is old: run "bun run catalogue" in packages/agent-connectors`).toBe(name)
   expect(readFileSync(join(APPS, 'app.schema.json'), 'utf8')).toBe(schemaFile())
   expect(versionProblems(JSON.parse(readFileSync(join(APPS, 'versions.json'), 'utf8')) as Record<string, string>, Object.assign({}, ...apps.map(versionsOf)) as Record<string, string>)).toEqual([])
+})
+
+test('the guide of a system has the table of its rights, and it is of today', () => {
+  const guide = guideOf(readApp('microsoft-365'))!
+  expect(guide).not.toBeNull()
+  for (const id of appIds()) {
+    const one = guideOf(readApp(id))
+    if (one) expect(readFileSync(one.path, 'utf8')).toBe(one.text)
+  }
+  expect(guideOf({ ...readApp('microsoft-365'), id: 'no-such-guide' })).toBeNull()
+})
+
+test('the table of rights says what a program needs, what only a person can have, and which field asks for more', () => {
+  const app = structuredClone(readApp('microsoft-365'))
+  app.rights['Chat.Create'] = { title: { en: 'Begin a chat | or two', de: 'Einen Chat beginnen' }, of_program: null }
+  app.actions['read-mail']!.right = 'Chat.Create'
+  delete app.actions['read-mail']!.right_with
+  const rows = Object.fromEntries(rightsTable(app).split('\n').slice(2).map((line) => line.split(/(?<!\\)\|/).slice(1, -1).map((one) => one.trim())).map(([right, ...more]) => [right, more]))
+  expect(rows['`Mail.Send`']).toEqual(['Send mails in the own name', 'None: it has no mailbox of its own', 'Send a mail, Answer a mail'])
+  expect(rows['`Mail.Send.Shared`']).toEqual(['Send mails from shared mailboxes', '`Mail.Send`', 'With `mailbox`: Send a mail, Answer a mail'])
+  expect(rows['`Chat.Create`']).toEqual(['Begin a chat \\| or two', 'Only a person can have it', 'Read a mail'])
+  // a system where nobody signs in as a program has no column for one
+  expect(rightsTable(readApp('google-workspace')).split('\n')[0]).toBe('| Right | What it opens | What needs it |')
 })
 
 test('one system is loaded alone, and gives the same as all together', async () => {
