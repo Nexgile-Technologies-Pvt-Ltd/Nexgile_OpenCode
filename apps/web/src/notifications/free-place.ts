@@ -1,5 +1,6 @@
 /**
- * Where a notice is least in the way (QAL, #1865): at the lower right, above what stands at the foot there, or at the top in the middle.
+ * Where a notice is least in the way (QAL, #1865): at the lower right, above what stands at the foot there, or at the top in the middle, below what
+ * stands there.
  *
  * A notice comes when somebody else did something, so it comes while the person is about to press or types. The foot of a page, of a panel and of a
  * dialog is where **Send**, **Save** and **Apply** stand, and on a phone the way to Home, Cowork and Specs: a notice there hides them, and takes the
@@ -8,10 +9,14 @@
 const PRESSED = 'a[href], button, input, select, textarea, summary, label, [contenteditable="true"], [role="button"], [role="option"], [role="menuitem"], [role="tab"]'
 /** The box in which the person writes to an agent. Over it stand the cards that say what comes next, so a notice does not go there either. */
 const CHATS = '[data-chat-form], [data-assistant-form]'
+/** The change that the person decides now, with its Accept and Reject. It is in the text, which scrolls, but the review bar has just brought it here. */
+const DECIDED = '[data-change-card], .spec-change-framed'
 export const NOTICES = '[data-sonner-toaster]'
 /** A notice has at most this height and width; on a phone it leaves 16 pixels at each side. */
 const NOTICE = { width: 356, height: 84 }
 const MOST = 3
+/** Of those behind the first only this much shows, until the mouse is on them: then they stand one above the other. */
+const BEHIND = 12
 /** Below the header, and the tabs of a side panel or the bar of a page under it. */
 const BELOW_TABS = 112
 /** Every field and button is at least this high and wide. */
@@ -96,19 +101,31 @@ function pressedAt(place: Place): Set<Element> {
   return under
 }
 
-/** How much is in the way of notices at `place`, and the upper edge of each thing that stays there. */
-function look(place: Place, isUpper: boolean): { cost: number; tops: number[] } {
+/** Whether the box of a change is seen in some part at `place`: the text goes on below the bars of its page, where nobody sees it. */
+const isSeenAt = (place: Place, box: Place): boolean => {
+  if (!shares(box, place)) return false
+  const [left, right, top, bottom] = [Math.max(box.left, place.left), Math.min(box.right, place.right), Math.max(box.top, place.top), Math.min(box.bottom, place.bottom)]
+  return [0.1, 0.5, 0.9].some((y) => [0.1, 0.5, 0.9].some((x) => seenAt(left + (right - left) * x, top + (bottom - top) * y)?.closest(DECIDED)))
+}
+
+/** How much is in the way of notices at `place`, and the upper and the lower edge of each thing that stays there. */
+function look(place: Place, isUpper: boolean): { cost: number; tops: number[]; bottoms: number[] } {
   const under = pressedAt(place)
+  const decided = [...document.querySelectorAll(DECIDED)].map((one) => one.getBoundingClientRect())
   const field = writtenIn()
   const isOverField = field !== null && shares(field, place)
   let cost = isOverField ? WRITTEN_IN : 0
-  const tops = isOverField ? [field.top] : []
+  const inTheWay: Pick<Place, 'top' | 'bottom'>[] = isOverField ? [field] : []
+  if (decided.some((box) => isSeenAt(place, box))) {
+    cost += STAYS
+    inTheWay.push(...decided)
+  }
   for (const one of under) {
     const { weight, bar } = weightOf(one, place, isUpper)
     cost += weight
-    if (weight === STAYS) tops.push(bar.getBoundingClientRect().top)
+    if (weight === STAYS) inTheWay.push(bar.getBoundingClientRect())
   }
-  return { cost, tops }
+  return { cost, tops: inTheWay.map((one) => one.top), bottoms: inTheWay.map((one) => one.bottom) }
 }
 
 /** Where `count` notices are least in the way now; as near to the lower right corner as that can be. */
@@ -117,7 +134,8 @@ export function freePlace(count: number): NoticePlace {
   const isNarrow = innerWidth <= 600
   const side = isNarrow ? 16 : 24
   const width = Math.min(NOTICE.width, innerWidth - 2 * side)
-  const height = Math.min(count, MOST) * NOTICE.height
+  const areSpread = document.querySelector(`${NOTICES} [data-expanded="true"]`) !== null
+  const height = NOTICE.height + (Math.min(count, MOST) - 1) * (areSpread ? NOTICE.height : BEHIND)
   const placeOf = ({ isUpper, edge }: NoticePlace): Place => {
     const [left, top] = isUpper ? [(innerWidth - width) / 2, edge] : [innerWidth - side - width, innerHeight - edge - height]
     return { left, right: left + width, top, bottom: top + height }
@@ -146,6 +164,14 @@ export function freePlace(count: number): NoticePlace {
     if (there.cost < cost) [best, cost] = [place, there.cost]
     addEdges(there.tops)
   }
-  const upper: NoticePlace = { isUpper: true, edge: BELOW_TABS }
-  return cost >= STAYS && look(placeOf(upper), true).cost < cost ? upper : best
+  // At the top, or right below what stands there, such as the bar of a page on a phone
+  for (let edge = BELOW_TABS, tried = 0; cost >= STAYS && tried < MOST_TRIED && edge + height <= (innerHeight * 2) / 3; tried++) {
+    const place: NoticePlace = { isUpper: true, edge }
+    const there = look(placeOf(place), true)
+    if (there.cost < cost) [best, cost] = [place, there.cost]
+    const below = Math.round(Math.max(...there.bottoms)) + 8
+    if (!(below > edge)) break
+    edge = below
+  }
+  return best
 }

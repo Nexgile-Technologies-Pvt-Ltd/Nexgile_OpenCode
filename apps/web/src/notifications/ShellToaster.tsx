@@ -16,13 +16,14 @@ import { freePlace, NOTICES, type NoticePlace } from './free-place'
 import { connectRequestToasts } from './request-toasts'
 import './toast-place.css'
 
-const LOOK_AT = ['focusin', 'click', 'keyup'] as const
+/** `scrollend`: a press on **Next change** slides the text to it. */
+const LOOK_AT = ['focusin', 'click', 'keyup', 'scrollend'] as const
 
 function isDark(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
 }
 
-/** Where the notices of now stand. It is looked up as one comes or goes, and as the person goes into a field, presses or types something. */
+/** Where the notices of now stand. It is looked up as one comes or goes, and as the person goes into a field, presses, types or scrolls. */
 function usePlace(): NoticePlace | null {
   const { toasts } = useSonner()
   const [place, setPlace] = useState<NoticePlace | null>(null)
@@ -42,10 +43,10 @@ function usePlace(): NoticePlace | null {
       frame = requestAnimationFrame(look)
     }
     look()
-    for (const event of LOOK_AT) document.addEventListener(event, lookSoon)
+    for (const event of LOOK_AT) document.addEventListener(event, lookSoon, true)
     return () => {
       cancelAnimationFrame(frame)
-      for (const event of LOOK_AT) document.removeEventListener(event, lookSoon)
+      for (const event of LOOK_AT) document.removeEventListener(event, lookSoon, true)
     }
   }, [count])
   return place

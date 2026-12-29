@@ -39,6 +39,6 @@ export function bringIntoView(card: HTMLElement, bar: HTMLElement | null): void 
   const barTop = bar && !bar.contains(scroller) ? bar.getBoundingClientRect().top : box.bottom
   const isBarOver = barTop > box.top && barTop < box.bottom
   const by = scrollFor({ from: change.getBoundingClientRect().top, to: card.getBoundingClientRect().bottom }, { top: box.top, bottom: isBarOver ? barTop : box.bottom })
-  if (by === 0) return
-  scroller.scrollTo({ top: scroller.scrollTop + by, behavior: slideThere() })
+  // In view already: the page may still slide to the change before this one, and would take this one out again
+  scroller.scrollTo({ top: scroller.scrollTop + by, behavior: by === 0 ? 'instant' : slideThere() })
 }

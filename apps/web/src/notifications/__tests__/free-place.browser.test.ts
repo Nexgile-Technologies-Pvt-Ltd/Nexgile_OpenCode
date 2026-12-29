@@ -26,11 +26,11 @@ interface Where {
 }
 
 /** `lower`: in the corner; a number: so many pixels above the lower edge; `upper`: at the top in the middle. */
-async function placeOn(page: Page, html: string, { count = 1, then }: { count?: number; then?: () => Promise<unknown> } = {}): Promise<string | number> {
+async function placeOn(page: Page, html: string, { count = 1, spread = false, then }: { count?: number; spread?: boolean; then?: () => Promise<unknown> } = {}): Promise<string | number> {
   await page.evaluate((inside) => {
     document.body.style.margin = '0'
     document.body.innerHTML = inside
-  }, html)
+  }, spread ? `${html}<ol data-sonner-toaster hidden><li data-expanded="true"></li></ol>` : html)
   await then?.()
   const { isUpper, edge } = await page.evaluate((n) => (window as unknown as { freePlace(count: number): Where }).freePlace(n), count)
   if (isUpper) return `upper ${edge}`
@@ -64,22 +64,25 @@ describe.skipIf(fixture.isMissing)('where a notice is least in the way', () => {
   test('at the top where there is no room above it, and never above the box of a chat', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     expect(await placeOn(page, FULL(300))).toBe(308)
-    expect(await placeOn(page, FULL(300), { count: 3 }), 'three have no room above it').toBe('upper 112')
+    expect(await placeOn(page, FULL(300), { count: 3, spread: true }), 'three have no room above it').toBe('upper 112')
     expect(await placeOn(page, FULL(120, 'data-chat-form=""'))).toBe('upper 112')
     expect(await placeOn(page, FULL(120, 'data-assistant-form=""'))).toBe('upper 112')
     expect(await placeOn(page, `${FULL(120)}${box('left: 0; bottom: 0', SAVE, 'data-chat-form=""')}`), 'a chat elsewhere').toBe(128)
     const top = (buttons: number) => box('left: 460px; top: 120px; width: 360px', '<button style="width: 60px; height: 40px">Go</button>'.repeat(buttons))
-    expect(await placeOn(page, `${FULL(120, 'data-chat-form=""')}${top(1)}`), 'less in the way there').toBe('upper 112')
-    expect(await placeOn(page, `${FULL(120, 'data-chat-form=""')}${top(3)}`), 'more in the way there').toBe('lower')
+    expect(await placeOn(page, `${FULL(120, 'data-chat-form=""')}${top(3)}`), 'right below what stands there').toBe('upper 168')
+    expect(await placeOn(page, `${FULL(120, 'data-chat-form=""')}${top(3)}${box('left: 460px; top: 180px; width: 360px', SAVE)}`), 'two bars').toBe('upper 220')
+    const high = (buttons: number) => Array.from({ length: 5 }, (_, at) => box(`left: 460px; top: ${120 + at * 90}px; width: 360px`, '<button style="width: 60px; height: 80px">Go</button>'.repeat(buttons))).join('')
+    expect(await placeOn(page, `${FULL(120, 'data-chat-form=""')}${high(1)}`), 'less in the way there').toBe('upper 112')
+    expect(await placeOn(page, `${FULL(120, 'data-chat-form=""')}${high(3)}`), 'more in the way there').toBe('lower')
   }), 60_000)
 
   test('no place is free: the one with the least under it, on a phone above the ways at its foot', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 390, height: 640 })
     const field = box('left: 0; right: 0; bottom: 56px', '<button style="width: 100%; height: 200px">A picture</button>')
     const top = box('left: 20px; top: 120px', `${SAVE}${SAVE}`)
-    expect(await placeOn(page, `${BAR}${field}${top}`, { count: 3 })).toBe(64)
+    expect(await placeOn(page, `${BAR}${field}${top}`, { count: 3, spread: true })).toBe(64)
     expect(await placeOn(page, `${BAR}${field}${top}`, { count: 1 }), 'one has room above both').toBe(264)
-    expect(await placeOn(page, `${BAR}${field}`, { count: 3 }), 'the top is free').toBe('upper 112')
+    expect(await placeOn(page, `${BAR}${field}`, { count: 3, spread: true }), 'the top is free').toBe('upper 112')
   }), 60_000)
 
   test('what the person can scroll away does not count, as long as there is something to scroll', () => fixture.open(async (page) => {
@@ -116,12 +119,32 @@ describe.skipIf(fixture.isMissing)('where a notice is least in the way', () => {
     expect(await placeOn(page, text, { then: cursorIn(9) }), 'the cursor in the middle').toBe('lower')
   }), 60_000)
 
-  test('three notices take more room than one, and a fourth none', () => fixture.open(async (page) => {
+  test('it is not over the change that somebody decides, wherever that is in the text', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const text = (above: number) => `<div style="height: 780px; overflow-y: auto"><p style="margin: 0; height: ${above}px">Words</p><p class="spec-change-framed" style="margin: 0; height: 60px">What changes</p><div data-change-card="1" style="height: 90px; text-align: right">${SAVE}</div><p style="height: 3000px">Words</p></div>`
+    expect(await placeOn(page, `${text(560)}${BAR}`), 'right above it').toBe(292)
+    expect(await placeOn(page, `${text(560)}${BAR}`, { count: 3 }), 'three behind each other').toBe(292)
+    expect(await placeOn(page, `${text(400)}${BAR}`, { count: 3 }), 'and with room below it').toBe(64)
+    expect(await placeOn(page, `${text(400)}${BAR}`, { count: 3, spread: true }), 'three above each other have no room there').toBe('upper 112')
+    // on a phone the bar of the page is there, and the change begins too high for a place above it
+    expect(await placeOn(page, `${text(340)}${BAR}${box('left: 0; right: 0; top: 100px', SAVE)}${box('left: 0; right: 0; bottom: 56px', '<button style="width: 90px; height: 270px">Go</button>')}`), 'below the bar of the page').toBe('upper 140')
+    expect(await placeOn(page, `${text(100)}${BAR}`, { count: 3, spread: true }), 'it is further up').toBe(64)
+    // the text goes on under the bar of the page: a change there is not seen, so nothing is over it
+    expect(await placeOn(page, `${text(790)}${BAR}`), 'it is below what can be seen').toBe(64)
+    expect(await placeOn(page, text(560).replaceAll(/ (?:data-change-card="1"|class="spec-change-framed")/g, '')), 'no change is decided there').toBe('lower')
+  }), 60_000)
+
+  test('three notices take more room than one, most of all when the mouse is on them, and a fourth none', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     const higher = box('right: 40px; bottom: 200px', SAVE)
-    expect(await placeOn(page, higher, { count: 1 })).toBe('lower')
-    expect(await placeOn(page, higher, { count: 3 })).toBe(240)
-    expect(await placeOn(page, box('right: 40px; bottom: 290px', SAVE), { count: 4 })).toBe('lower')
+    expect(await placeOn(page, higher, { count: 1, spread: true })).toBe('lower')
+    expect(await placeOn(page, higher, { count: 3 })).toBe('lower')
+    const near = box('right: 40px; bottom: 115px', SAVE)
+    expect(await placeOn(page, near, { count: 1 })).toBe('lower')
+    expect(await placeOn(page, near, { count: 3 }), 'the edges of those behind the first').toBe(155)
+    expect(await placeOn(page, box('right: 40px; bottom: 135px', SAVE), { count: 4 }), 'a fourth is not seen').toBe('lower')
+    expect(await placeOn(page, higher, { count: 3, spread: true })).toBe(240)
+    expect(await placeOn(page, box('right: 40px; bottom: 290px', SAVE), { count: 4, spread: true })).toBe('lower')
   }), 60_000)
 
   test('the browser is asked what lies at a point only where a button is: a letter typed in a long text while three notices stand there costs nothing', () => fixture.open(async (page) => {
@@ -143,6 +166,8 @@ describe.skipIf(fixture.isMissing)('where a notice is least in the way', () => {
     expect(await askedOn(text, 'lower')).toBe(0)
     // each button that is seen is met once; one that lies under something else is looked for at each of its points
     expect(await askedOn(`${text}${BAR}`, 64)).toBeLessThan(5)
+    const change = (attributes: string) => `<div ${attributes} style="position: fixed; right: 40px; bottom: 56px; width: 500px; height: 60px; background: white">What changes</div>`
+    expect(await askedOn(`${text}${change('data-change-card="1"')}${BAR}`, 124), 'a change above the bar').toBeLessThan(20)
     expect(await askedOn(`${text}<div style="position: fixed; right: 40px; bottom: 100px">${SAVE}</div>${box('right: 0; bottom: 90px; width: 200px; height: 60px; background: white', '')}`, 'lower')).toBeLessThan(40)
   }), 60_000)
 })
