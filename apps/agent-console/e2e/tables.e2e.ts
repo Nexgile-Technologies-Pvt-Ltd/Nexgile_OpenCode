@@ -220,6 +220,14 @@ for (const width of [390, 320]) {
     await looksRight(page)
     await last.getByRole('slider').tap({ position: { x: 100, y: 80 } })
     await expect(last.locator('[data-figure-value]')).toBeVisible()
+    // from the first month to the last one the box with the value stays on the chart
+    await last.getByRole('slider').press('Home')
+    for (let month = 0; month < 24; month++) {
+      const [box, chart] = [(await last.locator('[data-figure-value]').boundingBox())!, (await last.getByRole('slider').boundingBox())!]
+      expect({ month, isOver: box.x < chart.x - 0.5 || box.x + box.width > chart.x + chart.width + 0.5 }).toEqual({ month, isOver: false })
+      await fits(page)
+      await page.keyboard.press('ArrowRight')
+    }
     for (const button of await last.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     for (const [words, what] of [['Turnover by country', '[data-bar]'], ['Who are our customers?', 'table']] as const) {
       const before = await cards(page).count()

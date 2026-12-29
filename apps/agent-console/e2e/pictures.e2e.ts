@@ -28,6 +28,8 @@ const drawn = (page: Page | Locator, name: string): Locator => page.getByRole('i
 const phone = (browser: Browser, options: BrowserContextOptions): Promise<BrowserContext> => browser.newContext({ hasTouch: true, isMobile: true, locale: 'de-DE', ...options })
 /** The browser has loaded it, and it is not an empty frame. */
 const isThere = async (picture: Locator) => {
+  // a picture is asked for when somebody comes near it
+  await picture.evaluate((one) => one.scrollIntoView({ block: 'center' }))
   await expect(picture).toBeVisible()
   await expect.poll(() => picture.evaluate((one: HTMLImageElement) => one.naturalWidth)).toBeGreaterThan(0)
 }

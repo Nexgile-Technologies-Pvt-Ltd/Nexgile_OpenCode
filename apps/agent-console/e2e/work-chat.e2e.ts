@@ -192,7 +192,8 @@ test('files dropped and pasted go along, a table of a spreadsheet stays a text, 
       const data = new DataTransfer()
       if (name) data.items.add(new File([Uint8Array.from(atob(bytes), (sign) => sign.charCodeAt(0))], name, { type: 'image/png' }))
       for (const [type, text] of Object.entries(texts)) data.setData(type, text)
-      if (kind === 'paste') return one.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+      // Firefox gives an event that a script makes an empty clipboard, whatever stands in its options
+      if (kind === 'paste') return one.dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: data }))
       for (const event of ['dragenter', 'dragover', 'drop']) one.dispatchEvent(new DragEvent(event, { dataTransfer: data, bubbles: true, cancelable: true }))
       return true
     }, [kind, name, PHOTO.toString('base64'), texts] as const)

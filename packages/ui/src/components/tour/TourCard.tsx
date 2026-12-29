@@ -8,6 +8,8 @@ import type { Guide, TourView } from './guide.ts'
 import { type Corner, CORNERS, focusOn, freeCorner } from './place.ts'
 
 const KEY = 'F8'
+/** The second press of a double one comes this soon after the step that the first one has opened, and is not meant for it. */
+const DOUBLE_MS = 500
 
 /** The buttons of the card, by the name of their words. */
 type Press = 'start' | 'later' | 'back' | 'next' | 'done' | 'goOn' | 'never' | 'close'
@@ -72,8 +74,12 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
     // the words of another language are no other sentence
   }, [at, heard === null, isReading])
 
+  const cameAt = useRef(0)
   // Each step begins in the first corner, and the card leaves it when something lies under it
-  useLayoutEffect(() => setCorner(CORNERS[0]), [at])
+  useLayoutEffect(() => {
+    setCorner(CORNERS[0])
+    cameAt.current = performance.now()
+  }, [at])
   useLayoutEffect(() => {
     if (!isShown) return
     let frame = 0
@@ -136,7 +142,7 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
   }
   const close = ends(() => guide.close())
   const press = (name: Press, look: keyof typeof LOOKS, act: () => void, isOff = false): ReactNode => (
-    <button key={name} ref={look === 'main' ? main : undefined} type="button" className={LOOKS[look]} data-tour-press={name} aria-disabled={isOff || undefined} onClick={act}>{words.say(name)}</button>
+    <button key={name} ref={look === 'main' ? main : undefined} type="button" className={LOOKS[look]} data-tour-press={name} aria-disabled={isOff || undefined} onClick={({ detail }) => { if (detail < 2 || performance.now() - cameAt.current > DOUBLE_MS) act() }}>{words.say(name)}</button>
   )
   const never = press('never', 'link', ends(() => guide.finish(true)))
   const title = words.text(view.tour.title)

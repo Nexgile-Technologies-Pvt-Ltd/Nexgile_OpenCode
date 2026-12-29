@@ -20,7 +20,7 @@ const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('sta
 /** The page does not scroll sideways, and no field sticks out of its box. */
 async function fits(page: Page): Promise<void> {
   await hasRoom(page)
-  expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right + 0.5).map((one) => one.outerHTML.slice(0, 120)))).toEqual([])
+  expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.checkVisibility() && one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right + 0.5).map((one) => one.outerHTML.slice(0, 120)))).toEqual([])
 }
 /** Does something, and waits until the Runtime has looked at what stands in the form then. */
 async function looked(page: Page, words: string, act: () => Promise<unknown>): Promise<void> {

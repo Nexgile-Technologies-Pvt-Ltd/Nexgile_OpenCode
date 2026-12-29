@@ -124,6 +124,7 @@ function OverTime({ chart, words }: { chart: AnswerChart; words: FigureWords }) 
   }, [labels.length, left, slot])
   const said = (at: number): string => `${labels[at]!.whole}: ${lines.map((line) => `${line.name === null ? '' : `${line.name} `}${withUnit(line.cells[at]!, column, words)}`).join(', ')}`
   const shown = active === null ? null : Math.min(active, labels.length - 1)
+  const isOnTheRight = shown !== null && x(shown) > width / 2
   return (
     <>
       <div
@@ -164,15 +165,19 @@ function OverTime({ chart, words }: { chart: AnswerChart; words: FigureWords }) 
           )}
         </svg>
         {shown !== null && measured > 0 && (
-          <div aria-hidden="true" data-figure-value="" className={`pointer-events-none absolute top-0 z-10 max-w-[min(16rem,80%)] rounded-md border border-border bg-floating px-2 py-1.5 text-label-sm shadow-minimal ${x(shown) > width / 2 ? '-translate-x-full' : ''}`} style={{ left: Math.round(x(shown) + (x(shown) > width / 2 ? -slot / 2 - 4 : slot / 2 + 4)) }}>
-            <p className="font-medium wrap-anywhere">{labels[shown]!.whole}</p>
-            {inOrder(lines).map((index) => (
-              <p key={index} className="flex items-center gap-1.5 whitespace-nowrap">
-                {lines.length > 1 && <span className={`size-2 shrink-0 rounded-full ${colours[index]!.dot}`} />}
-                {lines[index]!.name !== null && <span dir="auto" className="min-w-0 truncate text-secondary">{lines[index]!.name}</span>}
-                <span className="ms-auto tabular-nums">{withUnit(lines[index]!.cells[shown]!, column, words)}</span>
-              </p>
-            ))}
+          // the box stands beside its place as long as there is room, and lies over it before it goes over the edge
+          <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex ${isOnTheRight ? 'flex-row-reverse' : ''}`}>
+            <span className="min-w-0" style={{ flexBasis: Math.round((isOnTheRight ? width - x(shown) : x(shown)) + slot / 2 + 4) }} />
+            <div data-figure-value="" className="max-w-[min(16rem,80%)] shrink-0 rounded-md border border-border bg-floating px-2 py-1.5 text-label-sm shadow-minimal">
+              <p className="font-medium wrap-anywhere">{labels[shown]!.whole}</p>
+              {inOrder(lines).map((index) => (
+                <p key={index} className="flex items-center gap-1.5 whitespace-nowrap">
+                  {lines.length > 1 && <span className={`size-2 shrink-0 rounded-full ${colours[index]!.dot}`} />}
+                  {lines[index]!.name !== null && <span dir="auto" className="min-w-0 truncate text-secondary">{lines[index]!.name}</span>}
+                  <span className="ms-auto tabular-nums">{withUnit(lines[index]!.cells[shown]!, column, words)}</span>
+                </p>
+              ))}
+            </div>
           </div>
         )}
       </div>

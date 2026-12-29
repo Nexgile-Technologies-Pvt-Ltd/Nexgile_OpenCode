@@ -411,7 +411,8 @@ test('two tabs show the same, reload and back keep the place, and after a sessio
   expect(await side(other, 'decide').innerText()).toBe(await side(page, 'decide').innerText())
   const cookies = await context.cookies()
   await context.clearCookies()
-  await step(page, 'read-letter').click()
+  // a question of the page itself can hear of it a moment before the press, and then its dialog lies over the step
+  await step(page, 'read-letter').dispatchEvent('click')
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
   await context.addCookies(cookies)
   await page.reload()
