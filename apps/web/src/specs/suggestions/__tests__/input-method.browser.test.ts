@@ -20,11 +20,13 @@ describe.skipIf(fixture.isMissing)('a word of an input method', () => {
   const written = async ([, from, to, keys]: Case, isEditing: boolean, write: (page: Page) => Promise<void>): Promise<string> => {
     let shown = ''
     await fixture.open(async (page) => {
+      const faults: string[] = []
+      page.on('pageerror', (error) => faults.push(error.stack!))
       await page.waitForFunction(() => 'page' in window)
       const run = (work: string) => page.evaluate(`window.page.${work}`)
       await run(`select(${from}, ${to})`)
       for (const key of keys) {
-        if (key === 'edit' || key === 'comment') await run(`${key}()`)
+        if (key === 'edit' || key === 'comment' || key === 'colleague') await run(`${key}()`)
         else await page.keyboard.press(key)
         // the browser tells the editor of a moved caret a moment later
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 20))))
@@ -32,7 +34,7 @@ describe.skipIf(fixture.isMissing)('a word of an input method', () => {
       if (isEditing && !keys.includes('edit')) await run('edit()')
       await write(page)
       await page.evaluate(() => new Promise((done) => setTimeout(done, 60)))
-      shown = (await run('shown()')) as string
+      shown = [(await run('shown()')) as string, ...faults].join('\n')
     })
     return shown
   }
@@ -90,7 +92,7 @@ describe.skipIf(fixture.isMissing)('a word of an input method', () => {
     ['in a line', 14, 14, [], 'It ends after 30ふん15 minutes of rest.', 'It ends after +30分です+15 minutes of rest.'],
     ['at the end of a line', 33, 33, [], 'It ends after 15 minutes of rest.30ふん', 'It ends after 15 minutes of rest.+30分です+'],
     ['behind struck text', 24, 24, BACK_2, 'It ends after 15 minutes30ふん of rest.', 'It ends after 15 minut[es]+30分です+ of rest.'],
-    ['over marked text', 17, 24, [], 'It ends after 15 30ふん of rest.', 'It ends after 15 [minutes]+30分です+ of rest.'],
+    ['over marked text', 17, 24, [], 'It ends after 15 30ふんminutes of rest.', 'It ends after 15 [minutes]+30分です+ of rest.'],
   ] as const
   test.each(commenting)('for who may only comment %s is seen letter by letter, and becomes one draft', async (what, from, to, keys, seen, shown) => {
     let inPage: string | null = ''
@@ -107,13 +109,63 @@ describe.skipIf(fixture.isMissing)('a word of an input method', () => {
     expect(await written(one, false, words)).toBe(shown)
   }, 30_000)
 
+  // the line was drawn anew under the word, with a selection for text that the word had taken the place of
+  const beside: readonly Case[] = [
+    ['in a line', 14, 14, [], 'It ends after +30分です+15 minutes of rest.'],
+    ['over marked text', 14, 24, [], 'It ends after [15 minutes]+30分です+ of rest.'],
+    ['over a whole line', 0, 33, [], '[It ends after 15 minutes of rest.]+30分です+'],
+    ['over its own struck text and more', 24, 24, [...BACK_2, ...Array<string>(4).fill('Shift+ArrowLeft')], 'It ends after 15 min[utes]+30分です+ of rest.'],
+  ]
+  test.each(beside.map((one) => [one[0], one] as const))('for who may only comment %s is one draft while a caret of a colleague moves in the line', async (_, one) => {
+    expect(await written([one[0], one[1], one[2], ['comment', ...one[3], 'colleague'], ''], false, words)).toBe(one[4])
+    expect(await written([one[0], one[1], one[2], ['comment', ...one[3], 'colleague'], ''], false, (page) => page.keyboard.type('30分です'))).toBe(one[4])
+  }, 30_000)
+
+  const colleagueWrites: readonly (readonly [where: string, at: number | 'above', text: string, one: string, over: string])[] = [
+    ['before it', 0, 'So: ', 'So: It ends after +30分+15 minutes of rest.', 'So: It ends after [15 minutes]+30分+ of rest.'],
+    ['behind it', 33, ' Yes.', 'It ends after +30分+15 minutes of rest. Yes.', 'It ends after [15 minutes]+30分+ of rest. Yes.'],
+    ['above it', 'above', 'New.', 'It ends after +30分+15 minutes of rest.', 'It ends after [15 minutes]+30分+ of rest.'],
+  ]
+  test.each(colleagueWrites)('for who may only comment a word stays in the page and comes out where it was begun while a colleague writes %s', async (_, at, text, one, over) => {
+    for (const [to, shown] of [[14, one], [24, over]] as const) {
+      const seen: string[] = []
+      const write = async (page: Page) => {
+        const system = await page.context().newCDPSession(page)
+        for (const word of ['3', '30', '30ふ']) {
+          await system.send('Input.imeSetComposition', { text: word, selectionStart: word.length, selectionEnd: word.length })
+          if (word === '30') await page.evaluate(`window.page.colleagueWrites(${JSON.stringify(at)}, ${JSON.stringify(text)})`)
+          await page.evaluate(() => new Promise((done) => setTimeout(done, 40)))
+          seen.push(String(await page.evaluate((word) => [...document.querySelectorAll('p')].some((line) => line.textContent!.includes(`after ${word}15 minutes`)), word)))
+        }
+        await system.send('Input.insertText', { text: '30分' })
+      }
+      expect(await written(['', 14, to, ['comment'], ''], false, write)).toBe(shown)
+      expect(seen).toEqual(['true', 'true', 'true'])
+    }
+  }, 30_000)
+
+  test('for who may only comment a word over marked text that is given up leaves the text struck, as in Suggesting', async () => {
+    const giveUp = async (page: Page) => {
+      const system = await page.context().newCDPSession(page)
+      for (const text of ['日', '日本', '']) await system.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+    }
+    for (const mode of [[], ['comment'], ['comment', 'colleague']]) expect(await written(['', 14, 24, mode, ''], false, giveUp)).toBe('It ends after [15 minutes] of rest.')
+  }, 30_000)
+
   test('for who may only comment a word that a press elsewhere ends is kept', async () => {
+    let isDrawnAnew = false
     const leave = async (page: Page) => {
       const system = await page.context().newCDPSession(page)
       for (const text of ['日', '日本']) await system.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+      if (isDrawnAnew) await page.evaluate('window.page.colleague()')
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 60)))
       await page.evaluate(() => (document.activeElement as HTMLElement).blur())
       await page.evaluate(() => new Promise((done) => setTimeout(done, 60)))
     }
-    expect(await written(['', 14, 14, ['comment'], ''], false, leave)).toBe('It ends after +日本+15 minutes of rest.')
+    for (isDrawnAnew of [false, true]) {
+      expect(await written(['', 14, 14, ['comment'], ''], false, leave)).toBe('It ends after +日本+15 minutes of rest.')
+      expect(await written(['', 14, 24, ['comment'], ''], false, leave)).toBe('It ends after [15 minutes]+日本+ of rest.')
+      expect(await written(['', 33, 33, ['comment'], ''], false, leave)).toBe('It ends after 15 minutes of rest.+日本+')
+    }
   }, 30_000)
 })

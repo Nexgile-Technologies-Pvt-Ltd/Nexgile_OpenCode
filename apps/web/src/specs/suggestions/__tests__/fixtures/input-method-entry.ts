@@ -2,7 +2,8 @@
 import { baseKeymap } from '@tiptap/pm/commands'
 import { keymap } from '@tiptap/pm/keymap'
 import { EditorState, Plugin, TextSelection, type PluginKey } from '@tiptap/pm/state'
-import { EditorView } from '@tiptap/pm/view'
+import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { N, parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { LineBreaksAsText } from '../../../editor/line-breaks'
 import { phoneKeysPlugin } from '../../../editor/phone-keys'
@@ -19,6 +20,10 @@ export interface InputMethodPage {
   edit(): void
   /** Goes on in Suggesting as somebody who may only comment: what they write is a draft beside the text. */
   comment(): void
+  /** From now on a colleague's caret moves to and fro in the first paragraph, which is drawn anew each time. */
+  colleague(): void
+  /** A colleague writes `text` into the first paragraph, or a paragraph above it. */
+  colleagueWrites(at: number | 'above', text: string): void
 }
 
 const schema = specSchema('design')
@@ -71,6 +76,19 @@ const page: InputMethodPage = {
   comment() {
     edit()
     installSuggestRemote(editor, { api: { create: () => new Promise<never>(() => undefined), withdraw: () => new Promise<never>(() => undefined) }, anchor: () => ({}) as never, t: (key: string) => key, onRefused: () => undefined })
+  },
+  colleague() {
+    let at = 0
+    const caret = (state: EditorState) => DecorationSet.create(state.doc, [Decoration.widget(start + (at % 6), () => document.createElement('i'), { key: `caret-${at}` })])
+    setInterval(() => {
+      at += 1
+      view.setProps({ decorations: caret })
+    }, 3)
+  },
+  colleagueWrites(at, text) {
+    const { tr } = view.state
+    const above = start - 1
+    view.dispatch((at === 'above' ? tr.insert(above, schema.node('paragraph', null, schema.text(text))) : tr.insertText(text, start + at)).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
   },
 }
 Object.assign(window, { page })

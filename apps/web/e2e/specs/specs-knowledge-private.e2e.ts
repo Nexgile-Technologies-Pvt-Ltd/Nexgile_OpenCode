@@ -212,7 +212,7 @@ test('keep private: until somebody else opens it, and a private copy after that'
     // the way to the file itself stands in the menu then
     await expect(page.locator('[data-knowledge-file-download]')).toHaveCount(0)
     await page.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(page)).toEqual(['Download', 'Find what was decided', 'About this file', words('copy'), 'Rename', 'Move…', 'Make a copy', 'Delete'])
+    expect(await menuOf(page)).toEqual(['Download', 'Find what was decided', 'About this file', 'Copy link', words('copy'), 'Rename', 'Move…', 'Make a copy', 'Delete'])
     await page.keyboard.press('Escape')
     let asked = 0
     await page.route('**/keep-private', async (route) => {

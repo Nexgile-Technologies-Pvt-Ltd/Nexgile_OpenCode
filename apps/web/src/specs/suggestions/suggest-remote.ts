@@ -741,21 +741,110 @@ function pastedText(slice: Slice, clipboard: DataTransfer | null, state: EditorS
   return lineBreak ? normal : normal.replace(/\n+/g, ' ')
 }
 
+/** What ProseMirror notes at an element that it drew. */
+interface Drawn {
+  dom: Node
+  node?: ProseMirrorNode
+  innerDeco?: unknown
+  update(node: ProseMirrorNode, outerDeco: unknown, innerDeco: unknown, view: EditorView, pos: number): boolean
+  markDamage(damage: number): void
+}
+/** The parts of ProseMirror's view that have no public name. A later version may not have them: then a word is read letter by letter. */
+interface ViewParts {
+  /** What reads the changes that the browser made in the page. */
+  domObserver?: { flush(readSelection?: boolean): void; pendingRecords(): MutationRecord[] }
+  /** What puts the selection of the text into the page. */
+  domSel?: { sync(force?: boolean): void }
+}
+/** How often it is asked whether a word that rests is done. */
+const REST_MS = 250
+/** Draws the element and all in it anew. */
+const DRAW_ANEW = 4
+
+/** The line of text that `node` stands in. */
+function lineAround(view: EditorView, node: Node | undefined): Drawn | null {
+  for (let at: Node | null | undefined = node; at && at !== view.dom; at = at.parentNode) {
+    const drawn = (at as { pmViewDesc?: Drawn }).pmViewDesc
+    if (drawn?.node?.isTextblock) return drawn
+  }
+  return null
+}
+
+/**
+ * Leaves `line` and the selection as they stand in the page while a word is put together in it: drawn again, for a colleague's caret or
+ * words in the same line, the word was gone from the page, and the input method had forgotten it. The function returned ends that, and
+ * says whether the line is another one by now.
+ */
+function holdStill(view: EditorView, line: Drawn): () => boolean {
+  const { domSel } = view as unknown as ViewParts
+  let isBehind = false
+  const letGo = () => {
+    // what is of the line itself goes, and what ProseMirror does for every line is there again
+    delete (line as Partial<Drawn>).update
+    if (domSel) delete (domSel as Partial<typeof domSel>).sync
+  }
+  line.update = (node, _outerDeco, innerDeco) => {
+    isBehind = true
+    if (view.composing && node.sameMarkup(line.node!)) {
+      line.node = node
+      line.innerDeco = innerDeco
+      return true
+    }
+    letGo()
+    return false
+  }
+  if (domSel) domSel.sync = () => undefined
+  return () => {
+    letGo()
+    if (isBehind && view.dom.contains(line.dom)) line.markDamage(DRAW_ANEW)
+    return isBehind
+  }
+}
+
 /**
  * ProseMirror reads each letter of a word that an input method puts together, and draws the text again without it: nobody saw the word
  * before it was done, and it was gone where a press elsewhere ended it. The keyboard of a phone puts every word together so. While
- * `isOn` the word stays in the page as the browser wrote it, and is read when it is done. The function returned ends that.
+ * `isOn` the word stays in the page as the browser wrote it, and is read when it is done. Where the line changed meanwhile, the page
+ * says no more what is new in it: `write` writes the word at the caret then. `readIfDone` reads one that is done already; `end` ends all this.
  */
-function readWordsWhenDone(view: EditorView, isOn: () => boolean): () => void {
-  // ProseMirror has no public way to wait; without its reader (a later version, a test's view) a word is read letter by letter
-  const reader = (view as unknown as { domObserver?: { flush(readSelection?: boolean): void } }).domObserver
-  if (!reader) return () => undefined
+function readWordsWhenDone(view: EditorView, isOn: () => boolean, write: () => void, setTimer: (fn: () => void, ms: number) => unknown): { readIfDone(): void; end(): void } {
+  const { domObserver: reader } = view as unknown as ViewParts
+  if (!reader) return { readIfDone: () => undefined, end: () => undefined }
   const flush = reader.flush.bind(reader)
-  reader.flush = (readSelection) => {
-    if (!isOn() || !view.composing) flush(readSelection)
+  let release: (() => boolean) | null = null
+  const isOtherLine = () => {
+    const isOther = release?.() ?? false
+    release = null
+    return isOther
   }
-  return () => {
-    reader.flush = flush
+  const readIfDone = () => {
+    if (release && !view.composing && !view.isDestroyed) reader.flush()
+  }
+  // on a phone with Android ProseMirror takes a word that rests for a few seconds as done, and nothing else says so
+  const askAgain = () => {
+    readIfDone()
+    if (release && !view.isDestroyed) setTimer(askAgain, REST_MS)
+  }
+  reader.flush = (readSelection) => {
+    if (isOn() && view.composing) {
+      const line = release ? null : lineAround(view, reader.pendingRecords().at(-1)?.target)
+      if (!line) return
+      release = holdStill(view, line)
+      setTimer(askAgain, REST_MS)
+      return
+    }
+    if (!isOtherLine()) return flush(readSelection)
+    reader.pendingRecords().length = 0
+    write()
+    // without a word nothing drew the line yet
+    view.updateState(view.state)
+  }
+  return {
+    readIfDone,
+    end() {
+      isOtherLine()
+      reader.flush = flush
+    },
   }
 }
 
@@ -790,7 +879,13 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   /** Told after each change of the text. */
   const onChange = new Set<() => void>()
 
-  const readAtOnce = readWordsWhenDone(view, () => on)
+  /** The word that an input method puts together, as far as it is. */
+  let word = ''
+  const words = readWordsWhenDone(view, () => on, () => {
+    const { doc, selection: { from, to } } = view.state
+    // the keyboard of a phone often gives a word back as it was
+    if (word !== doc.textBetween(from, to)) act({ type: 'type', from, to, text: word })
+  }, setTimer)
   const current = (): readonly Draft[] => (editor.isDestroyed ? (left ??= draftsOf(view.state).filter(isUnderway)) : draftsOf(view.state))
   const setDrafts = (drafts: Draft[], caret: number | null = null) => {
     if (removed) return
@@ -814,7 +909,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     if (sendTimer !== null) clearTimer(sendTimer)
     for (const h of sentTimers.values()) clearTimer(h)
     sentTimers.clear()
-    readAtOnce()
+    words.end()
     if (!editor.isDestroyed) editor.unregisterPlugin(suggestRemoteKey)
   }
   const patch = (key: string, change: Partial<Draft> | null) => {
@@ -1043,6 +1138,16 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     discard: (key: string) => patch(key, null),
   }
 
+  // The keyboard of a phone writes a word anew that stands in the text, also for one Backspace: the word is struck, and what
+  // the keyboard writes behind it is taken when it is done. A word that takes the place of marked text finds it struck too, and
+  // stands in front of it until then: were it still marked, a caret of a colleague in the line, drawn meanwhile, marked it again.
+  const wordEvents = beforeWord((v, isChange) => {
+    const { from, to } = v.state.selection
+    if (!on || from === to) return
+    act({ type: 'backspace', from, to })
+    if (!isChange) v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, from)))
+  })
+
   const plugin = new Plugin<RemoteState>({
     key: suggestRemoteKey,
     state: {
@@ -1153,12 +1258,19 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
           }, BLUR_MS)
           return false
         },
-        // The keyboard of a phone writes a word anew that stands in the text, also for one Backspace: the word is struck, and what
-        // the keyboard writes behind it is taken when it is done
-        compositionupdate: beforeWord((v, isChange) => {
-          const { from, to } = v.state.selection
-          if (on && isChange && from < to) act({ type: 'backspace', from, to })
-        }).compositionupdate!,
+        compositionstart(v, event) {
+          words.readIfDone()
+          return wordEvents.compositionstart!.call(this, v, event)
+        },
+        compositionupdate(v, event) {
+          words.readIfDone()
+          word = event.data
+          return wordEvents.compositionupdate!.call(this, v, event)
+        },
+        compositionend(_view, event) {
+          word = event.data
+          return false
+        },
         cut: (v) => {
           const { from, to } = v.state.selection
           // the browser copies first; the deletion it then asks for is refused above and drafted here
