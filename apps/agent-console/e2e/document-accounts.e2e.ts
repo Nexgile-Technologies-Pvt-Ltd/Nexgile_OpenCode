@@ -67,6 +67,8 @@ test('an account in each system is connected and tested on its page, and a knowl
   await card(page, 'SharePoint').check()
   await expect(page).toHaveURL(/system=sharepoint$/)
   await expect(steps(page)).toHaveCount(4)
+  // nobody has reported a real account yet
+  await expect(main(page)).toContainText('Tried with a made-up service')
   await expect(steps(page).nth(0)).toContainText('upload the public part of a certificate')
   await expect(steps(page).nth(1)).toContainText('of SharePoint Sites.Selected')
   // what is missing is said at each field, and the keyboard goes to the first one

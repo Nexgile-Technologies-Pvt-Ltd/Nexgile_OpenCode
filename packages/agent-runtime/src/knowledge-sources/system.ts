@@ -74,6 +74,8 @@ class SystemReading {
   private lost = 0
   /** How many of them there were when the system was asked last whether it is there. */
   private lostBefore = 0
+  /** Files that got no answer since the system has given its last one. When it turns out to be away, nothing is wrong with them, and they are read after the rest. */
+  private unanswered: string[] = []
   private readonly giver: FileGiver
 
   constructor(private readonly parts: SystemParts, private readonly work: Work) {
@@ -121,16 +123,16 @@ class SystemReading {
     const said = this.system?.problem()?.code ?? null
     if (error instanceof ConnectorError) {
       switch (error.code) {
-        case 'throttled': return new Rest('busy', null, waitOf(error.retryAfter, this.parts.clock.now()), [])
-        case 'unavailable': return new Rest('no_answer', said, null, [])
+        case 'throttled': return new Rest('busy', null, waitOf(error.retryAfter, this.parts.clock.now()), this.unanswered)
+        case 'unavailable': return new Rest('no_answer', said, null, this.unanswered)
         case 'unauthorized': return new GivenUp('refused', said)
         case 'place_gone': case 'not_found': return new GivenUp('place_gone', null)
         case 'marker_expired': return error
         default: return new GivenUp('refused', error.code)
       }
     }
-    if (error instanceof BusyProblem) return new Rest('busy', null, waitOf(error.retryAfter, this.parts.clock.now()), [])
-    if (error instanceof ConnectionProblem) return PASSING.has(error.code) ? new Rest('no_answer', error.code, null, []) : new GivenUp(error.code === 'places_closed' ? 'connection' : 'refused', error.code)
+    if (error instanceof BusyProblem) return new Rest('busy', null, waitOf(error.retryAfter, this.parts.clock.now()), this.unanswered)
+    if (error instanceof ConnectionProblem) return PASSING.has(error.code) ? new Rest('no_answer', error.code, null, this.unanswered) : new GivenUp(error.code === 'places_closed' ? 'connection' : 'refused', error.code)
     return error
   }
 
@@ -154,6 +156,7 @@ class SystemReading {
     this.lostBefore = this.lost
     try {
       await this.system.places.choose(this.settings.place, { signal: AbortSignal.any([this.work.signal, AbortSignal.timeout(READ_WITHIN_MS)]) })
+      this.unanswered = []
       return true
     } catch {
       this.work.signal.throwIfAborted()
@@ -348,21 +351,23 @@ class SystemReading {
     if (!isIn) throw new Taken()
   }
 
-  private async fileOf(reader: SourceReader, { there, brought }: FileToRead, signal: AbortSignal): Promise<ReadOfFile> {
+  private async fileOf(reader: SourceReader, { address, there, brought }: FileToRead, signal: AbortSignal): Promise<ReadOfFile> {
     let got: { bytes: Uint8Array | null; version: string | null; type: string; changedOn: Date | null }
     try {
       const { body, version, modifiedAt, contentType } = await reader.read(itemOf(there), { signal: AbortSignal.any([signal, AbortSignal.timeout(READ_WITHIN_MS)]) })
       got = { bytes: await bytesOf(body, MOST_OF_A_FILE), version: version === undefined ? there.version : version, type: contentType ?? there.type, changedOn: modifiedAt ?? (there.at === null ? null : new Date(there.at)) }
       this.lost = 0
+      this.unanswered = []
     } catch (error) {
       signal.throwIfAborted()
       if (error instanceof ConnectorError && isOfTheFile(error)) return { said: error.code === 'not_found' ? 'gone' : 'other', why: error.code }
       // one file can be broken there while all the others are fine
       if (error instanceof ConnectorError ? error.code === 'unavailable' : !(error instanceof ConnectionProblem)) {
         this.lost++
+        this.unanswered.push(address)
         if (await this.isOfTheFiles()) return { said: 'broken', why: error instanceof ConnectorError ? 'status' : 'connection' }
       }
-      throw error instanceof ConnectorError || error instanceof ConnectionProblem ? this.problemOf(error) : new Rest('no_answer', 'connection', null, [])
+      throw error instanceof ConnectorError || error instanceof ConnectionProblem ? this.problemOf(error) : new Rest('no_answer', 'connection', null, this.unanswered)
     }
     const { bytes, version, type } = got
     if (bytes === null) return { said: 'other', why: 'too_large' }
