@@ -314,7 +314,7 @@ describe('detailOf (SGN-8)', () => {
     const payload = { kind: 'set', you: 'deputy', personName: 'Kim', deputyName: 'Dana', actorName: 'Olivia', from: '2027-01-05', until: '2027-01-25' }
     expect(said('specs.deputy.changed', payload)).toEqual({ key: 'web.notifications.email.specs.deputy.deputy.set.subject', values: { name: 'Kim', from: 'Jan 5, 2027', until: 'Jan 25, 2027' } })
     for (const you of ['deputy', 'person'] as const) {
-      for (const kind of ['set', 'changed', 'ended']) {
+      for (const kind of ['set', 'changed', 'ended', 'left']) {
         const detail = said('specs.deputy.changed', { ...payload, you, kind })!
         expect(detail.values.name).toBe(you === 'deputy' ? 'Kim' : 'Dana')
         expect(Object.hasOwn(en, detail.key)).toBe(true)

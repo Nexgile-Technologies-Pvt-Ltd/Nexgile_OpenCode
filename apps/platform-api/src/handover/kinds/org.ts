@@ -3,10 +3,12 @@ import type { OrgTx } from '@nexgile/db'
 import type { HandoverRefusal } from '@nexgile/platform-client'
 import { updateAutomation } from '../../automations/service.ts'
 import { readAutomation, saveAutomation } from '../../automations/store.ts'
+import { ApiError } from '../../http/errors.ts'
 import { patchedPolicy, policyOf } from '../../specs/approval-policy.ts'
 import { updateApprovalTemplate } from '../../specs/approval-templates.ts'
+import { changeDeputy, setDeputy, type DeputiesContext } from '../../specs/deputies/service.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
-import { columnKind, NONE, textArray, totalOf, unowned, type OwnedKind, type Thing } from '../kind.ts'
+import { canLookAfter, columnKind, NONE, textArray, totalOf, unowned, type HandoverEnv, type OwnedKind, type Thing } from '../kind.ts'
 import { placesIn, placesOf, withPlaces } from '../places.ts'
 import { tried } from './specs.ts'
 
@@ -49,6 +51,74 @@ const automation: OwnedKind = (() => {
     },
   }
 })()
+
+// ── whom they stand in for (SGN-8) ──────────────────────────────────────────
+
+/** What is left of a deputy's time once the row went with its deputy (`handover_things.detail`). */
+interface StandIn {
+  personId: string
+  from: string
+  until: string
+  timeZone: string
+  projectIds: string[] | null
+}
+
+/**
+ * A person who is away has nobody again when their deputy leaves, and does not see it. The row goes at that moment (`endDeputiesOfLeaver`),
+ * since the right must not come back with an invitation; its days and projects stay here until the last day, or until somebody else
+ * stands in on them.
+ */
+const deputy: OwnedKind = {
+  kind: 'deputy',
+  covers: ['person_deputies.deputy_user_id'],
+  needs: 'member',
+  nobody: false,
+  async owned(tx, { userId, scope, limit }) {
+    if (scope.projectId) return { things: [], total: 0 }
+    return totalOf(
+      await tx.named('handover.owned')<Thing & { total: number }>`
+        select d.id::text as id, null::text as "projectId", (select left(u.display_name, 200) from users u where u.id = d.user_id) as title, d.ends_on::text as ref,
+          jsonb_build_object('personId', d.user_id, 'from', d.starts_on, 'until', d.ends_on, 'timeZone', d.time_zone, 'projectIds', to_jsonb(d.project_ids)) as detail, count(*) over ()::int as total
+        from person_deputies d join memberships away on away.org_id = d.org_id and away.user_id = d.user_id
+        where d.org_id = ${tx.orgId} and d.deputy_user_id = ${userId}::uuid and d.ends_at > now() order by d.starts_at, d.id limit ${limit}`,
+    )
+  },
+  async left(tx, rows) {
+    const known = rows.filter((r) => r.detail)
+    if (known.length === 0) return []
+    return tx.named('handover.left')<Thing>`
+      select l.id, null::text as "projectId", (select left(u.display_name, 200) from users u where u.id = l.person) as title, l.until::text as ref, l.detail
+      from (select x.id, x.detail::jsonb as detail, (x.detail::jsonb->>'personId')::uuid as person, (x.detail::jsonb->>'from')::date as first, (x.detail::jsonb->>'until')::date as until,
+          ((x.detail::jsonb->>'until')::date + 1)::timestamp at time zone (x.detail::jsonb->>'timeZone') as ends_at,
+          case jsonb_typeof(x.detail::jsonb->'projectIds') when 'array' then array(select jsonb_array_elements_text(x.detail::jsonb->'projectIds')::uuid) end as projects
+        from unnest(${textArray(known.map((r) => r.objectId))}::text[], ${textArray(known.map((r) => JSON.stringify(r.detail)))}::text[]) as x (id, detail)) l
+      where l.ends_at > now() and ${canLookAfter(tx, tx.fragment`l.person`)} and not exists (
+        select 1 from person_deputies d where d.org_id = ${tx.orgId} and d.user_id = l.person and d.ends_on >= l.until
+          and (d.project_ids is null or d.project_ids @> l.projects) and ${canLookAfter(tx, tx.fragment`d.deputy_user_id`)})
+      order by l.until, l.id`
+  },
+  /** The new deputy has the rest of the days, in the same projects. Whoever is away, and both deputies, hear of it as of every change. */
+  async give(tx, env, g) {
+    const stayed = new Map<string, HandoverRefusal>()
+    const c = deputiesOf(env)
+    // it is there while they are a member, and until then after their account is deleted
+    const there = await tx.named('handover.stands_in')<{ id: string }>`select id::text as id from person_deputies where org_id = ${tx.orgId} and id = any(${uuidArray(g.things.map((t) => t.id))}::uuid[])`
+    const rows = new Set(there.map((r) => r.id))
+    for (const t of g.things) {
+      // only an owner or admin of the organisation gives these on (`scope`), as they may set a deputy for everybody
+      const { personId, from, until, timeZone, projectIds } = t.detail as unknown as StandIn
+      const give = () => (rows.has(t.id) ? changeDeputy(tx, c, g.actor, 'admin', t.id, { deputyUserId: g.to! }) : setDeputy(tx, c, g.actor, 'admin', { userId: personId, deputyUserId: g.to!, from, until, timeZone, projectIds }))
+      try {
+        await give()
+      } catch (err) {
+        if (!(err instanceof ApiError)) throw err
+        stayed.set(t.id, err.code === 'deputy_role_missing' ? 'role_too_low' : 'refused')
+      }
+    }
+    return stayed
+  },
+}
+const deputiesOf = ({ approvals, now }: HandoverEnv): DeputiesContext => ({ audit: approvals.events.audit, notifier: approvals.notifier!, now })
 
 // ── approval templates that name them ───────────────────────────────────────
 
@@ -201,4 +271,4 @@ const workspace: OwnedKind = (() => {
   }
 })()
 
-export const ORG_KINDS: readonly OwnedKind[] = [automation, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]
+export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]

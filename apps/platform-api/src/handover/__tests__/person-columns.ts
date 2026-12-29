@@ -526,7 +526,6 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'org_group_members.user_id',
     'org_guests.user_id',
     'org_unit_people.user_id',
-    'person_deputies.deputy_user_id',
     'person_deputies.user_id',
     'spec_document_shares.user_id',
     'spec_project_area_members.user_id',

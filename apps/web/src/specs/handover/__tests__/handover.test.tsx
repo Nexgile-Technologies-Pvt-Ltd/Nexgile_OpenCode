@@ -104,6 +104,13 @@ describe('the list', () => {
     for (const words of [en('specs.handover.noTitle'), 'OP-3 Thing 2 · BIL', '<img src=x>', en('specs.handover.askedAlready', { name: 'Alex Stone' })]) expect(text).toContain(words)
   })
 
+  test('whom somebody stands in for while they are away is named with the last day', () => {
+    const text = textOf(form({ groups: [group('deputy', 1, { nobody: false, items: [thing(1, { title: 'Nia Example', ref: '2027-01-23', project: null })] })] }))
+    expect(text).toContain('1 absence they stand in for')
+    expect(text).toContain('Nia Example · until Jan 23, 2027')
+    expect(text).not.toContain('2027-01-23')
+  })
+
   test('a person that is missing is said at the field, and the fields rest while the request runs', () => {
     expect(form()).not.toContain('role="alert"')
     const html = form({ missing: 'all', busy: true })

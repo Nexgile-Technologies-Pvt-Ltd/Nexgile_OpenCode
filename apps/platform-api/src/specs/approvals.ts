@@ -148,7 +148,8 @@ import { API_CALLERS_FLAG } from './api-callers/store.ts'
 import { approvedContracts, contractsForApproval, lockContracts } from './contracts/approval.ts'
 import type { ContractsEnv } from './contracts/compare.ts'
 import { deciderName } from './decider-names.ts'
-import { deputiesAt, deputiesOf, deputiesToTell, forgetDeputiesOf, standsInFor, type DeputiesAt } from './deputies/store.ts'
+import { endDeputiesOfLeaver } from './deputies/service.ts'
+import { deputiesAt, deputiesOf, deputiesToTell, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
 import { isLookedAt, keepWith, requireLookedAt } from './impact/approval.ts'
@@ -2282,7 +2283,7 @@ export function startApprovals(env: ApprovalsEnv): () => void {
     await withdrawStaleApprovals(tx, eventsOf(e.audit), { userId: e.userId }, e.at)
     await forgetApprover(tx, e.userId)
     await forgetPersonInTemplates(tx, e.userId)
-    await forgetDeputiesOf(tx, e.userId)
+    await endDeputiesOfLeaver(tx, env.notifier, e)
   })
   // an organisation admin demoted, or an owner: their effective role on projects without a role of their own drops
   const offRoleChanged = registerOnMemberRoleChanged('specs.approvals', async (tx, e) => {

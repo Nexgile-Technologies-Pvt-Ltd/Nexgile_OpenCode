@@ -248,9 +248,11 @@ const DEPUTY_KEYS: Readonly<Record<string, string>> = {
   'deputy.set': 'web.notifications.email.specs.deputy.deputy.set.subject',
   'deputy.changed': 'web.notifications.email.specs.deputy.deputy.changed.subject',
   'deputy.ended': 'web.notifications.email.specs.deputy.deputy.ended.subject',
+  'deputy.left': 'web.notifications.email.specs.deputy.deputy.left.subject',
   'person.set': 'web.notifications.email.specs.deputy.person.set.subject',
   'person.changed': 'web.notifications.email.specs.deputy.person.changed.subject',
   'person.ended': 'web.notifications.email.specs.deputy.person.ended.subject',
+  'person.left': 'web.notifications.email.specs.deputy.person.left.subject',
 }
 
 /**

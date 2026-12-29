@@ -9,6 +9,8 @@
  *   answer names the others.
  * - Each action writes one audit row about the person, and tells the deputy, and the person when somebody else did it.
  * - Rows whose last day is over decide nothing; the next change in the organisation removes them.
+ * - When one of the two leaves the organisation it ends at once: the other is told, and the audit log says so. That somebody else shall
+ *   stand in is one of the things that are passed on (SGN-9, `handover/kinds/org.ts`).
  */
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -24,6 +26,7 @@ import {
 } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { auditActorOf, type MemberRemoved } from '../../modules/orgs/hooks.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { everyRuleOf, policyOf, requireOrgMembers } from '../approval-policy.ts'
 import { deputyNeeds } from '../approver-rules.ts'
@@ -326,6 +329,45 @@ export async function endDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChang
   await tx.named('specs.deputies.delete')`delete from person_deputies where id = ${id} and org_id = ${tx.orgId}`
   await record(tx, c, actor, 'ended', row)
   await tell(tx, c, actor.userId, 'ended', row)
+}
+
+/**
+ * One of the two leaves the organisation: it ends at once, in that transaction. A right to act for somebody does not come back by itself
+ * with an invitation, so the row goes. The other one is told, for whoever is away does not see that nobody stands in any more.
+ */
+export async function endDeputiesOfLeaver(tx: OrgTx, notifier: SpecsNotifier | undefined, e: MemberRemoved): Promise<void> {
+  const rows = await tx.named('specs.deputies.of_leaver')<Row & { endsAt: Date }>`
+    select ${COLUMNS(tx)}, d.ends_at as "endsAt" from person_deputies d
+    where d.org_id = ${tx.orgId} and (d.user_id = ${e.userId} or d.deputy_user_id = ${e.userId}) order by d.id for no key update`
+  if (rows.length === 0) return
+  await tx.named('specs.deputies.left')`delete from person_deputies where org_id = ${tx.orgId} and (user_id = ${e.userId} or deputy_user_id = ${e.userId})`
+  for (const row of rows) {
+    if (row.endsAt <= e.at) continue
+    await e.audit.record(
+      {
+        action: 'member.deputy_ended',
+        orgId: tx.orgId,
+        actor: auditActorOf(e),
+        target: { type: 'user', id: row.userId },
+        outcome: 'success',
+        details: { deputy_user_id: row.deputyUserId, from: row.from, until: row.until, projects: row.projectIds?.length ?? null },
+        requestId: e.actor.requestId,
+        ip: e.actor.ip,
+        userAgent: e.actor.userAgent,
+      },
+      tx,
+    )
+    const you = row.userId === e.userId ? 'deputy' : 'person'
+    await notifier?.notify(tx, {
+      type: 'specs.deputy.changed',
+      orgId: tx.orgId,
+      recipients: [you === 'deputy' ? row.deputyUserId : row.userId],
+      // the organisation does not read the account of somebody who left any more
+      payload: { kind: 'left', you, personName: you === 'deputy' ? e.name : row.personName, deputyName: you === 'person' ? e.name : row.deputyName, actorName: null, from: row.from, until: row.until },
+      actorId: e.actor.userId,
+      dedupeKey: `deputy:${row.id}:left`,
+    })
+  }
 }
 
 /** The row, held; 404 for one the caller has nothing to do with, 403 for one they may only see. */

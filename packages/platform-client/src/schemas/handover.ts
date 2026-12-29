@@ -42,6 +42,8 @@ export const HANDOVER_KINDS = [
   'assumption',
   'approval_step',
   'review_request',
+  /** Whom they stand in for while that person is away (SGN-8). `ref` is its last day. */
+  'deputy',
   'demand',
   'term',
   'theme',

@@ -895,7 +895,7 @@ export const AUDIT_ACTIONS = {
   'member.deputy_ended': {
     targetType: 'user',
     details: DeputyDetails,
-    description: 'A deputy of the member was ended before the last day (SGN-8): by the member, the deputy, or an owner or admin.',
+    description: 'A deputy of the member was ended before the last day (SGN-8): by the member, the deputy, or an owner or admin, or because one of the two left the organisation.',
     sample: { deputy_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: '2027-01-05', until: '2027-01-23', projects: null },
   },
   'member.handover_answered': {

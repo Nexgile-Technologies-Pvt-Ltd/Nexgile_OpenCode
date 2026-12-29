@@ -93,9 +93,9 @@ const StandsInFor = { standsInFor: Display.nullable().optional() }
 export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60), ...StandsInFor })
 /** What a deputy did for the recipient in a phase (SGN-8): the phase's document, the step (empty: a phase without steps), and who. */
 export const DoneForYouPayload = SpecsDocumentPayload.extend({ act: z.enum(['approved', 'sent_back', 'reopened']), actorName: Display.nullable(), stepName: z.string().max(60) })
-/** A deputy (SGN-8): what became of it, who the recipient is in it, everybody's name, and its first and last day. */
+/** A deputy (SGN-8): what became of it (`left`: the other one left the organisation), who the recipient is in it, everybody's name, and its first and last day. */
 export const DeputyPayload = z.strictObject({
-  kind: z.enum(['set', 'changed', 'ended']),
+  kind: z.enum(['set', 'changed', 'ended', 'left']),
   you: z.enum(['deputy', 'person']),
   personName: Display.nullable(),
   deputyName: Display.nullable(),

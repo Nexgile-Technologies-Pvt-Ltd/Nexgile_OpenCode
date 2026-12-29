@@ -218,7 +218,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('guest.access_ending', { ...SAMPLE_PAYLOADS['guest.access_ending'], guestName: null, days: 1 }, ctx)
   one('member.access_ending', { ...SAMPLE_PAYLOADS['member.access_ending'], memberName: null, days: 1 }, ctx)
   // SGN-8: what became of a deputy, to either of the two; and why a deputy hears of a request
-  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
+  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended', 'left'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
   // #1308: a version of a library skill, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     one('skills.version.waits', { ...SAMPLE_PAYLOADS['skills.version.waits'], actorName: null }, { ...ctx, detail })

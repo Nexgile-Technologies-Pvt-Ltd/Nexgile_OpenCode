@@ -28,7 +28,7 @@ import { stepsFor, type DeletionStepContext } from '../../privacy/deletion-job.t
 import { readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { registerHandoverJobs, startHandover } from '../index.ts'
 import { HANDOVER_LEFT_JOB } from '../service.ts'
-import { aSpec, aVersion, aWorkItem, everything, followsTicket, type Everything } from './world.ts'
+import { aDeputy, aSpec, aVersion, aWorkItem, everything, followsTicket, type Everything } from './world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -176,6 +176,7 @@ async function stillNaming(userId: string, all: Everything): Promise<string[]> {
   await look('standard', sql`select owner_id::text from design_standards where id = any(${ids('standard')}::uuid[])`)
   await look('standard_rule', sql`select owner_id::text from design_standard_rules where id = any(${ids('standard_rule')}::uuid[])`)
   await look('studio_test_set', sql`select owner_id::text from studio_test_sets where id = any(${ids('studio_test_set')}::uuid[])`)
+  await look('deputy', sql`select deputy_user_id::text from person_deputies where id = any(${ids('deputy')}::uuid[])`)
   await look('workspace', sql`select owner_user_id::text from workspaces where id = any(${ids('workspace')}::uuid[])`)
   return found
 }
@@ -196,7 +197,7 @@ describe('the list', () => {
     expect(things.groups.find((g) => g.kind === 'parity_check')!.items[0]!.title).toBeNull()
     // the same for a project's Admin, in their project alone
     const inProject = HandoverThings.parse((await call(P.pat, 'GET', projectHand(project.id, kim.userId))).body)
-    const elsewhere: HandoverKind[] = ['project', 'approval_template', 'standard', 'standard_rule', 'studio_test_set', 'connection', 'workspace']
+    const elsewhere: HandoverKind[] = ['project', 'approval_template', 'standard', 'standard_rule', 'studio_test_set', 'connection', 'workspace', 'deputy']
     expect(countsOf(inProject)).toEqual({ ...Object.fromEntries(Object.entries(expected(all)).filter(([k]) => !elsewhere.includes(k as HandoverKind))), term: 1, knowledge_file: 1 })
   })
 
@@ -247,7 +248,7 @@ describe('the list', () => {
   test('what is of an archived project is nobody\'s work', async () => {
     const { kim, project } = await kimWithEverything()
     await w.t.admin`update spec_projects set archived_at = now() where id = ${project.id}`
-    expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ project: 1, term: 1, knowledge_file: 1, approval_template: 1, standard: 1, standard_rule: 1, studio_test_set: 1, connection: 3, workspace: 1 })
+    expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ project: 1, term: 1, knowledge_file: 1, approval_template: 1, standard: 1, standard_rule: 1, studio_test_set: 1, connection: 3, workspace: 1, deputy: 1 })
   })
 })
 
@@ -442,7 +443,7 @@ describe('passing on', () => {
     // no role on the project
     const eve = await reasons(P.eve)
     expect(eve).toMatchObject({ spec: '1 no_role', work_item: '2 no_role', approval_step: '2 no_role', automation: '1 no_role', term: '1 no_role', connection: '3 not_org_admin', studio_test_set: '1 not_org_admin', workspace: '1 still_member' })
-    expect(Object.keys(eve).sort()).toEqual(HANDOVER_KINDS.filter((k) => !['project', 'approval_template', 'standard', 'standard_rule'].includes(k)).sort())
+    expect(Object.keys(eve).sort()).toEqual(HANDOVER_KINDS.filter((k) => !['project', 'approval_template', 'standard', 'standard_rule', 'deputy'].includes(k)).sort())
     // Viewer there, and view-only in the organisation
     const reader = await newMember('rita', 'viewer')
     const kim2 = await kimWithEverything()
@@ -494,7 +495,7 @@ describe('passing on', () => {
   test('to nobody: what can be without somebody waits on the home page, the rest stays with them', async () => {
     const { kim, project, all } = await kimWithEverything()
     const done = await pass(P.owner, orgHand(kim.userId), { groups: everyKindTo(null) })
-    const needs: HandoverKind[] = ['project', 'approval_step', 'review_request', 'automation', 'approval_template', 'workspace']
+    const needs: HandoverKind[] = ['project', 'approval_step', 'review_request', 'automation', 'deputy', 'approval_template', 'workspace']
     expect(done.stayed.map((s) => [s.kind, s.reason])).toEqual(HANDOVER_KINDS.filter((k) => needs.includes(k)).map((k) => [k, 'needs_somebody']))
     expect(done.nobody).toBe(sizeOf(all) - sizeOf(all, needs))
     expect((await stillNaming(kim.userId, all)).sort()).toEqual([...needs].filter((k) => k !== 'project').sort())
@@ -616,7 +617,7 @@ describe('a yes first', () => {
 })
 
 /** What waits in a project after everything in it was left: everything but what is of the organisation. */
-const orgWide = new Set<HandoverKind>(['approval_template', 'standard', 'standard_rule', 'studio_test_set', 'connection', 'workspace'])
+const orgWide = new Set<HandoverKind>(['approval_template', 'standard', 'standard_rule', 'studio_test_set', 'connection', 'workspace', 'deputy'])
 const ownProject: HandoverKind = 'project'
 const ofProject = HANDOVER_KINDS.filter((k) => !orgWide.has(k) && k !== ownProject)
 const inProject = (all: Everything) => sizeOf(all, ofProject) - 2 // one of the two terms and of the two files is the organisation's
@@ -995,6 +996,62 @@ describe('somebody leaves', () => {
     expect((await pass(P.owner, orgHand(kim.userId), { left: true, groups: [{ kind: 'project', to: P.dana.userId }] })).passed).toBe(1)
     expect(await roles()).toEqual([])
     expect(await column(w.t.admin`select user_id::text from spec_project_members where project_id = ${alone.id}`)).toEqual([P.dana.userId])
+  })
+
+  test('who stood in for somebody away: that one hears of it at once, and somebody else has the rest of the days', async () => {
+    const [kim, nia, vera] = [await newMember('kim'), await newMember('nia'), await newMember('vera', 'viewer')]
+    const project = await aProject([[kim, 'editor'], [nia, 'editor'], [P.dana, 'editor'], [vera, 'viewer']])
+    const row = await aDeputy(w.t.admin, { orgId: A, away: nia.userId, deputy: kim.userId, days: [-2, 9], projectIds: [project.id] })
+    const standsIn = async (who: Person) => w.t.admin`select user_id::text as away, starts_on::text as from, ends_on::text as until, project_ids::text[] as projects from person_deputies where org_id = ${A} and deputy_user_id = ${who.userId}` as Promise<any[]>
+    const [was] = await standsIn(kim)
+    expect((await call(P.admin, 'DELETE', `${org}/${A}/members/${kim.userId}`)).status).toBe(204)
+    expect(await standsIn(kim)).toEqual([])
+    const told = async (who: Person) => (await notices(who, 'specs.deputy.changed')).map((n) => n.payload)
+    expect(await told(nia)).toEqual([{ kind: 'left', you: 'person', personName: 'Nia Example', deputyName: 'Kim Example', actorName: null, from: was.from, until: was.until }])
+    expect((await audited('member.deputy_ended', kim.userId)).map((r) => [r.actorId, r.details])).toEqual([[P.admin.userId, { deputy_user_id: kim.userId, from: was.from, until: was.until, projects: 1 }]])
+
+    // the organisation's owners read whom, and until when; it is of no project
+    const things = await thingsOf(P.owner, kim.userId)
+    expect(things.groups).toEqual([{ kind: 'deputy', count: 1, nobody: true, items: [{ id: row, title: 'Nia Example', ref: was.until, project: null, asked: null }] }])
+    expect(await people_(P.dana, projectHand(project.id))).toEqual([])
+    // it needs somebody who can do there what Nia can, and is not Nia
+    const giveTo = (to: Person | null) => pass(P.owner, orgHand(kim.userId), { groups: [{ kind: 'deputy', to: to?.userId ?? null }] })
+    const none = { passed: 0, asked: 0, nobody: 0, more: false, removed: false }
+    expect(await giveTo(vera)).toEqual({ ...none, stayed: [{ kind: 'deputy', count: 1, reason: 'role_too_low', project: null }] })
+    expect(await giveTo(nia)).toEqual({ ...none, stayed: [{ kind: 'deputy', count: 1, reason: 'refused', project: null }] })
+    expect(await giveTo(P.dana)).toEqual({ ...none, passed: 1, stayed: [] })
+    expect((await standsIn(P.dana)).filter((d) => d.away === nia.userId)).toEqual([was])
+    expect((await told(nia)).slice(1)).toEqual([expect.objectContaining({ kind: 'set', you: 'person', deputyName: 'Dana Example', from: was.from, until: was.until })])
+    expect(refusal(await call(P.owner, 'GET', orgHand(kim.userId)))).toEqual([404, 'not_found'])
+  })
+
+  test('who stood in waits no more when somebody else does on those days, the days are over, or who was away left too; back again gives no right', async () => {
+    const leaves = async (days?: readonly [number, number]) => {
+      const [kim, nia] = [await newMember('kim'), await newMember('nia')]
+      await aDeputy(w.t.admin, { orgId: A, away: nia.userId, deputy: kim.userId, days })
+      expect((await call(P.admin, 'DELETE', `${org}/${A}/members/${kim.userId}`)).status).toBe(204)
+      expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ deputy: 1 })
+      return { kim, nia, waits: async () => (await call(P.owner, 'GET', orgHand(kim.userId))).body.groups?.length ?? 0 }
+    }
+    const covered = await leaves([0, 5])
+    await aDeputy(w.t.admin, { orgId: A, away: covered.nia.userId, deputy: P.dana.userId, days: [0, 4] })
+    expect(await covered.waits()).toBe(1) // the last day has nobody
+    await aDeputy(w.t.admin, { orgId: A, away: covered.nia.userId, deputy: P.pat.userId, days: [0, 7] })
+    expect(await covered.waits()).toBe(0)
+
+    const over = await leaves()
+    await w.t.admin`update handover_things set detail = detail || '{"until": "2026-01-02"}' where org_id = ${A} and from_user_id = ${over.kim.userId}`
+    expect(await over.waits()).toBe(0)
+
+    const both = await leaves()
+    expect((await call(P.admin, 'DELETE', `${org}/${A}/members/${both.nia.userId}`)).status).toBe(204)
+    expect(await both.waits()).toBe(0)
+
+    const back = await leaves()
+    await addMember(w, A, back.kim, 'editor')
+    expect(await column(w.t.admin`select count(*)::int from person_deputies where org_id = ${A} and ${back.kim.userId}::uuid in (user_id, deputy_user_id)`)).toEqual([0])
+    expect((await thingsOf(P.owner, back.kim.userId, '?left=true')).groups.map((g) => [g.kind, g.count])).toEqual([['deputy', 1]])
+    expect((await pass(P.owner, orgHand(back.kim.userId), { left: true, groups: [{ kind: 'deputy', to: P.dana.userId }] })).passed).toBe(1)
   })
 
   test('what was closed or taken since waits no more, and its row goes with the next action', async () => {

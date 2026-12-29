@@ -102,6 +102,7 @@ export const KIND_KEYS: Readonly<Record<HandoverKind, string>> = {
   assumption: 'specs.handover.kinds.assumption',
   approval_step: 'specs.handover.kinds.approvalStep',
   review_request: 'specs.handover.kinds.reviewRequest',
+  deputy: 'specs.handover.kinds.deputy',
   demand: 'specs.handover.kinds.demand',
   term: 'specs.handover.kinds.term',
   knowledge_file: 'specs.handover.kinds.knowledgeFile',
