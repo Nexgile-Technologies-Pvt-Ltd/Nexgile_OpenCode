@@ -17,4 +17,4 @@ expect:
   result: talk
   output:
     - not is_missing(${output.left}) and decimal(${output.left}) == -35
-    - not is_missing(${output.hint}) and ${output.hint} == 'Less than 100 euros stay free each month.'
+    - "not is_missing(${output.hint}) and ${output.hint} == 'Too little stays free each month: -35.00 euros.'"

@@ -1,5 +1,6 @@
 id: text-is-right
 title: Is the text right?
+description: How long a text may be stands twice, in the condition of a row and in its words for the agent that writes. Change both.
 input:
   type: object
   properties:

@@ -4,7 +4,7 @@ description: No row fits, so the output for all other cases is given.
 rule: usual-price
 made_from:
   entry: rule:usual-price
-  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
+  digest: sha256:f80a8579bc25a208d4bf1df8f8fb43bc1de1b883556c104fff39a00e56369515
   test: sha256:311d0d8bcf41939722916ae891e3965b6edc704c4f47d58318d043b2183745d7
 at: 2026-01-15T12:00:00Z
 input: { kind: work, each: "80.00", sum: "30.00" }

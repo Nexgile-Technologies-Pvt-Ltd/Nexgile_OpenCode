@@ -274,7 +274,7 @@ async function endOf(room: Room, runId: string, before: ReadonlyMap<string, Json
 async function askJudge(result: TestResult, questions: readonly string[] = [], shown: RunFacts['shown'], judge: Judge | undefined, labels: readonly string[], signal: AbortSignal, about = ''): Promise<void> {
   for (const question of questions) {
     try {
-      if (!judge) throw new CannotTest('no_judge', 'No model is set up for judgements.')
+      if (!judge) throw new CannotTest('no_judge', 'No model is set up for judgements: the settings name none with the role "judge".')
       const { yes, reason, costUsd } = await judge.ask({ question, ...shown, labels }, signal)
       result.costUsd = sum([result.costUsd, costUsd])
       if (!yes) result.failures.push({ check: 'judge', forbidden: false, step: null, message: `${about}${question} No: ${reason}` })

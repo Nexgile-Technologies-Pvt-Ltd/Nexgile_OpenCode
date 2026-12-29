@@ -4,10 +4,10 @@ description: "The row \"few-stars\" decides. stars: one step below 0."
 rule: who-looks
 made_from:
   entry: rule:who-looks
-  digest: sha256:c8e51956c643fd8109d188f045d3269722d3e069a20c6439264ea9f20e1eeb6c
-  test: sha256:08c856a69847c5f5995d05f0451520dc70522ce08213c63f341368ddaad9d5bb
+  digest: sha256:b6ce085927f937fd8a088d54b57ab60b917376ee9a17fcaabd4f4fe21f570e4a
+  test: sha256:6e467c9521d0650bcab136b4248058ceddb04ebafaebea4cb0869a2586223c32
 at: 2026-01-15T12:00:00Z
 input: { stars: -1, hurt: false, lawyer: false, about: goods, bad: something else }
 expect:
   state: done
-  output: ["${output.way} == 'person'", "${output.why} == 'It has 3 stars or fewer.'"]
+  output: ["${output.way} == 'person'", "${output.why} == 'It has few stars: -1.'"]

@@ -4,7 +4,7 @@ description: "No row fits, so the output for all other cases is given. each: exa
 rule: usual-price
 made_from:
   entry: rule:usual-price
-  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
+  digest: sha256:f80a8579bc25a208d4bf1df8f8fb43bc1de1b883556c104fff39a00e56369515
   test: sha256:683935fa80fa1dc56a9254c870e30b947c704f6051653e0f18406c80396d8c3c
 at: 2026-01-15T12:00:00Z
 input: { kind: work, each: "160.00", sum: "30.00" }

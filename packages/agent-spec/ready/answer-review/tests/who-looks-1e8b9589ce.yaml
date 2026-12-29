@@ -4,7 +4,7 @@ description: The row "something-bad" decides.
 rule: who-looks
 made_from:
   entry: rule:who-looks
-  digest: sha256:c8e51956c643fd8109d188f045d3269722d3e069a20c6439264ea9f20e1eeb6c
+  digest: sha256:b6ce085927f937fd8a088d54b57ab60b917376ee9a17fcaabd4f4fe21f570e4a
   test: sha256:cf872ab8fa4dde328d8733d2ba7dc766dbfb769baaee2751b40545a1dd6cf487
 at: 2026-01-15T12:00:00Z
 input: { stars: 13, hurt: false, lawyer: false, about: goods, bad: something else }

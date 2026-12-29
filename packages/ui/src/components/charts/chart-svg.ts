@@ -87,12 +87,15 @@ function truncate(text: string, maxChars: number): string {
 
 /**
  * Which labels of the x axis are drawn: every one, or each `atLeast`-th so that they do not overlap. Where the room
- * cuts labels to the same text (six dates all read "2026-1…"), only as many are drawn as fit whole.
+ * cuts labels to the same text (six dates all read "2026-1…") or in the middle of a number ("Dec 1…" for December 10), only as many are drawn as fit whole.
+ * `maxChars`: the room of one label in characters. With many of them it is less than one.
  */
 export function labelStep(labels: readonly string[], maxChars: number, atLeast: number): number {
   const drawn = labels.filter((_, i) => i % atLeast === 0)
-  const alike = new Set(drawn.map(label => truncate(label, maxChars * atLeast))).size < new Set(drawn).size
-  if (!alike) return atLeast
+  const room = Math.floor(maxChars * atLeast)
+  const alike = new Set(drawn.map(label => truncate(label, room))).size < new Set(drawn).size
+  const cutsNumber = drawn.some(label => label.length > room && /^\d\d$/.test(label.slice(room - 2, room)))
+  if (!alike && !cutsNumber) return atLeast
   const longest = Math.max(...labels.map(label => label.length))
   return Math.max(atLeast, Math.min(labels.length, Math.ceil((longest + 1) / maxChars)))
 }
@@ -207,10 +210,10 @@ function renderCartesian(spec: ChartSpec, style: ChartStyle, colors: string[], h
     }
   } else {
     xOf = i => plotX + slot * (i + 0.5)
-    const maxLabelChars = Math.max(3, Math.floor(slot / (fs * 0.55)))
-    const every = labelStep(spec.labels, maxLabelChars, Math.max(1, Math.ceil((fs * 0.55 * 4) / Math.max(1, slot))))
+    const room = Math.max(0.01, slot) / (fs * 0.55)
+    const every = labelStep(spec.labels, room, Math.max(1, Math.ceil(4 / room)))
     spec.labels.forEach((label, i) => {
-      if (i % every === 0) parts.push(textEl(style, xOf(i), top + plotH + fs * 1.3, truncate(label, maxLabelChars * every), ' text-anchor="middle"'))
+      if (i % every === 0) parts.push(textEl(style, xOf(i), top + plotH + fs * 1.3, truncate(label, Math.max(3, Math.floor(room * every))), ' text-anchor="middle"'))
     })
   }
 

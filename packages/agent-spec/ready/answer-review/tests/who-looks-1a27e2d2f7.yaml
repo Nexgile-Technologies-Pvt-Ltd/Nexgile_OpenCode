@@ -4,7 +4,7 @@ description: The row "says-nothing" decides.
 rule: who-looks
 made_from:
   entry: rule:who-looks
-  digest: sha256:c8e51956c643fd8109d188f045d3269722d3e069a20c6439264ea9f20e1eeb6c
+  digest: sha256:b6ce085927f937fd8a088d54b57ab60b917376ee9a17fcaabd4f4fe21f570e4a
   test: sha256:6b041fcbf2a872b05e2f98d084fcd28878aef4c4c456a125e53329649924c46c
 at: 2026-01-15T12:00:00Z
 input: { stars: 13, hurt: false, lawyer: false, about: nothing, bad: none }

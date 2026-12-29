@@ -4,7 +4,7 @@ description: The row "odd-lines" decides. This is the first day on which the rul
 rule: who-decides
 made_from:
   entry: rule:who-decides
-  digest: sha256:9d7605d1b10c14c815c38e19efccbef5da1cce78a75cbacf54366c2af4d861bd
+  digest: sha256:781a6725b29b51970864b86e305386575be9b417e1d751d837e1d9b518da7520
   test: sha256:78b563353843d6d3c39b76ac3d9590b712edc8ffa2bc6ec5a57e35bbc83378ec
 at: 2026-01-01T12:00:00Z
 input:

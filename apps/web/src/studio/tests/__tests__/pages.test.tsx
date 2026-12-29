@@ -36,7 +36,7 @@ const shared = { client, params, hrefOf: (to: object) => `/tests?${JSON.stringif
 const fields = fieldsOf(REFUND_MODEL, { kind: 'rule', id: 'refund-allowed' })
 
 describe('all tests of a project', () => {
-  const show = (more: Partial<StudioTests> = {}, mayEdit = true) => whole(html(<Overview {...shared} tests={tests(more)} mayEdit={mayEdit} hasQuality={false} classSteps={0} onChanged={() => {}} onReload={async () => {}} />))
+  const show = (more: Partial<StudioTests> = {}, mayEdit = true) => whole(html(<Overview {...shared} checkHref={(entry) => `/map?entry=${entry.replace(':', '/')}`} tests={tests(more)} mayEdit={mayEdit} hasQuality={false} classSteps={0} onChanged={() => {}} onReload={async () => {}} />))
 
   test('the sets with what they test, who answers, and how many cases pass', () => {
     const text = words(show())
@@ -61,6 +61,24 @@ describe('all tests of a project', () => {
     expect(show(waiting)).toContain('data-make-tests')
     expect(show(waiting, false)).not.toMatch(/data-make-tests|data-new-set/)
     expect(show()).not.toContain('data-make-tests')
+  })
+  test('nobody is offered to make the tests of what is not approved yet: the page says what comes first, and leads there', () => {
+    const old = [{ entry: 'rule:who-does-it', title: 'Who does it?', tests: 3, why: 'not_approved' as const }]
+    const only = { package: { byHand: 0, made: 9, old, without: [], unreadable: 0 } }
+    for (const mayEdit of [true, false]) {
+      const page = show(only, mayEdit)
+      expect(page).not.toContain('data-make-tests')
+      expect(words(page)).toContain('has to be approved first')
+      expect(page).toContain('href="/map?entry=rule/who-does-it"')
+      expect(page).toContain('aria-label="Check it: Who does it?"')
+    }
+    // beside others that can be made, the button is there, and only what waits has the link
+    for (const more of [{ old: [...old, { entry: 'rule:b', title: 'B', tests: 1, why: 'changed' as const }], without: [] }, { old, without: [{ entry: 'rule:d', title: 'D' }] }]) {
+      const page = show({ package: { ...only.package, ...more } })
+      expect(page).toContain('data-make-tests')
+      expect(page).not.toContain('data-approve-first')
+      expect(page.match(/data-check-first/g)).toHaveLength(1)
+    }
   })
   test('what no test touches is named by title, and who sees no locked cases is told so', () => {
     const untouched = {

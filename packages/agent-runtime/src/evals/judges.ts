@@ -90,7 +90,7 @@ class RunToJudge {
       problem: { code, message: `"${how.title}" was not judged: ${message}` },
       note: null,
     })
-    if (!judge) return none('no_judge', 'No model is set up for judgements.')
+    if (!judge) return none('no_judge', 'No model is set up for judgements: the settings name none with the role "judge".')
     if (how.needsKnown && known === null) return none('bad_test', 'It compares with the answer that is known to be right, and the test has none. Write it into "known".')
     const unread = look && this.fileWithoutText(look.shown)
     if (unread) return none('judge_cannot_read', `The answer is the file "${unread}", and nobody can read its text.`)

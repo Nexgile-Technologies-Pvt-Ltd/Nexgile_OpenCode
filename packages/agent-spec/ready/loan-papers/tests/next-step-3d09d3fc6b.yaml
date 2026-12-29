@@ -4,12 +4,12 @@ description: "The row \"large-and-tight\" decides. amount: exactly 50000.00."
 rule: next-step
 made_from:
   entry: rule:next-step
-  digest: sha256:779ef7eaf7711928a7ebba2ca3a18aa92a14c48074f152bf63c1a692b1ebec53
-  test: sha256:abdb6bbf5c12a82434a076721493c858e4dafe417116702c423d4564df5e2540
+  digest: sha256:c86e04d2dbf6eb964fcf7721a60aee913c38b3edffbfdbb193d9a9209aedb402
+  test: sha256:438eca7c20cf9a9345122419d5be54c555f79850345de197b8c1f88add57651b
 at: 2026-01-15T12:00:00Z
 input: { amount: "50000.00", left: "50.00" }
 expect:
   state: done
   output:
     - ${output.who} == 'head'
-    - ${output.hint} == 'It is a large loan, and less than 100 euros stay free each month.'
+    - "${output.hint} == 'It is a large loan, and too little stays free each month: 50.00 euros.'"

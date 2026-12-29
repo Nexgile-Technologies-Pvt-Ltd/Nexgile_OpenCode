@@ -4,10 +4,10 @@ description: "The row \"dear-small-things\" decides. sum: one step above 60.00."
 rule: usual-price
 made_from:
   entry: rule:usual-price
-  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
-  test: sha256:b00429aecc8645f23642ffaa99b25dc75bcf6b5846cf5d8d2cbe382f7a3bd307
+  digest: sha256:f80a8579bc25a208d4bf1df8f8fb43bc1de1b883556c104fff39a00e56369515
+  test: sha256:c5ca4241b5b107e52102e1efcb61756a372f56824dbff4ebd44292156d7b0446
 at: 2026-01-15T12:00:00Z
 input: { kind: other, each: "80.00", sum: "60.01" }
 expect:
   state: done
-  output: ["${output.fits} == false", "${output.why} == 'Small things cost more than 60 euros.'"]
+  output: ["${output.fits} == false", "${output.why} == 'Small things cost too much: 60.01 euros.'"]

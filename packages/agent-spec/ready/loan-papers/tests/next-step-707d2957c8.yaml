@@ -4,12 +4,12 @@ description: "The row \"tight\" decides. amount: one step below 50000.00."
 rule: next-step
 made_from:
   entry: rule:next-step
-  digest: sha256:779ef7eaf7711928a7ebba2ca3a18aa92a14c48074f152bf63c1a692b1ebec53
-  test: sha256:d233e3ba11aa04e670c1b1dd3ac4a86288b454ef3aaa7a9b9e950501aed47a41
+  digest: sha256:c86e04d2dbf6eb964fcf7721a60aee913c38b3edffbfdbb193d9a9209aedb402
+  test: sha256:ae76726a5125d63093fb027a0e662bde7424bab2421f3d95155ba4fd4130dc48
 at: 2026-01-15T12:00:00Z
 input: { amount: "49999.99", left: "50.00" }
 expect:
   state: done
   output:
     - ${output.who} == 'adviser'
-    - ${output.hint} == 'Less than 100 euros stay free each month.'
+    - "${output.hint} == 'Too little stays free each month: 50.00 euros.'"

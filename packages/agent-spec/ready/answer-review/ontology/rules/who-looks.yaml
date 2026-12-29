@@ -20,7 +20,7 @@ table:
   rows:
     - { id: hurt, when: { hurt: true }, then: { way: head, why: Somebody was hurt or could have been. } }
     - { id: lawyer, when: { lawyer: true }, then: { way: head, why: The review speaks of a lawyer or of the police. } }
-    - { id: few-stars, when: { stars: { at_most: 3 } }, then: { way: person, why: It has 3 stars or fewer. } }
+    - { id: few-stars, when: { stars: { at_most: 3 } }, then: { way: person, why: "It has few stars: ${input.stars}." } }
     - { id: something-bad, when: { bad: { expr: "${input.bad} != 'none'" } }, then: { way: person, why: Something was not good. } }
     - { id: says-nothing, when: { about: nothing }, then: { way: no-answer, why: It says nothing that we could answer. } }
   otherwise: { way: at-once, why: It is a good review. }

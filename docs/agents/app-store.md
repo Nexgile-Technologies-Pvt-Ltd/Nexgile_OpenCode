@@ -2,6 +2,8 @@
 
 Few companies want to begin with an empty page. The app store has whole projects that work: a flow, agents, rules, limits, approvals and tests.
 Take one, and it is yours. You change what is different in your company, and [test it again](tests.md).
+Some of the tests ask a [model that judges](models.md), so the area that runs them needs one with the role `judge`. The page of a project says how many
+of its tests do.
 
 There are two kinds:
 

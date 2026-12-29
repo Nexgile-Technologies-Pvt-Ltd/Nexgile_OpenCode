@@ -4,7 +4,7 @@ description: The rule does not hold yet, so it decides nothing.
 rule: who-does-it
 made_from:
   entry: rule:who-does-it
-  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
+  digest: sha256:cd730f6eeca0c964b173749093f4befbab8236eb7ec3dcab25ed4a4abb752f36
   test: sha256:d6a004f50af548b6bd0798aec078663875e0f52319ddaeb182b101279328e663
 at: 2025-12-31T12:00:00Z
 input: { sure: "yes", danger: true, again: 13 }

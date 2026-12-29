@@ -3,8 +3,8 @@
  * what the agents write, and how long the model thinks, are in it. Without a last time, a Runtime works it out from the words
  * (`packages/agent-runtime/src/evals/judging-cost.ts`).
  */
-import type { AgentPackage, PackageTest } from '../schema/index.ts'
-import { judgementsOf, judgeOf, type ModelJudge } from './resolve.ts'
+import { type AgentPackage, type PackageTest, saidInTest } from '../schema/index.ts'
+import { JUDGE_ROLE, judgementsOf, judgeOf, type ModelJudge } from './resolve.ts'
 
 /** A judge that asks a model, and how many answers it gets when each of the tests runs once. */
 export interface PlannedJudge {
@@ -28,6 +28,17 @@ export function plannedJudges(pkg: AgentPackage, tests: readonly PackageTest[] =
 
 /** The roles of the models that judge in these tests. A judge that is a program asks none. */
 export const judgingRoles = (pkg: AgentPackage, tests?: readonly PackageTest[]): string[] => [...new Set(plannedJudges(pkg, tests).map(({ judge }) => judge.role))].sort()
+
+/** A question for a model that stands in the test itself, about the end or about one answer of a conversation. */
+const asksItself = (test: PackageTest): boolean => [test.expect, ...saidInTest(test).map(({ answer }) => answer)].some((expected) => (expected?.judge?.length ?? 0) > 0)
+
+/** How many tests cannot run without a model that judges, and the roles that this model has in the settings. */
+export function testsThatAsk(pkg: AgentPackage): { tests: number; roles: string[] } {
+  const all = Object.values(pkg.tests)
+  const byJudge = new Set(plannedJudges(pkg, all).flatMap(({ tests }) => tests))
+  const own = all.filter(asksItself)
+  return { tests: new Set([...byJudge, ...own.map(({ id }) => id)]).size, roles: [...new Set([...judgingRoles(pkg, all), ...(own.length > 0 ? [JUDGE_ROLE] : [])])].sort() }
+}
 
 /** What one judge is going to cost. `each`: one answer, or null when nobody knows. */
 export interface ExpectedJudge {

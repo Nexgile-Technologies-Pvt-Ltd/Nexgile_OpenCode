@@ -4,12 +4,12 @@ description: The row "comes-back" decides.
 rule: who-does-it
 made_from:
   entry: rule:who-does-it
-  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
-  test: sha256:73674dd8feff083fe50e6fcb7fcb29c5f0a8fec882804f4de586b689041652ef
+  digest: sha256:cd730f6eeca0c964b173749093f4befbab8236eb7ec3dcab25ed4a4abb752f36
+  test: sha256:f6ac2d6328c71413c90c421b2ebeeeadc0367b92d31099eac0c291ebfd8e52a2
 at: 2026-01-15T12:00:00Z
 input: { sure: "yes", danger: false, again: 13 }
 expect:
   state: done
   output:
     - ${output.who} == 'mechanic'
-    - ${output.why} == 'It came back three times in a week. So there is another reason behind it.'
+    - ${output.why} == 'It came back 13 times in a week. So there is another reason behind it.'

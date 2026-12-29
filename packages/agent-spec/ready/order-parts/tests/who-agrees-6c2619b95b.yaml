@@ -4,7 +4,7 @@ description: No row fits, so the output for all other cases is given.
 rule: who-agrees
 made_from:
   entry: rule:who-agrees
-  digest: sha256:38da65ceb9644850c3fb91a5b5e73556714ffc6845010d97767e9f60cd1a9b23
+  digest: sha256:db8d7a2e93a76ab2d742188ed68dcf1ba8161dac76e08166f9fa77b73ebf19c3
   test: sha256:7429f77cc437c719a05d6ae04bbfd61eb65bf24902cfe5cc5cde02a6bf9263e6
 at: 2026-01-15T12:00:00Z
 input: { count: 10, sum: "1000.00", late: "" }

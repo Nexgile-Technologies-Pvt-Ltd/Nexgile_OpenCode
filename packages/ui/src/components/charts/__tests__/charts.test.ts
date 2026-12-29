@@ -38,12 +38,40 @@ describe('the labels of the x axis', () => {
     return [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]!).filter(text => /[a-z-]/i.test(text))
   }
 
+  it('never lie on one another, whatever the width and the number of days', () => {
+    const wrong: string[] = []
+    for (const width of [240, 278, 320, 390, 640, 1100]) {
+      for (const count of [2, 7, 12, 30, 60, 90, 366]) {
+        for (const say of [(day: Date) => day.toISOString().slice(0, 10), (day: Date) => day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })]) {
+          const labels = Array.from({ length: count }, (_, at) => say(new Date(Date.UTC(2026, 10, 30 + at))))
+          const { svg } = renderChartSvg(parseChartSpec({ kind: 'stacked-bar', labels, series: [{ name: 'acme', values: labels.map(() => 1) }] }), { x: 0, y: 0, w: width, h: 220 }, STYLE)
+          const drawn = [...svg.matchAll(/<text x="([\d.]+)"[^>]*text-anchor="middle"[^>]*>([^<]*)</g)].map(([, x, text]) => ({ x: Number(x), text: text! })).filter(({ text }) => /2026|2027|…/.test(text))
+          if (drawn.length === 0) wrong.push(`${width} ${count}: no label`)
+          // a letter is a little over half as wide as it is high
+          for (const [at, { x, text }] of drawn.entries()) if (at > 0 && x - drawn[at - 1]!.x < ((text.length + drawn[at - 1]!.text.length) / 2) * STYLE.fontSize * 0.5) wrong.push(`${width} ${count}: ${drawn[at - 1]!.text} | ${text}`)
+        }
+      }
+    }
+    expect(wrong).toEqual([])
+  })
   it('in a narrow chart, are fewer whole dates and not six times "2026-1…"', () => {
     expect(drawn(days, 900)).toEqual(days)
     const narrow = drawn(days, 400)
     expect(narrow.length).toBeGreaterThan(1)
     expect(narrow.length).toBeLessThan(days.length)
     for (const label of narrow) expect(days).toContain(label)
+  })
+
+  it('are never cut in the middle of a number, which would say another day', () => {
+    const dates = Array.from({ length: 12 }, (_, at) => `Dec ${at + 5}, 2026`)
+    const wrong: string[] = []
+    for (let width = 200; width < 1200; width += 7) {
+      for (const label of drawn(dates, width).filter(text => text.startsWith('Dec'))) {
+        const said = label.replace('…', '')
+        if (!dates.some(one => one.startsWith(said) && !(/\d$/.test(said) && /^\d/.test(one.slice(said.length))))) wrong.push(`${width}: ${label}`)
+      }
+    }
+    expect(wrong).toEqual([])
   })
 
   it('stay cut where they can still be told apart', () => {

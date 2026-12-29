@@ -4,7 +4,7 @@ description: The rule does not hold yet, so it decides nothing.
 rule: next-step
 made_from:
   entry: rule:next-step
-  digest: sha256:779ef7eaf7711928a7ebba2ca3a18aa92a14c48074f152bf63c1a692b1ebec53
+  digest: sha256:c86e04d2dbf6eb964fcf7721a60aee913c38b3edffbfdbb193d9a9209aedb402
   test: sha256:896978ea4bc0b413d87cff29ede9d688bcfd219e83820ebc14d6f11061572a7d
 at: 2025-12-31T12:00:00Z
 input: { amount: "25000.00", left: "50.00" }

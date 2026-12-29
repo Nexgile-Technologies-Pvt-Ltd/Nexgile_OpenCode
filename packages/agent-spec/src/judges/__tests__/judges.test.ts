@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
 import { JudgeSchema, JudgedSchema, PACKAGE_LIMITS as L, rangeOfScale, readPart, READY_JUDGES, type AgentPackage, type JudgeScale, type PackageJudge, type PackageTest } from '../../schema/index.ts'
-import { judgedAlike, judgementsOf, judgeNeedsKnown, judgeOf, judgeText, middleOf, READY, readyJudge, sayResult, type ModelJudge } from '../index.ts'
+import { judgedAlike, judgementsOf, judgeNeedsKnown, judgeOf, judgeText, middleOf, READY, readyJudge, sayResult, testsThatAsk, type ModelJudge } from '../index.ts'
 
 const LEVELS: JudgeScale = { levels: ['bad', 'fair', 'good'] }
 const judge = (more: Partial<PackageJudge>): PackageJudge => ({ id: 'one', title: 'One', question: 'Is it good?', scale: 'yes_no', ...more })
@@ -138,5 +138,19 @@ describe('results', () => {
   test('a result in words', () => {
     expect([sayResult('yes_no', 1), sayResult('yes_no', 0), sayResult('percent', 92), sayResult(LEVELS, 2), sayResult({ points: ['a', 'b'] }, 0)]).toEqual(['yes', 'no', '92 %', '2 of 3', '0 of 2'])
     expect(judgeText(LEVELS)).toEqual(['1: bad', '2: fair', '3: good'])
+  })
+})
+
+describe('which tests cannot run without a model that judges', () => {
+  const asks = (tests: Array<Partial<PackageTest>>, judges: PackageJudge[] = []) =>
+    testsThatAsk({ ...fixture('smallest'), judges: Object.fromEntries(judges.map((one) => [one.id, one])), tests: Object.fromEntries(tests.map((one, at) => [`t-${at}`, { id: `t-${at}`, title: 'One', agent: 'a', input: {}, expect: {}, ...one }])) } as AgentPackage)
+  test('a question in the test, one about an answer of a conversation, and a judge of the package by its own role', () => {
+    expect(asks([{}, { expect: { result: 'done' } }])).toEqual({ tests: 0, roles: [] })
+    expect(asks([{ expect: { judge: ['Is it polite?'] } }, { expect: { judge: [] } }, {}])).toEqual({ tests: 1, roles: ['judge'] })
+    expect(asks([{ talk: ['Hello', { says: 'How long?', answer: { judge: ['Does it name days?'] } }] }, { talk: ['Hello', { says: 'Thanks', answer: { has: ['welcome'] } }] }])).toEqual({ tests: 1, roles: ['judge'] })
+    expect(asks([{ expect: { judges: [{ judge: 'one' }], judge: ['Is it polite?'] } }, { expect: { judges: [{ judge: 'one' }] } }], [judge({ model: 'strict' })])).toEqual({ tests: 2, roles: ['judge', 'strict'] })
+  })
+  test('a judge that is a program asks nobody', () => {
+    expect(asks([{ expect: { judges: [{ judge: 'words' }] } }], [{ id: 'words', title: 'Words', check: { kind: 'has', words: ['Hello'] } as never }])).toEqual({ tests: 0, roles: [] })
   })
 })

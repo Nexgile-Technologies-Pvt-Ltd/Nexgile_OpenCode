@@ -4,12 +4,12 @@ description: The row "tight" decides. This is the first day on which the rule ho
 rule: next-step
 made_from:
   entry: rule:next-step
-  digest: sha256:779ef7eaf7711928a7ebba2ca3a18aa92a14c48074f152bf63c1a692b1ebec53
-  test: sha256:ab9126de65f7f320f74a51e96320b5bbbfeab084ad1cac7869206a248707d1a3
+  digest: sha256:c86e04d2dbf6eb964fcf7721a60aee913c38b3edffbfdbb193d9a9209aedb402
+  test: sha256:69e59faaf1cf8a90e09a53cfe760c235fd267e7156825132cde788065fa30c54
 at: 2026-01-01T12:00:00Z
 input: { amount: "25000.00", left: "50.00" }
 expect:
   state: done
   output:
     - ${output.who} == 'adviser'
-    - ${output.hint} == 'Less than 100 euros stay free each month.'
+    - "${output.hint} == 'Too little stays free each month: 50.00 euros.'"

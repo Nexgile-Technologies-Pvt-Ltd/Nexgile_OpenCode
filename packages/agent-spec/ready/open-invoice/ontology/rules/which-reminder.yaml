@@ -25,16 +25,16 @@ table:
     - id: promised
       when: { promised: { expr: "${input.promised} > ${input.today}" } }
       then: { way: wait, tone: friendly, why: The customer has said until when they pay. }
-    - { id: all-sent, when: { sent: { at_least: 3 } }, then: { way: person, tone: friendly, why: All three reminders went out. } }
+    - { id: all-sent, when: { sent: { at_least: 3 } }, then: { way: person, tone: friendly, why: All reminders went out. } }
     - id: third
       when: { sent: 2, due: { expr: "days_between(${input.due}, ${input.today}) >= 35" } }
-      then: { way: write, tone: last, why: It is open for 35 days or more. }
+      then: { way: write, tone: last, why: "It should have been paid on ${input.due}, and ${input.sent} reminders went out." }
     - id: second
       when: { sent: 1, due: { expr: "days_between(${input.due}, ${input.today}) >= 21" } }
-      then: { way: write, tone: clear, why: It is open for 21 days or more. }
+      then: { way: write, tone: clear, why: "It should have been paid on ${input.due}, and a reminder went out." }
     - id: first
       when: { sent: 0, due: { expr: "days_between(${input.due}, ${input.today}) >= 7" } }
-      then: { way: write, tone: friendly, why: It is open for 7 days or more. }
+      then: { way: write, tone: friendly, why: "It should have been paid on ${input.due}." }
   otherwise: { way: wait, tone: friendly, why: It is too early. }
 state: approved
 source:

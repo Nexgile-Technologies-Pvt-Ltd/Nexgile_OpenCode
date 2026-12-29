@@ -7,4 +7,4 @@ input:
   news: []
 answers:
   - { step: ask-buyer, by: "role:buyer", value: { decision: "yes" }, after: 2h }
-expect: { result: order, output: ["decimal(${output.sum}) == 5160", "${output.why} == 'It is more than 2000 euros.'"] }
+expect: { result: order, output: ["decimal(${output.sum}) == 5160", "${output.why} == 'It is a large order.'"] }

@@ -20,7 +20,7 @@ table:
     - { id: not-known, when: { sure: "no" }, then: { who: mechanic, why: No text of ours explains it. } }
     - id: comes-back
       when: { again: { at_least: 3 } }
-      then: { who: mechanic, why: It came back three times in a week. So there is another reason behind it. }
+      then: { who: mechanic, why: "It came back ${input.again} times in a week. So there is another reason behind it." }
     - { id: perhaps, when: { sure: maybe }, then: { who: mechanic, why: It is not clear yet. } }
   otherwise: { who: operator, why: The manual says how an operator repairs it. }
 state: approved

@@ -38,10 +38,10 @@ table:
       then: { decision: manager, why: There are not enough days left. }
     - id: long
       when: { days: { more: 14 } }
-      then: { decision: manager, why: It is longer than two weeks. }
+      then: { decision: manager, why: "It is a long leave: ${input.days} days." }
     - id: soon
       when: { ahead: { less: 7 } }
-      then: { decision: manager, why: It begins in less than a week. }
+      then: { decision: manager, why: "It begins soon. Days until then: ${input.ahead}." }
   otherwise: { decision: "yes", why: "There are enough days left, and it is early enough." }
 state: approved
 source: { kind: document, ref: handbook.pdf, place: page 12, quote: Up to two weeks need no yes when they are asked for a week before and enough days are left. }

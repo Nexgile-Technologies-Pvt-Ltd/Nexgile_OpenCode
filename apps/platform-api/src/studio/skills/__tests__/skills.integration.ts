@@ -471,7 +471,7 @@ test('each step writes its audit row, without a word, a path or an address', asy
   for (const word of ['Refund', 'refund', 'days_late', 'robin', 'finance']) expect(JSON.stringify(rows.map(({ details }) => details))).not.toContain(word)
 })
 
-test('1,000 skills, a hundred of them in a project: the list is there in less than a second', async () => {
+test('1,000 skills, a hundred of them in a project: the list answers in less than 300 ms (p95)', async () => {
   const project = await s.leave()
   await s.w.t.admin`
     insert into studio_texts (id, org_id, name, version) select gen_random_uuid(), ${s.A}, 'skill-' || n, 1 from generate_series(1, 1000) n`
@@ -482,14 +482,17 @@ test('1,000 skills, a hundred of them in a project: the list is there in less th
     insert into studio_files (org_id, project_id, path, from_version, content, sha256, size_bytes)
     select ${s.A}, ${project}, 'skills/' || name || '/SKILL.md', 1, '---', encode(sha256(name::bytea), 'hex'), 3 from studio_texts where org_id = ${s.A} order by name limit 100`
   const took: number[] = []
-  for (let round = 0; round < 10; round++) {
+  for (let round = 0; round < 40; round++) {
     const began = performance.now()
     const answer = await s.w.call(s.c.members.A.viewer, 'GET', `${s.base}/skills`)
     took.push(performance.now() - began)
     const { skills } = StudioSkillList.parse(answer.body)
     expect([skills.length, skills.filter(({ projects }) => projects === 1).length]).toEqual([1000, 100])
   }
-  expect(took.sort((a, b) => a - b)[8]!).toBeLessThan(1000)
+  took.sort((a, b) => a - b)
+  const p95 = took[Math.floor(took.length * 0.95)]!
+  console.log(`1,000 skills, ${took.length} answers: median ${took[took.length >> 1]!.toFixed(0)} ms, p95 ${p95.toFixed(0)} ms`)
+  expect(p95).toBeLessThan(300)
   const full = await s.create()
   expect([full.status, errorOf(full).code]).toEqual([422, 'limit_reached'])
 })

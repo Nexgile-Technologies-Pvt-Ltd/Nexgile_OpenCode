@@ -21,10 +21,10 @@ table:
     - { id: made-up, when: { stands: false }, then: { verdict: lawyer, why: The quote does not stand in the contract like this. } }
     - { id: liability-limited, when: { point: liability, word: [limited, unlimited] }, then: { verdict: fine, why: The supplier is liable. } }
     - { id: liability-out, when: { point: liability }, then: { verdict: lawyer, why: "The supplier is liable for nothing, or the contract does not speak of it." } }
-    - { id: notice-long, when: { point: notice, number: { more: 3 } }, then: { verdict: talk, why: The notice is longer than three months. } }
+    - { id: notice-long, when: { point: notice, number: { more: 3 } }, then: { verdict: talk, why: "The notice is too long: ${input.number} months." } }
     - { id: notice-silent, when: { point: notice, word: silent }, then: { verdict: talk, why: Nobody knows how we can end it. } }
-    - { id: payment-short, when: { point: payment, word: stated, number: { less: 30 } }, then: { verdict: talk, why: We need at least 30 days to pay. } }
-    - { id: renewal-long, when: { point: renewal, word: automatic, number: { more: 12 } }, then: { verdict: talk, why: It goes on by itself for more than a year. } }
+    - { id: payment-short, when: { point: payment, word: stated, number: { less: 30 } }, then: { verdict: talk, why: "We have too little time to pay: ${input.number} days." } }
+    - { id: renewal-long, when: { point: renewal, word: automatic, number: { more: 12 } }, then: { verdict: talk, why: "It goes on by itself for too long: ${input.number} months." } }
     - { id: law-known, when: { point: law, word: [germany, austria, netherlands] }, then: { verdict: fine, why: We know this law. } }
     - { id: law-other, when: { point: law }, then: { verdict: lawyer, why: "It is the law of another country, or the contract names none." } }
   otherwise: { verdict: fine, why: It fits our rules. }

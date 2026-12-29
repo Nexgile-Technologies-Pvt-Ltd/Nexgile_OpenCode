@@ -4,12 +4,12 @@ description: "The row \"dear-hour\" decides. each: one step above 160.00."
 rule: usual-price
 made_from:
   entry: rule:usual-price
-  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
-  test: sha256:31908586b6b7752e7fc7e0b0164c057ca0995ce3c097483c79a42df6fea1d99f
+  digest: sha256:f80a8579bc25a208d4bf1df8f8fb43bc1de1b883556c104fff39a00e56369515
+  test: sha256:cd871404fed34f4c4cb57b2798b8120daaf25cbc58e234f236781c2516708c59
 at: 2026-01-15T12:00:00Z
 input: { kind: work, each: "160.01", sum: "30.00" }
 expect:
   state: done
   output:
     - ${output.fits} == false
-    - ${output.why} == 'An hour of work costs more than 160 euros.'
+    - "${output.why} == 'An hour of work costs too much: 160.01 euros.'"

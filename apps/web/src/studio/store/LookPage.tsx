@@ -10,12 +10,13 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { filesOfReady, isReadyId, summaryOf, whatToChange, type ReadyId, type ToChange } from '@nexgile/agent-spec/app-store'
 import { bytesOfWords, type PackageFiles, type PackageModel, type ReadResult } from '@nexgile/agent-spec/files'
+import { testsThatAsk } from '@nexgile/agent-spec/judges'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, roleAllows, type StudioComparison, type StudioMapKind, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
-import { formatDateTime, formatNumber } from '../../format'
+import { formatDateTime, formatList, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
 import { useFlagOffByDefault, useSetFlag } from '../../shell/flags'
@@ -146,6 +147,7 @@ export function Inside({ opened: { files, read }, wantedFile }: { opened: Opened
   const agents = Object.entries(model.agents)
   const documents = Object.entries(model.documents)
   const tests = Object.entries(model.tests)
+  const judged = useMemo(() => testsThatAsk(model as AgentPackage), [model])
   const entries = MAP_PARTS.flatMap(([part, kind]) => Object.entries(model[part] as Readonly<Record<string, Readonly<Record<string, unknown>>>>).map(([id, content]) => ({ id, kind, content })))
   const decoder = useMemo(() => new TextDecoder(), [])
   const text = (path: string) => decoder.decode(files.get(path))
@@ -179,6 +181,7 @@ export function Inside({ opened: { files, read }, wantedFile }: { opened: Opened
       {tests.length > 0 && (
         <Part name="tests" title={t('studio.store.part.tests')}>
           <p className="text-label-sm text-secondary">{t('studio.store.part.testsAbout')}</p>
+          {judged.tests > 0 && <p className="text-label-sm text-secondary" data-store-judged={judged.tests}>{t('studio.store.part.testsJudged', { count: judged.tests, number: formatNumber(judged.tests), roles: formatList(judged.roles) })}</p>}
           <Folds>{tests.map(([id, { title }]) => <Fold key={id} name={`test ${id}`} title={written(title)}>{() => <Raw label={title}>{text(`tests/${id}.yaml`)}</Raw>}</Fold>)}</Folds>
         </Part>
       )}

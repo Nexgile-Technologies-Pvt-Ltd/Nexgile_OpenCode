@@ -20,7 +20,7 @@ table:
     - id: too-late
       when: { late: { expr: "${input.late} != ''" } }
       then: { way: ask, why: "These parts run out before a delivery can be here: ${input.late}." }
-    - { id: large, when: { sum: { more: "2000.00" } }, then: { way: ask, why: It is more than 2000 euros. } }
+    - { id: large, when: { sum: { more: "2000.00" } }, then: { way: ask, why: It is a large order. } }
   otherwise: { way: order, why: It is a small order. }
 state: approved
 source: { kind: document, ref: documents/how-we-order-parts.md, place: Who agrees, quote: A buyer agrees to everything above 2000 euros. }

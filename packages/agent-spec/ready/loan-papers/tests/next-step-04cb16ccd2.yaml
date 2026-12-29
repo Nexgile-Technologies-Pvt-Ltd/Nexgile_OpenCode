@@ -4,7 +4,7 @@ description: "The row \"large\" decides. amount: exactly 50000.00."
 rule: next-step
 made_from:
   entry: rule:next-step
-  digest: sha256:779ef7eaf7711928a7ebba2ca3a18aa92a14c48074f152bf63c1a692b1ebec53
+  digest: sha256:c86e04d2dbf6eb964fcf7721a60aee913c38b3edffbfdbb193d9a9209aedb402
   test: sha256:0c630597f25116b9858a26a15e74cb5497f3ca258e311de64015acf1f9b5f338
 at: 2026-01-15T12:00:00Z
 input: { amount: "50000.00", left: "200.00" }

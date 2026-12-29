@@ -4,7 +4,7 @@ description: The rule does not hold yet, so it decides nothing.
 rule: usual-price
 made_from:
   entry: rule:usual-price
-  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
+  digest: sha256:f80a8579bc25a208d4bf1df8f8fb43bc1de1b883556c104fff39a00e56369515
   test: sha256:9bf19c888512ca528ce31ae680a80db17090381e88a8476842fe1ab1bc4cb748
 at: 2025-12-31T12:00:00Z
 input: { kind: work, each: "80.00", sum: "30.00" }

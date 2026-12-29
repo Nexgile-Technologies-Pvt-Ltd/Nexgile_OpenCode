@@ -1,6 +1,6 @@
 id: discount
 title: The discount
-description: Known customers get more. An offer of 10000 euros or more needs the yes of a person.
+description: Known customers get more. A large offer needs the yes of a person.
 input:
   type: object
   properties:
