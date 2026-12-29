@@ -2110,6 +2110,9 @@ The base tables:
 - `0563_views_with_many_filters.sql` (QAL, [../specs/work-items.md](../specs/work-items.md)) lets `query` and `layout` of
   `spec_saved_views` hold 64 KB instead of 16: 50 values for each filter, or 50 folded groups with long names, did not fit. Expand only:
   wider checks, added `not valid` and validated afterwards.
+- `0564_sources_of_suggestions.sql` (QAL, [../specs/design-docs.md](../specs/design-docs.md)) lets `source_ref` hold 256 KB in
+  `spec_suggestions` and 8 KB in `spec_comments`, `open_points` and `requirement_sources` instead of 2: a suggestion that follows 20 moved
+  files remembers the old and the new path of each. Expand only: wider checks, added `not valid` and validated afterwards.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
