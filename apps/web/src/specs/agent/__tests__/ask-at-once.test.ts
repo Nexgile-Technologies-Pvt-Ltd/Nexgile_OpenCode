@@ -21,11 +21,14 @@ const chat = (over: Partial<AgentChat>): AgentChat =>
 const skill = { id: ID(30), name: 'executive-summary', title: 'One-page summary', description: 'A skill', category: 'documents', source: SOURCE } as unknown as SkillSummary
 
 /** A project of its own per test: the stores are kept per project. `refuse`: the question is not taken. */
-function setUp({ chats = [], refuse = false }: { chats?: AgentChat[]; refuse?: boolean } = {}) {
+function setUp({ chats = [], refuse = false, isReady = true }: { chats?: AgentChat[]; refuse?: boolean; isReady?: boolean } = {}) {
   const projectId = ID(++last)
   const sent: Array<Record<string, unknown>> = []
+  const routes: string[] = []
   const client = {
     async call(route: string, input: { body?: Record<string, unknown>; params: { chatId?: string } }) {
+      routes.push(route)
+      if (route === 'specs.agentJobs.readiness') return { ready: isReady, reason: isReady ? null : 'no_default_connection', canFix: true, connection: null }
       if (route === 'specs.agentChats.list') return { items: chats, nextCursor: null }
       if (route === 'specs.skills.list') return { items: [skill] }
       if (route === 'specs.agentChats.create') return { chat: chat({ id: ID(60), title: '', streaming: false, messageCount: 0, context: (input.body?.context ?? null) as AgentChat['context'] }) }
@@ -39,7 +42,7 @@ function setUp({ chats = [], refuse = false }: { chats?: AgentChat[]; refuse?: b
     events: async () => new Response(new ReadableStream()),
   } as unknown as ChatClient
   const input: AskAtOnceInput = { orgId: ORG, projectId, request: REQUEST, source: null, context: { kind: 'document', documentId: DOC }, client }
-  return { input, sent, store: chatStoreFor(client, { orgId: ORG, projectId }) }
+  return { input, sent, routes, store: chatStoreFor(client, { orgId: ORG, projectId }) }
 }
 
 afterEach(() => {
@@ -53,6 +56,15 @@ describe('a press', () => {
     expect(await askAtOnce(input)).toBe('sent')
     expect(sent).toEqual([{ text: REQUEST, context: { kind: 'document', documentId: DOC } }])
     expect(store.snapshot()).toMatchObject({ chatId: ID(60), draft: '' })
+    expect(agentDrawerSnapshot().open).toBe(true)
+  })
+
+  test('without an AI connection leaves the request in the box, also where nobody read that yet: no empty chat is made for it', async () => {
+    const { input, sent, routes, store } = setUp({ isReady: false })
+    expect(await askAtOnce(input)).toBe('filled')
+    expect(routes).not.toContain('specs.agentChats.create')
+    expect(sent).toEqual([])
+    expect(store.snapshot()).toMatchObject({ chatId: null, draft: REQUEST })
     expect(agentDrawerSnapshot().open).toBe(true)
   })
 

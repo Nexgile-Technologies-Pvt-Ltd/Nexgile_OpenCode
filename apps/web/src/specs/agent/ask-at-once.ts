@@ -10,7 +10,7 @@ import type { AgentChat, AgentChatMessageContext } from '@nexgile/platform-clien
 import { platform } from '../../shell/platform'
 import { openChatWithSkill, watchDrawerClose, type DrawerCloseWatch } from '../tests/draft-with-agent'
 import { chatStoreFor, chatTitleOf, type ChatClient, type ChatState, type ChatStore } from './chat/store'
-import { agentMayStart } from './readiness'
+import { agentMayBeAsked } from './readiness'
 import { openForQuestion } from './setup-wanted'
 
 /** What a press came to: sent; the chat opened that is at it already; left in the box; or nothing (the drawer was closed first). */
@@ -69,7 +69,8 @@ async function askWith(input: AskAtOnceInput, watch: DrawerCloseWatch): Promise<
     if (store.snapshot().chatId !== atIt) await store.open(atIt)
     return 'goesOn'
   }
+  const mayAsk = agentMayBeAsked(client, orgId, projectId)
   if ((await openChatWithSkill({ client, orgId, projectId, request, source, watch, ...(from !== undefined ? { from } : {}) })) === 'closed') return 'closed'
-  if (!(await agentMayStart(client, orgId, projectId)) || watch.closed() || !holdsOnly(store.snapshot(), input)) return 'filled'
+  if (!(await mayAsk) || watch.closed() || !holdsOnly(store.snapshot(), input)) return 'filled'
   return (await store.send({ context })) ? 'sent' : 'filled'
 }

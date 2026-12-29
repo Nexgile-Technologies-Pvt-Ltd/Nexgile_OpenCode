@@ -511,13 +511,13 @@ test('"Draft from a requirement" is the question itself: on the one page whose t
   const project = await shop(team)
   const answered = page.locator('[data-chat-message="agent"][data-answer-status="done"]').filter({ visible: true })
   const only = await createSpec(team, project.id, { name: 'Pay later', type: 'feature', flow: 'design-first' })
-  // without an AI connection the question waits in the box
+  // without an AI connection the page opens and says what is missing; no empty chat is left behind
   await openShown(page, team, `${home(team)}/design`, mainWay(page))
   await mainWay(page).dblclick()
   await expect(page).toHaveURL(new RegExp(`/s/${only.slug}/design$`))
-  await expect(question(page)).toHaveValue(en('specs.firstSteps.ask.design', { title: only.title }))
-  await holds(() => page.locator('[data-chat-message]').count(), 0, 1_000)
-  await question(page).fill('')
+  await expect(page.locator('[data-agent-drawer] [data-agent-setup="no_default_connection"]')).toBeVisible()
+  const chats = async () => (await clientOf(team).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id } })).items.length
+  await holds(chats, 0, 1_000, 'chats of a question that was not sent')
   await connectModel(team, await scriptedModel(() => undefined, { reply: 'Here it is.' }))
   for (const view of ['', '?view=text']) {
     await openShown(page, team, `${home(team)}/design${view}`, mainWay(page))
