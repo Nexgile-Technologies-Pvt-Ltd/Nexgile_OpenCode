@@ -156,7 +156,7 @@ export function ReadyDialog({ files, company, wanted, hasWorkflow, first, proble
                 </li>
               ))
             : systems.map((app) => (
-                <li key={app.id} className="min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_3.5rem]">
+                <li key={app.id} className="min-w-0">
                   <button type="button" onClick={() => setSystem(app.id)} className={ROW} data-ready={app.id}>
                     <span className="min-w-0 flex-1 wrap-anywhere"><span className="block font-medium">{app.name}</span><span className="block text-secondary">{app.short.en}</span></span>
                     <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary rtl:rotate-180" />
