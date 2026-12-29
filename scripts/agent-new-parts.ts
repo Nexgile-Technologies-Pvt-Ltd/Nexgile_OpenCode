@@ -94,7 +94,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/check/names.ts`,
     what: 'The entry of the package that the step names, so that a wrong name is found; and whether a person can answer in it.',
     knows: compared,
-    nothing: { for: ['choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'remember'], because: 'they name no entry and ask nobody' },
+    nothing: { for: ['choose', 'parallel', 'each', 'repeat', 'data', 'remember'], because: 'they name no entry and ask nobody' },
   },
   {
     file: `${SPEC}/check/writes.ts`,
@@ -136,7 +136,7 @@ export const STEP_PLACES: readonly Place[] = [
     file: `${SPEC}/hints/names.ts`,
     what: 'Names that a hint offers for its fields, and whether a test can give an answer for the step.',
     knows: or(compared, inside('const PART_OF'), has((name) => `\\[(?:'[\\w-]+', )*${quoted(name)}(?:, '[\\w-]+')*\\]\\.includes\\(String\\(kind\\)\\)`)),
-    nothing: { for: ['choose', 'parallel', 'each', 'repeat', 'wait', 'data', 'script', 'write-file', 'code', 'classify', 'rank'], because: 'they name no entry, or name it in a field that has its hint for every kind' },
+    nothing: { for: ['choose', 'parallel', 'each', 'repeat', 'data', 'script', 'write-file', 'code', 'classify', 'rank'], because: 'they name no entry, or name it in a field that has its hint for every kind' },
   },
   {
     file: `${SPEC}/forms/names.ts`,
