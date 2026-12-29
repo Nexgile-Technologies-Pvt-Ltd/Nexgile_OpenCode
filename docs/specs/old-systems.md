@@ -97,7 +97,8 @@ who manages the project presses **Go on by itself…** and says what all steps t
   their text, the check of the rules that no run checked yet, and the comparison with the handbook. A comparison that is done goes on when there are rules
   that nobody looked for in the handbook yet: those that were written, or got new words, after it.
 - Together they never cost more than that amount, counted from that moment. Each gets what is left. A recovery run gets less by what one
-  more area may cost, because it may finish the area it is at when its budget is spent.
+  more area may cost, because it may finish the area it is at when its budget is spent. Of a small amount it gets half, and one area may cost no
+  more than the other half. With less than $0.50 left nothing starts.
 - They work as the person who allowed it, and only while that person still manages the project.
 - What a person stopped or paused stays so, and what failed waits for somebody to look at it.
 - A push brings new code: it is sorted as long as something is left.

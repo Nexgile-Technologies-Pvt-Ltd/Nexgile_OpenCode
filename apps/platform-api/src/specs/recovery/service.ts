@@ -293,12 +293,13 @@ const inState = (run: RunRow, action: RecoveryAction) => {
   if (!ACTIONS[action].includes(run.state)) throw refused('recovery_state', 'The run is not in a state for this.', { state: run.state })
 }
 
-export async function setBudget(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, budgetUsd: number): Promise<RunRow> {
+/** `areaMaxUsd`: what one of its areas may cost at most. A person never says one, so what they set takes away what was there. */
+export async function setBudget(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, budgetUsd: number, areaMaxUsd: number | null = null): Promise<RunRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'budget')
   if (budgetUsd < run.spentUsd) throw refused('recovery_budget_below_spent', 'The run has spent more than that already.', { spentUsd: run.spentUsd })
-  if (budgetUsd === run.budgetUsd) return run
-  const next: RunRow = { ...run, budgetUsd }
+  if (budgetUsd === run.budgetUsd && areaMaxUsd === run.areaMaxUsd) return run
+  const next: RunRow = { ...run, budgetUsd, areaMaxUsd }
   await writeRun(tx, next, new Date(ctx.now()))
   await said(tx, ctx, actor, run, 'budget', { budget_usd: budgetUsd })
   return next

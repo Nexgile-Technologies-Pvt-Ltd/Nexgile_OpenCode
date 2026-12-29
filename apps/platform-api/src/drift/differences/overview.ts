@@ -32,6 +32,9 @@ export const groupOf = (sides: readonly DifferencePlaceKind[]): DifferenceGroup 
 
 const shown = ({ id, kind, name, title, specSlug, specTitle }: z.input<typeof DifferenceDocument>): z.input<typeof DifferenceDocument> => ({ id, kind, name, title, specSlug, specTitle })
 const iso = (d: Date) => new Date(d).toISOString()
+/** The words of a place in a line of the list: those of a rule are a whole sentence and more, which the difference itself has. */
+const HEADING_CHARS = 200
+const inShort = (words: string | null) => (words === null || words.length <= HEADING_CHARS ? words : `${words.slice(0, HEADING_CHARS - 1).trimEnd()}…`)
 
 type Line = z.input<typeof DifferenceLine>
 type Reader = Pick<DifferenceReader, 'actions' | 'me' | 'repositories' | 'isForParts' | 'isGuest'>
@@ -57,7 +60,7 @@ async function linesOf(tx: OrgTx, projectId: string, query: z.output<typeof Diff
   const sideFor = (p: PlaceRow): Line['sides'][number] => {
     if (p.kind === 'code') return { kind: p.kind, readable: mayOpen(p.repositoryId), value: mayOpen(p.repositoryId) ? p.value : null, document: null, anchor: null, heading: null }
     const d = p.documentId ? documents.get(p.documentId) : undefined
-    return { kind: p.kind, readable: true, value: p.value, document: d ? shown(d) : null, anchor: p.anchor, heading: p.anchorText }
+    return { kind: p.kind, readable: true, value: p.value, document: d ? shown(d) : null, anchor: p.anchor, heading: inShort(p.anchorText) }
   }
   return {
     nextCursor,
@@ -126,7 +129,7 @@ async function atWork(tx: OrgTx, projectId: string): Promise<z.input<typeof Diff
   const jobs = await tx.named('drift.differences.at_work')<{ jobId: string; userId: string | null; name: string | null; at: Date; isFinished: boolean; report: Record<string, unknown>; differences: number; suggestions: number }>`
     select j.id as "jobId", j.requested_by as "userId", (select left(u.display_name, 200) from users u where u.id = j.requested_by) as name, j.created_at as at, j.finished_at is not null as "isFinished", j.result as report, d.differences, s.pending as suggestions
     from agent_jobs j
-      cross join lateral (select count(*)::int as differences from drift_differences d where d.org_id = j.org_id and d.changes_job_id = j.id and d.state in ('text_wrong', 'gone')) d
+      cross join lateral (select count(*)::int as differences from drift_differences d where d.org_id = j.org_id and d.changes_job_id = j.id and d.state in ('text_wrong', 'code_wrong', 'gone')) d
       cross join lateral (select count(*)::int as pending from spec_suggestions s where s.org_id = j.org_id and s.project_id = j.project_id and s.status = 'pending' and s.source = 'agent' and s.source_ref->>'agentRunId' = j.id::text) s
     where j.org_id = ${tx.orgId} and j.project_id = ${projectId} and j.kind = ${DIFFERENCE_CHANGES_KIND} and j.result->>'together' = 'true' and d.differences > 0 and (j.finished_at is null or s.pending > 0)
     order by j.created_at desc limit ${L.atWork}`

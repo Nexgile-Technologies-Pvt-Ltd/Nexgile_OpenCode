@@ -284,6 +284,10 @@ Many rules at once are confirmed by sending them to the people who know them: [r
 it was made for. **Why?** in the section **Rules** stands beside each rule that rests on lines of code. Whoever may suggest changes
 asks with it; everyone with a role on the project reads the answer. What an answer costs, mostly less than a cent, is said at the button.
 
+**What the document names for the rule comes first**: the meeting that decided it, a file, a ticket or what a person said, with its words. That
+is there at once and costs nothing, and it is often the whole answer: the history of the code knows nothing of a decision that nobody has built yet.
+**Ask the history of its code** then asks the agent. A rule that names nothing besides its code is asked about at once.
+
 It is an [agent job](agent-jobs.md) and takes up to a few minutes:
 
 1. The project's agent machine finds the commits that changed the lines, however often the file was moved and formatted since
@@ -366,7 +370,7 @@ before, and only a person confirms it.
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Take back** |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over. Of lines that no push changed and that were named for earlier words (`code.earlier`): `{ words }`, the `anchorText` that the person read beside them; 409 `changed_again` when the rule was reworded since |
-| `GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | **Why?**: `state` (`none`, `asking`, `answered`, `failed`) and the stored `answer`: its `outcome` (`reason`, `no_reason`, `not_found`), the `source` with its words, the `change`, the `tickets`, and `notRead` with what did not answer |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | **Why?**: `state` (`none`, `asking`, `answered`, `failed`) and the stored `answer`: its `outcome` (`reason`, `no_reason`, `not_found`), the `source` with its words, the `change`, the `tickets`, `named` with what the document names for the rule besides its code, and `notRead` with what did not answer |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | asks (202); the stored answer when it is whole and of today. `Idempotency-Key`. 409 `conflict` with `details.reason` `no_code_evidence`, `repository_not_read` or `not_in_text` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source` | **Keep as source**: `{ jobId }` of the answer that was read (201, also a second time). 409 `conflict` with `details.reason` `answered_again`, `outdated` or `no_reason` |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/code-files` | the linked files with and without evidence, by repository; at most 100 names each |

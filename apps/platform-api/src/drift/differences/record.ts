@@ -419,6 +419,10 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
           if (isOther) await askToMark(tx, row.id, { by: who.actorUserId })
           if (pr && (row.prNumber === null || isOpenedAgain)) await tx.named('drift.differences.pull_request')`update drift_differences set ${pullRequestSql(tx, pr)} where org_id = ${tx.orgId} and id = ${row.id}`
         }
+        // the same run thought about it once more (report-difference.ts): what it thinks now counts
+        else if (!isFirst && !isSettled && !seen.has(row.id) && p.checked.opinion && (row.state === 'open' || row.state === 'asked') && (p.checked.opinion.side !== row.opinionSide || p.checked.opinion.reason !== row.opinionReason)) {
+          await tx.named('drift.differences.opinion')`update drift_differences set opinion_side = ${p.checked.opinion.side}, opinion_reason = ${p.checked.opinion.reason}, ${changed(tx, at)} where org_id = ${tx.orgId} and id = ${row.id}`
+        }
         seen.add(row.id)
         results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number, state: row.state, ...(row.state === 'not_a_difference' && row.decideReason ? { reason: row.decideReason } : {}), ...(isSettled ? { isSettled } : {}) })
         continue

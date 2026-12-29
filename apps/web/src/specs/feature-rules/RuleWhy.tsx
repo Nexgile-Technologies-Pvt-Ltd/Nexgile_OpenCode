@@ -4,21 +4,25 @@
  * in which commit the lines were changed and that nobody wrote why. **Keep as source** makes the reason a source of the
  * rule.
  *
- * A press reads the stored answer; when nobody asked yet, it asks the agent and looks again every few seconds until the
+ * What the document names for the rule besides its code, such as the meeting that decided it, stands first (#1955), and the agent is
+ * then asked by a press of its own. Otherwise a press reads the stored answer; when nobody asked yet, it asks the agent and looks again every few seconds until the
  * answer is there or the part is closed. The server says who may ask, and answers a question of today again without a
  * second one.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AgentPrice, FeatureRuleView, RuleWhy, RuleWhyAnswer } from '@nexgile/platform-client'
+import type { AgentPrice, FeatureRuleView, RuleWhy, RuleWhyAnswer, RuleWhyNamed } from '@nexgile/platform-client'
 import { isAzurePullRequestUrl } from '@nexgile/shared/threads/pull-requests'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { useShellPath } from '../../shell/router'
 import { OrConnectAi } from '../agent/missing-ai'
 import { agentProblem, jobErrorKey } from '../agent/model'
 import { priceWords } from '../agent/price'
+import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { knowledgeFileHref } from '../paths'
 import { ruleLabel, type Words } from './model'
 
 /** How long the page waits between two looks at a question at work. */
@@ -92,8 +96,8 @@ export function useRuleWhy(props: WhyProps | null, ruleId: string): WhyControls 
         if (what === 'keep') return client.call('specs.ruleWhy.keep', { params, body: { jobId: jobId! } })
         if (what === 'ask') return client.call('specs.ruleWhy.ask', { params })
         const why = await client.call('specs.ruleWhy.get', { params })
-        // also when the server says it cannot be asked: its refusal says why
-        return why.state === 'none' && maySuggest ? client.call('specs.ruleWhy.ask', { params }) : why
+        // also when the server says it cannot be asked: its refusal says why. Not when the document names a reason: that is read first
+        return why.state === 'none' && maySuggest && !why.named ? client.call('specs.ruleWhy.ask', { params }) : why
       }
       try {
         const why = await request()
@@ -230,11 +234,34 @@ function Answer({ answer, date }: { answer: RuleWhyAnswer; date(iso: string): st
   )
 }
 
+/** What the document names for the rule: the meeting that decided it, with its words. */
+function NamedFor({ named, date }: { named: readonly RuleWhyNamed[]; date(iso: string): string }) {
+  const { t } = useTranslation()
+  const path = useShellPath()
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-why-named="">
+      <p className="font-medium">{t('specs.rules.why.named')}</p>
+      {named.map(({ name, quote, at, fileId }, i) => {
+        const href = fileId && knowledgeFileHref(path, fileId)
+        return (
+          <figure key={i} className="flex min-w-0 flex-col gap-1">
+            <blockquote className="min-w-0 whitespace-pre-line break-words border-l-2 border-border pl-2" dir="auto">{quote}</blockquote>
+            <figcaption className="min-w-0 break-words text-foreground/70">
+              {name && <>{href ? <ShellLink href={href} className={LINK}><span dir="auto">{name}</span></ShellLink> : <span dir="auto">{name}</span>}, </>}
+              {t('specs.rules.why.namedOn', { date: date(at) })}
+            </figcaption>
+          </figure>
+        )
+      })}
+    </div>
+  )
+}
+
 /** What a screen reader hears when it changes. */
 function saidOf({ busy, why }: WhyState): string | null {
   if (busy === 'reading' || why?.state === 'asking') return 'specs.rules.why.asking'
   if (why?.kept) return 'specs.rules.why.kept'
-  return why?.state === 'answered' ? 'specs.rules.why.ready' : null
+  return why?.state === 'answered' || (why?.state === 'none' && why.named) ? 'specs.rules.why.ready' : null
 }
 
 export function WhyButton({ rule, controls, panelId, price }: { rule: FeatureRuleView; controls: WhyControls; panelId: string; price?: AgentPrice | undefined }) {
@@ -260,6 +287,7 @@ export function WhyAnswer({ rule, controls, date, panelId }: { rule: FeatureRule
     <div id={panelId} role="region" aria-label={t('specs.rules.why.answerOf', values)} aria-busy={waiting || undefined} className="flex min-w-0 flex-col items-start gap-1.5 border-l-2 border-accent-solid pl-2" data-why={problem ? 'problem' : waiting ? 'asking' : (why?.state ?? 'none')}>
       <p role="status" className="sr-only" data-why-said="">{said ? t(said) : ''}</p>
       {waiting && <p className="text-foreground/70" aria-hidden="true">{t('specs.rules.why.asking')}</p>}
+      {!waiting && why?.named && <NamedFor named={why.named} date={date} />}
       {!waiting && why?.answer && (
         <>
           {why.outdated && <p className="font-medium" data-why-outdated="">{t('specs.rules.why.outdated')}</p>}
@@ -268,7 +296,7 @@ export function WhyAnswer({ rule, controls, date, panelId }: { rule: FeatureRule
         </>
       )}
       {!waiting && why?.state === 'failed' && <Notice tone="error">{t(jobErrorKey({ status: 'failed', errorCode: why.errorCode }) ?? 'specs.agent.errors.turnFailed')}</Notice>}
-      {!waiting && !problem && why?.state === 'none' && <p data-why-not-asked="">{t('specs.rules.why.notAsked')}</p>}
+      {!waiting && !problem && why?.state === 'none' && !why.named && <p data-why-not-asked="">{t('specs.rules.why.notAsked')}</p>}
       {problem && !problem.silent && (
         <div data-why-problem={problem.key}>
           <OrConnectAi problem={problem}><Notice tone="error">{t(problem.key, problem.values)}</Notice></OrConnectAi>
@@ -282,9 +310,9 @@ export function WhyAnswer({ rule, controls, date, panelId }: { rule: FeatureRule
               {t('specs.rules.why.keep')}
             </SecondaryButton>
           )}
-          {why.canAsk && why.state !== 'none' && (
-            <SecondaryButton className="h-8 px-3 text-label-sm" onClick={ask} aria-label={t('specs.rules.why.againLabel', values)} data-why-again="">
-              {t('specs.rules.why.again')}
+          {why.canAsk && (why.state !== 'none' || why.named) && (
+            <SecondaryButton className="h-8 px-3 text-label-sm" onClick={ask} aria-label={t(why.state === 'none' ? 'specs.rules.why.historyLabel' : 'specs.rules.why.againLabel', values)} data-why-again="">
+              {t(why.state === 'none' ? 'specs.rules.why.history' : 'specs.rules.why.again')}
             </SecondaryButton>
           )}
         </div>

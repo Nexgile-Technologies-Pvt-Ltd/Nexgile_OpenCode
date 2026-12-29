@@ -651,9 +651,9 @@ describe('RUL-2: read, concluded, confirmed', () => {
     const documentId = await threeRules(projectId)
     const list = await rules(documentId)
     expect(list.items.map((r) => [r.ref, r.certainty])).toEqual([
-      ['REQ-BIL-001', { state: 'read', reason: null, confirmation: null, evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false } }],
-      ['REQ-BIL-002', { state: 'concluded', reason: WHY, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false } }],
-      ['REQ-BIL-003', { state: 'without_evidence', reason: null, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false } }],
+      ['REQ-BIL-001', { state: 'read', reason: null, confirmation: null, evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false, readText: null } }],
+      ['REQ-BIL-002', { state: 'concluded', reason: WHY, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false, readText: null } }],
+      ['REQ-BIL-003', { state: 'without_evidence', reason: null, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false, readText: null } }],
     ])
     expect((await confirm(documentId, list.items[2]!)).status).toBe(200)
     const counts = { read: 1, concluded: 1, observed: 0, confirmed: 1, withoutEvidence: 0 }
@@ -817,10 +817,12 @@ describe('RUL-2: read, concluded, confirmed', () => {
   test('lines and conclusions are of words too: a reworded rule is no longer read, and named again it is, with nothing twice', async () => {
     const projectId = await aProject()
     const documentId = await threeRules(projectId)
+    // the rules are read from the text after each change, as somebody opens the page or a job does it
+    expect(await states(documentId)).toHaveLength(3)
     await change(documentId, LIMITS, 'Refunds over 700 need approval.')
     await change(documentId, 'Every other refund is paid at once.', 'Every other refund is paid in a week.')
     expect(await states(documentId)).toEqual([['REQ-BIL-001', 'without_evidence'], ['REQ-BIL-002', 'without_evidence'], ['REQ-BIL-003', 'without_evidence']])
-    expect((await rule(documentId, 'REQ-BIL-001')).certainty!.evidence).toEqual({ pieces: 1, unchecked: 0, changed: 0, earlierWording: 1, tests: 0, testsOff: 0, onlyTests: false })
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty!.evidence).toEqual({ pieces: 1, unchecked: 0, changed: 0, earlierWording: 1, tests: 0, testsOff: 0, onlyTests: false, readText: LIMITS })
     // the agent corrects the first with the same lines, and concludes the second for the same reason
     const turn = await aTurn(projectId)
     for (const [from, to, over, answer] of [

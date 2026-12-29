@@ -8,7 +8,7 @@ import { DifferenceLine, DifferenceOverviewQuery, DifferencesAtWork, type Differ
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { ChecksOffer, monthOf } from '../ChecksOffer'
-import { ChoiceBar, chosenWords, type ChoiceBarProps } from '../ChoiceBar'
+import { ChoiceBar, chosenWords, itemsWords, type ChoiceBarProps } from '../ChoiceBar'
 import { JobCards } from '../JobCards'
 import { LineCards, type LineCardsProps } from '../LineCards'
 import { cardsOf, choiceOf, chosenAtStart, chosenIn, isChoosable, lineName, lineSays, listAddressOf, listSearchOf, MOST_TOGETHER, NOTHING_CHOSEN, opinionOf, orderOf, pullsNote, withMore, type Chosen, type ListAddress } from '../list-model'
@@ -284,6 +284,12 @@ describe('the bar', () => {
     expect(acts(html)).toEqual(['designs: Bring them up to date', 'items: Make items instead'])
     expect(textOf(html)).toContain('13 designs chosen')
     expect(textOf(html)).toContain('You read every change before it counts. About $1.20')
+  })
+
+  test('items for the code: where another document says the old thing too, its change is suggested, and that is said before', () => {
+    expect(itemsWords([line(1)], t)).toBe('The document stays as it is, and the code has to change. A bug holds what each side says, for whoever takes it up.')
+    const three = line(2, { sides: [...line(2).sides, { ...line(2).sides.find((s) => s.kind !== 'code')!, kind: 'requirement' as const }] })
+    expect(itemsWords([line(1), three], t)).toEndWith('for whoever takes it up. Where another document says the old thing too, the agent suggests the change in it.')
   })
 
   test('designs and requirements: two buttons with their numbers, the requirements apart with the reason', () => {

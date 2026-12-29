@@ -116,7 +116,7 @@ unit is never a difference: 24 months are 2 years, a month is 30 days, 10 thousa
 
 Each difference shows its two sides beside each other: the rule of today with its document and its lines of code, and the sentence of the
 old file with its heading, its page and the year of the file. When the rule has a condition that the old sentence does not
-mention, a line says so: **Says nothing about** the age of the customer. The ones with the largest amount of money come first. The kind and the
+mention, a line says so: **As the agent read it, this says nothing about** the age of the customer. The ones with the largest amount of money come first. The kind and the
 state are in the address of the page, so a link leads to the same list.
 
 From six differences on, the list has a search and, when they are about more than one document of today, a choice of the document with the

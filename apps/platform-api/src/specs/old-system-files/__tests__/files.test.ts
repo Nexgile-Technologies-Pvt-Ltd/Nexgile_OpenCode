@@ -319,12 +319,12 @@ test('a rule that was reworded since its code was read has what it said then and
   const book = readExcel(excel(d))
   const column = (sheet: string, title: string) => Object.entries(book.get(sheet)![0]!).find(([, name]) => name === title)![0]
   const row = book.get('Rules')!.find((r) => r[column('Rules', 'ID')] === of.ref)!
-  expect(['State', 'Lines of code', 'When its code was read, it said', 'Lines of code read then'].map((c) => row[column('Rules', c)] ?? null)).toEqual(['Reworded since its code was read', null, 'The reminder goes out after 14 days.', 'cobol/YEAREND.cbl:40-44'])
+  expect(['State', 'Lines of code', 'When its code was read, it said', 'Lines of code read then'].map((c) => row[column('Rules', c)] ?? '')).toEqual(['Reworded since its code was read', '', 'The reminder goes out after 14 days.', 'cobol/YEAREND.cbl:40-44'])
   // every place stands in the list of evidence, with the words it was read for where they are not those of now
   expect(book.get('Evidence')!.slice(1).filter((r) => column('Evidence', 'When its code was read, it said') in r).map((r) => [r[column('Evidence', 'File')], r[column('Evidence', 'When its code was read, it said')]])).toEqual([['cobol/YEAREND.cbl', 'The reminder goes out after 14 days.']])
   // what the others rest on is counted as each rule says it
   const lines = (of: OldSystemData) => Object.fromEntries(headLines(of, t).map((l) => [l.label, l.text]))
-  expect(lines(d)['What the others rest on']).toBe('Read in the code: 8, Concluded by the agent: 8, Seen on a screen: 8, Without evidence: 7, Reworded since its code was read: 1')
+  expect(lines(d)['What the others rest on']).toBe('Read in the code: 8, Concluded by the agent: 8, Seen on a screen: 8, Reworded since its code was read: 1, Without evidence: 7')
   expect(lines(base)['What the others rest on']).toBe('Read in the code: 8, Concluded by the agent: 8, Seen on a screen: 8, Without evidence: 8')
   // a rule whose code nobody kept the words for says at least that
   const unknown = { ...d, rules: d.rules.map((r) => (r.id === of.id ? { ...reworded, codeRead: { text: null, code: [place] } } : r)) }

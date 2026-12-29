@@ -96,7 +96,7 @@ describe('a source in the list', () => {
     // and whoever may say so has one button: of the lines as they are, or of the new ones
     const buttons = (lines: RequirementSource) => view([lines], { onStillRight: noop }).match(/data-source-still-right/g)?.length ?? 0
     expect([code(), code({ earlier: true }), code({ ...CHANGED, earlier: true }), code({ earlier: true, state: 'gone' }), code({ earlier: true, text: null })].map(buttons)).toEqual([0, 1, 1, 0, 0])
-    expect(textOf(view([code({ earlier: true })], { onStillRight: noop }))).toContain('The lines do what the text says now.')
+    expect(textOf(view([code({ earlier: true })], { onStillRight: noop }))).toContain('Press it when you have read the lines and they do what the text says now.')
     expect(view([code({ earlier: true })])).not.toContain('data-source-still-right')
   })
   test('DBR-7: lines of a test say that they are one, and that it is switched off; other lines say neither', () => {

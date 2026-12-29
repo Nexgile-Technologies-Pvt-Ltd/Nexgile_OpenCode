@@ -53,7 +53,7 @@ import { said as sortSaid } from '../../code-sorts/events.ts'
 import { readSort, repositoriesOf, writeRepository, writeSort, type SortRow } from '../../code-sorts/store.ts'
 import { said as planSaid } from '../../old-specs/events.ts'
 import { insertFindings, readFiles, readPlan, writeFiles, writePlan } from '../../old-specs/store.ts'
-import { endRun } from '../../recovery/service.ts'
+import { endRun, said as runSaid } from '../../recovery/service.ts'
 import { insertAreas, readActiveRun, readAreas, readRun, writeArea, writePlanned, writeRun, type RunRow } from '../../recovery/store.ts'
 import { claimDocument, recoveryDocumentCreated } from '../../recovery/work-store.ts'
 import { projectRuleCounts, wordingKey } from '../../rule-certainty.ts'
@@ -253,6 +253,13 @@ async function plannedRun(s: Scene, repo: string, places: string[]): Promise<Run
     return next
   })
 }
+/** The run as it stands after its areas worked, told like the service does. */
+const runIs = (id: string, next: Partial<RunRow>) =>
+  inOrg(async (tx) => {
+    const run = (await readRun(tx, id))!
+    await writeRun(tx, { ...run, ...next }, new Date(w.clock.now))
+    await runSaid(tx, sctx, null, run, 'paused')
+  })
 /** The run ends as its last area does; `failed`: how many of its areas could not be described. */
 async function runEnds(s: Scene, id: string, o: { spentUsd: number; failed?: number; documents?: string[] }): Promise<void> {
   await inOrg(async (tx) => {
@@ -1123,6 +1130,28 @@ describe('"go on by yourself up to $…"', () => {
     expect((await now()).auto).toMatchObject({ budgetUsd: 5, spentUsd: 0, error: null, by: { id: P.owner.userId } })
   })
 
+  test('a small amount writes documents too: the run gets half of it, no area costs more than the other half, and less than 50 cents starts nothing', async () => {
+    const { s, id, sortId, runId, now } = await ready({ budgetUsd: 2.5 })
+    await sortAll(sortId)
+    await sortIs(sortId, { state: 'done', spentUsd: 0.08 }, 'done')
+    await settle()
+    expect((await now()).auto).toMatchObject({ budgetUsd: 2.5, spentUsd: 0.08, error: null })
+    const { budgetUsd, areaMaxUsd, state } = (await runOf(runId))!
+    expect({ budgetUsd, areaMaxUsd, state }).toEqual({ budgetUsd: 1.21, areaMaxUsd: 1.21, state: 'running' })
+    // it pauses with its half spent, and goes on with half of what is left
+    await runIs(runId, { state: 'paused', pause: 'budget', spentUsd: 1.3 })
+    await settle()
+    expect(await runOf(runId)).toMatchObject({ state: 'running', budgetUsd: 1.86, areaMaxUsd: 0.56 })
+    await runIs(runId, { state: 'paused', pause: 'budget', spentUsd: 1.95 })
+    await settle()
+    expect((await runOf(runId))!.state).toBe('paused')
+    expect((await now()).auto).toMatchObject({ spentUsd: 2.03, error: 'budget' })
+    // whoever sets a budget by hand sets nothing for one area
+    await change(s, id, { auto: null })
+    expect((await app.call(P.admin, 'PUT', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}/budget`, { budgetUsd: 9 })).status).toBe(200)
+    expect(await runOf(runId)).toMatchObject({ budgetUsd: 9, areaMaxUsd: null })
+  })
+
   test('the comparison waits until the text of every created document is accepted, or was declined, taken back or written over', async () => {
     const { s, id, sortId, runId, planId, now } = await ready({ budgetUsd: 50 })
     await sortAll(sortId)
@@ -1287,9 +1316,14 @@ describe('"go on by yourself up to $…"', () => {
     await inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId))!, state: 'paused', pause: 'budget', spentUsd: 43.5 }, new Date(w.clock.now)))
     await queue.enqueue({ kind: OLD_SYSTEM_GO_ON_JOB, orgId: A, payload: { projectId: s.projectId } })
     await settle()
-    // 50 less 2, less 43.50, less 5: nothing is left
+    // 50 less 2, less 43.50 are 4.50: half of it for the run, half for its last area, which may not cost the usual 5 now
+    expect(await runOf(runId)).toMatchObject({ state: 'running', budgetUsd: 45.75, areaMaxUsd: 2.25 })
+    await inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId))!, state: 'paused', pause: 'budget', spentUsd: 47.51 }, new Date(w.clock.now)))
+    await queue.enqueue({ kind: OLD_SYSTEM_GO_ON_JOB, orgId: A, payload: { projectId: s.projectId } })
+    await settle()
+    // 49 cents are left: less than the least a step starts with
     expect((await runOf(runId))!.state).toBe('paused')
-    expect((await get(s)).system!.auto).toMatchObject({ spentUsd: 45.5, error: 'budget' })
+    expect((await get(s)).system!.auto).toMatchObject({ spentUsd: 49.51, error: 'budget' })
   })
 
   test('who allowed it may not any more: nothing starts, and the page says why', async () => {

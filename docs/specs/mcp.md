@@ -1843,7 +1843,10 @@ asked three times, for at most 9 seconds together; then the difference is writte
 read later.
 
 Answers `difference` (`number`, `url`, `state`) and `is`: `new`, `known` (it is there already, with what somebody decided since) or
-`opened_again`. The same difference is never kept twice, in whatever words the question comes. An answer or a run writes down at most 20 new
+`opened_again`. The text adds the words of people that a passage comes from (a sentence of a meeting or of a document, up to 300
+characters for each place) when the `opinion` is not `text`: a decision that nobody has built yet looks like a mistake of the document to
+whoever read the code alone. When the agent looks again and thinks otherwise, it reports the same difference once more in the same run, and
+its last opinion counts while no person has answered. The same difference is never kept twice, in whatever words the question comes. An answer or a run writes down at most 20 new
 ones; known ones do not count. The others are counted, and the refusal says how many there are so far, for the agent to say it. In a run of an
 automation the tool has the setting of `comment_on_document` until the automation names it. Needs `document.comment` on every document it
 names, and a repository that is read for the person. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`,

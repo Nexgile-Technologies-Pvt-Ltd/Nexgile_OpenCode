@@ -76,7 +76,7 @@ export function buildOldSpecRulesPrompt(input: OldSpecRulesInput): string {
     '   - `same`: what the rule says, in whatever words. A passage that says less, or puts it more generally, but allows what the rule does, says the same.',
     '   - `differs`: something that the rule does not allow, so that one case would be decided otherwise. Then say of which `kind` it is:',
     ...DIFFERENCE_KIND_LINES.map((line) => `  ${line}`),
-    '     When the rule has a condition that the passage does not mention at all, name in `silent` what it says nothing about, in at most five words, such as "the age of the customer".',
+    '     When the rule has a condition that the passage does not mention at all, name in `silent` what it says nothing about, in at most five words, such as "the age of the customer". Read the passage and the sentences around it once more first: a condition that they name in any words is mentioned ("a contract that is a full year old" says how old the contract is).',
     '3. A passage about the same subject that does not say anything about what the rule decides is none: leave it out. A rule without any passage gets an empty list: the code does something there that no handbook tells. When you are not sure whether two sentences differ, they say the same.',
     '',
     ...toolsSection(tools, false),

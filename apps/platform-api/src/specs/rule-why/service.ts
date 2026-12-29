@@ -11,7 +11,7 @@
  * Kill switches: `specs.rule_why`, and `specs.rule_evidence`, without which no rule has lines of code.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { isFinalAgentJobStatus, type RuleWhy } from '@nexgile/platform-client'
+import { isFinalAgentJobStatus, RULE_WHY_NAMED_MAX, type RuleWhy } from '@nexgile/platform-client'
 import type { Principal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -20,7 +20,8 @@ import { personScopeCheck, type PersonScope, type PersonScopeCheck } from '../ag
 import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { documentActionsOf } from '../authz.ts'
 import { featureWithRules } from '../feature-rules.ts'
-import { attachSource, changeSource, hasSource, requirementSourcesEnv, sourcesOn, SourceRefused, type CheckedSource, type RequirementSourcesEnv } from '../requirement-sources.ts'
+import { namedWords } from '../named-words.ts'
+import { attachSource, changeSource, hasSource, readerOf, requirementSourcesEnv, sourcesOn, SourceRefused, type CheckedSource, type RequirementSourcesEnv } from '../requirement-sources.ts'
 import type { CheckableRule } from '../rule-certainty.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { RuleCode } from './collect.ts'
@@ -91,6 +92,12 @@ async function rightsOf(tx: OrgTx, { principal, documentId }: WhyAsked): Promise
   return { edit: access.actions.has('specs.document.edit'), suggest: access.actions.has('specs.document.suggest') }
 }
 
+/** What the document names for the rule besides its code, the newest first. */
+async function namedFor(tx: OrgTx, { principal, documentId }: WhyAsked, projectId: string, rule: CheckableRule): Promise<Pick<RuleWhy, 'named'>> {
+  const named = rule.anchor === null ? [] : await namedWords(tx, readerOf(principal), { id: documentId, projectId }, rule.anchor, RULE_WHY_NAMED_MAX)
+  return named.length === 0 ? {} : { named }
+}
+
 /** The person's own view of a rule: 409 once the rule is not in the text. */
 async function see(tx: OrgTx, env: RuleWhyEnv, asked: WhyAsked, scope: PersonScope | null, projectId: string): Promise<Seen> {
   const rule = await ruleInText(tx, projectId, asked.documentId, asked.ruleId)
@@ -122,6 +129,7 @@ async function see(tx: OrgTx, env: RuleWhyEnv, asked: WhyAsked, scope: PersonSco
       canAsk: rights.suggest && pieces.length > 0 && !asking && !fresh,
       canKeep: rights.edit && source !== null && !outdated && !kept && sourcesOn(env.sources, tx.orgId, asked.actor.userId),
       kept,
+      ...(await namedFor(tx, asked, projectId, rule)),
     },
   }
 }

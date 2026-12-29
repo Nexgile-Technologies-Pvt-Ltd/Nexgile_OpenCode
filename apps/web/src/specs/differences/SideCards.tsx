@@ -7,9 +7,12 @@ import { CodeXml, FileText, Network, type LucideIcon } from 'lucide-react'
 import type { Difference, DifferencePlace, DifferencePlaceKind } from '@nexgile/platform-client'
 import type { WordRange } from '@nexgile/spec-model/difference-words'
 import { formatDate } from '../../format'
+import { useShellPath } from '../../shell/router'
+import { ShellLink } from '../components/parts'
 import { SheetLink } from '../components/SideSheet'
 import type { SheetRef } from '../components/sheet-address'
 import { SPECS_LINK } from '../components/specs-styles'
+import { knowledgeFileHref } from '../paths'
 import { placeWords, shownOf, sidesOf, type SideView } from './model'
 
 export const DIFFERENCE_PLACE = 'difference-place'
@@ -92,6 +95,7 @@ function SideCard({ side, d, isInside }: { side: SideView; d: Difference; isInsi
         </p>
       )}
       <Said place={place} marks={marks} />
+      {place.named && <Named named={place.named} />}
       <By place={place} d={d} />
     </li>
   )
@@ -131,6 +135,22 @@ function Said({ place, marks }: { place: DifferencePlace; marks: readonly WordRa
       {place.gone && said('specs.differences.sides.gone')}
       {!place.gone && place.code?.unread && <p className="text-label-sm text-foreground/80" data-difference-unread={place.code.unread.why}>{t('specs.differences.sides.unread')}</p>}
     </>
+  )
+}
+
+/** The words that the passage comes from, such as the meeting that decided it: the code may not know of them yet. */
+function Named({ named: { name, quote, at, fileId } }: { named: NonNullable<DifferencePlace['named']> }) {
+  const { t } = useTranslation()
+  const href = knowledgeFileHref(useShellPath(), fileId ?? '')
+  return (
+    <figure className="flex min-w-0 flex-col gap-1 text-label-sm" data-difference-named="">
+      <p>{t('specs.differences.sides.comesFrom')}</p>
+      <blockquote dir="auto" className="line-clamp-4 min-w-0 border-s-2 border-border ps-2 whitespace-pre-line wrap-anywhere">{quote}</blockquote>
+      <figcaption className="min-w-0 wrap-anywhere text-foreground/70">
+        {name && <>{fileId && href ? <ShellLink href={href} className={`relative z-[1] ${SPECS_LINK}`}><span dir="auto">{name}</span></ShellLink> : <span dir="auto">{name}</span>}, </>}
+        {t('specs.rules.why.namedOn', { date: formatDate(at) })}
+      </figcaption>
+    </figure>
   )
 }
 

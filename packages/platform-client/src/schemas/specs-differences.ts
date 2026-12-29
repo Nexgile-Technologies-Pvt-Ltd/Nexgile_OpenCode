@@ -23,7 +23,8 @@
  * (decided, and the work is on its way), `not_a_difference` (with a reason), `gone` (the sides agree again; a check or a
  * change did it, never a person). A gone one opens again by itself when its sides differ again.
  *
- * What follows from an answer (DFT-4): `code_wrong` makes a bug (`item`) and drafts a test (`test`); `text_wrong` has the agent
+ * What follows from an answer (DFT-4): `code_wrong` makes a bug (`item`) and drafts a test (`test`), and where another text
+ * says the old thing too it also does what `text_wrong` does; `text_wrong` has the agent
  * suggest what the documents have to say (`changes`). Nothing of it changes a document or the code by itself. A difference whose
  * bug is closed without a fix, or whose suggestions are all rejected, is open again.
  *
@@ -80,6 +81,9 @@ export const DIFFERENCE_LIMITS = {
   /** Of a search in the list. */
   searchChars: 100,
   together: 50,
+  /** Of a source that a passage names: its name and its words, as `REQUIREMENT_SOURCE_LIMITS` has them. */
+  namedChars: 300,
+  namedWordsChars: 1000,
   /** Answers for several whose changes are written or wait for a review, that the list names. */
   atWork: 5,
   others: 10,
@@ -173,13 +177,15 @@ export const DifferencePlace = z.strictObject({
   by: Person.nullable(),
   /** The people who approved the document as it is now: the last one, and how many others. */
   agreed: z.strictObject({ by: Person, at: Timestamp, others: z.number().int().min(0) }).nullable(),
+  /** People's words that the passage names as where it comes from, such as the meeting that decided it: the newest. Only when one is read by its number. */
+  named: z.strictObject({ name: z.string().max(L.namedChars).nullable(), quote: z.string().max(L.namedWordsChars), at: Timestamp, fileId: Id.nullable() }).optional(),
 })
 export type DifferencePlace = z.infer<typeof DifferencePlace>
 
 const Item = z.strictObject({ id: Id, key: z.string().max(32), title: z.string().max(1000), status: z.string().max(32) })
 const Count = z.number().int().min(0)
 
-/** What the agent suggests after the answer that a text is wrong. */
+/** What the agent suggests after the answer that a text is wrong, or beside the bug for the code where another text says the old thing too. */
 export const DifferenceChanges = z.strictObject({
   /** `failed`: nothing could be suggested, so a person changes `documents`; `problem` says why. */
   status: z.enum(['writing', 'written', 'failed']),
@@ -234,7 +240,7 @@ export const DifferencePlan = z.strictObject({
   item: Item.nullable(),
   /** `may`: the reader starts the coding agent on it; `ask`: somebody who may is asked; `off`: nobody can. */
   start: z.enum(['may', 'ask', 'off']),
-  /** The agent suggests the change of the documents when this reader says that a text is wrong; for a guest, or a role on a part of the project, somebody else has to start it. */
+  /** The agent suggests the change of the documents when this reader gives an answer after which a text has to change; for a guest, or a role on a part of the project, somebody else has to start it. */
   suggests: z.boolean(),
   /** Whom to ask: the first that fits and is not the reader, else an Owner or Admin; only somebody who may answer. */
   ask: Person.nullable(),

@@ -596,7 +596,7 @@ test('DFT-4: Fix the code makes a bug with everything in it; it is taken back, d
 
   // closed without a fix, by somebody else: the question is there again on the page that is open, and says why
   await clientOf(team).call('specs.workItems.cancel', { params: { orgId: team.orgId, key: 'SHOP-1' }, body: {} })
-  await expect(page.locator('[data-difference-again="item"]')).toContainText('It is open again: the bug for it was closed, and the code still says something else', soon())
+  await expect(page.locator('[data-difference-again="item"]')).toContainText('It is open again: the bug for it was closed, and the sides still say different things', soon())
   await expect(press(page, 'code_wrong')).toBeVisible()
   await wellMade(page)
 

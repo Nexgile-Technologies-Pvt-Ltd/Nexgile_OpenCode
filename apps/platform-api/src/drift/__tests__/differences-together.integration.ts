@@ -108,7 +108,12 @@ describe('the list', () => {
     // and two designs that contradict each other
     await record(s, byAutomation(s), { question: 'When does the job run?', passages: [{ documentId: s.designs[0]!, anchor: 'Clean-up of the basket', says: 'The nightly job deletes each basket', value: 'nightly' }, { documentId: s.design, anchor: 'Clean-up of baskets', says: 'The job clear-baskets runs every night.', value: 'every night' }], code: [] })
     await follows()
+    // the words of a rule can be a paragraph: the line has their beginning, the difference all of them
+    const paragraph = 'When a contract is a full year old and its premium was paid in time, the yearly run adds a bonus of 1.25 percent to its amount. '.repeat(4).trim()
+    await w.t.admin`update drift_difference_places set anchor_text = ${paragraph} where org_id = ${A} and kind = 'requirement' and anchor = '2.2'`
     const all = await overview(s)
+    const heading = all.items.find((d) => d.number === 4)!.sides.find((x) => x.kind === 'requirement')!.heading!
+    expect([heading.length <= 200, heading.endsWith('…'), paragraph.startsWith(heading.slice(0, -1))]).toEqual([true, true, true])
     expect(all.items.map((d) => [d.number, d.group])).toEqual([[6, 'documents'], [5, 'requirements'], [4, 'requirements'], [3, 'designs'], [2, 'designs'], [1, 'designs']])
     expect(all.items.at(-1)).toMatchObject({
       question: 'How long is each basket kept?',

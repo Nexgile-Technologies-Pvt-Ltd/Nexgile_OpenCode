@@ -149,9 +149,9 @@ export async function workAgain(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsC
   const row = await lockFor(tx, actions, projectId, number, seen.state === 'code_wrong' ? RIGHT_FOR.code_wrong : seen.state === 'text_wrong' ? RIGHT_FOR.text_wrong : EITHER)
   const nothing = () => conflict('nothing_to_do', 'Nothing has to be started for this difference now.')
   if ((row.state !== 'code_wrong' && row.state !== 'text_wrong') || row.beforeMerge) throw nothing()
-  if (row.state === 'code_wrong') {
-    if (row.workItemId) throw nothing()
-  } else if (row.changesJobId) {
+  // the bug is there: only the documents beside it can be asked for again
+  if (row.state === 'code_wrong' && row.workItemId && !row.changesJobId && !row.changesProblem) throw nothing()
+  if (row.changesJobId) {
     const [job] = await tx.named('drift.differences.job_state')<{ isFinished: boolean; status: string; result: Record<string, unknown> | null; pending: boolean }>`
       select finished_at is not null as "isFinished", status, result,
         exists (select 1 from spec_suggestions s where s.org_id = j.org_id and s.id = any(${uuidArray(row.suggestionIds)}::uuid[]) and s.status = 'pending') as pending
@@ -173,6 +173,6 @@ export async function takeOverTest(tx: OrgTx, env: DifferenceWorkEnv, actor: Spe
   if (!row) throw new ApiError('not_found')
   if (!env.testsOn(tx.orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.tests' } })
   if (!(await mayOnTests(tx, actor.userId, projectId, 'tests.write'))) throw new ApiError('forbidden')
-  if (row.state !== 'text_wrong' && row.state !== 'gone') throw conflict('nothing_to_do', 'The answer that this change follows from does not count any more.')
+  if (row.state !== 'text_wrong' && row.state !== 'code_wrong' && row.state !== 'gone') throw conflict('nothing_to_do', 'The answer that this change follows from does not count any more.')
   await takeTest(tx, env, actor, row, testId.toLowerCase())
 }

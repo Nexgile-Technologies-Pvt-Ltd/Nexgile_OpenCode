@@ -19,6 +19,7 @@ import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { deputiesNow, standsInFor } from '../../specs/deputies/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../../specs/http.ts'
+import { namedWords } from '../../specs/named-words.ts'
 import { odditiesOn } from '../../specs/open-points/oddities.ts'
 import { openPointsEnv } from '../../specs/open-points/routes.ts'
 import { openPointsOn } from '../../specs/open-points/service.ts'
@@ -70,7 +71,8 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
     const mayTakeTests = async () => deps.flags.isEnabled('specs.tests', { orgId: tx.orgId, userId }) && (await mayOnTests(tx, userId, projectId, 'tests.write'))
     const points = openPointsEnv(deps)
     const hasOddities = openPointsOn(points, tx.orgId, userId) && odditiesOn(points, tx.orgId, userId)
-    return (await differencesFor(tx, projectId, [row], reader, { planOf, mayTakeTests, hasOddities, deputies: differencesEnv(deps).deputies, now: deps.now() }))[0]!
+    const namedOf = async (at: { documentId: string; anchor: string }) => (await namedWords(tx, readerOf(ctx.principal), { id: at.documentId, projectId }, at.anchor, 1)).map(({ name, quote, at, fileId }) => ({ name, quote, at, fileId }))[0]
+    return (await differencesFor(tx, projectId, [row], reader, { planOf, mayTakeTests, namedOf, hasOddities, deputies: differencesEnv(deps).deputies, now: deps.now() }))[0]!
   }
   /** Changes one difference, and answers it as it is then. */
   const change = (ctx: RequestContext, params: Params & { number: number }, name: string, use: (tx: OrgTx, reader: DifferenceReader) => Promise<void>) =>

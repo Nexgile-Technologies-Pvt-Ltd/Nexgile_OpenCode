@@ -86,7 +86,7 @@ describe('both sides', () => {
   test('the code with its lines, the handbook with the kind, the chapter, the page, the year and what it says nothing about', () => {
     const html = sides(difference())
     const text = textOf(html)
-    for (const words of ['In the code', 'A policy that was unpaid for 60 days ends.', 'cobol/PCLM120.cbl, lines 482 to 486', 'In the handbook', 'Another number', 'After 90 days without payment the policy ends.', 'Handbook › Chapter 7, page 41, from 2009', 'handbook-1.pdf', 'Says nothing about the age of the customer']) expect(text).toContain(words)
+    for (const words of ['In the code', 'A policy that was unpaid for 60 days ends.', 'cobol/PCLM120.cbl, lines 482 to 486', 'In the handbook', 'Another number', 'After 90 days without payment the policy ends.', 'Handbook › Chapter 7, page 41, from 2009', 'handbook-1.pdf', 'As the agent read it, this says nothing about the age of the customer']) expect(text).toContain(words)
     expect(html).toContain('rel="noopener noreferrer nofollow"')
     expect(html).toContain('/o/acme/specs/NEX/features/lapse')
     expect(text).not.toMatch(RAW_KEY)

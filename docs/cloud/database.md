@@ -2047,6 +2047,8 @@ The base tables:
   that a person has no role on, so that their inbox leaves out what they cannot open. Expand only: a new function.
 - `0533_feature_rule_read_text.sql` (QAL-2, [../specs/rule-evidence.md](../specs/rule-evidence.md#when-a-rule-was-changed-and-the-code-was-not)) adds
   `read_text` to `feature_rules`: what a rule said when its lines of code were named, once it says something else. Expand only.
+- `0534_recovery_run_area_max.sql` (QAL-2, [../specs/old-systems.md](../specs/old-systems.md#starting-the-steps)) adds `area_max_usd` to `recovery_runs`: the
+  most that one area may cost, when somebody said what all steps of an old system may cost together. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -21,7 +21,7 @@ import { groupOf, mayTogether } from './overview.ts'
 import { changed, recordOf } from './states.ts'
 import { lockRows, textArray, waitingOf, type DifferenceRow } from './store.ts'
 import type { DifferenceReader } from './view.ts'
-import { startChanges, startWork, type DifferenceWorkEnv } from './work.ts'
+import { startBugs, startChanges, type DifferenceWorkEnv } from './work.ts'
 
 type Asked = z.output<typeof DecideTogetherBody>
 type Left = z.input<typeof DecideTogetherResult>['left'][number]
@@ -80,7 +80,7 @@ export async function decideTogether(tx: OrgTx, env: DifferenceWorkEnv, actor: S
   }
   // what a pull request would bring is worked on when it is merged (work.ts)
   const now = open.filter((r) => !r.beforeMerge)
-  if (body.answer === 'code_wrong') for (const row of now) await startWork(tx, env, actor, row)
+  if (body.answer === 'code_wrong') jobId = (await startBugs(tx, env, actor, now)) ?? jobId
   else if (now.length > 0) jobId = await startChanges(tx, env, actor, now, { together: true })
   return { done, left, jobId }
 }

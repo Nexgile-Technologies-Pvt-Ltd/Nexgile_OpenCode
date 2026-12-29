@@ -6,6 +6,7 @@
  * - **Its bug is canceled or deleted**: nobody will change the code, so it is open again. **Its bug is done**: a push ends it when both sides
  *   agree. When they still do not after a while, it is open again.
  * - **All its suggestions are decided**: when none was accepted, it is open again; else it has ended, unless a side still says something else.
+ *   Those that a bug has beside it (another document says the old thing too) are waited for with the bug.
  * - **Somebody undoes what they decided about its suggestions**: those wait again, and the answer that they followed from counts again.
  * - **A suggestion of it is accepted** on a text that somebody had approved: they are asked to look at it again.
  * - **It ended while its bug is open**: the bug gets a comment that says so. Nothing is closed for anybody.
@@ -28,7 +29,7 @@ import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
 import { addComment } from '../../specs/work-items/service.ts'
 import { readItem } from '../../specs/work-items/records.ts'
 import { differenceUrl } from './address.ts'
-import { DIFFERENCE_CHANGES_KIND, differenceWorkEnv, noWork, startWork, type DifferenceWorkEnv } from './work.ts'
+import { DIFFERENCE_CHANGES_KIND, differenceWorkEnv, hasNoBug, NO_BUG, noWork, startWork, type DifferenceWorkEnv } from './work.ts'
 import { differenceChangesKind, madeFor, reportOf, sayingOf, SUGGESTIONS_EACH, withdrawAll, type MadeSuggestion } from './changes.ts'
 import { actionsOf, RIGHT_FOR } from './rights.ts'
 import { agree } from './follow-text.ts'
@@ -93,13 +94,16 @@ export async function settle(tx: OrgTx, env: DifferenceWorkEnv, id: string): Pro
   const at = new Date(env.now())
   if (row.state === 'code_wrong') {
     // one that led to no bug (`noWork`) waits for a person
-    if (!row.madeItemId || row.changesProblem) return 'none'
+    if (!row.madeItemId || hasNoBug(row)) return 'none'
     const item = row.workItemId ? await readItem(tx, row.workItemId) : null
     if (!item || item.status === 'canceled') {
       await openAgainBecause(tx, env, row, 'item', at)
       return 'open'
     }
     if (item.status !== 'done') return 'waits'
+    // the documents that said the old thing too have suggestions, or get them now
+    const job = row.changesJobId ? await readJob(tx, row.changesJobId) : null
+    if (job && (job.finishedAt === null || (await suggestionCounts(tx, job, row)).pending > 0)) return 'waits'
   } else if (row.state === 'text_wrong') {
     if (!row.changesJobId) return 'none'
     const job = await readJob(tx, row.changesJobId)
@@ -149,7 +153,7 @@ async function answerBefore(tx: OrgTx, row: DifferenceRow, job: AgentJobRow): Pr
     select actor_user_id as by, at, data->>'answer' as answer, (data->>'right')::int as right from spec_activity
     where org_id = ${tx.orgId} and project_id = ${row.projectId} and object_id = ${row.id} and verb = 'specs.difference.decided' order by id desc limit 1`
   if (!followed || decided?.answer !== 'text_wrong') return null
-  const answer: Answer = { decidedBy: decided.by, decidedAt: decided.at, decideReason: followed.reason ?? null, rightPosition: decided.right, changesJobId: job.id, suggestionIds: madeFor(report, row).slice(0, SUGGESTIONS_EACH) }
+  const answer: Answer = { answer: 'text_wrong', decidedBy: decided.by, decidedAt: decided.at, decideReason: followed.reason ?? null, rightPosition: decided.right, changesJobId: job.id, suggestionIds: madeFor(report, row).slice(0, SUGGESTIONS_EACH) }
   // the side that was right says something else by now: these suggestions do not
   const right = rightPlaceOf({ state: 'text_wrong', rightPosition: answer.rightPosition }, (await placesOf(tx, [row.id])).get(row.id) ?? [])
   return right && sayingOf(right) === followed.right ? answer : null
@@ -191,7 +195,7 @@ async function onSuggestion(env: DifferenceWorkEnv, entry: SpecsActivityEntry): 
       const s = await jobOfSuggestion(tx, entry.objectId)
       if (!s) return null
       const job = await readJob(tx, s.jobId)
-      const ids = await tx.named('drift.differences.of_job')<{ id: string }>`select id from drift_differences where org_id = ${tx.orgId} and changes_job_id = ${s.jobId} and state = 'text_wrong'`
+      const ids = await tx.named('drift.differences.of_job')<{ id: string }>`select id from drift_differences where org_id = ${tx.orgId} and changes_job_id = ${s.jobId} and state in ('text_wrong', 'code_wrong')`
       for (const [id, row] of await readRows(tx, ids.map((r) => r.id))) {
         const n = await suggestionCounts(tx, job!, row)
         if (n.all === 0 || n.pending > 0) continue
@@ -254,7 +258,7 @@ async function onMerged(env: DifferenceWorkEnv, entry: SpecsActivityEntry): Prom
       await tx.named('drift.differences.start_work')`update drift_differences set ${changed(tx, new Date(env.now()))} where org_id = ${tx.orgId} and id = ${now.id}`
       const actions = by ? (await actionsOf(tx, { userId: by, source: 'person' }, now.projectId).catch((err) => (err instanceof ApiError ? null : Promise.reject(err))))?.actions : null
       if (by && actions && RIGHT_FOR[row.state as 'code_wrong' | 'text_wrong'].some((a) => actions.has(a))) return startWork(tx, env, { userId: by, source: 'person' }, now)
-      await noWork(tx, now, 'decider_left')
+      await noWork(tx, now, NO_BUG.left)
     },
     { ...(by ? { userId: by } : {}), name: 'drift.differences.start_work' },
   )
@@ -315,11 +319,11 @@ export async function withdrawChanges(env: DifferenceWorkEnv, orgId: string, abo
       if (row?.changesJobId === job.id) {
         if (row.state !== 'gone') return null
         // the sides agree: the other suggestions still say what is right, unless the right side was changed to end it
-        const right = rightPlaceOf({ state: 'text_wrong', rightPosition: row.rightPosition }, (await placesOf(tx, [row.id])).get(row.id) ?? [])
-        const was = report.differences?.find((d) => d.id === row.id)?.right
-        if (right && was !== undefined && sayingOf(right) === was) return null
+        const followed = report.differences?.find((d) => d.id === row.id)
+        const right = rightPlaceOf({ state: followed?.answer ?? 'text_wrong', rightPosition: row.rightPosition }, (await placesOf(tx, [row.id])).get(row.id) ?? [])
+        if (right && followed && sayingOf(right) === followed.right) return null
       }
-      const others = await tx.named('drift.differences.others_of_job')<{ id: string }>`select id from drift_differences where org_id = ${tx.orgId} and changes_job_id = ${job.id} and id <> ${about.differenceId} and state in ('text_wrong', 'gone')`
+      const others = await tx.named('drift.differences.others_of_job')<{ id: string }>`select id from drift_differences where org_id = ${tx.orgId} and changes_job_id = ${job.id} and id <> ${about.differenceId} and state in ('text_wrong', 'code_wrong', 'gone')`
       const needed = new Set(others.map((o) => o.id))
       return { job, isPointless: job.finishedAt === null && needed.size === 0, ids: await pendingOf(tx, job, (m) => m.differences.includes(about.differenceId) && !m.differences.some((d) => needed.has(d))) }
     },

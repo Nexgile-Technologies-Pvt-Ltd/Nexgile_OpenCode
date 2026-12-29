@@ -43,6 +43,8 @@ export interface DifferenceReader {
 export interface DifferencePage {
   planOf(row: DifferenceRow): Promise<z.input<typeof DifferencePlan>>
   mayTakeTests(): Promise<boolean>
+  /** People's words that a passage names as where it comes from: a decision that the code may not know of. */
+  namedOf(place: { documentId: string; anchor: string }): Promise<DifferencePlace['named']>
   /** The organisation has what "it must stay" (must-stay.ts) becomes. */
   hasOddities: boolean
   /** For who is asked too next (asked-too.ts). */
@@ -127,6 +129,8 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
   const others = await numbersOf(tx, rows.flatMap((r) => r.sameAs ?? []))
   const oddities = reader.isForParts || reader.isGuest ? new Map<string, never>() : await odditiesOf(tx, rows.flatMap((r) => r.openPointId ?? []))
   const waiting = await waitingOf(tx, projectId, ids, reader.me)
+  const named = new Map<PlaceRow, DifferencePlace['named']>()
+  if (page && !reader.isGuest) for (const p of all) if (p.documentId && p.anchor && p.goneAt === null && documents.has(p.documentId)) named.set(p, await page.namedOf({ documentId: p.documentId, anchor: p.anchor }))
 
   const person = (userId: string | null) => ({ userId, name: userId ? (names.get(userId) ?? null) : null })
   const mayOpen = (repositoryId: string | null) => reader.repositories === null || (repositoryId !== null && reader.repositories.has(repositoryId.toLowerCase()))
@@ -139,7 +143,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
     const own = { kind: p.kind, position: p.position, readable: true, says: p.says, value: p.value, since: p.since ? iso(p.since) : null, by }
     if (p.kind !== 'code') {
       const document = documentOf(p.documentId)
-      return { ...own, gone: p.goneAt !== null || document === null, document, anchor: p.anchor, heading: p.anchorText, code: null, agreed: (document && agreed.get(document.id)) ?? null }
+      return { ...own, gone: p.goneAt !== null || document === null, document, anchor: p.anchor, heading: p.anchorText, code: null, agreed: (document && agreed.get(document.id)) ?? null, ...(named.get(p) ? { named: named.get(p) } : {}) }
     }
     if (!mayOpen(p.repositoryId)) return { kind: p.kind, position: p.position, ...HIDDEN }
     const repo = p.repositoryId ? repositories.get(p.repositoryId) : undefined
@@ -233,8 +237,11 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
         ask: isOpen && can(EITHER),
         handOver: r.state !== 'gone' && r.state !== 'not_a_difference' && can(EITHER),
         reopen: r.state !== 'open' && !(r.state === 'gone' && r.endedWhy !== 'agree') && can(EITHER),
-        again: !r.beforeMerge && ((r.state === 'text_wrong' && !reader.isForParts && !reader.isGuest && (changes?.status === 'failed' || changes?.outdated === true) && can(RIGHT_FOR.text_wrong)) || (r.state === 'code_wrong' && r.workItemId === null && can(RIGHT_FOR.code_wrong))),
-        takeTests: mayTakeTests && (r.state === 'text_wrong' || r.state === 'gone') && changes?.tests.some((x) => x.state === 'waiting') === true,
+        again:
+          !r.beforeMerge &&
+          ((r.state === 'code_wrong' && r.workItemId === null && can(RIGHT_FOR.code_wrong)) ||
+            ((r.state === 'text_wrong' || r.state === 'code_wrong') && !reader.isForParts && !reader.isGuest && (changes?.status === 'failed' || changes?.outdated === true) && can(RIGHT_FOR[r.state]))),
+        takeTests: mayTakeTests && (r.state === 'text_wrong' || r.state === 'code_wrong' || r.state === 'gone') && changes?.tests.some((x) => x.state === 'waiting') === true,
       },
       version: r.version,
       updatedAt: iso(r.updatedAt),
