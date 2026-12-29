@@ -15,7 +15,7 @@ export interface Looked {
   isNow: boolean
 }
 /** What the address is tried with: a line of what arrived, a message that somebody has written, or nothing. */
-export type With = { arrival: string } | { body: unknown } | null
+export type With = { arrival: string } | { text: string } | null
 
 /** `value`: undefined as long as there is nothing to ask for. */
 export function useLook(area: string, name: string, value: AddressValue | undefined, message: With): Looked {

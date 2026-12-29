@@ -2,7 +2,7 @@
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
-import { useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Lingers } from '../../ui/Lingers.tsx'
@@ -14,7 +14,6 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { ShownOnce } from '../../ui/ShownOnce.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { dayTime } from '../../schedules/words.ts'
 import type { Address } from '../form.ts'
 import { nameOf } from '../words.ts'
 
@@ -33,14 +32,12 @@ type Made = { secret: string } | { isLost: true } | { isEntered: true }
 export function SecretPart({ area, address, mayChange, isOther = false, at, refresh }: SecretPartProps) {
   const texts = useTexts()
   const { t } = texts
-  const now = useNow()
   const [made, setMade] = useState<Made | null>(null)
   const { madeBy, all, inFile } = address.secret
   const [newest, ...before] = all
   if (isOther) return <Part>{t('addresses.secret.keepFirst')}</Part>
   if (address.form === 'access_key') return <Part>{t('addresses.secret.accessKey')}</Part>
   if (madeBy === 'none') return <Part>{t('addresses.secret.none')}</Part>
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return (
     <section aria-label={t('addresses.secret')} className="min-w-0 space-y-2 text-label">
       {made && 'secret' in made && (
@@ -70,7 +67,7 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
                 ••••••••
               </span>{' '}
               <span aria-hidden>· </span>
-              {t(newest.madeHere ? 'addresses.secret.since' : 'addresses.secret.since.entered', { at: dayTime(texts, newest.madeAt, now, zone), who: newest.madeBy.name === null ? t('shell.somebody') : visible(newest.madeBy.name) })}
+              {t(newest.madeHere ? 'addresses.secret.since' : 'addresses.secret.since.entered', { at: momentIn(texts.language, Date.parse(newest.madeAt)), who: newest.madeBy.name === null ? t('shell.somebody') : visible(newest.madeBy.name) })}
             </p>
           ) : (
             <p className={inFile ? '' : 'font-medium text-destructive'}>{t(inFile ? 'addresses.secret.inFile' : 'addresses.secret.missing')}</p>

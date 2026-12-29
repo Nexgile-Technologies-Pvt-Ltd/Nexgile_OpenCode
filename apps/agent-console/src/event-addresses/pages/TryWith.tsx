@@ -1,15 +1,13 @@
 /** The message with which the form is tried: one that has arrived, or one that somebody has pasted. Out of it come the places to choose from, and what the run would get. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import { dayTime } from '../../schedules/words.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { Said } from '../../ui/Voice.tsx'
 import type { Look } from '../form.ts'
-import { messageIn, placesIn } from '../places.ts'
-import { type Arrival, shortPlace, whyWords } from '../words.ts'
-import { eventWords } from './Arrived.tsx'
+import { placesIn } from '../places.ts'
+import { type Arrival, arrivedAt, shortEvent, shortPlace, whyWords } from '../words.ts'
 import type { With } from './use-look.ts'
 
 const PASTED = 'pasted'
@@ -21,7 +19,7 @@ const OF_EVENT = ['event', 'id', 'at']
 export interface Tried {
   /** For the Runtime. Null: there is nothing to try with. */
   message: With
-  /** Of the message, for the lists of the browser. */
+  /** Of the message that has arrived. Of one that somebody has pasted, the Runtime says how the address reads it (`usePlaces`). */
   places: readonly string[]
   /** The names of the events that came to this address. */
   names: readonly string[]
@@ -32,10 +30,9 @@ export interface Tried {
 /** For a new address: nothing has arrived there. */
 export function usePasted(): Tried {
   const [text, write] = useState('')
-  const pasted = useMemo(() => messageIn(text), [text])
-  const places = useMemo(() => (pasted ? [...OF_EVENT, ...placesIn(pasted.body)] : OF_EVENT), [pasted])
-  return { message: pasted, places, names: [], isShape: false, view: { arrivals: [], chosen: PASTED, text, choose: () => undefined, write } }
+  return { message: pasted(text), places: OF_EVENT, names: [], isShape: false, view: { arrivals: [], chosen: PASTED, text, choose: () => undefined, write } }
 }
+const pasted = (text: string): With => (text.trim() === '' ? null : { text })
 
 /** `open`: the line that is looked at beside the form. */
 export function useArrived(area: string, address: string, open: string): Tried {
@@ -48,13 +45,12 @@ export function useArrived(area: string, address: string, open: string): Tried {
   first.current ??= arrivals[0]?.id ?? null
   const wanted = chosen ?? (arrivals.some(({ id }) => id === open) ? open : first.current)
   const id = wanted !== PASTED && arrivals.some((one) => one.id === wanted) ? wanted! : (wanted !== PASTED && arrivals[0]?.id) || PASTED
-  const pasted = useMemo(() => (id === PASTED ? messageIn(text) : null), [id, text])
   const kept = useMessage(area, address, id)
-  const body = pasted ? pasted.body : kept?.body
+  const body = kept?.body
   const headers = kept ? Object.keys(kept.headers) : []
   const places = useMemo(() => (body === undefined ? OF_EVENT : [...OF_EVENT, ...placesIn(body), ...headers.map((name) => `headers.${name}`)]), [body, headers.join()])
   const names = [...new Set((data?.arrivals ?? []).flatMap(({ event, outcome }) => (event !== null && outcome !== 'hello' && outcome !== 'not_proven' ? [event] : [])))]
-  return { message: id === PASTED ? pasted : { arrival: id }, places, names, isShape: id !== PASTED && kept?.isShape === true, view: { arrivals, chosen: id, text, choose, write } }
+  return { message: id === PASTED ? pasted(text) : { arrival: id }, places, names, isShape: id !== PASTED && kept?.isShape === true, view: { arrivals, chosen: id, text, choose, write } }
 }
 
 type Message = NonNullable<Answer<'event_addresses.arrival'>['message']>
@@ -72,13 +68,23 @@ function useMessage(area: string, address: string, id: string): Message | null {
   return known?.id === id ? known.message : null
 }
 
+/** The places to choose from. `look`: of the message that is tried. A pasted one keeps its places while the form around it is not right for a moment. */
+export function usePlaces({ message, places }: Tried, look: Look | null): readonly string[] {
+  const text = message && 'text' in message ? message.text : null
+  const read = look?.events?.[0]?.body
+  const last = useRef<{ text: string | null; body: unknown }>({ text: null, body: null })
+  if (text !== null && read !== undefined && read !== null) last.current = { text, body: read }
+  const body = text === null ? null : last.current.body
+  return useMemo(() => (body === null ? places : [...OF_EVENT, ...placesIn(body)]), [body, places])
+}
+
 /** `look`: of the message that is chosen, read with what stands in the form. Null: there is none yet. */
-export function TryWith({ tried: { view, message }, look }: { tried: Tried; look: Look | null }) {
+export function TryWith({ tried: { view, message }, look, isOnly }: { tried: Tried; look: Look | null; isOnly: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const now = useNow()
   const { arrivals, chosen, text, choose, write } = view
-  const isWrong = chosen === PASTED && text.trim() !== '' && message === null
+  const isWrong = chosen === PASTED && message !== null && look?.noMessage === 'not_read'
   return (
     <div className="space-y-2">
       {arrivals.length > 0 && (
@@ -87,7 +93,7 @@ export function TryWith({ tried: { view, message }, look }: { tried: Tried; look
             <select {...shared} value={chosen} onChange={({ target }) => choose(target.value)}>
               {arrivals.map((one) => (
                 <option key={one.id} value={one.id}>
-                  {t('addresses.try.arrived', { event: eventWords(texts, one), at: dayTime(texts, one.at, now, Intl.DateTimeFormat().resolvedOptions().timeZone) })}
+                  {t('addresses.try.arrived', { event: shortEvent(texts, one), at: arrivedAt(texts, one.at, now) })}
                 </option>
               ))}
               <option value={PASTED}>{t('addresses.try.own')}</option>
@@ -96,19 +102,19 @@ export function TryWith({ tried: { view, message }, look }: { tried: Tried; look
         </Field>
       )}
       {chosen === PASTED && (
-        <Field field="try.text" label={t(arrivals.length > 0 ? 'addresses.try.text' : 'addresses.try')} hint={t(arrivals.length > 0 ? 'addresses.try.text.hint' : 'addresses.try.none')} error={isWrong ? t('addresses.example.notJson') : null}>
+        <Field field="try.text" label={t(arrivals.length > 0 ? 'addresses.try.text' : 'addresses.try')} hint={t(arrivals.length > 0 ? 'addresses.try.text.hint' : 'addresses.try.none')} error={isWrong ? t('addresses.try.notRead') : null}>
           {(shared) => <textarea {...shared} rows={4} spellCheck={false} maxLength={200_000} value={text} onChange={({ target }) => write(target.value)} className={`${shared.className} py-1 font-mono text-mono-ui`} />}
         </Field>
       )}
       <Said when={look} className="text-label empty:hidden">
-        {message !== null && look && <Became look={look} />}
+        {message !== null && look && !isWrong && <Became look={look} isOnly={isOnly} />}
       </Said>
     </div>
   )
 }
 
-/** What would become of this message, in one sentence. */
-function Became({ look: { events, noMessage } }: { look: Look }) {
+/** What would become of this message, in one sentence. `isOnly`: the address takes only some events. */
+function Became({ look: { events, noMessage }, isOnly }: { look: Look; isOnly: boolean }) {
   const texts = useTexts()
   const { t } = texts
   if (noMessage !== null) return <p className="text-secondary">{t('addresses.try.gone')}</p>
@@ -127,6 +133,7 @@ function Became({ look: { events, noMessage } }: { look: Look }) {
   return (
     <p className={problem ? 'font-medium' : 'text-secondary'}>
       {words}
+      {event.event === null && isTaken && isOnly && ` ${t('addresses.try.inHeader')}`}
       {events.length > 1 && ` ${t('addresses.try.several', { count: events.length })}`}
     </p>
   )

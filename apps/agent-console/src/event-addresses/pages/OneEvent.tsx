@@ -11,8 +11,7 @@ import { sizeOf } from '../../ui/size.ts'
 import { momentIn } from '../../ui/time.ts'
 import { Written } from '../../ui/Written.tsx'
 import { lastOf, lineOfPlace, linesOf } from '../places.ts'
-import { answerWords, whyWords } from '../words.ts'
-import { eventWords } from './Arrived.tsx'
+import { answerWords, eventWords, whyWords } from '../words.ts'
 import { TakeAgain, type TakenAgain } from './TakeAgain.tsx'
 
 export type OneArrival = Answer<'event_addresses.arrival'>

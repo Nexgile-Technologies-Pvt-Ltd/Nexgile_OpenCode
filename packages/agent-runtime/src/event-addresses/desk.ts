@@ -18,8 +18,9 @@ import { type AddressDoor, addressOf, type EventAnswer, type EventResultOfOne } 
 import { exampleOf, isBareSecret, type Message, needsCertificate, secretOfForm } from './forms.ts'
 import { isOwnAddress, keyOfAddress, placeOfAddress } from './key.ts'
 import { type KeptMessage, messageOf, openMessage } from './kept.ts'
-import { type AddressProblem, type EventLook, lookAtMessage, madeUpMessage, problemsOfSetting } from './look.ts'
-import { readMessage } from './message.ts'
+import { type MadeUpMessage, madeUpMessage } from './example.ts'
+import { type AddressProblem, type EventLook, lookAtMessage, problemsOfSetting } from './look.ts'
+import { readMessage, typeOfText } from './message.ts'
 import { readPlace } from './place.ts'
 import { type EventAddress, type EventAddresses, MOST_KEEP_DAYS, type Sign } from './setting.ts'
 
@@ -158,20 +159,29 @@ export class AddressDesk {
   // --- The setting --------------------------------------------------------------------------------------------------------------------------
 
   /** What would come of this value, and of a message with it. Its values are as they came: `hide` is for whoever shows them. */
-  async look(areaId: string, name: string, value: EventAddress, message?: { arrivalId: string } | { body: Json }): Promise<{ problems: AddressProblem[]; events: EventLook[] | null; madeUp: JsonObject; noMessage: NoMessage | 'not_there' | 'not_read' | null }> {
+  async look(areaId: string, name: string, value: EventAddress, message?: { arrivalId: string } | { text: string }): Promise<{ problems: AddressProblem[]; events: EventLook[] | null; noMessage: NoMessage | 'not_there' | 'not_read' | null }> {
     const place = placeOfAddress(name)
     const pkg = (await this.packages(areaId, place.package)).get(place.package)?.pkg ?? null
     const problems = problemsOfSetting(pkg, name, value)
-    const madeUp = pkg ? madeUpMessage(pkg, name, value) : {}
     const isUsable = pkg !== null && !problems.some(({ path }) => path.length === 0)
-    if (!message || !isUsable) return { problems, events: null, madeUp, noMessage: null }
-    if ('body' in message) return { problems, madeUp, noMessage: null, events: lookAtMessage(pkg, name, value, { headerOf: () => null, query: {}, bytes: new Uint8Array(), certificate: null }, message.body) }
+    if (!message || !isUsable) return { problems, events: null, noMessage: null }
+    if ('text' in message) {
+      const read = readMessage(typeOfText(message.text), Buffer.from(message.text))
+      return read.ok ? { problems, noMessage: null, events: lookAtMessage(pkg, name, value, null, read.body) } : { problems, events: null, noMessage: 'not_read' }
+    }
     const found = await this.kept(areaId, place.id, message.arrivalId)
-    if (typeof found === 'string') return { problems, madeUp, events: null, noMessage: found }
+    if (typeof found === 'string') return { problems, events: null, noMessage: found }
     const body = bodyOf(found.kept)
-    if (body === undefined) return { problems, madeUp, events: null, noMessage: 'not_read' }
+    if (body === undefined) return { problems, events: null, noMessage: 'not_read' }
     const events = lookAtMessage(pkg, name, value, messageOf(found.kept), body)
-    return { problems, madeUp, noMessage: null, events: events.length > 1 ? events.slice(found.arrival.part - 1, found.arrival.part) : events }
+    return { problems, noMessage: null, events: events.length > 1 ? events.slice(found.arrival.part - 1, found.arrival.part) : events }
+  }
+
+  /** What somebody can send to try this value. Null: no active release has its workflow. */
+  async madeUp(areaId: string, name: string, value: EventAddress): Promise<MadeUpMessage | null> {
+    const { package: from } = placeOfAddress(name)
+    const pkg = (await this.packages(areaId, from)).get(from)?.pkg
+    return pkg ? madeUpMessage(pkg, name, value) : null
   }
 
   /** What stands in the way of a setting, for whoever saves it. */

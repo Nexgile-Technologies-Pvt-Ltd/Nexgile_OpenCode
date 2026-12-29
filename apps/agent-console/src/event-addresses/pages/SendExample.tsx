@@ -7,7 +7,7 @@ import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { type AddressValue, BY_HAND, type OneAddress } from '../form.ts'
+import type { AddressValue, OneAddress } from '../form.ts'
 import { messageIn } from '../places.ts'
 import { nameOf } from '../words.ts'
 
@@ -16,21 +16,21 @@ export type Sent = Answer<'event_addresses.send_example'>
 interface SendExampleProps {
   area: string
   one: OneAddress
+  example: NonNullable<OneAddress['example']>
   /** The changes in the form are not kept yet: it goes to what holds now. */
   isChanged: boolean
   refresh(): void
   onSent(sent: Sent): void
 }
 
-/** Where the name of the event stands in the body itself, nobody writes it a second time. */
+/** Systems that name an event in a header. All others write it into the message, and nobody writes it a second time. */
+const NAMED_IN_HEADER: readonly string[] = ['github', 'shopify']
 const asksForEvent = ({ address: { form }, value }: OneAddress): boolean => {
   const event = (value as unknown as AddressValue | null)?.event
-  return event === undefined ? !BY_HAND.includes(form) : event.startsWith('headers.')
+  return event === undefined ? NAMED_IN_HEADER.includes(form) : event.startsWith('headers.')
 }
-/** `customer.*` takes every event that begins so. */
-const firstEvent = ({ value }: OneAddress): string => (value as unknown as AddressValue | null)?.take?.[0]?.replace(/\*$/, 'example') ?? 'example'
 
-export function SendExample({ area, one, isChanged, refresh, onSent }: SendExampleProps) {
+export function SendExample({ area, one, example, isChanged, refresh, onSent }: SendExampleProps) {
   const { address } = one
   const { t } = useTexts()
   const { client } = useConsole()
@@ -39,12 +39,14 @@ export function SendExample({ area, one, isChanged, refresh, onSent }: SendExamp
   const [body, setBody] = useState('')
   const [wrong, setWrong] = useState<'event' | 'body' | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  /** What was there when the dialog opened: the page hears of another one meanwhile. */
+  const contentType = useRef(example.contentType)
   /** The same values sent again after an answer that got lost are the same event. */
   const names = useRef(namesOfRequests())
   const sent = useRef<Sent | null>(null)
   const why = address.state === 'no_secret' ? 'addresses.example.noSecret' : address.state === 'gone' ? 'addresses.example.gone' : null
   const isReady = (): boolean => {
-    const place = asksForEvent(one) && event.trim() === '' ? 'event' : messageIn(body) === null ? 'body' : null
+    const place = asksForEvent(one) && event.trim() === '' ? 'event' : body.trim() === '' || (contentType.current === 'application/json' && messageIn(body) === null) ? 'body' : null
     setWrong(place)
     if (place) box.current?.querySelector<HTMLElement>(`[data-field="${place}"] :is(input, textarea)`)?.focus()
     return place === null
@@ -62,12 +64,13 @@ export function SendExample({ area, one, isChanged, refresh, onSent }: SendExamp
         isReady={isReady}
         onOpen={() => {
           names.current = namesOfRequests()
-          setEvent(firstEvent(one))
-          setBody(JSON.stringify(one.example, null, 2))
+          contentType.current = example.contentType
+          setEvent(example.event)
+          setBody(example.body)
           setWrong(null)
         }}
         send={async () => {
-          const message = { event: event.trim() || 'example', body }
+          const message = { event: event.trim() || 'example', body, contentType: contentType.current }
           sent.current = await client('event_addresses.send_example', { params: { area, address: address.id }, body: message }, { idempotencyKey: names.current(message) })
         }}
         failed={({ error }) =>
@@ -89,7 +92,7 @@ export function SendExample({ area, one, isChanged, refresh, onSent }: SendExamp
               {(shared) => <input {...shared} type="text" maxLength={200} autoComplete="off" spellCheck={false} value={event} onChange={({ target }) => setEvent(target.value)} />}
             </Field>
           )}
-          <Field field="body" label={t('addresses.example.body')} error={wrong === 'body' ? t('addresses.example.notJson') : null}>
+          <Field field="body" label={t('addresses.example.body')} error={wrong === 'body' ? t(body.trim() === '' ? 'starts.field.missing' : 'addresses.example.notJson') : null}>
             {(shared) => <textarea {...shared} rows={10} spellCheck={false} value={body} onChange={({ target }) => setBody(target.value)} className={`${shared.className} py-1 font-mono text-mono-ui`} />}
           </Field>
         </div>

@@ -2,6 +2,7 @@
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import type { Tone } from '../runs/sentence.ts'
+import { clockAt, dayTime } from '../schedules/clock.ts'
 import { visible } from '../ui/outside.ts'
 import type { Address, SignForm } from './form.ts'
 
@@ -20,9 +21,26 @@ export const FORMS_KNOWN = ['standard', 'github', 'gitlab', 'jira', 'graph', 'sa
 export const FORMS_BY_HAND = ['hmac', 'header', 'basic', 'certificate'] as const satisfies readonly SignForm[]
 export const formKey = (form: Address['form']): TextKey => `addresses.sign.${form}`
 
-const TONES: Readonly<Record<NonNullable<Arrival['run']>['state'], Tone>> = { queued: 'plain', running: 'waiting', waiting: 'waiting', paused: 'waiting', done: 'good', failed: 'bad', canceled: 'plain', overdue: 'bad' }
 export const isBad = ({ outcome }: Pick<Arrival, 'outcome'>): boolean => outcome === 'refused' || outcome === 'not_proven' || outcome === 'too_many'
-export const toneOf = ({ outcome, run }: Pick<Arrival, 'outcome' | 'run'>): Tone => (isBad({ outcome }) ? 'bad' : outcome === 'started' && run ? TONES[run.state] : 'plain')
+export const toneOf = ({ outcome }: Pick<Arrival, 'outcome'>): Tone => (isBad({ outcome }) ? 'bad' : outcome === 'started' ? 'good' : 'plain')
+
+/** `09:41:07` of today: many can come within a minute. Of another day `4 Dec, 09:41`. */
+export function arrivedAt(texts: Pick<Texts, 'language'>, at: string, now: number, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone): string {
+  const dayOf = (moment: number): string => new Date(moment).toLocaleDateString('en-CA', { timeZone })
+  return dayOf(Date.parse(at)) === dayOf(now) ? clockAt(texts, at, timeZone, true) : dayTime(texts, at, now, timeZone)
+}
+
+/** Ids of one kind are as long as this at most: `88213`, `evt-4711-2027`. A longer one is nothing that somebody reads, only its beginning. */
+const LONG_ID = 20
+const shortId = (id: string): string => (id.length > LONG_ID ? `${id.slice(0, 12)}…` : id)
+type Named = Pick<Arrival, 'event' | 'eventId' | 'outcome'>
+/** `order.returned · 88213`. */
+export function eventWords({ t }: Pick<Texts, 't'>, { event, eventId, outcome }: Named): string {
+  const said = [event, eventId].filter((part) => part !== null).map((part) => visible(part))
+  return said.length > 0 ? said.join(' · ') : t(outcome === 'not_proven' ? 'addresses.event.unknown' : 'addresses.event.noName')
+}
+/** The same in a list, where a long id is cut. */
+export const shortEvent = (texts: Pick<Texts, 't'>, { eventId, ...event }: Named): string => eventWords(texts, { ...event, eventId: eventId === null ? null : shortId(eventId) })
 
 const WHY: Readonly<Record<string, TextKey>> = {
   // nobody knows who sent it

@@ -29,7 +29,7 @@ import { MappingPart } from './MappingPart.tsx'
 import { SecretPart } from './SecretPart.tsx'
 import { SendExample, type Sent } from './SendExample.tsx'
 import { SignFields } from './SignFields.tsx'
-import { type Tried, TryWith } from './TryWith.tsx'
+import { type Tried, TryWith, usePlaces } from './TryWith.tsx'
 import { useLook } from './use-look.ts'
 
 export const ADDRESS_HEADING = 'address-heading'
@@ -96,6 +96,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
   // what the package says is the standard way, and a new one can be looked at before it has a title
   const toLookAt: AddressValue | undefined = name === '' || draft.form === '' ? undefined : found.value === null ? { sign: { form: 'standard' } } : found.value.title === '' ? { ...found.value, title: '-' } : found.value
   const { look, isNow } = useLook(area.id, name, toLookAt, tried.message)
+  const places = usePlaces(tried, isNow ? look : null)
 
   const setEdit = (next: Edit | null): void => {
     if (next) kept.set(place, next)
@@ -194,7 +195,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
       ) : (
         <TheAddress address={address.address} />
       )}
-      <SignFields {...shared} choices={choices} takesKey={address !== null && saved.form === 'access_key'} places={tried.places} />
+      <SignFields {...shared} choices={choices} takesKey={address !== null && saved.form === 'access_key'} places={places} />
       {one === null ? (
         <p className="text-label text-secondary">{t('addresses.form.new.secret')}</p>
       ) : (
@@ -212,7 +213,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
           set={(part, field) => set(field, part)}
           forget={(field) => heal(`input.${field}`)}
         >
-          <TryWith tried={tried} look={look} />
+          <TryWith tried={tried} look={look} isOnly={draft.isOnly} />
         </MappingPart>
       )}
       <Limits {...shared} choices={choices} isOwn={isOwn} />
@@ -263,13 +264,13 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
               onSaved(became.current === 'waits' ? 'addresses.said.waits' : one ? 'addresses.said.kept' : 'addresses.said.made', address?.id ?? idOf(name))
             }}
           >
-            <p className="text-label wrap-anywhere">{settingWords(texts, found.value ?? { sign: { form: 'standard' } })}</p>
+            <p className="text-label wrap-anywhere">{settingWords(texts, { ...(found.value ?? { sign: { form: 'standard' } }), title: undefined })}</p>
             <ul className="list-disc space-y-1 ps-5 text-label">
               <li>{t('addresses.keep.more')}</li>
               {forSending.setting.second !== 'never' && <li>{t('changes.rule.second')}</li>}
             </ul>
           </ReasonDialog>
-          {one?.mayAct && <SendExample area={area.id} one={one} isChanged={isChanged} refresh={refresh} onSent={onSent} />}
+          {one?.mayAct && one.example && <SendExample area={area.id} one={one} example={one.example} isChanged={isChanged} refresh={refresh} onSent={onSent} />}
           <span id={same} className={one !== null && !isChanged ? 'text-label text-secondary' : 'sr-only'}>
             {one !== null && !isChanged && t('schedules.keep.same')}
           </span>

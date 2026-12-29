@@ -5,7 +5,8 @@ import { askedOf, listQuery, NOTHING, pathTo } from '../asked.ts'
 import { soon } from '../pages/use-soon.ts'
 import { settingWords } from '../setting-words.ts'
 import { leaveOutWords } from '../when.ts'
-import { catchUpWords, dayTime, endedWords, messageKey, nameOf, type Start, took, toneOf, whyWords } from '../words.ts'
+import { dayTime, took } from '../clock.ts'
+import { catchUpWords, endedWords, messageKey, nameOf, type Start, toneOf, whyWords } from '../words.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 /** Intl puts spaces into numbers and dates at which no line breaks. */
