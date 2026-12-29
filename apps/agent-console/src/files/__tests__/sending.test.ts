@@ -194,6 +194,38 @@ describe('a file on its way', () => {
     expect(it.asked).toEqual([{ name: 'invoice.pdf', size: 100, type: 'application/pdf' }, { name: 'scan', size: PDF.length }])
   })
 
+  test('that are given together are known to the Runtime in the order in which they were given, however long the look into one takes', async () => {
+    const it = runtime()
+    // a file of a slow drive
+    const slowly = (file: File): File => Object.assign(file, { slice: (from: number, to: number) => {
+      const part = File.prototype.slice.call(file, from, to)
+      return Object.assign(part, { arrayBuffer: async () => (await Bun.sleep(10), Blob.prototype.arrayBuffer.call(part)) })
+    } })
+    // how many the Runtime knows when the next one asks to come
+    const known: number[] = []
+    Object.defineProperty(it.holds, 'files.begin', { get: () => (known.push(it.there.size), Bun.sleep(5)) })
+    // one that is refused holds up nobody
+    const files = [slowly(pdf(MB, 'scan.pdf')), slowly(new File(['MZ\x90\x00', new Uint8Array(100)], 'prices.pdf')), pdf(100, 'note.pdf'), pdf(200, 'letter.pdf')]
+    for (const file of files) it.files.add(file, LIMITS)
+    await ended(it.files)
+    expect([...it.there.values()].map(({ name }) => name)).toEqual(['scan.pdf', 'note.pdf', 'letter.pdf'])
+    expect(known).toEqual([0, 1, 2])
+    expect([...it.files.get().values()].map(({ state }) => state)).toEqual(['ready', 'refused', 'ready', 'ready'])
+  })
+
+  test('one that is taken out while the one before it begins to come is never sent, and those after it are', async () => {
+    const it = runtime()
+    let goOn = (): void => {}
+    it.holds['files.begin'] = new Promise<void>((resolve) => (goOn = resolve))
+    const [, second] = ['scan.pdf', 'note.pdf', 'letter.pdf'].map((name) => it.files.add(pdf(100, name), LIMITS))
+    await until(() => it.calls.length === 1)
+    it.files.remove(second!)
+    goOn()
+    await ended(it.files)
+    expect([...it.there.values()].map(({ name }) => name)).toEqual(['scan.pdf', 'letter.pdf'])
+    expect(it.dropped).toEqual([])
+  })
+
   test('that the computer cannot read any more in the middle says so, and does not go on', async () => {
     const it = runtime()
     const file = pdf(2 * MB)

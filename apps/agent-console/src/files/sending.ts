@@ -98,6 +98,8 @@ export class FilesOnTheirWay {
   private files: ReadonlyMap<string, Known> = new Map()
   /** Whether one of the files asks what a look has found. The Runtime holds the answer back until it knows it, and a browser has only a few lines. */
   private isAsking = false
+  /** Until the Runtime knows of the file before. It lists files in the order in which it heard of them, and a small one must not overtake a large one that was given first. */
+  private begins: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<() => void>()
   private count = 0
   private readonly options: Required<FilesOnTheirWayOptions>
@@ -117,7 +119,8 @@ export class FilesOnTheirWay {
   add(file: File, limits: FileLimits): string {
     const key = `file ${++this.count}`
     this.put({ key, file, limits, name: file.name, size: file.size, changedAt: file.lastModified, state: 'waits', sent: 0, id: null, type: null, hasPassword: false, lookedBy: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
-    void this.check(key)
+    // whatever the look into it says, those after it go on
+    void this.check(key).finally(() => this.next())
     return key
   }
 
@@ -172,14 +175,15 @@ export class FilesOnTheirWay {
       // a folder, or a file that was moved
       return this.change(key, { state: 'refused', problem: 'unreadable' })
     }
-    this.next()
   }
 
   private next(): void {
     const all = [...this.files.values()]
     const free = AT_ONCE - all.filter(({ state }) => state === 'sends' || state === 'broken').length
-    // one whose kind nobody knows yet is still being looked into
-    for (const { key } of all.filter(({ state, type }) => state === 'waits' && type !== null).slice(0, Math.max(0, free))) {
+    const waits = all.filter(({ state }) => state === 'waits')
+    // one whose kind nobody knows yet is still being looked into, and those after it keep their place
+    const unknown = waits.findIndex(({ type }) => type === null)
+    for (const { key } of waits.slice(0, Math.max(0, Math.min(free, unknown < 0 ? waits.length : unknown)))) {
       this.change(key, { state: 'sends' })
       void this.send(key).finally(() => this.next())
     }
@@ -198,7 +202,10 @@ export class FilesOnTheirWay {
       const { id, sent, state } = this.files.get(key)!
       try {
         if (id === null) {
-          const begun = await ways.begin({ name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) })
+          const begin = this.begins.then(() => (signal.aborted ? null : ways.begin({ name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) })))
+          this.begins = begin.catch(() => {})
+          const begun = await begin
+          if (begun === null) return
           // it was taken out meanwhile
           if (signal.aborted) return void ways.drop(begun.id).catch(() => {})
           this.heard(key, begun)
