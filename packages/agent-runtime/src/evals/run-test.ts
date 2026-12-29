@@ -132,12 +132,19 @@ function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest;
 /** Failures of an agent that come from the vendor or the settings, and never from the package. */
 export const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'])
 
+const WORK = 'a test of a package'
+/** The same trouble of the database in the words of whoever reads the report: which transaction of ours it met says nothing to them. */
+const toldAsTest = (known: Error): string => {
+  const again = known.cause === undefined ? known : storeError(known.cause, WORK)
+  return isAway(again) ? again.message : known.message
+}
+
 const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem => {
   if (error instanceof CannotTest) return { code: error.code, message: error.message }
   if (isLate) return { code: 'too_slow', message: `The test was not over after ${Math.round(longestMs / 1000)} seconds.` }
-  const known = storeError(error, 'a test of a package')
+  const known = storeError(error, WORK)
   // whoever reads the report may know nothing of databases, and would look for the mistake in the case
-  if (isAway(known)) return { code: 'no_database', message: `${known.message} This says nothing about the case. Run the tests again.` }
+  if (isAway(known)) return { code: 'no_database', message: `${toldAsTest(known)} This says nothing about the case. Run the tests again.` }
   return { code: 'internal', message: known instanceof Error ? known.message : String(known) }
 }
 
