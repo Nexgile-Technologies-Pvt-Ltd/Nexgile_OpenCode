@@ -26,18 +26,18 @@ place, nowhere = b"/proc/%d/oom_score_adj", b"/proc/%d/root/dev/null"
 if program.count(place) != 1 or len(place) != len(nowhere): sys.exit("This version of gVisor is another one.")
 open(path, "wb").write(program.replace(place, nowhere))
 PYTHON
-  cat > "$folder/runsc-here" <<'PYTHON'
-#!/usr/bin/python3
-import json, os, sys
-words = sys.argv[1:]
-if "create" in words:
-    at = next((n for n, word in enumerate(words) if word in ("--bundle", "-b")), None)
-    path = os.path.join("." if at is None else words[at + 1], "config.json")
-    with open(path) as file: spec = json.load(file)
-    spec.get("linux", {}).pop("cgroupsPath", None)
-    with open(path, "w") as file: json.dump(spec, file)
-os.execv("/usr/local/bin/runsc", ["runsc", *words])
-PYTHON
+  cat > "$folder/runsc-here" <<'SHELL'
+#!/bin/sh
+# In the words of the shell: the machines of a newer kind have no Python
+bundle=. create= before=
+for word in "$@"; do
+  case "$before" in --bundle | -b) bundle="$word" ;; esac
+  if [ "$word" = create ]; then create=yes; fi
+  before="$word"
+done
+if [ -n "$create" ]; then sed -i 's/"cgroupsPath":"[^"]*",//; s/,"cgroupsPath":"[^"]*"//' "$bundle/config.json"; fi
+exec /usr/local/bin/runsc "$@"
+SHELL
   printf 'binary_name = "/usr/local/bin/runsc-here"\n[runsc_config]\n  ignore-cgroups = "true"\n' > "$folder/runsc.toml"
 fi
 cat > "$folder/runtime.toml" <<'TOML'

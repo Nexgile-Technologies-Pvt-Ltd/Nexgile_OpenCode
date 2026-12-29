@@ -25,6 +25,11 @@ if (unknown.length > 0) {
   console.error(`There are no tests for ${unknown.join(', ')}. There are: ${[...files.keys()].sort().join(', ')}.`)
   process.exit(2)
 }
+// Some of them run a whole Runtime beside the server. Without this they would begin, fail after minutes and leave their server behind
+if (!process.env.TEST_DATABASE_URL) {
+  console.error('TEST_DATABASE_URL is missing: the Runtime of these tests keeps its cases in a PostgreSQL (docs/cloud/database.md).')
+  process.exit(2)
+}
 let failed = false
 for (const name of wanted.length > 0 ? wanted : [...files.keys()].sort()) {
   const child = Bun.spawn(['bun', 'test', ...files.get(name)!.sort().map((file) => `./${file}`)], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] })
