@@ -24,6 +24,7 @@ Both lines of `runQuestions` can be left out: then `main` answers for at most 2 
 - **Below the answer** stand the runs, an example and the release to open next, and the filter that was used in words.
 - **The conversation stays until midnight** in the time zone of the area, so "And in German?" or "And the week before?" works. Nobody else reads it. **Start again** deletes it at once. What you have typed and not sent stays when you open a run and come back.
 - **Stop** ends a question that takes too long. One question is answered after the other.
+- **Ask again** stands below a question that got no answer, so nobody types it twice: when the model is back, a stop is lifted or the money is raised.
 
 What works well: how many, how long and how much, by release, workflow, agent, tool, model, error, start, day or hour; what has changed since a day, and why; the slowest or the dearest runs; what happened in one run, by the number of its case.
 
