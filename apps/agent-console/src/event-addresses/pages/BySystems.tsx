@@ -15,6 +15,7 @@ import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -230,6 +231,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
           {data && (
             <>
               {data.address.state === 'gone' && <Notice kind="bad">{t(data.address.isOwn ? 'addresses.gone.own' : 'addresses.gone')}</Notice>}
+              {data.address.lacks !== null && <Notice kind="bad">{t('addresses.lacks', { why: t('starts.wrong.missing', { value: visible(data.address.lacks) }) })}</Notice>}
               <div className="mt-3 first:mt-0">
                 {data.mayChange && data.setting?.may !== 'locked' ? (
                   <Changeable

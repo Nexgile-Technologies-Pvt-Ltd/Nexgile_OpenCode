@@ -95720,6 +95720,36 @@
                               }
                             ]
                           },
+                          "wrong": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "missing",
+                                      "other"
+                                    ]
+                                  },
+                                  "field": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "field"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "last": {
                             "anyOf": [
                               {
@@ -95918,6 +95948,7 @@
                           "paused",
                           "nextAt",
                           "missed",
+                          "wrong",
                           "last",
                           "lastAt"
                         ],
@@ -96802,6 +96833,36 @@
                             }
                           ]
                         },
+                        "wrong": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string",
+                                  "enum": [
+                                    "missing",
+                                    "other"
+                                  ]
+                                },
+                                "field": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "what",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "last": {
                           "anyOf": [
                             {
@@ -97000,6 +97061,7 @@
                         "paused",
                         "nextAt",
                         "missed",
+                        "wrong",
                         "last",
                         "lastAt"
                       ],
@@ -97980,6 +98042,36 @@
                             }
                           ]
                         },
+                        "wrong": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string",
+                                  "enum": [
+                                    "missing",
+                                    "other"
+                                  ]
+                                },
+                                "field": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "what",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "last": {
                           "anyOf": [
                             {
@@ -98178,6 +98270,7 @@
                         "paused",
                         "nextAt",
                         "missed",
+                        "wrong",
                         "last",
                         "lastAt"
                       ],
@@ -98542,6 +98635,36 @@
                             }
                           ]
                         },
+                        "wrong": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string",
+                                  "enum": [
+                                    "missing",
+                                    "other"
+                                  ]
+                                },
+                                "field": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "what",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "last": {
                           "anyOf": [
                             {
@@ -98740,6 +98863,7 @@
                         "paused",
                         "nextAt",
                         "missed",
+                        "wrong",
                         "last",
                         "lastAt"
                       ],
@@ -101365,6 +101489,12 @@
                               "gone"
                             ]
                           },
+                          "lacks": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "secret": {
                             "type": "object",
                             "properties": {
@@ -101518,6 +101648,7 @@
                           "workflowTitle",
                           "form",
                           "state",
+                          "lacks",
                           "secret",
                           "came",
                           "failed",
@@ -102279,6 +102410,12 @@
                             "gone"
                           ]
                         },
+                        "lacks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "secret": {
                           "type": "object",
                           "properties": {
@@ -102432,6 +102569,7 @@
                         "workflowTitle",
                         "form",
                         "state",
+                        "lacks",
                         "secret",
                         "came",
                         "failed",
@@ -102985,6 +103123,12 @@
                             "gone"
                           ]
                         },
+                        "lacks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "secret": {
                           "type": "object",
                           "properties": {
@@ -103138,6 +103282,7 @@
                         "workflowTitle",
                         "form",
                         "state",
+                        "lacks",
                         "secret",
                         "came",
                         "failed",
@@ -103366,6 +103511,12 @@
                             "gone"
                           ]
                         },
+                        "lacks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "secret": {
                           "type": "object",
                           "properties": {
@@ -103519,6 +103670,7 @@
                         "workflowTitle",
                         "form",
                         "state",
+                        "lacks",
                         "secret",
                         "came",
                         "failed",

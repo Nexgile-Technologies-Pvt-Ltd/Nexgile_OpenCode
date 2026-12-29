@@ -9,7 +9,7 @@ export { type HeadersOfStart, LONGEST_PASSED_ON, type PassedOn } from './passed-
 export { type CatchUp, followArea, followAreaAddress, followRelease, triggerId } from './rows.ts'
 export { type LeftOutBy, nextTime, type PlannedTime } from './schedule.ts'
 export { type ScheduleActor, type ScheduleChange, ScheduleDesk, type ScheduleDeskOptions, type ScheduleState, type ScheduleToSee, type WorkflowToSchedule } from './schedule-desk.ts'
-export type { ScheduleLook, ScheduleProblem } from './schedule-look.ts'
+export type { ScheduleLook, ScheduleProblem, StartWrong } from './schedule-look.ts'
 export { Schedules, type SchedulesOptions } from './schedules.ts'
 export { LEAST_SECRET_BYTES, keyOfSecret, signatureOf } from './signature.ts'
 export { noSuchStart, noSuchWorkflow, Starts } from './starts.ts'

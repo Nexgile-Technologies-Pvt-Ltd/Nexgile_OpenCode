@@ -11974,6 +11974,10 @@ export interface ApiRoutes {
           times: number
           last: string
         } | null
+        wrong: {
+          what: "missing" | "other"
+          field: string | null
+        } | null
         last: {
           id: string
           plannedAt: string
@@ -12119,6 +12123,10 @@ export interface ApiRoutes {
         missed: {
           times: number
           last: string
+        } | null
+        wrong: {
+          what: "missing" | "other"
+          field: string | null
         } | null
         last: {
           id: string
@@ -12280,6 +12288,10 @@ export interface ApiRoutes {
           times: number
           last: string
         } | null
+        wrong: {
+          what: "missing" | "other"
+          field: string | null
+        } | null
         last: {
           id: string
           plannedAt: string
@@ -12353,6 +12365,10 @@ export interface ApiRoutes {
         missed: {
           times: number
           last: string
+        } | null
+        wrong: {
+          what: "missing" | "other"
+          field: string | null
         } | null
         last: {
           id: string
@@ -12675,6 +12691,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
+        lacks: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -12797,6 +12814,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
+        lacks: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -12899,6 +12917,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
+        lacks: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{
@@ -12947,6 +12966,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         form: "standard" | "github" | "gitlab" | "stripe" | "shopify" | "slack" | "jira" | "salesforce" | "graph" | "hmac" | "header" | "basic" | "certificate" | "access_key"
         state: "on" | "no_secret" | "gone"
+        lacks: string | null
         secret: {
           madeBy: "here" | "there" | "none"
           all: Array<{

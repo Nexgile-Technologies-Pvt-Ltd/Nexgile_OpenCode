@@ -11,7 +11,7 @@ import { type Asked, pathTo } from '../asked.ts'
 import type { Schedule } from '../form.ts'
 import { cityOf, leaveOutWords, whenWords } from '../when.ts'
 import { dayTime, took } from '../clock.ts'
-import { endedWords, nameOf, toneOf } from '../words.ts'
+import { endedWords, nameOf, toneOf, wrongWords } from '../words.ts'
 import { ScheduleButtons, type ScheduleButtonsProps } from './ScheduleButtons.tsx'
 
 export type Schedules = Answer<'schedules.list'>
@@ -172,8 +172,16 @@ export function LastTime({ area, schedule: { last, lastAt, timeZone } }: { area:
   )
 }
 
-export function State({ schedule: { state, paused } }: { schedule: Schedule }) {
+export function State({ schedule: { state, paused, wrong } }: { schedule: Schedule }) {
   const { t } = useTexts()
+  if (state === 'on' && wrong) {
+    return (
+      <>
+        <Pill tone="bad">{t('schedules.state.wrong')}</Pill>
+        <span className="mt-1 block wrap-anywhere text-secondary">{wrongWords({ t }, wrong)}</span>
+      </>
+    )
+  }
   if (state === 'on') return <Pill tone="good">{t('schedules.state.on')}</Pill>
   if (state === 'paused') return <Pill tone="info">{paused?.by.name ? t('schedules.state.paused.by', { who: visible(paused.by.name) }) : t('schedules.state.paused')}</Pill>
   return state === 'stopped' ? <Pill tone="info">{t('schedules.state.stopped')}</Pill> : <Pill tone="bad">{t('schedules.state.gone')}</Pill>

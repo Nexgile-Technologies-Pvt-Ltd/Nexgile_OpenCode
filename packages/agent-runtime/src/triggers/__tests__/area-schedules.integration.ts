@@ -5,6 +5,7 @@ import { addStop, endStop, getTrigger, holdArea, holdSchedules, holdSettings, li
 import { ManualClock } from '../../testing/manual-clock.ts'
 import type { ScheduleActor } from '../index.ts'
 import { followRelease } from '../rows.ts'
+import { packageTest } from '../testing/index.ts'
 import { StartsWorld, type TestArea, type TestProgram, workflow } from './world.ts'
 
 const MINUTE = 60_000
@@ -184,6 +185,31 @@ describe('a schedule that the area has made', () => {
     expect(area.program.given).toMatchObject([{ workflow: 'letters', input: { order: '2027-01-07' } }])
     // and it is no start that a person or a program can use
     expect(await area.start({ order: 'A-1' }, { workflow: 'letters', trigger: '_abcdefgh' })).toMatchObject({ kind: 'refused', reason: 'not_started_this_way' })
+  })
+
+  test('says before its time comes that a new release asks for a value that nobody gives', async () => {
+    const seen = async () => (await area.program.schedules.one(area.id, OWN_ID))!
+    await area.activate(nightly())
+    await area.says(OWN, own())
+    expect(await seen()).toMatchObject({ state: 'on', wrong: null })
+    await area.activate({ ...workflow({ more: '    customer: { type: string, maxLength: 80 }\n', needs: 'order, customer' }), ...packageTest('returns', '{ order: "A-1", customer: "C-1" }') })
+    expect(await seen()).toMatchObject({ state: 'on', nextAt: new Date('2027-01-05T06:00:00Z'), wrong: { what: 'missing', field: 'customer' } })
+    await pass(DAY, HOUR)
+    expect(area.program.given).toEqual([])
+    expect(await history(OWN_ID)).toEqual(['01-05T06:00 refused input_wrong'])
+    // a value of another kind, for whoever wrote the settings file
+    await area.says(OWN, own({ input: { order: { time: 'day' }, customer: { value: 7 } } }))
+    expect(await seen()).toMatchObject({ wrong: { what: 'other', field: 'customer' } })
+    await area.program.schedules.pause(area.id, OWN_ID, OLGA)
+    expect(await seen()).toMatchObject({ state: 'paused', wrong: { what: 'other', field: 'customer' } })
+    await area.program.schedules.goOn(area.id, OWN_ID, OLGA)
+    await area.says(OWN, own({ input: { order: { time: 'day' }, customer: { value: 'C-7' } } }))
+    expect(await seen()).toMatchObject({ wrong: null })
+    await pass(DAY, HOUR)
+    expect(area.program.given).toMatchObject([{ input: { order: '2027-01-06', customer: 'C-7' } }])
+    // nothing to say about one that is gone
+    await area.activate({ ...workflow({ id: 'letters' }), ...packageTest('letters') })
+    expect(await seen()).toMatchObject({ state: 'gone', wrong: null })
   })
 
   test('that the settings file names waits for its package', async () => {

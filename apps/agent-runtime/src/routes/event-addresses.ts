@@ -65,6 +65,8 @@ const Address = z.object({
   form: z.enum([...SIGN_FORMS, 'access_key']),
   /** `no_secret`: it refuses every event until it has one. `gone`: no active release has its workflow any more. */
   state: z.enum(['on', 'no_secret', 'gone']),
+  /** A value that every run needs and that nobody takes out of the message, for example since a new release. Every event is refused until somebody says where it stands. */
+  lacks: z.string().nullable(),
   secret: z.object({
     /** `there`: the other system makes it, and somebody enters it here. `none`: this way needs none. */
     madeBy: z.enum(['here', 'there', 'none']),

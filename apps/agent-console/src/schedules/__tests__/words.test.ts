@@ -6,7 +6,7 @@ import { soon } from '../pages/use-soon.ts'
 import { settingWords } from '../setting-words.ts'
 import { leaveOutWords } from '../when.ts'
 import { dayTime, took } from '../clock.ts'
-import { catchUpWords, endedWords, messageKey, nameOf, type Start, toneOf, whyWords } from '../words.ts'
+import { catchUpWords, endedWords, messageKey, nameOf, type Start, toneOf, whyWords, wrongWords } from '../words.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 /** Intl puts spaces into numbers and dates at which no line breaks. */
@@ -101,4 +101,11 @@ test('whoever has to agree to a change reads the setting in words', () => {
   // what a newer version may write
   expect(settingWords(en, { at: 7, title: 7, leaveOut: { holidays: 7, days: 7 } })).toBeNull()
   for (const value of [null, { catchUp: 'none' }, { leaveOut: null }]) expect(settingWords(en, value)).toBeNull()
+})
+
+test('why nothing would start at the next time', () => {
+  const say = (wrong: Parameters<typeof wrongWords>[1]) => [en, de].map((texts) => wrongWords(texts, wrong))
+  expect(say({ what: 'missing', field: 'customer.id' })).toEqual(['customer.id is missing', 'customer.id fehlt'])
+  expect(say({ what: 'other', field: 'customer.id' })).toEqual(['customer.id does not fit', 'customer.id passt nicht'])
+  expect(say({ what: 'other', field: null })).toEqual(['what it begins with does not fit the workflow', 'das, womit er beginnt, passt nicht zum Ablauf'])
 })

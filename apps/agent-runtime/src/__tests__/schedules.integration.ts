@@ -58,7 +58,7 @@ describe('the list', () => {
       timeZone: 'Europe/Berlin', next: null, count: 1, paused: 0, mayChange: true, mayAct: true,
       schedules: [{
         id: NIGHTLY, name: NAME, title: 'Every night', isOwn: false, isChanged: false, package: 'nights', packageTitle: 'Orders', version: '1.0.0', workflow: 'returns', workflowTitle: 'Take back an order',
-        at: ['30 2 * * *'], timeZone: 'Europe/Berlin', leaveOut: null, catchUp: 'last', whileRunning: 'start', state: 'on', paused: null, nextAt: expect.any(String), missed: null, last: null, lastAt: null,
+        at: ['30 2 * * *'], timeZone: 'Europe/Berlin', leaveOut: null, catchUp: 'last', whileRunning: 'start', state: 'on', paused: null, nextAt: expect.any(String), missed: null, wrong: null, last: null, lastAt: null,
       }],
     })
     expect((await set(OWN, OWN_VALUE)).status).toBe(200)

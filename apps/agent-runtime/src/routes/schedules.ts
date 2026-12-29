@@ -77,6 +77,8 @@ const Schedule = z.object({
   nextAt: Time.nullable(),
   /** The times that have come since it was paused or stopped. */
   missed: z.object({ times: z.int(), last: Time }).nullable(),
+  /** Why its next time would begin nothing, for example because a new release asks for a value that nobody gives. `field`: the value of the run. Null: nothing is wrong. */
+  wrong: z.object({ what: z.enum(['missing', 'other']), field: z.string().nullable() }).nullable(),
   /** What became of its last time. Null: nothing yet, or it was before the area had this part. */
   last: Start.nullable(),
   /** When the clock last started a run. */

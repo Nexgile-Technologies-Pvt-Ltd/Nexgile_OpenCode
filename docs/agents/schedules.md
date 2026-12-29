@@ -19,6 +19,7 @@ The package keeps its say about everything else: a schedule gives no right. Whic
 | State | Means |
 | --- | --- |
 | On | It starts at its next time |
+| Would not start | A new release asks for a value that nobody gives, or one that is there does not fit any more. The page says which one, as soon as the release is active and not only when the time comes. Fill it in, and the schedule starts again |
 | Paused | Somebody has paused it. The page says who |
 | Held by a stop | A [stop](stops.md) holds its workflow, its release or the area. It goes on when the stop is lifted |
 | Its workflow is gone | No active release has the workflow any more, or the clock cannot start it there. It goes on by itself when a release has it again |
