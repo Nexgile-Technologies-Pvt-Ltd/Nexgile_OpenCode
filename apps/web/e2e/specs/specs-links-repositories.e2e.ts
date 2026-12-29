@@ -194,6 +194,67 @@ test('the picker: one repository as before; with two, a path of the second goes 
   await expect(badge(page, 'ok')).toHaveCount(2)
 })
 
+test('the picker opened while the document\'s links are still read: what is typed is searched once they are there; read again after a failure; without a repository it says so', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
+  consoleGuard.allow(/\/documents\/[^/]+\/links/)
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const { project, params, own } = await setUp(team, fakeGithub, 'LS')
+  const doc = await designDoc(team, project.id, 'shop', 'Shop', '# Shop\n\n## Code\n\nThe first one:\n\nThe second one:\n\nThe third one:\n')
+  /** The answers with the document's links: held until `go`, or refused. */
+  let answers: 'held' | 'refused' | 'given' = 'held'
+  let go = () => {}
+  let held = new Promise<void>((resolve) => (go = resolve))
+  await page.route(`**/api/v1/orgs/*/documents/${doc.id}/links`, async (route) => {
+    if (answers === 'refused') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'busy' } }) })
+    if (answers === 'held') await held
+    await route.fallback().catch(() => {})
+  })
+  const status = picker(page).locator('[data-link-picker-status]')
+  const none = picker(page).locator('[data-link-picker-no-repository]')
+  const open = async (line: string) => {
+    await caretAtEndOf(page, line)
+    await page.keyboard.type(' ')
+    await page.keyboard.press('Control+Alt+k')
+    await expect(query(page)).toBeFocused()
+    await expect(none).toHaveCount(0)
+    await page.keyboard.type('invoice')
+  }
+
+  await openShown(page, team, `${designPage(team, 'LS')}/shop`, ready(page))
+  await open('The first one:')
+  await expect(picker(page).locator('[data-link-picker-results="loading"]')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  answers = 'given'
+  go()
+  // Enter came first: the first of the results, as the relative link that needs the document's own file
+  await expect(picker(page)).toHaveCount(0)
+  await untilStored(team, doc.id, (md) => md.includes('The first one: [invoice.ts](../../src/billing/invoice.ts)'), 'the link typed before the repository was known')
+
+  answers = 'refused'
+  await reloadShown(page, team, ready(page))
+  await open('The second one:')
+  await expect(status).toHaveText(en('specs.designDocs.picker.failed'))
+  answers = 'given'
+  await page.keyboard.press('Escape')
+  await expect(picker(page)).toHaveCount(0)
+  await page.keyboard.press('Control+Alt+k')
+  await pick(page, 'invoice', 'src/billing/invoice.ts')
+  await untilStored(team, doc.id, (md) => md.includes('The second one: [invoice.ts](../../src/billing/invoice.ts)'), 'the link after the failure')
+
+  // no repository: the box goes with the answer, and the keyboard stays in the dialog
+  await clientOf(team).call('specs.repositories.disconnect', { params: { ...params, repositoryId: own } })
+  held = new Promise<void>((resolve) => (go = resolve))
+  answers = 'held'
+  await reloadShown(page, team, ready(page))
+  await open('The third one:')
+  go()
+  await expect(none).toBeVisible()
+  await expect(picker(page).getByRole('button')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(picker(page)).toHaveCount(0)
+  await expect(editorContent(page)).toBeFocused()
+})
+
 test('links that are missing here: the Design page counts them; a Viewer reads the note; pressed by keyboard, the ones in the other repository are suggestions; the switch; 320 px', async ({ page, browser, specsTeam, fakeGithub }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])

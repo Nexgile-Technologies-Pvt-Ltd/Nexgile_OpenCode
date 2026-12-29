@@ -65,7 +65,9 @@ export function asQuestion(words: string, cut: (file: string) => string): { text
 export function pageThere<T extends { title: string }>(words: string, pages: readonly T[]): T | null {
   if (!words.trim()) return null
   const name = specNameOf(words)
-  return pageAbout(words, pages) ?? pages.find((page) => isNearlySameName(page.title, name)) ?? null
+  // the page of exactly this name comes before one of nearly the same name
+  const exact = pages.find((page) => page.title.trim().toLowerCase() === name.trim().toLowerCase())
+  return exact ?? pageAbout(words, pages) ?? pages.find((page) => isNearlySameName(page.title, name)) ?? null
 }
 
 /** The page of somebody who writes it alone: its kind by their words, which stand in it already. `number`: another one of a name that is there. */

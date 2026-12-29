@@ -227,6 +227,23 @@ test('written by the person: the kind by their words, a page of nearly the same 
   await page.getByRole('button', { name: w('twin.another') }).click()
   await expect(page).toHaveURL(/\/SHOP\/s\/saved-baskets/, { timeout: 30_000 })
 
+  // the same for somebody who is faster than the list of the pages
+  let arrive = () => {}
+  const isSlow = new Promise<void>((resolve) => (arrive = resolve))
+  const list = `**/spec-projects/${project.id}/specs?*`
+  await page.route(list, async (route) => {
+    await isSlow
+    await route.fallback().catch(() => {})
+  })
+  await open(page)
+  await field(page).fill('Saved basket')
+  await go(page, 'write').click()
+  await expect(go(page, 'write')).toBeDisabled()
+  arrive()
+  await expect(page.locator('[data-change-twin="saved-basket"]')).toBeVisible()
+  expect(await specsOf(team, project.id)).toHaveLength(2)
+  await page.unroute(list)
+
   const made = async (text: string, slug: RegExp) => {
     await open(page)
     await field(page).fill(text)

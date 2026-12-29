@@ -147,6 +147,8 @@ describe('Write it myself', () => {
     for (const { text, page: there } of CHANGE_SENTENCES) expect([text, pageThere(text, PAGES_OF_THE_SHOP)?.title ?? null]).toEqual([text, there ?? null])
     expect(pageThere('Gift card', PAGES_OF_THE_SHOP)?.title).toBe('Gift cards')
     expect(pageThere('', PAGES_OF_THE_SHOP)).toBeNull()
+    // of two that are nearly the same, the one of exactly this name
+    expect(pageThere('gift card', [{ title: 'Gift cards' }, { title: 'Gift card' }])?.title).toBe('Gift card')
   })
 })
 

@@ -132,6 +132,36 @@ describe('ListStore', () => {
   })
 })
 
+describe('the whole list for somebody who was faster than it', () => {
+  test('answers once the last page is in, at once when it is there already', async () => {
+    const answers = [deferred<{ items: number[]; nextCursor: string | null }>(), deferred<{ items: number[]; nextCursor: string | null }>()]
+    let asked = 0
+    const store = new ListStore(() => answers[asked++]!.promise, 10)
+    void store.start()
+    let whole: readonly number[] | null = null
+    const waiting = store.whole(60_000).then((items) => (whole = items))
+    answers[0]!.resolve({ items: [1, 2], nextCursor: '2' })
+    await Bun.sleep(5)
+    expect(store.getSnapshot().items).toEqual([1, 2])
+    expect(whole).toBeNull()
+    answers[1]!.resolve({ items: [3], nextCursor: null })
+    expect(await waiting).toEqual([1, 2, 3])
+    expect(await store.whole(60_000)).toEqual([1, 2, 3])
+  })
+
+  test('a server that fails or is slow holds nobody up', async () => {
+    const failed = deferred<never>()
+    const store = new ListStore<number>(() => failed.promise, 10)
+    void store.start()
+    const waiting = store.whole(60_000)
+    failed.reject(new Error('away'))
+    expect(await waiting).toEqual([])
+    const slow = new ListStore<number>(() => new Promise(() => {}), 10)
+    void slow.start()
+    expect(await slow.whole(5)).toEqual([])
+  })
+})
+
 describe('ListStoreCache', () => {
   test('one store per key (organisation and project), forgotten by clear (sign-out)', () => {
     const cache = new ListStoreCache()

@@ -28,7 +28,7 @@ import { HOST_ACCESS_REASONS } from '../../shell/git-host-name'
 import { isSuggesting } from '../suggestions/suggest-remote'
 import { linkText, relativeLink } from './links-model'
 import { addAffectsLink } from './feature-design'
-import { linksView } from './links-store'
+import { linksView, loadLinks, subscribeLinks } from './links-store'
 
 /**
  * Gives the editor the focus back once a picker's modal dialog is gone. While the dialog is open the rest of the page
@@ -177,7 +177,10 @@ export interface LinkPickerProps {
   documentId: string
   /** The document's own file (relative links start from it). */
   filePath: string | null
-  repositoryId: string | null
+  /** The document's own repository, null without one; undefined while the page has not read it yet. */
+  repositoryId: string | null | undefined
+  /** Why the document's repository could not be read, while it is undefined. */
+  unread?: unknown
   client?: Pick<SpecsClient, 'call'>
   onChoose(choice: PickedLink): void
   onClose(): void
@@ -230,7 +233,7 @@ export function RepositoryChoice({ id, repositories, own, value, onChange }: { i
 /** How long typing settles before the paths are searched. */
 export const PATH_SEARCH_DEBOUNCE_MS = 150
 
-export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath, repositoryId, client = platform, onChoose, onClose }: LinkPickerProps) {
+export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath, repositoryId, unread, client = platform, onChoose, onClose }: LinkPickerProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -269,9 +272,23 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
     return () => dialog?.close()
   }, [])
 
+  const withoutRepository = mode === 'code' && repositoryId === null
+  useEffect(() => {
+    // The search box went away with the answer that there is no repository: the focus stays in the dialog
+    const dialog = ref.current
+    if (withoutRepository && dialog?.open && !dialog.contains(document.activeElement)) dialog.querySelector('button')?.focus()
+  }, [withoutRepository])
+
+  // What is typed before the page knows the document's repository and file is searched once it does
+  const waits = repositoryId === undefined && !unread
   useEffect(() => {
     let stale = false
     const query = q.trim()
+    if (query && waits) return setState('loading')
+    if (mode === 'code' && query && repositoryId === undefined) {
+      setErrorKey(searchErrorKey(unread))
+      return setState('error')
+    }
     if (mode === 'code' && (!searched || !query)) {
       setChoices([])
       setState('idle')
@@ -307,7 +324,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
       stale = true
       clearTimeout(timer)
     }
-  }, [client, documentId, mode, orgId, projectId, q, searched])
+  }, [client, documentId, mode, orgId, projectId, q, repositoryId, searched, unread, waits])
 
   const choose = (choice: Choice | undefined) => {
     if (!choice) return
@@ -350,15 +367,15 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
     >
       <div className={DIALOG_SCROLL_LAYOUT}>
         <DialogSections titleId={`${id}-title`} title={title} actions={<SecondaryButton onClick={onClose}>{t('specs.designDocs.picker.cancel')}</SecondaryButton>}>
-          {mode === 'code' && !repositoryId ? (
+          {withoutRepository ? (
             <p className="text-label-sm" data-link-picker-no-repository="">{t('specs.designDocs.picker.noRepository')}</p>
           ) : (
             <>
               <RepositoryChoice
                 id={`${id}-repository`}
                 repositories={repositories}
-                own={repositoryId}
-                value={searched}
+                own={repositoryId ?? null}
+                value={searched ?? null}
                 onChange={next => {
                   setChosen(next)
                   setChoices([])
@@ -414,11 +431,17 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
 /** The picker of one editor; rendered by the document page (through `DesignDocsHost`) while it is open. */
 export function LinkPickerHost({ orgId, projectId, documentId, editor }: { orgId: string; projectId: string; documentId: string; editor: Editor | null }) {
   const picker = useOpenPicker(documentId)
+  const links = useSyncExternalStore(subscribeLinks, () => linksView(documentId), () => linksView(documentId))
   useEffect(() => () => {
     if (open?.documentId === documentId) setOpen(null)
   }, [documentId])
+  const asked = picker !== null
+  useEffect(() => {
+    // They could not be read when the page opened: the picker needs the document's repository, so they are asked for again
+    if (asked && !linksView(documentId).list) void loadLinks(platform, orgId, documentId)
+  }, [asked, documentId, orgId])
   if (!picker || !editor) return null
-  const list = linksView(documentId).list
+  const { list } = links
   const close = () => {
     setOpen(null)
     focusAfterDialog(editor)
@@ -430,7 +453,8 @@ export function LinkPickerHost({ orgId, projectId, documentId, editor }: { orgId
       projectId={projectId}
       documentId={documentId}
       filePath={list?.filePath ?? null}
-      repositoryId={list?.repositoryId ?? null}
+      repositoryId={list?.repositoryId}
+      unread={links.status === 'error' && !list ? links.error : undefined}
       onClose={close}
       onChoose={choice => {
         if (editor.isDestroyed || !editor.isEditable) return close()

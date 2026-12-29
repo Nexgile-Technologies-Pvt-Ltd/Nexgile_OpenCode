@@ -65,6 +65,8 @@ import { useChangeFiles, type ChangeFile } from './use-change-files'
 const FILE_STATE = { reading: 'specs.newChange.files.reading', ready: 'specs.newChange.files.ready', unreadable: 'specs.newChange.files.unreadable', gone: 'specs.newChange.files.gone' } as const
 const STARTER_FLAG = { data_migration: 'specs.data_migration', ai_feature: AI_FEATURES_FLAG } as const
 const PAGE = { kind: 'page', page: 'specs' } as const
+/** How long "Write it myself" waits for the names of the pages that are there; a server that is slower holds nobody up. */
+const PAGES_WAIT_MS = 4_000
 const CARD_ACTION = `${SPECS_LINK_ACTION} min-h-9 text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11`
 
 interface OfProject {
@@ -288,6 +290,9 @@ function NewChange({ org, project, client }: OfProject) {
     if (there) return setTwin(there)
     setIsMaking(true)
     try {
+      // pressed before the pages of the project were read: the one of nearly the same name is offered then too
+      const late = isAnother || !words.trim() || specs.snapshot.complete ? null : pageThere(words, await specs.store.whole(PAGES_WAIT_MS))
+      if (late) return setTwin(late)
       const spec = await makePage(isAnother)
       if (!spec) return
       forget()
