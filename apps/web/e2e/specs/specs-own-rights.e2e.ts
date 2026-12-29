@@ -12,6 +12,8 @@
  * - A page that the role does not open says who opens it and whom to ask, and not that there is no such page. It opens by itself once the
  *   person has the role.
  * - The project is archived while it is open: the page says what happened, and opens again by itself once it is restored.
+ * - Somebody is taken out of the organisation: every open window says so at once, also Home, which asks the server nothing by itself; the
+ *   comment that was being written stands there to copy, and the start page leads on.
  * - The note fits 320 pixels, axe finds nothing serious, and it is worked with the keyboard.
  */
 import { randomUUID } from 'node:crypto'
@@ -267,4 +269,48 @@ test('a project that is archived while its page is open says so there, and the p
   await client.call('specs.projects.delete', { params })
   await openShown(page, team, `${base}/items`, page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') }))
   await expect(page.getByText(en('web.shell.notFound.description'))).toBeVisible()
+})
+
+test('somebody who is taken out of the organisation reads it at once in every open window, with the comment they were writing', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { base, client, item } = await shop(team)
+  const { org: { name: orgName } } = await client.call('orgs.get', { params: { orgId: team.orgId } })
+  const person = team.people[EDDIE]!
+  const { page, context } = person
+  person.consoleGuard.allow(/status of 40[34]/)
+  person.consoleGuard.allow(/WebSocket/)
+  const box = page.getByRole('textbox', { name: en('specs.workItems.page.addComment') })
+  await openShown(page, team, `${base}/items/${item.key}`, box)
+  await box.click()
+  await page.keyboard.type('The basket was empty on my phone, twice.')
+  const [home, account] = [await context.newPage(), await context.newPage()]
+  await openShown(home, team, `/o/${team.orgSlug}/home`, home.locator('#main h1').first())
+  await openShown(account, team, '/account', account.locator('#main h1').first())
+  const accountTitle = await account.locator('#main h1').first().innerText()
+
+  await client.call('orgs.members.remove', { params: { orgId: team.orgId, userId: person.userId } })
+  const title = en('web.shell.notMember.title', { name: orgName })
+  for (const window of [home, page]) {
+    await expect(window.getByRole('heading', { level: 1, name: title })).toBeVisible({ timeout: 10_000 })
+    await expect(window.locator('[data-not-member]')).toContainText(en('web.shell.notMember.description'))
+    // neither the switcher nor the page speaks of what is there
+    await expect(window.locator('header')).not.toContainText(orgName)
+    await expect(window.locator('body')).not.toContainText(item.title)
+  }
+  await expect(page.locator('[data-typed-on-it]')).toContainText('The basket was empty on my phone, twice.')
+  await expect(home.locator('[data-typed-on-it]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  // what is their own stays open
+  await expect(account.locator('#main h1').first()).toHaveText(accountTitle)
+
+  // the start page is one of theirs; the address opened again tells nothing
+  await home.getByRole('link', { name: en('web.shell.notFound.home') }).click()
+  await expect(home).not.toHaveURL(new RegExp(`/o/${team.orgSlug}(/|$)`))
+  await expect(home.locator('h1').first()).toBeVisible()
+  await expect(home.getByText(en('web.shell.notFound.title'))).toHaveCount(0)
+  await openShown(page, team, `${base}/items/${item.key}`, page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') }))
+  await expect(page.locator('body')).not.toContainText(orgName)
 })

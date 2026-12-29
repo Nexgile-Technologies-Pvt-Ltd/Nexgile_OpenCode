@@ -175,6 +175,8 @@ export function startNotifications(): void {
   notificationCenter.start()
   if (alertsOff) return
   alertsOff = notificationCenter.subscribe(event => {
+    // `OrgRoute` then closes the pages of an organisation that they do not belong to any more
+    if (event.kind === 'me') void sessionStore.refresh()
     alertOf(event, {
       isLeader: () => notificationCenter.isLeader(),
       isVisible: () => document.visibilityState === 'visible',

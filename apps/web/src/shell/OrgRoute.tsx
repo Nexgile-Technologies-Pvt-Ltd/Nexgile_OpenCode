@@ -10,6 +10,8 @@
  *   the page shows (the switcher only navigates; this is where the switch happens);
  * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages), and in a person's
  *   personal space they read the personal wording of every sentence that has one (`space-wording.tsx`, ADR 0014);
+ * - somebody who is taken out of the organisation while a page of it is open reads that they are no member any more, with what they had typed
+ *   (`event: me` of the notification stream reads the session again, `notifications/runtime.ts`);
  * - an organisation an operator suspended (OPS-13, the membership's `suspended`) shows the suspension page instead,
  *   without the switch (its routes answer 403 `org_suspended`);
  * - a deleted organisation is no longer a membership: its owners' email links to
@@ -25,6 +27,7 @@ import { handoverOf, useSetupHandovers } from '../setup-step/handovers'
 import { STEP_ROLES, stepOfPath } from '../setup-step/steps'
 import { isHandledBySession, statusOf } from './errors'
 import { LoadingScreen } from './LoadingScreen'
+import { wordsOfGone } from './kept-typing'
 import NotFoundPage from './NotFoundPage'
 import { navigateShell, useShellHash, useShellPath } from './router'
 import { sessionStore, useSession, type SessionStore } from './session'
@@ -83,10 +86,10 @@ export function isGuestsPage(path: string, projects: readonly { key: string }[] 
 }
 
 /** No organisation of the person's: the restore page at the address of the deletion email's link, also one opened in this tab. */
-function NotMine({ slug, children }: { slug: string; children: ReactNode }) {
+function NotMine({ slug, left, children }: { slug: string; left?: string; children: ReactNode }) {
   useShellHash()
   const restore = typeof window === 'undefined' ? null : restoreTargetOf(window.location)
-  return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug}>{children}</NotAMember>
+  return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug} left={left}>{children}</NotAMember>
 }
 
 /** The organisation as the page of a step sees it that was handed to the person, who may be no member (`HandedStep.tsx`). */
@@ -96,17 +99,17 @@ export function HandedOrg({ handover, children }: { handover: MySetupHandover; c
 }
 
 /** An organisation the person does not belong to: the page of a step of its setup that was handed to them, else what a guest has. */
-function NotAMember({ slug, children }: { slug: string; children: ReactNode }) {
+function NotAMember({ slug, left, children }: { slug: string; left?: string; children: ReactNode }) {
   const step = stepOfPath(useShellPath())
   const { status, items } = useSetupHandovers(step !== null)
-  if (step === null) return <GuestOrNobody slug={slug}>{children}</GuestOrNobody>
+  if (step === null) return <GuestOrNobody slug={slug} left={left}>{children}</GuestOrNobody>
   if (status === 'unknown') return <LoadingScreen />
   const handover = handoverOf(items, slug, step)
-  return handover ? <HandedOrg handover={handover}>{children}</HandedOrg> : <GuestOrNobody slug={slug}>{children}</GuestOrNobody>
+  return handover ? <HandedOrg handover={handover}>{children}</HandedOrg> : <GuestOrNobody slug={slug} left={left}>{children}</GuestOrNobody>
 }
 
 /** Its guest goes to the guest's page, their project's or its search, anyone else finds nothing. */
-function GuestOrNobody({ slug, children }: { slug: string; children: ReactNode }) {
+function GuestOrNobody({ slug, left, children }: { slug: string; left?: string; children: ReactNode }) {
   const { status } = useGuestOrgs(true)
   const path = useShellPath()
   const guest = guestOrgs.bySlug(slug)
@@ -117,7 +120,20 @@ function GuestOrNobody({ slug, children }: { slug: string; children: ReactNode }
     if (guest && !theirs) navigateShell(guestHomePath(slug), { replace: true })
   }, [guest, theirs, slug])
   if (value && theirs) return <CurrentOrgContext.Provider value={value}>{children}</CurrentOrgContext.Provider>
-  return guest || status === 'unknown' ? <LoadingScreen /> : <NotFoundPage />
+  return guest || status === 'unknown' ? <LoadingScreen /> : <NotFoundPage left={left} />
+}
+
+/** The name of the organisation whose pages this tab showed until the person was no member any more. What they typed is read while its page stands. */
+function useLeftOrg(slug: string, org: CurrentOrg | null): string | undefined {
+  const path = useShellPath()
+  const shown = useRef<{ slug: string; name: string } | null>(null)
+  if (org) {
+    shown.current = { slug, name: org.name }
+    return undefined
+  }
+  if (shown.current?.slug !== slug) return undefined
+  wordsOfGone(path)
+  return shown.current.name
 }
 
 type Switch = { orgId: string; round: number; status: 'switching' | 'done' } | { orgId: string; round: number; status: 'failed'; error: unknown }
@@ -165,8 +181,9 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the membership's fields above
   const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, studioApprover: org.studioApprover === true, auditor: org.auditor === true, personal: org.personal === true } : null), [orgKey])
 
+  const left = useLeftOrg(slug, value)
   if (!org || !value) {
-    return <NotMine slug={slug}>{children}</NotMine>
+    return <NotMine slug={slug} left={left}>{children}</NotMine>
   }
   if (suspended) {
     return (

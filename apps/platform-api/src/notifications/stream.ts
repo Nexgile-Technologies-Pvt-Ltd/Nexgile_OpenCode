@@ -5,6 +5,8 @@
  * - Each instance holds one listener on the `notifications` channel (PLT-02's `Db.listen`) and fans the ids out to
  *   the streams of that person; each stream re-reads the row under the person's own rights (`Inbox.newer`) before it
  *   sends `event: notification` (`id:` the notification id), then `event: unread` with the count.
+ * - `event: me` says that the person is no member of an organisation any more, or that it was deleted (`open-pages.ts`): their pages read again
+ *   where they belong.
  * - A stream starts with `retry: 5000` and the unread count; with `Last-Event-ID` it first sends up to 100 newer rows.
  *   A comment line every 25 s keeps proxies from closing it.
  * - The listener is checked every second (a `ping:` NOTIFY of its own). When it is lost (a ping missing for 2 s) or
@@ -24,6 +26,7 @@ import type { Logger } from '../observability/logger.ts'
 import { itemJson, type Inbox, type NotificationItem } from './inbox.ts'
 import type { NotificationMetrics } from './metrics.ts'
 import { NOTIFICATIONS_CHANNEL } from './notify.ts'
+import { ME_CHANGED } from './open-pages.ts'
 
 export const STREAMS_PER_USER = 5
 export const STREAM_COMMENT_MS = 25_000
@@ -237,9 +240,14 @@ export class NotificationStreams {
     const sep = payload.indexOf(':')
     const userId = payload.slice(0, sep)
     const id = payload.slice(sep + 1)
-    if (!ID.test(userId) || !ID.test(id)) return
+    const isMe = id === ME_CHANGED
+    if (!ID.test(userId) || !(isMe || ID.test(id))) return
     const subs = this.byUser.get(userId)
     if (!subs) return
+    if (isMe) {
+      for (const sub of subs) sub.send('event: me\ndata: {}\n\n')
+      return
+    }
     for (const sub of subs) this.enqueue(sub, () => this.deliver(sub, [id]))
   }
 

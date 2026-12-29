@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
 import { render as html } from '../../__tests__/fixtures'
-import { buildProblem, BuilderChoice, CloudFields, ColleagueFields, NobodyBuilds, TicketNotes } from '../BuildCard'
+import { buildProblem, BuilderChoice, CloudFields, ColleagueFields, NobodyBuilds, TakesFrom, TicketNotes } from '../BuildCard'
 import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, isBeingBuilt, keepBuild, keptBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, runOf, runWord, setByTicket, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
 import { WorkPlanTree } from '../WorkPlanTree'
 import { KEPT_FOR_MS } from '../../new-workspace'
@@ -85,6 +85,13 @@ describe('which stories', () => {
     expect(both).toContain('Jira sets the status of 2 of these tasks.')
     expect(both).not.toContain('data-build-ticket-assignee')
     expect(html(<TicketNotes stories={[story('3', [item(5)])]} takeOver />)).toBe('')
+  })
+
+  test('whose tasks somebody takes over: who is told by name, and those who left, whom nobody can tell', () => {
+    const said = (...names: Array<string | null>) => html(<TakesFrom others={names.map((name, n) => ({ id: `u${n}`, name }))} />)
+    expect(said('Ann')).toBe('Take over the tasks of Ann, who is told.')
+    expect(said(null)).toBe('Take over the tasks of somebody who is not a member any more.')
+    expect(said('Ann', null, 'Ben', null)).toBe('Take over the tasks of Ann and Ben, who are told. Take over the tasks of 2 people who are not members any more.')
   })
 
   test('a story that waits for a task without a requirement which nobody builds: the card and the plan say so and lead to the task (#1834)', () => {

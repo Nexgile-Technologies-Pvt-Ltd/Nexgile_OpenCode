@@ -249,6 +249,18 @@ describe('one stream a browser', () => {
     expect(second.events.at(-1)).toEqual({ kind: 'resync' })
   })
 
+  test('that the person is no member of an organisation any more reaches every tab of the browser', async () => {
+    const { locks } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    const [first, second] = [tab(shared), tab(shared)]
+    first.center.start()
+    second.center.start()
+    await settle(20)
+    first.streams[0]!.write('event: me\ndata: {}\n\n')
+    await settle(20)
+    expect([first, second].map(one => one.events.filter(e => e.kind === 'me').length)).toEqual([1, 1])
+  })
+
   test('without navigator.locks each tab opens its own stream', async () => {
     const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
     const a = tab(shared)

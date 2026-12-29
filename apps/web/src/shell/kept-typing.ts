@@ -125,6 +125,17 @@ export function typedNow(isGone = false): KeptField[] {
   return fields.some(({ text }) => text.trim().length >= KEPT_FROM_CHARS) ? fields : []
 }
 
+let leftAt: { path: string; words: KeptField[] } | null = null
+/**
+ * The same for a page that is going now, by its address. The first who asks reads the fields while they still stand; a page that then says more
+ * of why it went, as `OrgRoute` does for somebody who is no member any more, has the same words.
+ */
+export function wordsOfGone(path: string): KeptField[] {
+  const words = typedNow(true)
+  if (words.length > 0) leftAt = { path, words }
+  return leftAt?.path === path ? leftAt.words : []
+}
+
 const isKept = (kept: unknown): kept is KeptTyping => {
   const { page, fields } = (kept ?? {}) as Partial<KeptTyping>
   return typeof page === 'string' && page.startsWith('/') && Array.isArray(fields) && fields.length > 0 && fields.every((one) => [one?.dialog, one?.label, one?.text].every((words) => typeof words === 'string'))

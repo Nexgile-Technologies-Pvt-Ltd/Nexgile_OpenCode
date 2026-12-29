@@ -213,6 +213,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.areas.sees.hint': 'team',
   // SGN-9: nobody else to pass things on to
   'specs.handover.leaving': 'team',
+  'web.shell.notMember.description': 'team',
   'specs.handover.stayed.notOrgAdmin': 'team',
   'specs.handover.stayed.roleTooLow': 'team',
   // HLP-3: the only member of a personal space may make everything, so nobody is told who else can

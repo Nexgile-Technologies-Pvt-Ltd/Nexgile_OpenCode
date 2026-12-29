@@ -78,6 +78,14 @@ export type OptionsLoad = { status: 'loading' } | { status: 'ready'; value: Stor
 
 /* ---- the parts, each without a request of its own (unit tests render them with `react-dom/server`) ---- */
 
+/** Whose tasks they take: the people who are told by name, and how many are no members any more, whom nothing tells. */
+export function TakesFrom({ others }: { others: ReturnType<typeof holders> }) {
+  const { t } = useTranslation()
+  const names = others.flatMap(one => one.name ?? [])
+  const gone = others.length - names.length
+  return <>{[names.length > 0 && t('specs.plan.build.takeOver', { names: formatList(names), count: names.length }), gone > 0 && t('specs.plan.build.takeOverGone', { count: gone })].filter(Boolean).join(' ')}</>
+}
+
 /**
  * What the tracker keeps to itself (docs/specs/work-items.md, "Hand stories to an agent"): where a ticket sets the status of a
  * task, no run and no merged pull request finishes it, so the person learns here that a waiting story starts with the ticket.
@@ -363,7 +371,6 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
 
   const items = chosen.flatMap(leftOf)
   const others = holders(chosen, me)
-  const names = formatList(others.map(one => one.name ?? t('specs.workItems.formerMember')))
   const mustTakeOver = others.length > 0 && (builder === 'cloud' || builder === 'computer')
   const count = chosen.length
 
@@ -489,7 +496,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
       {mustTakeOver && (
         <label className="build-take">
           <input type="checkbox" checked={takeOver} disabled={busy} onChange={event => change(setTakeOver)(event.target.checked)} data-build-take-over="" />
-          <span>{t('specs.plan.build.takeOver', { names, count: others.length })}</span>
+          <span><TakesFrom others={others} /></span>
         </label>
       )}
       <TicketNotes stories={chosen} takeOver={mustTakeOver} />

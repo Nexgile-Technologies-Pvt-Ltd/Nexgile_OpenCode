@@ -427,6 +427,8 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
   The event stream of a project in Specs does the same, and its pages read again what they show.
 - `event: resync` means the server may have missed something: the client fetches the list again. The stream itself
   also catches up.
+- `event: me` (no data) means that the person is no member of an organisation any more, or that somebody deleted it: the web app reads the session
+  again, and the open pages of that organisation close and say so.
 - How it works: each instance holds one listener on the `notifications` channel (`Db.listen`) and passes each
   `<user>:<id>` it hears to that person's streams. Each stream reads the row again under the person's own rights, so
   an archived notification, or one of an organisation they left, is not sent.

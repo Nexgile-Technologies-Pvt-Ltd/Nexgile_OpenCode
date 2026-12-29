@@ -92,6 +92,8 @@ export const NotificationStreamEvents = {
   notification: NotificationItem,
   unread: z.strictObject({ count: z.number().int().min(0).max(1000) }),
   resync: z.strictObject({}),
+  /** The person is no member of an organisation any more, or it was deleted: read `me.get` again. */
+  me: z.strictObject({}),
 } as const
 
 export const NOTIFICATION_ROUTES = {

@@ -46,6 +46,8 @@ export type CenterEvent =
   | { kind: 'unread'; count: number }
   /** Read everything again (PLT-12 lost its listener, or the stream reopened with nothing to resume from). */
   | { kind: 'resync' }
+  /** The person is no member of an organisation any more, or it was deleted: every tab reads the session again. */
+  | { kind: 'me' }
   /** This or another tab marked items read: these ids, or every item (of one organisation, or of all). */
   | { kind: 'read'; ids: string[] | 'all'; orgId: string | null; at: string }
   /** This or another tab archived an item. */
@@ -369,6 +371,8 @@ export class NotificationCenter {
       if (parsed.success) this.relay({ kind: 'unread', count: parsed.data.count })
     } else if (name === 'resync') {
       this.relay({ kind: 'resync' })
+    } else if (name === 'me') {
+      this.relay({ kind: 'me' })
     }
   }
 
