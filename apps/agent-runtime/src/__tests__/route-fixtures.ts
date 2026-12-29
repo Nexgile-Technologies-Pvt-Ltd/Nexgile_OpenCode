@@ -87,10 +87,15 @@ async function savedModels(program: Program): Promise<{ name: string; seen: numb
   return { name, seen: answer.saved.number }
 }
 
-/** A letter that a step has written, and its next version. */
-async function twoVersions(program: Program): Promise<{ first: string; second: string }> {
-  const { run } = await runWith(program, await handedIn(program))
-  return { first: (await writeIn(program, run, 'Dear Ms Example', { as: 'md' })).id, second: (await writeIn(program, run, 'Dear Mr Example', { as: 'md' })).id }
+/** A letter that a step has written, and its next version. The routes only read them, and each file is made by a process of its own: they are made once, not for each of the 45 kinds of callers. */
+const versions = new WeakMap<Program, Promise<{ first: string; second: string }>>()
+function twoVersions(program: Program): Promise<{ first: string; second: string }> {
+  const made = versions.get(program) ?? (async () => {
+    const { run } = await runWith(program, await handedIn(program))
+    return { first: (await writeIn(program, run, 'Dear Ms Example', { as: 'md' })).id, second: (await writeIn(program, run, 'Dear Mr Example', { as: 'md' })).id }
+  })()
+  versions.set(program, made)
+  return made
 }
 const at = (path: string) => async () => ({ path })
 const WHY = 'The ERP books it.'
