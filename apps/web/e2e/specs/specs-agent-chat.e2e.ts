@@ -640,6 +640,12 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     await second.goto(askPage)
     await second.locator(`[data-chat-item="${mine!.id}"]`).click()
     await expect(card(second)).toHaveAttribute('data-questions-state', 'open')
+    // and on her other computer
+    const elsewhere = await browser.newContext({ storageState: { cookies: (await ana.context().storageState()).cookies, origins: [] } })
+    const other = await elsewhere.newPage()
+    await other.goto(askPage)
+    await other.locator(`[data-chat-item="${mine!.id}"]`).click()
+    await expect(card(other)).toHaveAttribute('data-questions-state', 'open')
 
     // Ben cannot answer Ana's card
     expect(await statusAs(team, BEN, c => c.call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: mine!.id }, body: { answers: { messageId: asked.id, skipped: true } } }))).toBe(404)
@@ -678,12 +684,16 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     expect(after.messages.filter(m => m.role === 'person').length, 'one question and one message of answers').toBe(2)
     await expectNoSeriousViolations(ana)
 
-    // the second tab still shows the card open: Skip all there is refused with why, and the card shows what was sent
-    await card(second).locator('[data-questions-skip]').click()
-    await expect(chat(second).locator('[data-chat-problem="specs.agent.chat.errors.questionsClosed"]')).toBeVisible()
+    // the second tab shows by itself what was sent
     await expect(card(second)).toHaveAttribute('data-questions-state', 'answered')
     await expect(chat(second).locator('[data-chat-answers]')).toHaveCount(1)
     await second.close()
+    // the other computer still shows the card open: Skip all there is refused with why, and the card shows what was sent
+    await card(other).locator('[data-questions-skip]').click()
+    await expect(chat(other).locator('[data-chat-problem="specs.agent.chat.errors.questionsClosed"]')).toBeVisible()
+    await expect(card(other)).toHaveAttribute('data-questions-state', 'answered')
+    await expect(chat(other).locator('[data-chat-answers]')).toHaveCount(1)
+    await elsewhere.close()
 
     // the chat began on this page, whose address got its `?chat=` then: New chat leaves it, and does not open it again
     await chat(ana).locator('[data-chat-new]').click()
