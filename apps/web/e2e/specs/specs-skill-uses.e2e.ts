@@ -115,7 +115,7 @@ test('one line for each skill by area with this month’s number; sort, search a
     await expect(tests.getByRole('heading')).toHaveText(en('specs.skills.category.tests'))
     await expect(tests.locator('[data-row]').first()).toContainText('Draft test cases')
     await expect(page.getByRole('link', { name: 'Draft test cases, 12,000 uses this month', exact: true }).first()).toBeVisible()
-    await expect(page.getByRole('link', { name: `Phase planning, ${w('unused')}`, exact: true })).toBeAttached()
+    await expect(page.getByRole('link', { name: `Phase planning, ${w('unusedYet')}`, exact: true })).toBeAttached()
     await expect(area(page, 'old_systems').locator('[data-row]')).toHaveCount(6)
     await expect(area(page, 'coding_agents').locator('[data-row]')).toHaveCount(1)
     await expect(page.locator('[data-skills-home] [data-row]')).toHaveCount(skills.length)

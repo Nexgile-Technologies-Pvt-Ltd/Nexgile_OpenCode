@@ -193,7 +193,7 @@ test('who may only read, a file for one person, and the same people on a phone',
     await viewer.keyboard.press('Alt+ArrowDown')
     await rowOf(viewer, 'For all.md').getByRole('link').click()
     await viewer.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(viewer)).toEqual(['Find what was decided', 'About this file'])
+    expect(await menuOf(viewer)).toEqual(['Show what was decided', 'About this file'])
     await viewer.keyboard.press('Escape')
     await expect(aboutOf(viewer).getByRole('button')).toHaveCount(0)
     await expectNoSeriousViolations(viewer)
