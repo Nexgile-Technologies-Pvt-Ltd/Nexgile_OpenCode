@@ -55,3 +55,26 @@ The same as in [walk one](new-product.md#what-is-written-down-for-each-step), an
 - Thirty statements of the product about the system. None of them may be wrong and look sure.
 - With a real system of thousands of files: the time until each place of the menu, the map, and the connections of the largest feature
   are there, measured three times. Each has to be under 1.5 seconds.
+
+## How the last walks went
+
+December 2026, with a made-up insurance system of 1,165 lines (COBOL, Java, assembler, JCL), a handbook of 2009 and a real model. Each
+walker had never seen the product. What one of them met was repaired before the next one began; the
+[issue](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1955) has every finding.
+
+| Walk | Presses, minutes | Reached without a guide | Findings |
+|---|---|---|---|
+| First | 265, 83 | 5 of 9 aims, 4 partly | 35 |
+| Second | 294, 55 | 7 of 9, 2 partly | 43 |
+| Third | 319, 86 | 7 of 9, 2 partly | 20 |
+| Fourth, a shorter story | 105, 21 | 2 of 4 aims, 1 partly, 1 not | 13 |
+| Fifth, the aims that the fourth had not reached | 51, 13 | 4 of 4 | 11 |
+
+The best check of the rules costs little: compare them with the code yourself. The fifth walker found one rule of fifteen that was wrong and
+looked sure; the readers were told what to look for ([what is easily told wrong](../../specs/rule-verdicts.md#what-the-reader-gets-and-what-it-answers)),
+the same system was read again from the beginning, and none of its 86 rules was wrong.
+
+The speed was measured with Magda (Apache-2.0; 3,201 files, 301 documents in Knowledge, 35 documents that a real model wrote from its code),
+21 places three times each: the slowest was a feature with 23 rules, 1.35 seconds. In a browser that had never opened the application, the
+first three openings of such a page took 1.5 to 1.9 seconds, because its programs are loaded and prepared then. Measure from the fourth on, or
+say which one you mean.
