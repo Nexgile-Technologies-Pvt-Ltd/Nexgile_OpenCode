@@ -1931,6 +1931,37 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Take every role away' }), shows: says(page, `${leaves} has no role in this area any more.`), count: async () => ((await get(`people?search=${leaves}`)).people.length === 0 ? 1 : 0) }
     },
   },
+  'a role that is given': {
+    route: 'people.change_role',
+    hears: / has the role “Auditor” now\./,
+    async open(bench, context) {
+      const name = unique('Nele')
+      await bench.tell('person', { name, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
+      await page.getByRole('button', { name: `Give a role to ${name}` }).click()
+      const dialog = page.getByRole('dialog', { name: `Give a role to ${name}` })
+      const words = 'Checks the books.'
+      const written = (): Locator => dialog.getByLabel('Why? It stands in the record')
+      await dialog.getByLabel('Role').selectOption('Auditor')
+      await written().fill(words)
+      return { page, written, words, button: () => dialog.getByRole('button', { name: 'Give the role' }), shows: says(page, `${name} has the role “Auditor” now.`), count: async () => (await get(`role-times?search=${name}&role=auditor`)).times.length }
+    },
+  },
+  'a role that is taken back': {
+    route: 'people.change_role',
+    hears: / does not have the role “Approver” any more\./,
+    async open(bench, context) {
+      const name = unique('Nele')
+      await bench.tell('person', { name, roles: { [AREA]: ['approver', 'operator'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
+      await page.getByRole('button', { name: `Take back: Approver of ${name}` }).click()
+      const dialog = page.getByRole('dialog', { name: `Take the role “Approver” back from ${name}?` })
+      const words = 'Another team.'
+      const written = (): Locator => dialog.getByLabel('Why? It stands in the record')
+      await written().fill(words)
+      return { page, written, words, button: () => dialog.getByRole('button', { name: 'Take the role back' }), shows: says(page, `${name} does not have the role “Approver” any more.`), count: async () => (await get(`role-times?search=${name}&role=approver`)).times.filter((one: { until: string | null }) => one.until !== null).length }
+    },
+  },
   'a test message': {
     route: 'channels.test',
     hears: /^The message is on its way to you\./,

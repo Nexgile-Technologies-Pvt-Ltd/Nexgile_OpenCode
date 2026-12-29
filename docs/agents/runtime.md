@@ -303,7 +303,9 @@ A package can name roles of its own, such as `finance-lead`. They stand in the s
 There are two ways to a role:
 
 - **Through the settings**, by a group of the sign-in service or an email address. It ends there too: when the person leaves the group while they are signed in, they lose the role within 15 minutes, and otherwise with their next sign-in.
-- **By hand**, by an administrator, for somebody who has signed in once. The last administrator of an area cannot lose the role.
+- **By hand**, by an administrator, for somebody who has signed in once: on the page [People and keys](console.md#people-and-keys), or with `POST /api/v1/areas/<area>/people/<person>/roles`. Both ask for a reason. The last administrator of an area cannot lose the role.
+
+Each role that is given and each that ends stands in the record of the area, also those of the settings, with the group that gave it. So the Console can say [who had which role on a past day](console.md#people-and-keys), and `GET /api/v1/areas/<area>/role-times` says it to a program of an auditor.
 
 ### When somebody leaves
 

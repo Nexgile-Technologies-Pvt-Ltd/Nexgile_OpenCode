@@ -1,5 +1,6 @@
-/** Which of the people and which of the access keys somebody wants to see. Both lists stand on one page, so a step in one leaves the other as it is. */
+/** Which of the people and which of the access keys somebody wants to see, and who had which role before. Both lists stand on one page, so a step in one leaves the other as it is. */
 import type { CallInput } from '../api/client.ts'
+import { areaPath } from '../state/address.ts'
 
 export interface AskedPeople {
   /** A part of the name or of the address, or empty. */
@@ -40,6 +41,27 @@ export function searchFor(people: AskedPeople, keys: AskedKeys): string {
   const text = new URLSearchParams(Object.entries({ ...people, ...keys }).filter(([, value]) => value !== '')).toString()
   return text && `?${text}`
 }
+
+/** Who had which role on which day: `access/roles?search=ada&role=finance-lead&day=2026-12-01`. */
+export interface AskedTimes {
+  search: string
+  role: string
+  /** `2026-12-01`, or empty for all that the record has. */
+  day: string
+  after: string
+}
+export const ALL_TIMES: AskedTimes = { search: '', role: '', day: '', after: '' }
+const isDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text)
+export function timesAsked(address: URLSearchParams): AskedTimes {
+  const { people: { role, after } } = askedOf(address)
+  const day = address.get('day')?.trim() ?? ''
+  return { search: (address.get('search')?.trim() ?? '').slice(0, 200), role, day: isDay(day) ? day : '', after }
+}
+export function pathToTimes(area: string, asked: Partial<AskedTimes> = {}): string {
+  const text = new URLSearchParams(Object.entries({ ...ALL_TIMES, ...asked }).filter(([, value]) => value !== '')).toString()
+  return areaPath(area, 'access', 'roles') + (text && `?${text}`)
+}
+export const timesQuery = ({ search, role, day, after }: AskedTimes): NonNullable<CallInput<'people.role_times'>['query']> => ({ ...(search && { search }), ...(role && { role }), ...(day && { day }), ...(after && { after }), limit: PAGE })
 
 export const peopleQuery = ({ person, role, after }: AskedPeople): NonNullable<CallInput<'people.list'>['query']> => ({ ...(person && { search: person }), ...(role && { role }), ...(after && { after }), limit: PAGE })
 export const keysQuery = ({ key, only, before }: AskedKeys): NonNullable<CallInput<'access_keys.list'>['query']> => ({ ...(key && { search: key }), ...(only && { only: 'working' as const }), ...(before && { before }), limit: PAGE })

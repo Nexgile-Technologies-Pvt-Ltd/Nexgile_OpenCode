@@ -17,11 +17,18 @@ export interface GivenRole {
   source: RoleSource
   givenBy: string | null
   givenAt: Date
+  /** What the administrator wrote who gave it. */
+  reason: string | null
+  /** Of a role of the settings: `group:<group>` of the sign-in service, or `email`. Null also when it was given before this was kept. */
+  through: string | null
 }
+
+/** A role that somebody has not any more. */
+export type EndedRole = Omit<GivenRole, 'givenAt'> & { since: Date }
 
 export async function rolesOf(tx: AreaTx, personId: string): Promise<GivenRole[]> {
   return all(await sqlOf(tx)<GivenRole>`
-    select r.role, r.source, r.given_by as "givenBy", r.given_at as "givenAt" from area_roles r join people p on p.id = r.person_id
+    select r.role, r.source, r.given_by as "givenBy", r.given_at as "givenAt", r.reason, r.through from area_roles r join people p on p.id = r.person_id
     where r.area_id = ${tx.area} and r.person_id = ${personId} and p.deactivated_at is null order by r.role, r.source`)
 }
 
@@ -30,7 +37,7 @@ export interface AreaPerson {
   name: string
   email: string | null
   lastSeenAt: Date | null
-  roles: Array<{ role: string; source: RoleSource }>
+  roles: Array<{ role: string; source: RoleSource; since: Date; givenBy: string | null; /** Null: this was no person, or nobody knows them here. */ givenByName: string | null; reason: string | null; through: string | null }>
 }
 
 export interface PeopleQuestion {
@@ -61,17 +68,17 @@ export async function listAreaPeople(tx: AreaTx, { role, search, after, limit }:
     after === undefined ? part`` : part`and (lower(p.name), p.id) > (select lower(name), id from people where id = ${after})`,
   ] as const
   const rows = await sqlOf(tx)<Raw>`
-    select p.id, p.name, p.email, p.last_seen_at as "lastSeenAt", jsonb_agg(jsonb_build_object('role', r.role, 'source', r.source) order by r.role, r.source)::text as roles
-    from area_roles r join people p on p.id = r.person_id
+    select p.id, p.name, p.email, p.last_seen_at as "lastSeenAt", jsonb_agg(jsonb_build_object('role', r.role, 'source', r.source, 'since', r.given_at, 'givenBy', r.given_by, 'givenByName', b.name, 'reason', r.reason, 'through', r.through) order by r.role, r.source)::text as roles
+    from area_roles r join people p on p.id = r.person_id left join people b on b.id = r.given_by
     where r.area_id = ${tx.area} and p.deactivated_at is null ${wanted[0]} ${wanted[1]} ${wanted[2]}
     group by p.id order by lower(p.name), p.id limit ${pageSize(limit, 1000, 1000)}`
-  return rows.map((row) => ({ ...row, roles: JSON.parse(row.roles) as AreaPerson['roles'] }))
+  return rows.map((row) => ({ ...row, roles: (JSON.parse(row.roles) as Array<Omit<AreaPerson['roles'][number], 'since'> & { since: string }>).map((role) => ({ ...role, since: new Date(role.since) })) }))
 }
 
 /** Gives a role by hand. False: the person has it by hand already. */
-export async function giveRole(tx: AreaTx, input: { personId: string; role: string; by: string; at: Date }): Promise<boolean> {
+export async function giveRole(tx: AreaTx, input: { personId: string; role: string; by: string; at: Date; reason?: string | null }): Promise<boolean> {
   const rows = await sqlOf(tx)`
-    insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${tx.area}, ${input.personId}, ${input.role}, 'hand', ${input.by}, ${input.at})
+    insert into area_roles (area_id, person_id, role, source, given_by, given_at, reason) values (${tx.area}, ${input.personId}, ${input.role}, 'hand', ${input.by}, ${input.at}, ${input.reason ?? null})
     on conflict (area_id, person_id, role, source) do nothing returning role`
   return rows.length > 0
 }
@@ -80,7 +87,7 @@ export async function giveRole(tx: AreaTx, input: { personId: string; role: stri
  * Takes back a role that was given by hand. `last`: it is the area's last administrator, and nothing changed. Two administrators who
  * take the role from each other at the same moment wait for each other, so one of them stays.
  */
-export async function takeRole(tx: AreaTx, input: { personId: string; role: string }): Promise<'taken' | 'not_there' | 'last'> {
+export async function takeRole(tx: AreaTx, input: { personId: string; role: string }): Promise<EndedRole | 'not_there' | 'last'> {
   const sql = sqlOf(tx)
   // for every role: `takeEveryRole` holds the area too before it takes them, and each writes into the record of the area at the end
   await sql`select id from areas where id = ${tx.area} for no key update`
@@ -91,15 +98,17 @@ export async function takeRole(tx: AreaTx, input: { personId: string; role: stri
     const has = await sql`select 1 from area_roles where area_id = ${tx.area} and person_id = ${input.personId} and role = 'administrator' and source = 'hand'`
     if (has.length > 0 && left.length === 0) return 'last'
   }
-  const rows = await sql`delete from area_roles where area_id = ${tx.area} and person_id = ${input.personId} and role = ${input.role} and source = 'hand' returning role`
-  return rows.length > 0 ? 'taken' : 'not_there'
+  const rows = await sql<EndedRole>`
+    delete from area_roles where area_id = ${tx.area} and person_id = ${input.personId} and role = ${input.role} and source = 'hand'
+    returning role, source, given_by as "givenBy", given_at as since, reason, through`
+  return one(rows) ?? 'not_there'
 }
 
 /**
  * Somebody has left: takes every role of the area away, also those of the settings, which come back when the person signs in again and is
  * still in the group. `last`: nobody else is an administrator of the area, and nothing changed.
  */
-export async function takeEveryRole(tx: AreaTx, personId: string): Promise<string[] | 'last'> {
+export async function takeEveryRole(tx: AreaTx, personId: string): Promise<EndedRole[] | 'last'> {
   const sql = sqlOf(tx)
   // two administrators who say it about each other wait for each other, as in `takeRole`
   await sql`select id from areas where id = ${tx.area} for no key update`
@@ -107,8 +116,88 @@ export async function takeEveryRole(tx: AreaTx, personId: string): Promise<strin
     select 1 from area_roles r join people p on p.id = r.person_id
     where r.area_id = ${tx.area} and r.role = 'administrator' and p.deactivated_at is null and r.person_id <> ${personId} limit 1`
   if (others.length === 0) return 'last'
-  const rows = await sql<{ role: string }>`delete from area_roles where area_id = ${tx.area} and person_id = ${personId} returning role`
-  return [...new Set(rows.map(({ role }) => role))].sort()
+  const rows = await sql<EndedRole>`delete from area_roles where area_id = ${tx.area} and person_id = ${personId} returning role, source, given_by as "givenBy", given_at as since, reason, through`
+  return all(rows).sort((a, b) => (a.role + a.source < b.role + b.source ? -1 : 1))
+}
+
+/**
+ * Why somebody has a role no more. `taken`: an administrator took it. `left`: one said that the person has left. `settings`: the settings or the group do not
+ * give it any more. `away`: the person was not here for so long that nobody knows their groups. `closed`: the sign-in service has closed the account.
+ */
+export const ROLE_ENDS = ['taken', 'left', 'settings', 'away', 'closed'] as const
+export type RoleEnd = (typeof ROLE_ENDS)[number]
+
+/** From when until when somebody had a role. */
+export interface RoleTime {
+  /** Its place in the list, for the page after this one. */
+  key: string
+  personId: string
+  /** Null: this person is not known here any more. */
+  personName: string | null
+  personEmail: string | null
+  role: string
+  source: RoleSource
+  through: string | null
+  /** Null: it was given before the record had it. */
+  since: Date | null
+  givenBy: string | null
+  givenByName: string | null
+  reason: string | null
+  /** Null: they have it now. */
+  until: Date | null
+  takenBy: string | null
+  takenByName: string | null
+  takenReason: string | null
+  end: RoleEnd | null
+}
+
+export interface RoleTimesQuestion {
+  personId?: string
+  role?: string
+  /** A part of the name or of the address, in any letters. */
+  search?: string
+  /** Only those that somebody had at any moment of this time. */
+  during?: { from: Date; to: Date }
+  /** `key` of the last one of the page before, and when it changed last. */
+  after?: { at: Date; key: string }
+  limit?: number
+}
+
+/** When a role changed last: it was given, or it ended. */
+export const changedAt = ({ since, until }: Pick<RoleTime, 'since' | 'until'>): Date | null => until ?? since
+
+/**
+ * Who had which role from when until when, what changed last first. Those of today are in `area_roles`, and those that ended in the record of the area, which
+ * nobody can change. A `role.taken` of before says nothing about its beginning: that is the last `role.given` before it.
+ */
+export async function listRoleTimes(tx: AreaTx, { personId, role, search, during, after, limit }: RoleTimesQuestion = {}): Promise<RoleTime[]> {
+  const part = partOf(tx)
+  const wanted = [
+    personId === undefined ? part`` : part`and t.person = ${personId}`,
+    role === undefined ? part`` : part`and t.role = ${role}`,
+    search === undefined ? part`` : part`and (strpos(lower(p.name), lower(${search})) > 0 or strpos(lower(p.email), lower(${search})) > 0)`,
+    during === undefined ? part`` : part`and (t.since is null or t.since < ${during.to}) and (coalesce(t.until, p.deactivated_at) is null or coalesce(t.until, p.deactivated_at) > ${during.from})`,
+    after === undefined ? part`` : part`and (coalesce(t.until, p.deactivated_at, t.since), t.key) < (${after.at}::timestamptz, ${after.key}::text)`,
+  ] as const
+  return all(await sqlOf(tx)<RoleTime>`
+    with t as (
+      select 'now:' || r.person_id || ':' || r.role || ':' || r.source as key, r.person_id as person, r.role, r.source, r.through, r.given_at as since, r.given_by, r.reason, null::timestamptz as until, null::text as taken_by, null::text as taken_reason, null::text as "end"
+      from area_roles r where r.area_id = ${tx.area}
+      union all
+      select 'was:' || e.number, e.details ->> 'person', e.details ->> 'role', coalesce(e.details ->> 'source', 'hand'), e.details ->> 'through', coalesce((e.details ->> 'since')::timestamptz, g.at), coalesce(e.details ->> 'givenBy', g.actor_id),
+        coalesce(e.details ->> 'givenReason', g.details ->> 'reason'), e.at, e.actor_id, e.details ->> 'reason', case when e.details ->> 'hasLeft' = 'true' then 'left' when e.details ->> 'away' = 'true' then 'away' when e.actor_kind = 'system' then 'settings' else 'taken' end
+      from area_events e left join lateral (
+        select g.at, g.actor_id, g.details from area_events g
+        where g.area_id = e.area_id and g.type = 'role.given' and g.type in ('role.given', 'role.taken') and g.details ->> 'person' = e.details ->> 'person' and g.details ->> 'role' = e.details ->> 'role' and g.number < e.number
+        order by g.number desc limit 1
+      ) g on not e.details ? 'since'
+      where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken')
+    )
+    select t.key, t.person as "personId", p.name as "personName", p.email as "personEmail", t.role, t.source, t.through, t.since, t.given_by as "givenBy", b.name as "givenByName", t.reason,
+      coalesce(t.until, p.deactivated_at) as until, t.taken_by as "takenBy", x.name as "takenByName", t.taken_reason as "takenReason", case when t.until is null and p.deactivated_at is not null then 'closed' else t."end" end as "end"
+    from t left join people p on p.id = t.person left join people b on b.id = t.given_by left join people x on x.id = t.taken_by
+    where true ${wanted[0]} ${wanted[1]} ${wanted[2]} ${wanted[3]} ${wanted[4]}
+    order by coalesce(t.until, p.deactivated_at, t.since) desc, t.key desc limit ${pageSize(limit, 1000)}`)
 }
 
 export interface AccessKeyRow {

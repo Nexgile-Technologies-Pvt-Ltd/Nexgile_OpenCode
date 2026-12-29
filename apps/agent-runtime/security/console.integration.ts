@@ -116,7 +116,7 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
 
 test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
   // a person and a release in Studio belong to no area
-  const own = new Set(['people.give_role', 'people.take_role', 'studio.install'])
+  const own = new Set(['people.give_role', 'people.take_role', 'people.change_role', 'studio.install'])
   // a name that the caller chooses, or that every area has: the thing of that name in the area of the neighbour is their own
   for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'models.test_search', 'my_tours.keep']) own.add(id)
   const settingsOfFinance = async () => JSON.stringify(await Promise.all(['area_settings', 'area_setting_proposals', 'outside_domains', 'outside_rules', 'secrets', 'channel_secrets', 'connection_tests', 'area_roles', 'identities'].map((name) => t.owner.unsafe(`select t::text as row from "${name}" t where area_id = 'finance' order by 1`))))

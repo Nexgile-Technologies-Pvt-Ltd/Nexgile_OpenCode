@@ -1,12 +1,36 @@
+import { addAreaEventIn } from '@nexgile/agent-runtime/record'
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { type AdminTx, type ChangedRole, deleteOldGroupRoles, type RoleOfSettings, setGroupRoles } from '@nexgile/agent-runtime/store'
 import type { AreaSettings } from '../settings.ts'
 
-/** The roles that the settings give to somebody with these groups and this address. Groups count as written; addresses in any case. */
-export function rolesFromSettings(areas: readonly AreaSettings[], who: { groups: readonly string[]; email: string | null }): Array<{ area: string; role: string }> {
+/** The roles that the settings give to somebody with these groups and this address, and through what. Groups count as written; addresses in any case. */
+export function rolesFromSettings(areas: readonly AreaSettings[], who: { groups: readonly string[]; email: string | null }): RoleOfSettings[] {
   const groups = new Set(who.groups)
   const email = who.email?.toLowerCase()
   return areas.flatMap(({ id, roles }) =>
-    Object.entries(roles)
-      .filter(([, holders]) => holders.groups.some((group) => groups.has(group)) || (email !== undefined && holders.people.some((person) => person.toLowerCase() === email)))
-      .map(([role]) => ({ area: id, role })),
+    Object.entries(roles).flatMap(([role, holders]) => {
+      const group = holders.groups.find((one) => groups.has(one))
+      if (group !== undefined) return [{ area: id, role, through: `group:${group}` }]
+      return email !== undefined && holders.people.some((person) => person.toLowerCase() === email) ? [{ area: id, role, through: 'email' }] : []
+    }),
   )
+}
+
+/** Gives a person what the settings say now, takes what they do not say any more, and writes both into the record of each area. */
+export async function giveSettingsRoles(tx: AdminTx, clock: Pick<Clock, 'now'>, personId: string, roles: readonly RoleOfSettings[], at: Date): Promise<void> {
+  await noteRoles(tx, clock, await setGroupRoles(tx, personId, roles, at))
+}
+
+/** Takes the roles of the settings from people who were not here since `before`. */
+export async function endOldSettingsRoles(tx: AdminTx, clock: Pick<Clock, 'now'>, before: Date): Promise<number> {
+  const ended = await deleteOldGroupRoles(tx, before)
+  await noteRoles(tx, clock, ended, { away: true })
+  return ended.length
+}
+
+async function noteRoles(tx: AdminTx, clock: Pick<Clock, 'now'>, changes: readonly ChangedRole[], more: { away?: true } = {}): Promise<void> {
+  for (const { personId, area, role, through, since } of changes) {
+    const details = { person: personId, role, source: 'group', ...(through !== null && { through }) }
+    await addAreaEventIn(tx, area, clock, since === null ? { type: 'role.given', v: 1, actor: { kind: 'system' }, details } : { type: 'role.taken', v: 1, actor: { kind: 'system' }, details: { ...details, since: since.toISOString(), ...more } })
+  }
 }

@@ -2133,7 +2133,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** Everybody who has a role in the area, by name, and where each role comes from. */
+  /** Everybody who has a role in the area, by name: since when they have each role, who gave it and why, or through what the settings give it. */
   'people.list': {
     params: {
       area: string
@@ -2153,7 +2153,14 @@ export interface ApiRoutes {
         lastSeenAt: string | null
         roles: Array<{
           role: string
+          since: string
           source: "group" | "hand"
+          through: string | null
+          givenBy: {
+            id: string
+            name: string | null
+          } | null
+          reason: string | null
         }>
       }>
       more: boolean
@@ -2200,6 +2207,83 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       staysThroughSettings: boolean
+    }
+  }
+  /** Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. The last administrator of an area stays. */
+  'people.change_role': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: {
+      role: string
+      do: "give" | "take"
+      reason: string
+    }
+    answer: {
+      staysThroughSettings: boolean
+    }
+  }
+  /** The roles of the area: the five that every area has, and those that its active packages ask for or that somebody has, with what each one is asked for. */
+  'people.roles': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      roles: Array<{
+        role: string
+        people: number
+        asks: Array<{
+          package: string
+          title: string
+          steps: Array<string>
+        }>
+      }>
+    }
+  }
+  /** Who had which role from when until when, who gave and took it and why. What changed last comes first. `day` leaves those that somebody had on that day. */
+  'people.role_times': {
+    params: {
+      area: string
+    }
+    query: {
+      person?: string
+      role?: string
+      search?: string
+      day?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      times: Array<{
+        person: {
+          id: string
+          name: string | null
+          email: string | null
+        }
+        role: string
+        since: string | null
+        source: "group" | "hand"
+        through: string | null
+        givenBy: {
+          id: string
+          name: string | null
+        } | null
+        reason: string | null
+        until: string | null
+        end: "taken" | "left" | "settings" | "away" | "closed" | null
+        takenBy: {
+          id: string
+          name: string | null
+        } | null
+        takenReason: string | null
+      }>
+      next: string | null
     }
   }
   /** Somebody has left: takes every role in the area away from them, also those of the settings. Those come back when they sign in again and are still in the group. Nobody can say it about themselves. */
@@ -16977,6 +17061,9 @@ people.list GET ~/people administrator,auditor
 people.find GET ~/find-person administrator
 people.give_role PUT ~/people/{person}/roles/{role} administrator
 people.take_role DELETE ~/people/{person}/roles/{role} administrator
+people.change_role POST ~/people/{person}/roles administrator
+people.roles GET ~/roles administrator,auditor
+people.role_times GET ~/role-times administrator,auditor
 people.has_left DELETE ~/people/{person} administrator
 access_keys.list GET ~/access-keys administrator,auditor
 access_keys.create POST ~/access-keys administrator

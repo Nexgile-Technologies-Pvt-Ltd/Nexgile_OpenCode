@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from 'jose'
-import { deactivatePerson, findPeople, getPersonInArea, giveRole, listAreaPeople, takeRole } from '@nexgile/agent-runtime/store'
+import { deactivatePerson, findPeople, getPersonInArea, giveRole, listAreaEvents, listAreaPeople, listRoleTimes, takeRole } from '@nexgile/agent-runtime/store'
 import { gate, ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { keysPart } from '../keys-part.ts'
@@ -435,6 +435,12 @@ describe('while somebody is signed in', () => {
     await pass(15 * MINUTE)
     expect(await role(lea)).toEqual({ finance: ['auditor'] })
     await store.inArea('finance', (tx) => takeRole(tx, { personId: id, role: 'auditor' }))
+    // the record of each area has what the groups gave and took, and through what
+    const noted = async (area: string) => (await store.inArea(area, (tx) => listRoleTimes(tx, { personId: id }))).map(({ role: one, source, through, givenBy, end }) => [one, source, through, givenBy, end])
+    expect((await noted('finance')).slice(0, 2)).toEqual([['finance-lead', 'group', 'group:finance-leads', null, 'settings'], ['approver', 'group', 'group:finance-leads', null, 'settings']])
+    expect((await noted('sales'))[0]).toEqual(['administrator', 'group', 'group:sales-admins', null, 'settings'])
+    const last = (await store.inArea('sales', (tx) => listAreaEvents(tx, { types: ['role.given', 'role.taken'], limit: 1000 }))).filter((event) => event.details.person === id).slice(0, 2)
+    expect(last.map(({ type, actor, details }) => [type, actor, details.role, details.through])).toEqual([['role.taken', { kind: 'system' }, 'administrator', 'group:sales-admins'], ['role.given', { kind: 'system' }, 'administrator', 'group:sales-admins']])
   })
 
   test('when the service ends the sign-in, the session ends within 15 minutes', async () => {

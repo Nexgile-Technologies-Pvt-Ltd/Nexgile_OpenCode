@@ -56,8 +56,9 @@ describe('roles from the settings', () => {
   ]
 
   test('groups count as they are written, addresses in any case, and each role comes once', () => {
-    expect(rolesFromSettings(areas, { groups: ['it', 'leads', 'it'], email: 'ada@acme.TEST' })).toEqual([{ area: 'finance', role: 'administrator' }, { area: 'finance', role: 'approver' }])
-    expect(rolesFromSettings(areas, { groups: ['Leads'], email: null })).toEqual([{ area: 'sales', role: 'approver' }])
+    expect(rolesFromSettings(areas, { groups: ['it', 'leads', 'it'], email: 'ada@acme.TEST' })).toEqual([{ area: 'finance', role: 'administrator', through: 'group:it' }, { area: 'finance', role: 'approver', through: 'group:leads' }])
+    expect(rolesFromSettings(areas, { groups: [], email: 'ada@acme.TEST' })).toEqual([{ area: 'finance', role: 'administrator', through: 'email' }])
+    expect(rolesFromSettings(areas, { groups: ['Leads'], email: null })).toEqual([{ area: 'sales', role: 'approver', through: 'group:Leads' }])
     expect(rolesFromSettings(areas, { groups: ['ada@acme.test', ' leads', ''], email: 'it' })).toEqual([])
   })
 })
