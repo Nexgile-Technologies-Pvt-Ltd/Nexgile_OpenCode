@@ -54,7 +54,11 @@ export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 's
     ]
   })
   const fewest = fewestRights(app, all)
-  return isProgram ? [...new Set(fewest.flatMap((one) => ofProgram(app, one) ?? []))].sort() : fewest
+  if (!isProgram) return fewest
+  // two rights of a person can be one for a program, and a larger one holds the smaller ones under their names there
+  const names = [...new Set(fewest.flatMap((one) => ofProgram(app, one) ?? []))]
+  const held = new Set(names.flatMap((name) => [...withSmaller(app, name)].filter((one) => one !== name).map((one) => ofProgram(app, one))))
+  return names.filter((name) => !held.has(name)).sort()
 }
 
 /** What one call needs, by what its input says. The names are those of the catalogue. */

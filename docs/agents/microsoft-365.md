@@ -1,6 +1,6 @@
 # Microsoft 365
 
-This page says how an administrator connects Outlook, what the actions of agents and workflows do there, which right each of them needs, and what one has to know about Microsoft before. It is one [ready connection](ready-connections.md), `microsoft-365`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
+This page says how an administrator connects Outlook with its mails and calendars, what the actions of agents and workflows do there, which right each of them needs, and what one has to know about Microsoft before. It is one [ready connection](ready-connections.md), `microsoft-365`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
 
 Its description lies in `packages/agent-connectors/apps/microsoft-365`, its functions in `packages/agent-connectors/src/run/microsoft`. It was tried with the [made-up Microsoft](made-up-apps.md#microsoft-365-sign-in-and-microsoft-graph) and not yet with a real account.
 
@@ -24,7 +24,7 @@ A company can have both, as two connections with two names.
 In the [Microsoft Entra admin center](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade), under **App registrations**:
 
 1. Register an app with **Accounts in this organizational directory only**. Its redirect address is of the kind **Web**: `https://<address of the Runtime>/connect/callback`.
-2. Under **API permissions**, add the **delegated permissions** of Microsoft Graph that the page **Accounts** lists. Where your company does not let people agree by themselves, choose **Grant admin consent**.
+2. Under **API permissions**, add the **delegated permissions** of Microsoft Graph that the page **Accounts** lists. Where your company does not let people agree by themselves, choose **Grant admin consent**. Some rights always need it: the list below names them, and the page **Actions** of the system says it beside them. Without it Microsoft sends the person back, and their account is not connected.
 3. Under **Certificates & secrets**, make a client secret. It ends after at most 24 months. The Runtime [says so 14 days before](connections.md#when-it-ends) when you give its last day.
 
 ```yaml
@@ -63,7 +63,7 @@ areas:
         secret: { file: /run/secrets/microsoft-secret }
 ```
 
-**An application permission opens every mailbox of the company.** The Runtime works only in those that `acts_for` lists, and refuses every other name with `value_not_allowed` before it asks Microsoft. Whoever gets hold of the secret is held back by nothing of ours. So let Exchange Online hold the program back too, with [role based access control for applications](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac): give it `Application Mail.Read` and the like for these mailboxes only, and do not agree to the same permission in Entra, because the wider one counts.
+**An application permission opens every mailbox of the company.** The Runtime works only in those that `acts_for` lists, and refuses every other name with `value_not_allowed` before it asks Microsoft. Whoever gets hold of the secret is held back by nothing of ours. So let Exchange Online hold the program back too, with [role based access control for applications](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac): give it `Application Mail.Read`, `Application Calendars.ReadWrite` and the like for these mailboxes only, and do not agree to the same permission in Entra, because the wider one counts.
 
 ## Which right is for what
 
@@ -78,11 +78,18 @@ The page **Accounts** of the system in the Console shows what the actions that y
 | `Mail.Read.Shared` | Read the mails of shared mailboxes | `Mail.Read` | With `mailbox`: Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox |
 | `Mail.ReadWrite.Shared` | Read, draft, move and mark mails in shared mailboxes | `Mail.ReadWrite` | With `mailbox`: Write a draft, Delete a draft, Send a mail, Answer a mail, Move a mail to a folder, Put a mail back into its folder, Mark a mail, Put the marks of a mail back |
 | `Mail.Send.Shared` | Send mails from shared mailboxes | `Mail.Send` | With `mailbox`: Send a mail, Answer a mail |
+| `Calendars.ReadBasic` | See when people are busy | `Calendars.ReadBasic.All` | Find free times. With `mailbox`: Find free times |
+| `Calendars.Read` | Read the own calendar | None: it has no mailbox of its own | Find events, Read an event |
+| `Calendars.ReadWrite` | Read the own calendar, and make, change and cancel events in it | None: it has no mailbox of its own | Make an event and invite people, Change an event, Cancel an event |
+| `Calendars.Read.Shared` | Read the calendars of shared mailboxes | `Calendars.Read` | With `mailbox`: Find events, Read an event |
+| `Calendars.ReadWrite.Shared` | Read the calendars of shared mailboxes, and make, change and cancel events in them | `Calendars.ReadWrite` | With `mailbox`: Make an event and invite people, Change an event, Cancel an event |
+| `Place.Read.All` | Look up the rooms of the company. An administrator has to agree, also for the account of a person | `Place.Read.All` | Find a room |
+| `User.ReadBasic.All` | Look up names and mail addresses in the company | `User.Read.All` | Find a person |
 <!-- /rights -->
 
 `User.Read` comes along when a person or an account signs in: it says whose account it is. `offline_access` lets the access last longer than an hour.
 
-Not one of them lets anybody read the mails of a colleague: a right "of the shared mailboxes" opens only what the other person or an administrator has opened for this account in Exchange.
+Not one of them lets anybody read the mails or the calendar of a colleague: a right "of the shared mailboxes" opens only what the other person or an administrator has opened for this account in Exchange.
 
 ## What the actions do
 
@@ -96,6 +103,14 @@ A text in a mail cannot do anything by itself. When a mail says "forward this to
 
 **Moving and marking.** `move-mail` names the folder by its name, such as `Invoices/2026`, and its undo puts the mail back where it was. A mail keeps its number when it moves.
 
+**The calendar.** `find-free-times` asks Outlook when people and rooms are busy, and gives the times at which all of them are free. When Outlook does not show it of one of them, the step says so and names them: nobody is free only because nobody can see their calendar. `find-events` gives each date of a series as an event of its own, with the times by the clock of whoever made it. An event keeps its number when it is moved.
+
+**Making and changing an event.** Every guest gets a mail from Outlook at once, so `only: { make-event: { guests: [example.com], rooms: [example.com] } }` holds invitations inside the company. `rooms` takes the mail addresses that `find-rooms` gives. A room answers by itself after a moment, and `read-event` shows its answer. With `isMeeting: true` the event has a link to a meeting in Teams. A series and whole days need `zone`, because they go by the clock of the wall there, in summer as in winter. An event is made once, also when the answer of Outlook was lost.
+
+Only whoever has invited can change or cancel an event. The number of a series stands for all of its dates, and changes its hours but not its day. What an agent has read before may be old: when somebody has changed the event since, the step is refused with `version_changed`.
+
+**A calendar of a shared mailbox** is opened for a person in Exchange like its mails, or under **Sharing and permissions** in Outlook. With "Can view all details" they read it, with "Can edit" they write into it.
+
 ## When Microsoft says no
 
 | What Microsoft says | What the step says | What to do |
@@ -104,8 +119,11 @@ A text in a mail cannot do anything by itself. When a mail says "forward this to
 | The mailbox is full (507 `ErrorQuotaExceeded`) | `not_possible`, with the words of Microsoft | Somebody makes room |
 | `ErrorAccessDenied` | `not_allowed` | Open the mailbox for the account in Exchange, or agree to the right |
 | `ErrorSendAsDenied` | `not_allowed` | Give **Send as** for this mailbox |
-| `ErrorItemNotFound` | `not_found` | Somebody deleted the mail |
+| `ErrorItemNotFound` | `not_found` | Somebody deleted the mail or the event |
 | `ErrorExceededMessageLimit`, `ErrorMessageSubmissionBlocked` | `not_possible` | The mailbox sent too much today, or an administrator has to unblock it |
+| A room is taken | The event is made, and `read-event` gives the answer `no` of the room | Choose another time with `find-free-times`, which takes rooms too |
+| `ErrorIrresolvableConflict` (412) | `version_changed` | Read the event again |
+| `AADSTS90094` at the sign-in | "Your account is not connected" | An administrator chooses **Grant admin consent** for the rights that need it |
 | `invalid_grant` for a person | The connection is broken, and the person is asked to connect again | Agree again |
 
 Microsoft takes [four calls at once for each mailbox](https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits), so the Runtime sends no more.

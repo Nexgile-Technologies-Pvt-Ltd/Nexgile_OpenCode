@@ -334,6 +334,8 @@ test('Microsoft 365: a person signs in and works in a shared mailbox too, and a 
   await expect(row(page, 'Send a mail')).toContainText('Mail.ReadWrite')
   await expect(row(page, 'Send a mail')).toContainText('With “Mailbox, when it is not the own one”:')
   await expect(row(page, 'Send a mail')).toContainText('Mail.Send.Shared')
+  // to this right a person cannot agree alone
+  await expect(row(page, 'Find a room')).toContainText('Place.Read.All an administrator agrees over there')
   await looksRight(page)
 })
 
@@ -348,7 +350,7 @@ test('the page says which rights a program needs at Microsoft, and that they rea
     await expect(setUp).toContainText('These rights reach everybody')
     await setUp.getByRole('button', { name: 'Copy the rights' }).click()
     // the names for a program, without a person: nothing of a shared mailbox
-    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Mail.ReadWrite', 'Mail.Send'])
+    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'User.Read.All'])
     await setUp.getByRole('button', { name: 'Copy the lines' }).click()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('acts_for: [service-desk@example.com]')
     await looksRight(page)
