@@ -6,7 +6,7 @@
  * (it signs the tab in again): nothing is shown.
  */
 import { ERROR_CODES } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 import { limitWords, planWords, refusalWords } from './refusal-words'
 import { hostProblem } from './repo/host-words'
@@ -24,6 +24,8 @@ export interface SpecsProblem {
   field?: 'key' | 'name'
   /** A retry may work (503, 429, offline, a 5xx). */
   retryable?: boolean
+  /** Nothing answered a reading: its notice reads it again by itself once the server answers (`use-comes-back.ts`). */
+  unanswered?: boolean
   /** 409 `conflict` `slug_taken`: the free name the server suggests. */
   suggestedSlug?: string
 }
@@ -45,6 +47,8 @@ export const SPECS_CODE_KEYS: Readonly<Record<string, string>> = {
 /** SPC-01's `conflict` reasons. */
 export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   slug_taken: 'specs.project.errors.specNameTaken',
+  // the first press was cut off, and the server may still be at it
+  idempotency_in_progress: 'specs.project.errors.stillWorking',
   repository_connected: 'specs.project.errors.repositoryConnected',
   // RPO-5.1: a sixth repository chosen to be kept open
   five_kept_open: 'specs.project.errors.fiveKeptOpen',
@@ -91,7 +95,7 @@ export function specsProblem(error: unknown): SpecsProblem {
     const reason = reasonOf(error)
     if (reason && Object.hasOwn(SPECS_CONFLICT_KEYS, reason)) {
       const suggestedSlug = detailString(error, 'suggestedSlug')
-      return { key: SPECS_CONFLICT_KEYS[reason]!, ...(reason === 'slug_taken' ? { field: 'name' as const } : {}), ...(suggestedSlug ? { suggestedSlug } : {}) }
+      return { key: SPECS_CONFLICT_KEYS[reason]!, ...(reason === 'slug_taken' ? { field: 'name' as const } : {}), ...(suggestedSlug ? { suggestedSlug } : {}), ...(reason === 'idempotency_in_progress' ? { retryable: true } : {}) }
     }
   }
   // a reason that no page has words of its own for, whatever the code is that it came with
@@ -108,7 +112,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   // the Git host said no, or its connection: nobody changed anything, and a try again alone may not help
   const host = hostProblem(error)
   if (host) return host
-  if (code === 'unavailable' || status === 503) return { key: 'specs.project.errors.unavailable', retryable: true }
+  const unanswered = isUnanswered(error) ? { unanswered: true } : {}
+  if (code === 'unavailable' || status === 503) return { key: 'specs.project.errors.unavailable', retryable: true, ...unanswered }
   if (code === 'rate_limited' || status === 429) {
     const seconds = retryAfterOf(error)
     return { key: 'specs.project.errors.rateLimited', values: { seconds }, retryable: true }
@@ -132,7 +137,7 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (reasonOf(error) === 'outside_area') return { key: 'specs.areas.errors.outside' }
   if (status === 403 || code === 'forbidden') return { key: 'specs.project.errors.forbidden', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'specs.project.errors.notFound', gone: true }
-  if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true }
+  if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true, ...unanswered }
   const known = knownWords(code)
   if (known) return { key: known }
   // refused as things are now, for a reason this page has no words of its own for: a try again alone does not help

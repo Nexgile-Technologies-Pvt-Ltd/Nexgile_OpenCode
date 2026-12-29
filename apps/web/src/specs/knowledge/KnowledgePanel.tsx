@@ -69,7 +69,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { folderPath, orderFolders } from './folders-model'
-import { AddedWithoutText, isWithoutText, LeftOutFiles } from './AddedFiles'
+import { AddedWithoutText, isWithoutText, LeftOutFiles, UnsentFiles } from './AddedFiles'
 import { useAnnouncement } from './announcements'
 import { FileRow } from './FileRow'
 import { askedName, NamedFiles, NotChecked, SearchHits, type TextHref } from './SearchHits'
@@ -845,6 +845,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
       <SpecsProblemNotice problem={actionProblem} {...(canManage && actionProblem?.key === 'specs.knowledge.errors.uploadUnconfirmed' ? { onRetry: () => uploads.choose() } : {})} />
       <LeftOutFiles problems={leftOut.problems} others={leftOut.others && !actionProblem} />
+      <UnsentFiles unsent={uploads.unsent} />
       <AddedWithoutText files={files.filter((f) => addedIds.has(f.id) && isWithoutText(f))} onShow={(file) => void showFile(file)} />
       {erasedName !== null && (
         <p ref={erasedNote} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-erased="">

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { KnowledgeFile } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { useKnowledgeUpload } from '../knowledge/useKnowledgeUpload'
+import { useKnowledgeUpload, type Unsent } from '../knowledge/useKnowledgeUpload'
 import type { PickedFile } from '../knowledge/upload'
 import { statusOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
@@ -28,6 +28,7 @@ export interface ChangeFiles {
   /** Of the pick that is being sent; null: none is. */
   percent: number | null
   problems: readonly SpecsProblem[]
+  unsent: Unsent | null
   /** The organisation takes recordings of meetings. */
   takesRecordings: boolean
   choose(): void
@@ -77,6 +78,7 @@ export function useChangeFiles({ client, orgId, projectId, before, locale, onSay
     isReading: isWaiting || upload.progress !== null,
     percent: upload.progress?.percent ?? null,
     problems: [...(problem ? [problem] : []), ...upload.leftOut.problems],
+    unsent: upload.unsent,
     takesRecordings: upload.recordingsOn,
     choose: upload.choose,
     pick: upload.pick,

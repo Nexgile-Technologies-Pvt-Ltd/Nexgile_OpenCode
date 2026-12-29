@@ -38,6 +38,7 @@ import { flagsStore, type FlagsStore } from './flags'
 import { keepTyping, returnComments } from './kept-typing'
 import { keepWords } from './new-build'
 import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
+import { switcherOrg } from './org-switch'
 import { rememberReauth } from './reauth-back'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
 import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
@@ -180,7 +181,8 @@ export class SessionStore {
         this.deps.unsent?.giveBack(me.user.id)
         this.post(SIGNED_IN_MESSAGE)
       }
-      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId: me.currentOrgId }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
+      const currentOrgId = this.ownOrg(me.memberships) ?? me.currentOrgId
+      this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
     } catch (error) {
       if (mine !== this.sequence) return
       const code = (error as { code?: unknown } | null)?.code
@@ -201,6 +203,17 @@ export class SessionStore {
       if (this.snap.state !== 'error') this.set({ state: 'error', error })
       this.askAgainLater()
     }
+  }
+
+  /**
+   * The organisation that this tab was at and whose page it still shows. The server knows one current organisation for the session, the one
+   * that was opened last: in another tab, too. This tab goes on with its own; else its bell would name what the other organisation sent, and
+   * `OrgRoute` would take the page away, with what somebody is writing, to switch back.
+   */
+  private ownOrg(memberships: Me['memberships']): string | undefined {
+    const was = this.snap.session?.currentOrgId
+    if (!was || switcherOrg(memberships, null, this.page().split(/[?#]/)[0]!)?.orgId !== was) return undefined
+    return was
   }
 
   private askAgainLater(): void {

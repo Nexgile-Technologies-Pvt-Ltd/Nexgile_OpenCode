@@ -5,7 +5,7 @@
  */
 import type { PlatformApiError } from '@nexgile/platform-client'
 
-type ErrorLike = Partial<Pick<PlatformApiError, 'status' | 'code' | 'details' | 'requestId' | 'retryAfterSeconds'>>
+type ErrorLike = Partial<Pick<PlatformApiError, 'status' | 'code' | 'details' | 'requestId' | 'retryAfterSeconds' | 'method'>>
 
 function asError(error: unknown): ErrorLike {
   return error && typeof error === 'object' ? (error as ErrorLike) : {}
@@ -54,6 +54,15 @@ export function detailsOf(error: unknown): Record<string, unknown> {
 export function requestIdOf(error: unknown): string | undefined {
   const id = asError(error).requestId
   return typeof id === 'string' && id ? id : undefined
+}
+
+/**
+ * A page asked for something to show, and no server of ours was there to say anything: it restarts, as at each release, or the network
+ * is away. What the server itself refuses carries its request id. A reading that took too long is not among them: it may be the slow one.
+ */
+export function isUnanswered(error: unknown): boolean {
+  const { method, code } = asError(error)
+  return method === 'GET' && (code === 'unavailable' || code === 'network') && requestIdOf(error) === undefined
 }
 
 const canceled = new WeakSet<object>()

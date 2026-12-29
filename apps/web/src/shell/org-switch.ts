@@ -8,9 +8,8 @@ export function orgSwitchPath(currentPath: string, slug: string): string {
 
 /**
  * The organisation the switcher names and checks: the page's own (`/o/<slug>/…`) when it is one of the person's, else
- * the session's current one. The session's `currentOrgId` belongs to the session, not to the tab: another tab of the
- * same person that opens another organisation makes that one current, and this tab's next session read brings it
- * here. Naming it would put another organisation's name, check mark and Settings link over this page.
+ * the session's current one. On a page without an organisation in its address, such as the inbox, the session's may be
+ * the one that another tab of the same person opened last.
  */
 export function switcherOrg<M extends { orgId: string; slug: string }>(memberships: readonly M[], currentOrgId: string | null, currentPath: string): M | undefined {
   const page = /^\/o\/([^/]+)(?:\/|$)/.exec(currentPath)?.[1]

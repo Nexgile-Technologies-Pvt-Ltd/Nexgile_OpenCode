@@ -232,11 +232,30 @@ describe('retries', () => {
     const { c, calls } = client((_, n) => [json({}, 502), 'network' as const, json({}, 504)][n] ?? json(THING))
     const e = await failure(c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))
     expect(e.status).toBe(504)
-    expect(e.code).toBe('internal')
+    expect(e.code).toBe('unavailable')
     expect(calls).toHaveLength(3)
     const n = client(() => 'network')
     expect((await failure(n.c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))).code).toBe('network')
     expect(n.calls).toHaveLength(3)
+  })
+
+  test('an answer of what stands before the server, while no server is there, says that it is not available: a page asks again by itself', async () => {
+    const page = (status: number) => new Response('<html><title>Bad gateway</title></html>', { status, headers: { 'content-type': 'text/html' } })
+    for (const answer of [() => page(502), () => page(504), () => apiError('platform_unavailable' as never, 502)]) {
+      const { c } = client(answer)
+      expect((await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('unavailable')
+    }
+    const { c } = client(() => page(500))
+    expect((await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('internal')
+  })
+
+  test('an error names the method of its call, so that a page asks a reading again and never a change', async () => {
+    const away = client(() => new Response('', { status: 502 })).c
+    const cut = client(() => 'network').c
+    for (const c of [away, cut]) {
+      expect((await failure(c.call('things.get', { params: { orgId: ORG, thingId: 't' } }))).method).toBe('GET')
+      expect((await failure(c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).method).toBe('POST')
+    }
   })
 
   test('retry: false makes one attempt, also for a GET that gets 503 (SPC-14: a search stopped at 3 s is not run again)', async () => {
@@ -274,6 +293,67 @@ describe('retries', () => {
     const e = await failure(reused.c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }, { idempotencyKey: key }))
     expect([e.code, e.reason]).toEqual(['conflict', 'idempotency_key_reused'])
     expect(reused.calls).toHaveLength(1)
+  })
+
+  describe('samePress: a button that is pressed once more, because nobody answered the first time', () => {
+    const at = { params: { orgId: ORG } }
+    const make = (c: PlatformClient<typeof TEST_ROUTES>, name = 'one', key?: string) => c.call('things.create', { ...at, body: { name } }, key ? { idempotencyKey: key } : {})
+    /** What the first request became, and whether the second one was the same press. */
+    const isSame = async (first: MockAnswer, between: (c: PlatformClient<typeof TEST_ROUTES>) => Promise<unknown> = async () => {}, keys: [string?, string?] = []) => {
+      const { c, calls } = client((_, n) => (n === 0 ? first : json(THING, 201)), { samePress: true, retryDelaysMs: [] })
+      await make(c, 'one', keys[0]).catch(() => {})
+      await between(c)
+      await make(c, 'one', keys[1])
+      const sent = calls.filter((x) => x.method === 'POST' && x.body === '{"name":"one"}').map((x) => x.headers.get('idempotency-key'))
+      expect(sent.every((key) => key !== null)).toBe(true)
+      return sent[0] === sent.at(-1)
+    }
+
+    test('is the same request when the network, the server or its database went away; the way it was asked decides, not the key of the page', async () => {
+      for (const lost of ['network', json({}, 502), json({}, 503), json({}, 504), apiError('conflict', 409, { details: { reason: 'idempotency_in_progress' } })] as const) expect(await isSame(lost)).toBe(true)
+      expect(await isSame('network', undefined, ['first', 'second'])).toBe(true)
+    })
+
+    test('is a new one after any answer, also one that refused it', async () => {
+      expect(await isSame(json(THING, 201))).toBe(false)
+      expect(await isSame(apiError('conflict', 409))).toBe(false)
+      expect(await isSame(json({}, 500))).toBe(false)
+      expect(await isSame(json(THING, 201), undefined, ['first', 'second'])).toBe(false)
+    })
+
+    test('is a new one after another change, which may have undone the first; a reading is no change', async () => {
+      expect(await isSame('network', (c) => c.call('things.delete', { params: { orgId: ORG, thingId: 't' } }).catch(() => {}))).toBe(false)
+      expect(await isSame('network', (c) => make(c, 'two'))).toBe(false)
+      expect(await isSame('network', (c) => c.call('things.get', { params: { orgId: ORG, thingId: 't' } }).catch(() => {}))).toBe(true)
+    })
+
+    test('is forgotten after three minutes', async () => {
+      const now = Date.now
+      try {
+        expect(await isSame('network', async () => void (Date.now = () => now() + 170_000))).toBe(true)
+        expect(await isSame('network', async () => void (Date.now = () => now() + 400_000))).toBe(false)
+      } finally {
+        Date.now = now
+      }
+    })
+
+    test('waits for the first one that is still being done; a request without a key of the page is not repeated by itself', async () => {
+      const busy = client((_, n) => (n === 0 ? apiError('conflict', 409, { details: { reason: 'idempotency_in_progress' }, headers: { 'Retry-After': '0' } }) : json(THING, 201)), { samePress: true })
+      expect(await make(busy.c)).toEqual(THING)
+      expect(busy.calls).toHaveLength(2)
+      const away = client(() => json({}, 503), { samePress: true })
+      expect((await failure(make(away.c))).status).toBe(503)
+      expect(away.calls).toHaveLength(1)
+    })
+
+    test('says nothing to a route that takes no key, and is off unless it is asked for', async () => {
+      const on = client(() => json({ token: 'x' }, 201), { samePress: true })
+      await on.c.call('tokens.create', { body: { name: 'x' } })
+      expect(on.calls[0]!.headers.get('idempotency-key')).toBeNull()
+      const off = client(() => json(THING, 201))
+      await make(off.c)
+      expect(off.calls[0]!.headers.get('idempotency-key')).toBeNull()
+    })
   })
 
   test('an idempotency key is refused before any request on a route without idempotency support, and when malformed', async () => {

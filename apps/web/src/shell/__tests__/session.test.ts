@@ -249,6 +249,26 @@ describe('refreshing', () => {
     expect(h.store.orgBySlug('nope')).toBeUndefined()
   })
 
+  test('another tab opened another organisation: this tab goes on with the one whose page it shows', async () => {
+    let page = '/o/acme-dev/specs/SHOP/items?view=board#talk'
+    const h = harness(() => page)
+    const currentAfter = async (answer: Parameters<typeof me>[0]) => {
+      h.answer(me(answer))
+      await h.store.refresh()
+      return h.store.snapshot().session?.currentOrgId
+    }
+    // The first answer decides: OrgRoute tells the server when it is another one than the page's
+    expect(await currentAfter({ currentOrgId: ACME.orgId })).toBe(ACME.orgId)
+    expect(await currentAfter({ currentOrgId: BETA.orgId })).toBe(ACME.orgId)
+    // Not a member any more
+    expect(await currentAfter({ currentOrgId: BETA.orgId, memberships: [BETA] })).toBe(BETA.orgId)
+    // Back in it, but the tab is at the other one now: nothing is kept of a page that it was not switched to
+    expect(await currentAfter({ currentOrgId: BETA.orgId })).toBe(BETA.orgId)
+    // A page without an organisation has none of its own
+    page = '/inbox'
+    expect(await currentAfter({ currentOrgId: ACME.orgId })).toBe(ACME.orgId)
+  })
+
   test('only the latest me.get counts: an older answer that comes back later is dropped', async () => {
     const h = harness()
     let releaseOld: (value: unknown) => void = () => {}

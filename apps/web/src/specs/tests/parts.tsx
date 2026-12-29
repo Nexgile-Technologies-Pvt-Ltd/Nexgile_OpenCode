@@ -13,6 +13,7 @@ import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { OrConnectAi } from '../agent/missing-ai'
 import { SpecsSubNav } from '../components/SpecsSubNav'
+import { useAnsweredAgain } from '../hooks/use-comes-back'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { aiTestSetsPath, testBugsPath, testDataPath, testLinksPath, testRunsPath, testsPath } from '../paths'
 import type { TestsProblem } from './errors'
@@ -228,6 +229,7 @@ export function StepsEditor({ steps, faults, busy, onChange }: { steps: readonly
  */
 export function TestsProblemNotice({ problem, onRetry, retrying = false, stays = false }: { problem: TestsProblem | null; onRetry?: () => void; retrying?: boolean; stays?: boolean }) {
   const { t } = useTranslation()
+  useAnsweredAgain(problem, onRetry)
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-tests-problem={problem.key}>

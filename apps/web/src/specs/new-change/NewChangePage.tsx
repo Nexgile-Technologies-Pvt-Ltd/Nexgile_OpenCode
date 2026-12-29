@@ -40,6 +40,7 @@ import { pathNames } from '../contents/model'
 import { useContents } from '../contents/useContents'
 import { BesideWord } from '../help/PlaceEmpty'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { UnsentFiles } from '../knowledge/AddedFiles'
 import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -449,6 +450,7 @@ function NewChange({ org, project, client }: OfProject) {
           </>
         )}
         {files.problems.map((one) => <SpecsProblemNotice key={`${one.key}:${String(one.values?.name ?? '')}`} problem={one} />)}
+        <UnsentFiles unsent={files.unsent} />
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           {hasFiles && !noAgent
             ? (

@@ -1,13 +1,39 @@
 /** What became of the files that somebody just added: those that were not taken, and those that cannot be searched, each with the way to its reason. */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import { RotateCw, X } from 'lucide-react'
 import type { KnowledgeFile } from '@nexgile/platform-client'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { StatusBadge } from './FileRow'
+import type { Unsent } from './useKnowledgeUpload'
 
 /** Whether a file is stored or read to its end and still cannot be searched. */
 export const isWithoutText = (file: Pick<KnowledgeFile, 'status'>) => file.status === 'refused' || file.status === 'failed' || file.status === 'held'
+
+/** So many names stand there; the rest are counted. */
+const NAMED = 5
+
+/** The files that the server or the network was away for: by name, until they are sent again or the person closes it. */
+export function UnsentFiles({ unsent }: { unsent: Unsent | null }) {
+  const { t } = useTranslation()
+  if (!unsent) return null
+  const { names, problem } = unsent
+  return (
+    <div role="alert" className="flex min-w-0 items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 py-2 ps-3 pe-1.5 text-label-sm" data-knowledge-unsent={names.length}>
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+        <p className="font-medium">{t('specs.knowledge.unsent.title', { count: names.length })}</p>
+        <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+          {names.slice(0, NAMED).map((name, index) => <li key={index} className="min-w-0 wrap-anywhere">{name}</li>)}
+          {names.length > NAMED && <li>{t('specs.knowledge.strip.more', { count: names.length - NAMED })}</li>}
+        </ul>
+        <p>{t(problem.key, problem.values)}</p>
+        <button type="button" className="inline-flex min-h-6 items-center gap-1.5 rounded font-medium underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={unsent.again} data-knowledge-unsent-again=""><RotateCw aria-hidden="true" className="size-3.5" />{t('specs.knowledge.unsent.again')}</button>
+      </div>
+      <button type="button" className="frame-button shrink-0" aria-label={t('specs.knowledge.strip.close')} title={t('specs.knowledge.strip.close')} onClick={unsent.drop} data-knowledge-unsent-close=""><X aria-hidden="true" /></button>
+    </div>
+  )
+}
 
 /** The files of a pick that were not sent, each with its reason; the others of the pick are uploaded. */
 export function LeftOutFiles({ problems, others }: { problems: readonly SpecsProblem[]; others: boolean }) {

@@ -298,6 +298,8 @@ export interface FeedbackProblem {
   gone?: boolean
   /** Trying again may work. */
   retryable?: boolean
+  /** Nothing answered a reading (`SpecsProblem`). */
+  unanswered?: boolean
   /** 409 `version_conflict`: someone changed the item since it was read (the item as it is now, from the answer). */
   conflict?: boolean
   /** 409 `stale`: a proposal's item was triaged since the run. */
@@ -378,6 +380,7 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
     ...(p.gone ? { gone: true } : {}),
     ...(p.retryable ? { retryable: true } : {}),
     ...(p.silent ? { silent: true } : {}),
+    ...(p.unanswered ? { unanswered: true } : {}),
   }
 }
 

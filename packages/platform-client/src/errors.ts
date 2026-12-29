@@ -451,7 +451,8 @@ export type PlatformErrorCode = ErrorCode | ClientOnlyErrorCode
 /**
  * The code for a status when the response is not the error body (for example `/readyz`'s 503 `not_ready` body or a
  * proxy's HTML page): the code of `ERROR_CODES` with that status, `unavailable` for 503, `internal` for other 5xx and
- * `bad_request` for other 4xx.
+ * `bad_request` for other 4xx. platform-api itself never answers 502 or 504: whatever stands before it does while no server is
+ * there, as in a restart, so these are `unavailable` too.
  */
 export function codeForStatus(status: number): ErrorCode {
   switch (status) {
@@ -477,7 +478,9 @@ export function codeForStatus(status: number): ErrorCode {
       return 'unsupported_media_type'
     case 429:
       return 'rate_limited'
+    case 502:
     case 503:
+    case 504:
       return 'unavailable'
     default:
       return status >= 500 ? 'internal' : 'bad_request'
@@ -494,6 +497,8 @@ export interface PlatformApiErrorInit {
   retryAfterSeconds?: number
   /** The route id of the call. */
   routeId?: string
+  /** The method of a `call()` that was refused or got no answer: a `GET` changed nothing and may be asked again. A download has none. */
+  method?: string
 }
 
 /**
@@ -507,6 +512,7 @@ export class PlatformApiError extends Error {
   readonly details?: unknown
   readonly retryAfterSeconds?: number
   readonly routeId?: string
+  readonly method?: string
 
   constructor(init: PlatformApiErrorInit) {
     super(init.message)
@@ -517,6 +523,7 @@ export class PlatformApiError extends Error {
     if (init.details !== undefined) this.details = init.details
     if (init.retryAfterSeconds !== undefined) this.retryAfterSeconds = init.retryAfterSeconds
     if (init.routeId !== undefined) this.routeId = init.routeId
+    if (init.method !== undefined) this.method = init.method
   }
 
   /** `details.reason` of a `conflict` (for example `idempotency_key_reused`), or undefined. */

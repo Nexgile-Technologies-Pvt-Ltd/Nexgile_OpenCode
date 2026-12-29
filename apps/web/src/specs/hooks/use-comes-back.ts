@@ -3,10 +3,14 @@
  * seconds, and at once when the network is back or the person comes back to the tab. One question at a time, and the next one ten seconds
  * after its answer: a server that is slow is not asked more because it is slow. Nothing is asked while the tab is hidden.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { PlatformClient } from '@nexgile/platform-client'
+import { platform } from '../../shell/platform'
 import type { SpecsProblem } from '../specs-errors'
 
 export const COMES_BACK_MS = 10_000
+/** How often a page looks whether the server is there again, for all its notices that wait for it (`onceAnswered`). */
+export const ANSWERS_MS = 5_000
 /** A project that was open and is not there any more, archived for example: somebody may bring it back. */
 export const REOPENS_MS = 30_000
 
@@ -63,6 +67,56 @@ export const browser = (): ComesBackPlace => ({
     return () => clearTimeout(timer)
   },
 })
+
+/** Whether a server of ours is there: the smallest question that it answers to anybody, which reads no row. */
+export const isAnswering = (client: Pick<PlatformClient, 'call'> = platform): Promise<boolean> =>
+  client.call('auth.methods', {}, { retry: false }).then(() => true, () => false)
+
+const waiting = new Set<() => void>()
+let endLook = () => {}
+
+/**
+ * Calls `again` once the server answers. The lists, panels and pickers that found nobody there read anew only then, all at once and not
+ * each by its own clock: until then every one keeps its words and its **Retry**, and one small question goes out for the whole page.
+ */
+export function onceAnswered(again: () => void, place = browser(), isThere: () => Promise<boolean> = isAnswering): () => void {
+  if (waiting.size === 0) {
+    endLook = keepAsking(async () => {
+      if (!(await isThere())) return
+      endLook()
+      const all = [...waiting]
+      waiting.clear()
+      for (const one of all) one()
+    }, place, ANSWERS_MS)
+  }
+  waiting.add(again)
+  return () => {
+    if (waiting.delete(again) && waiting.size === 0) endLook()
+  }
+}
+
+/**
+ * A notice whose reading found no server (`SpecsProblem.unanswered`) presses its own **Retry** once there is one. One that fails again
+ * waits ten seconds more, so that what stays broken is not asked for all the time.
+ */
+export function useAnsweredAgain(problem: Pick<SpecsProblem, 'unanswered'> | null, onRetry: (() => void) | undefined): void {
+  const latest = useRef(onRetry)
+  latest.current = onRetry
+  const [round, setRound] = useState(0)
+  const isWaiting = onRetry !== undefined && problem?.unanswered === true
+  useEffect(() => {
+    if (!isWaiting) return
+    let next: ReturnType<typeof setTimeout> | undefined
+    const stop = onceAnswered(() => {
+      next = setTimeout(() => setRound((n) => n + 1), COMES_BACK_MS)
+      latest.current?.()
+    })
+    return () => {
+      stop()
+      clearTimeout(next)
+    }
+  }, [isWaiting, round])
+}
 
 /** `again` reads the page anew and leaves the words that stand there while it does, also when it fails once more. */
 export function useComesBack(problem: Pick<SpecsProblem, 'key'> | null, again: (() => Promise<unknown>) | undefined): void {

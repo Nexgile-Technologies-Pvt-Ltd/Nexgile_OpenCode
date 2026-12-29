@@ -11,6 +11,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { OrConnectAi } from '../agent/missing-ai'
 import { SPECS_FIELD } from '../components/specs-styles'
 import { SpecsSubNav } from '../components/SpecsSubNav'
+import { useAnsweredAgain } from '../hooks/use-comes-back'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { feedbackPath, themesPath } from '../paths'
 import { ALL_FEEDBACK, STATUS_KEYS, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
@@ -56,6 +57,7 @@ export function ThemeStatusBadge({ status }: { status: ThemeStatus }) {
 /** A refused call's sentence, with Retry when trying again may work. Nothing for a 401 (the session's). */
 export function FeedbackProblemNotice({ problem, onRetry, busy = false }: { problem: FeedbackProblem | null; onRetry?: () => void; busy?: boolean }) {
   const { t } = useTranslation()
+  useAnsweredAgain(problem, onRetry)
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-feedback-problem={problem.key}>
