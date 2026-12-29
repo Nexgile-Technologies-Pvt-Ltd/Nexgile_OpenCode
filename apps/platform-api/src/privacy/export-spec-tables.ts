@@ -431,11 +431,12 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'org_id', 'project_id', 'difference_id', 'position', 'kind', 'document_id', 'anchor', 'anchor_text', 'repository_id', 'commit_sha', 'path',
       'line_from', 'line_to', 'names', 'shapes', 'says', 'value', 'since', 'by_user_id', 'by_name', 'changed_at', 'gone_at', 'thread_id',
+      'change_for', 'change_commit', 'change_author', 'change_words', 'change_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_drift_difference_places')<Row>`
         select t.org_id, t.project_id, t.difference_id, t.position, t.kind, t.document_id, t.anchor, t.anchor_text, t.repository_id, t.commit_sha, t.path,
           t.line_from, t.line_to, to_json(t.names) as names, to_json(t.shapes) as shapes, t.says, t.value, t.since, t.by_user_id, t.by_name, t.changed_at,
-          t.gone_at, t.thread_id
+          t.gone_at, t.thread_id, t.change_for, t.change_commit, t.change_author, t.change_words, t.change_at
         from drift_difference_places t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after, 'difference_id')}::uuid is null or (t.difference_id, t.position) > (${afterKey(after, 'difference_id')}::uuid, ${afterKey(after, 'position')}::smallint))

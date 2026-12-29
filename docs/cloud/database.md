@@ -2057,6 +2057,8 @@ The base tables:
   `signed_again_at` to `studio_releases`: the files of a release are signed once more with the report of newer tests, and the one before gets the state `replaced`.
 - `0540_studio_text_proposed.sql` (LIB-3, [Shared texts](../agents/shared-texts.md#for-new-projects)) adds `proposed` to `studio_texts`: whether the
   organisation proposes the text for new projects, and whether their agents read it always or when they need it. No row is changed.
+- `0541_difference_change.sql` (QAL-2, [../specs/drift-checks.md](../specs/drift-checks.md#who-changed-the-code)) adds to `drift_difference_places` the
+  commit that gave the lines of code their words, who wrote it, what they said about it and when, and the words this was looked up for.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
