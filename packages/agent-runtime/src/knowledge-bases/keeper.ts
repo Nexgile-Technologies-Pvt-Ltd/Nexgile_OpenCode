@@ -7,16 +7,20 @@
  *   into the next version all at once.
  * - Repeat: the same change makes one version. The same text under the same name makes none.
  * - Settings that need another index (KBS-4, `rebuild.ts`) have every document read once more. That is done when nothing else waits.
+ * - Scans and photos (KBS-10): a page takes seconds to recognise, so these documents wait in a line of their own, and one after another is read
+ *   beside the others. Each page is kept when it is read, so a long scan goes on after a stop.
  */
-import { TYPES } from '@nexgile/agent-spec/file-kinds'
+import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { type AnyFile, cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, OfficeAway, readAny, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
+import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, OfficeAway, readAny, readerTypeOf, type WholeFile, WHY_UNREADABLE, withoutPictures } from '../documents/index.ts'
 import { type Files, whyRefused } from '../files/index.ts'
+import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise } from '../recognition/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
-  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, cutOf, itemRead, itemUnreadable, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
+  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, cutOf, itemHasPictures, itemRead, itemUnreadable, itemWentOn, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
 import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
@@ -36,6 +40,10 @@ const LOOKED_WITHIN_MS = 30_000
 const LOOK_AGAIN_MS = 30_000
 /** So many programs have ended while they read it. The next one would, too. */
 const MOST_TRIES = 5
+/** So many pages of one document are recognised, which takes an hour. */
+export const MOST_PICTURES = 1_000
+/** After so many the reader looks whether it may still go on. */
+const PICTURES_AT_ONCE = 20
 const CLEAN_EVERY_MS = 3_600_000
 const DAY_MS = 86_400_000
 
@@ -62,6 +70,8 @@ export interface BaseKeeperParts {
   reader?: DocumentReader
   /** The area reads Excel, PowerPoint, emails and more too (FIL-3). */
   readsEveryKind?(areaId: string): boolean
+  /** Who recognises the text of scans and photos, on this machine, for the areas that read every kind. Left out: nobody does, and their text is missing. */
+  pictures?: Pick<ReadPages, 'read' | 'kept'>
   /** The model that makes the vectors of an area. A new index answers once it has them. Null, or left out: there is none. */
   modelOf?(areaId: string): string | null
   /** Tests: so long nobody else takes what a program holds that says nothing any more. */
@@ -76,6 +86,8 @@ export class BaseKeeper {
   private readonly cleaned = new Map<string, number>()
   private readonly heldMs: number
   private readonly rebuilds: Rebuilds
+  /** The areas in which a document that is there is read once more. */
+  private readonly rereads = new Set<string>()
 
   constructor(private readonly parts: BaseKeeperParts) {
     this.reader = parts.reader ?? createDocumentReader()
@@ -84,8 +96,15 @@ export class BaseKeeper {
     this.rebuilds = new Rebuilds({
       store, clock, modelOf, holder: this.holder, heldMs: this.heldMs,
       read: async (areaId, file, cutting, signal) => {
-        const found = await this.textOf(areaId, file, cutting, signal)
-        return found.kind === 'text' ? { kind: 'text', fields: found.fields, parts: found.parts, left: found.left } : { kind: found.kind }
+        // the pages of a document that is there are kept, unless the area reads pictures only since then: of these, one at a time
+        const isFirst = !this.rereads.has(areaId)
+        this.rereads.add(areaId)
+        try {
+          const found = await this.textOf(areaId, file, cutting, signal, isFirst ? async () => {} : null)
+          return found.kind === 'text' ? { kind: 'text', fields: found.fields, parts: found.parts, left: found.left } : { kind: found.kind === 'pictures' ? 'later' : found.kind }
+        } finally {
+          if (isFirst) this.rereads.delete(areaId)
+        }
       },
     })
   }
@@ -101,7 +120,10 @@ export class BaseKeeper {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void works.run(areaId, () => this.round(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
+      for (const areaId of areas()) {
+        void works.run(areaId, () => this.texts(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
+        void works.run(`${areaId} pictures`, () => this.scans(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
+      }
       const over = new AbortController()
       await Promise.race([this.bell.promise, pause(clock, Math.min(LOOK_EVERY_MS, this.heldMs), AbortSignal.any([signal, over.signal])).catch(() => {})])
       over.abort()
@@ -116,6 +138,23 @@ export class BaseKeeper {
 
   /** All the work that is there for an area now. */
   async round(areaId: string, signal: AbortSignal): Promise<void> {
+    await this.texts(areaId, signal)
+    await this.scans(areaId, signal)
+  }
+
+  /** The documents whose pages have to be recognised, one after another. */
+  private async scans(areaId: string, signal: AbortSignal): Promise<void> {
+    const { store, clock, isStopped } = this.parts
+    while (!signal.aborted && !(await isStopped(areaId))) {
+      const now = clock.now()
+      const item = await store.inArea(areaId, (tx) => takeItem(tx, this.holder, now, new Date(now.getTime() + this.heldMs), { pictures: true }), 'bases.take')
+      if (!item) return
+      await this.read(areaId, item, signal)
+      await this.finish(areaId)
+    }
+  }
+
+  private async texts(areaId: string, signal: AbortSignal): Promise<void> {
     const { store, clock, isStopped } = this.parts
     if (await isStopped(areaId)) return
     await this.finish(areaId)
@@ -160,10 +199,15 @@ export class BaseKeeper {
     const hold = (until: Date) => store.inArea(areaId, (tx) => holdItem(tx, item.id, this.holder, until), 'bases.hold')
     return whileHeld({ clock, heldMs: this.heldMs }, outer, { hold, letGo: () => store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id), 'bases.let_go') }, async (signal, until) => {
       const settings = (await store.inArea(areaId, (tx) => getBase(tx, item.base), 'bases.settings'))?.settings ?? null
-      const found = item.tries > MOST_TRIES ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item.file, cuttingOf(settings), signal)
+      const found = item.tries > MOST_TRIES ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item.file, cuttingOf(settings), signal, item.pictures ? async () => void (await store.inArea(areaId, (tx) => itemWentOn(tx, item.id, this.holder), 'bases.went_on')) : null)
       signal.throwIfAborted()
       if (found.kind === 'later') {
         await store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id, new Date(clock.now().getTime() + LOOK_AGAIN_MS)), 'bases.later')
+        return
+      }
+      if (found.kind === 'pictures') {
+        await store.inArea(areaId, (tx) => itemHasPictures(tx, item.id, this.holder), 'bases.pictures')
+        this.ring()
         return
       }
       const parts = found.kind === 'text' ? found.parts.length : 0
@@ -186,7 +230,7 @@ export class BaseKeeper {
       }, 'bases.read')
       if (!isIn) return
       if (found.kind === 'text') onRead?.(areaId)
-      log.info('base_document_read', { area: areaId, base: item.base, change: item.change, item: item.id, parts, ...(found.kind === 'unreadable' && { why: found.why }), ms: Math.round(performance.now() - begun) })
+      log.info('base_document_read', { area: areaId, base: item.base, change: item.change, item: item.id, parts, ...(found.kind === 'text' && found.left.recognised && { pictures: found.left.recognised.pages }), ...(found.kind === 'unreadable' && { why: found.why }), ms: Math.round(performance.now() - begun) })
     })
   }
 
@@ -201,7 +245,10 @@ export class BaseKeeper {
     })
   }
 
-  private async textOf(areaId: string, id: string, cutting: Cutting, signal: AbortSignal): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; left: LeftOut } | { kind: 'unreadable'; why: string } | { kind: 'later' }> {
+  /** `goesOn`: is told when some of its pages are recognised. Null: nobody recognises them now, and `pictures` says that there are some. */
+  private async textOf(
+    areaId: string, id: string, cutting: Cutting, signal: AbortSignal, goesOn: (() => Promise<void>) | null,
+  ): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; left: LeftOut } | { kind: 'unreadable'; why: string } | { kind: 'later' } | { kind: 'pictures' }> {
     const { store, files } = this.parts
     const given = await store.inArea(areaId, (tx) => getFile(tx, id), 'bases.file')
     if (!given) return { kind: 'unreadable', why: 'lost' }
@@ -212,23 +259,60 @@ export class BaseKeeper {
     const everyKind = this.parts.readsEveryKind?.(areaId) === true
     // one locked file in an archive says nothing about the others
     if (file.hasPassword && !(everyKind && readerTypeOf(file) === TYPES.zip)) return { kind: 'unreadable', why: 'password' }
-    const why = cannotRead(file, everyKind)
+    const pictures = everyKind ? this.parts.pictures : undefined
+    const isPhoto = pictures !== undefined && PICTURE_TYPES.includes(plainType(file.type))
+    const why = isPhoto ? null : cannotRead(file, everyKind)
     if (why !== null) return { kind: 'unreadable', why }
     const bytes = await files.whole(areaId, file)
     if (bytes === null) return { kind: 'unreadable', why: 'lost' }
     const { title, fields, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(bytes) : { title: null, fields: {}, body: bytes }
-    let read: AnyFile
     try {
-      read = await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal, cutting)
+      const whole = pictures && !isPhoto ? await this.reader.readWhole(readerTypeOf(file)!, body, signal, cutting) : null
+      if (pictures && (isPhoto || (whole && papersWithPictures(whole).length > 0))) {
+        const seen = await this.withPictures(pictures, areaId, file, body, whole, cutting, signal, goesOn)
+        return seen.kind === 'text' ? { ...seen, file, title, fields } : seen
+      }
+      const read = whole ? withoutPictures(whole) : await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal, cutting)
+      if (read.kind === 'unreadable') return { kind: 'unreadable', why: read.why }
+      if (read.parts.length === 0) return { kind: 'unreadable', why: 'empty' }
+      const { parts, notes, noticed = null } = read
+      return { kind: 'text', file, title, fields, parts, left: { notes, noticed, isInPart: isInPart(read) } }
     } catch (err) {
       // the operators have heard of it. The other documents are read meanwhile, and this one counts no attempt
-      if (err instanceof OfficeAway) return { kind: 'later' }
+      if (err instanceof OfficeAway || err instanceof NoRoomToRead) return { kind: 'later' }
       throw err
     }
-    if (read.kind === 'unreadable') return { kind: 'unreadable', why: read.why }
-    if (read.parts.length === 0) return { kind: 'unreadable', why: 'empty' }
-    const { parts, notes, noticed = null } = read
-    return { kind: 'text', file, title, fields, parts, left: { notes, noticed, isInPart: isInPart(read) } }
+  }
+
+  /** A photo (`whole`: null), or a file with pages that are pictures: their text between that of the others. */
+  private async withPictures(
+    pictures: NonNullable<BaseKeeperParts['pictures']>, areaId: string, file: FileRow, bytes: Uint8Array, whole: WholeFile | null, cutting: Cutting, signal: AbortSignal, goesOn: (() => Promise<void>) | null,
+  ): Promise<{ kind: 'text'; parts: Array<{ place: string; text: string }>; left: LeftOut } | { kind: 'unreadable'; why: string } | { kind: 'later' } | { kind: 'pictures' }> {
+    const papers = whole ? papersWithPictures(whole) : papersOfPicture(bytes)
+    if (papers.length === 0) return { kind: 'unreadable', why: 'damaged' }
+    const owner = { areaId, file }
+    const known = await pictures.kept(owner, file.id)
+    const missing = picturesOn(papers).slice(0, MOST_PICTURES).filter((page) => !known.has(page))
+    if (missing.length > 0 && goesOn === null) return { kind: 'pictures' }
+    for (let at = 0; at < missing.length; at += PICTURES_AT_ONCE) {
+      if (at > 0 && (await this.parts.isStopped(areaId))) return { kind: 'later' }
+      for (const page of await pictures.read(owner, { id: file.id, bytes, papers }, missing.slice(at, at + PICTURES_AT_ONCE), signal)) known.set(page.page, page)
+      await goesOn!()
+    }
+    const { scans: _, about, files, papers: __, ...read } = whole ?? { kind: 'unreadable' as const, why: 'scan' as const, about: { holds: {}, noticed: [] } }
+    const all: Pick<ReadPages, 'read'> = { read: async (_owner, _file, pages) => pages.flatMap((page) => known.get(page) ?? []) }
+    const found = await recognise(all, owner, { id: file.id, bytes, papers }, whole && { read, ...(files && { files }) }, { most: MOST_PICTURES, cutting }, signal)
+    if (found.why !== null) return { kind: 'unreadable', why: found.why }
+    const { parts, notes, recognised, clear } = found
+    const { pages, words, unsure, unread } = recognised
+    const noticed = [
+      ...(pages > 0 ? [{ code: 'recognised' as const, count: pages }] : []), ...(unsure > 0 ? [{ code: 'unsure_words' as const, count: unsure }] : []), ...(unread > 0 ? [{ code: 'pictures' as const, count: unread }] : []),
+      ...about.noticed,
+    ]
+    const isPart = unread > 0 || (read.kind === 'text' && isInPart({ notes: read.notes, noticed: about.noticed }))
+    // the number of a page tells a person nothing in an archive, and neither for a photo
+    const on = papers[0]!.name === '' && (papers[0]!.form === 'pdf' || papers[0]!.count > 1) ? clear : []
+    return { kind: 'text', parts, left: { notes, noticed, isInPart: isPart, ...(pages > 0 && { recognised: { pages, on, words, unsure, certainty: certaintyOf(found.pages.filter(({ page }) => clear.includes(page))) } }) } }
   }
 
   /** The bases whose new index is complete have it from now on. */
@@ -285,6 +369,12 @@ export async function finishNext({ store, clock }: { store: Store; clock: Pick<C
     await addAreaEvent(tx, clock, { type: 'base.version', v: 1, actor: actorOf(change.madeBy), details: { ...ofVersion(base, version), change: change.number, answers: !base.needsApproval } })
     return { ...ended, answers: !base.needsApproval }
   }, 'bases.finish')
+}
+
+/** How sure the program was, from 0 to 100: a page with more words counts more. */
+function certaintyOf(pages: readonly PageOfFile[]): number {
+  const words = pages.reduce((sum, page) => sum + page.words, 0)
+  return words === 0 ? 0 : Math.round(pages.reduce((sum, page) => sum + page.certainty * page.words, 0) / words)
 }
 
 /** Whether this is only the word that others have stopped, too. */

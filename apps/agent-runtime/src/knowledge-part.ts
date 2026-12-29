@@ -13,6 +13,7 @@ import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Meas
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
 import { FreshRights, FreshSearch, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
+import type { ReadPages } from '@nexgile/agent-runtime/recognition'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import { type DocumentSearch, OwnIndexWriter } from '@nexgile/agent-runtime/search'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -31,7 +32,7 @@ interface Base {
   settings: Settings
   areaSettings: AreaSettingsNow
   store: Store
-  files: Files & { office: OpensOldFiles | null }
+  files: Files & { office: OpensOldFiles | null; pages: Pick<ReadPages, 'read' | 'kept'> }
   search: Pick<SearchInProgram, 'search' | 'ring' | 'models' | 'forModel'>
   /** The indexes that the company has already (KBS-7). */
   indexes: CompanyIndexes
@@ -95,7 +96,7 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   const asks = new FreshSearch(store, here, there)
   const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
-  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files') })
+  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })

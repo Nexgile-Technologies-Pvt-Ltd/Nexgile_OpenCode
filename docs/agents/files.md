@@ -309,6 +309,8 @@ Many papers come as a picture: a scan of a contract, a fax, a photo of a deliver
 - **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
 - **What is recognised goes through the same [content checks](content-checks.md)** as every text from outside. An IBAN in a photo gets a sign in its place, and an order to the model that somebody wrote on a paper makes the next action wait for a person.
 
+The documents of a [knowledge base](knowledge-bases.md#scans-and-photos-in-a-base) are read in the same way.
+
 In the record of the run, [`file.read`](#what-an-agent-reads-of-a-file) says for such a file how many pages and words were recognised, how many words are not sure, and how many pages nobody could read. The words lie in the database, encrypted with the key of the case, and go with [its personal data](record.md#delete-the-personal-data-of-one-case). The [search for a person](record.md) looks into them too, and the copy of a case has them as `file-text`.
 
 ```yaml

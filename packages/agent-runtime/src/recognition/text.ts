@@ -1,5 +1,5 @@
 /** What an agent reads of a page that a program has recognised. It hears of every word that is not sure, so that it takes no wrong amount for a right one. */
-import { pagesOf, type Part } from '@nexgile/agent-spec/documents'
+import { type Cutting, pagesOf, type Part, partsOf } from '@nexgile/agent-spec/documents'
 import { isUnclear, type KeptPage, type KeptWord } from './words.ts'
 
 /** A page of a file as it was read. */
@@ -46,8 +46,8 @@ export interface TextOfPages {
   unclear: number[]
 }
 
-/** `isPicture`: the file is one picture, and has no pages. */
-export function textOfPages(pages: readonly PageOfFile[], isPicture: boolean): TextOfPages {
+/** `isPicture`: the file is one picture, and has no pages. `cutting`: how a knowledge base cuts all of its documents. */
+export function textOfPages(pages: readonly PageOfFile[], isPicture: boolean, cutting?: Cutting): TextOfPages {
   const clear = pages.filter((page) => page.state === 'read' && page.content !== null && !isUnclear(page))
   const unclear = pages.filter((page) => page.state === 'read' && (page.content === null || isUnclear(page))).map(({ page }) => page)
   const failed = pages.filter(({ state }) => state === 'failed').map(({ page }) => page)
@@ -60,5 +60,5 @@ export function textOfPages(pages: readonly PageOfFile[], isPicture: boolean): T
   }
   if (!isPicture && unclear.length > 0) notes.push(`${pagesOf(unclear)} cannot be read for sure, because of handwriting or a bad picture. Say so when you need what stands there, and do not guess it.`)
   if (!isPicture && failed.length > 0) notes.push(`${pagesOf(failed)} ${failed.length === 1 ? 'is a picture and was' : 'are pictures and were'} not read: it took too long or too much memory, or ${failed.length === 1 ? 'it is' : 'they are'} damaged. What stands there is not known.`)
-  return { parts: new Map(clear.map(({ page, content }) => [page, partsOfPage(content!, isPicture ? '' : `Page ${page}`)])), notes, unclear }
+  return { parts: new Map(clear.map(({ page, content }) => [page, cutting ? partsOf({ blocks: linesOf(content!).map((text) => ({ text, ...(!isPicture && { page }) })) }, Infinity, cutting) : partsOfPage(content!, isPicture ? '' : `Page ${page}`)])), notes, unclear }
 }

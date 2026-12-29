@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Unreadable } from '@nexgile/agent-runtime/documents'
 import { textsOf } from '../../i18n/all.ts'
 import type { Adding } from '../adding.ts'
-import { agentsOf, allowedIn, type Base, makerName, readerName, stateOf, whatChanged, whyUnreadable } from '../words.ts'
+import { agentsOf, allowedIn, type Base, makerName, rangesOf, readerName, recognisedIn, stateOf, whatChanged, whyUnreadable } from '../words.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 const base = (more: Partial<Base> = {}): Base => ({ state: 'ready', waiting: 0, unreadable: 0, latest: 3, users: [], ...more }) as Base
@@ -60,4 +60,23 @@ test('each reason why a file could not be read says what somebody does about it'
       expect(said).toMatch(/^\p{Lu}.*\.$/u)
     }
   }
+})
+
+describe('what a program has recognised in a document', () => {
+  const said = (texts: typeof en, more: Partial<NonNullable<Parameters<typeof recognisedIn>[1]['recognised']>>) => recognisedIn(texts, { recognised: { pages: 3, on: [1, 2, 3], words: 200, unsure: 0, certainty: 98.4, ...more } })
+  test('names the pages, how sure the program was, and the words to check', () => {
+    expect([said(en, {}), said(en, { pages: 1, on: [7], unsure: 1 }), said(de, { on: [1, 2, 3, 7], pages: 4, unsure: 12 })]).toEqual([
+      'Text recognised on pages 1–3, 98% sure', 'Text recognised on page 7, 98% sure · 1 word to check', 'Text auf den Seiten 1–3, 7 erkannt, 98\u00A0% sicher · 12 Wörter zu prüfen',
+    ])
+    expect(recognisedIn(en, { recognised: null })).toBeNull()
+  })
+  test('counts them for a photo, an archive, and pages that stand far apart', () => {
+    expect([said(en, { pages: 1, on: [] }), said(en, { pages: 12, on: Array.from({ length: 12 }, (_, at) => at * 2 + 1) })]).toEqual(['Text in 1 picture recognised, 98% sure', 'Text in 12 pictures recognised, 98% sure'])
+  })
+  test('never says a hundred while a word has to be looked at', () => {
+    expect([said(en, { certainty: 100, unsure: 1 }), said(en, { certainty: 100 })]).toEqual(['Text recognised on pages 1–3, 99% sure · 1 word to check', 'Text recognised on pages 1–3, 100% sure'])
+  })
+  test('puts pages that follow each other together', () => {
+    expect([rangesOf([]), rangesOf([4]), rangesOf([1, 2, 4, 5, 6, 9]), rangesOf(Array.from({ length: 1_000 }, (_, at) => at + 1))]).toEqual(['', '4', '1–2, 4–6, 9', '1–1000'])
+  })
 })

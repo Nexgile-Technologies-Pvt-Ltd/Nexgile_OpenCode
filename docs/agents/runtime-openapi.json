@@ -46516,6 +46516,52 @@
                           "isInPart": {
                             "type": "boolean"
                           },
+                          "recognised": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "pages": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "on": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "words": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "unsure": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "certainty": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "pages",
+                                  "on",
+                                  "words",
+                                  "unsure",
+                                  "certainty"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "marks": {
                             "type": "array",
                             "items": {
@@ -46571,6 +46617,7 @@
                           "notes",
                           "noticed",
                           "isInPart",
+                          "recognised",
                           "marks",
                           "isReadAsThere",
                           "fields",
@@ -47207,6 +47254,52 @@
                     "isInPart": {
                       "type": "boolean"
                     },
+                    "recognised": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "pages": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "on": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "words": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unsure": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "certainty": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "pages",
+                            "on",
+                            "words",
+                            "unsure",
+                            "certainty"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "marks": {
                       "type": "array",
                       "items": {
@@ -47325,6 +47418,7 @@
                     "notes",
                     "noticed",
                     "isInPart",
+                    "recognised",
                     "marks",
                     "isReadAsThere",
                     "fields",

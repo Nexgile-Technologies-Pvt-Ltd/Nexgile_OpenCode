@@ -8,7 +8,8 @@ export type WhyNotRead = 'too_much' | 'broken'
 export interface ReadPageRow {
   fileId: string
   page: number
-  runId: string
+  /** Null: of a file of a knowledge base. */
+  runId: string | null
   state: PageState
   busyUntil: Date | null
   why: WhyNotRead | null
@@ -48,7 +49,7 @@ export async function countReadPages(tx: AreaTx, fileIds: readonly string[]): Pr
 }
 
 /** Takes the reading of a page until `busyUntil`. How often somebody has begun with it now, or null: somebody else reads it, or it is read. */
-export async function takePage(tx: AreaTx, { fileId, page, runId, now, busyUntil }: { fileId: string; page: number; runId: string; now: Date; busyUntil: Date }): Promise<number | null> {
+export async function takePage(tx: AreaTx, { fileId, page, runId, now, busyUntil }: { fileId: string; page: number; runId: string | null; now: Date; busyUntil: Date }): Promise<number | null> {
   const row = one(await sqlOf(tx)<{ tries: number }>`
     insert into read_pages (area_id, file_id, page, run_id, state, busy_until) values (${tx.area}, ${fileId}, ${page}, ${runId}, 'reading', ${busyUntil})
     on conflict (area_id, file_id, page) do update set busy_until = excluded.busy_until, tries = read_pages.tries + 1 where read_pages.state = 'reading' and read_pages.busy_until <= ${now} returning tries`)

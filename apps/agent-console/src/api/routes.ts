@@ -5670,6 +5670,13 @@ export interface ApiRoutes {
           count: number
         }> | null
         isInPart: boolean
+        recognised: {
+          pages: number
+          on: Array<number>
+          words: number
+          unsure: number
+          certainty: number
+        } | null
         marks: Array<string>
         readers?: Array<string> | null
         isReadAsThere: boolean
@@ -5748,6 +5755,13 @@ export interface ApiRoutes {
         count: number
       }> | null
       isInPart: boolean
+      recognised: {
+        pages: number
+        on: Array<number>
+        words: number
+        unsure: number
+        certainty: number
+      } | null
       marks: Array<string>
       readers?: Array<string> | null
       isReadAsThere: boolean

@@ -116,3 +116,28 @@ export const standsOutside = ({ index }: Pick<Base, 'index'>): boolean => index?
 
 /** `finance, clerk or legal`, each name once. */
 export const listOf = (language: string, names: readonly string[]): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(new Set(names))
+
+/** More pieces than this are not told one by one. */
+const MOST_PIECES = 8
+/** `1–3, 7` for the pages 1, 2, 3 and 7. Null: they stand too far apart to be told in a line. */
+export function rangesOf(numbers: readonly number[]): string | null {
+  const pieces: Array<[first: number, last: number]> = []
+  for (const number of numbers) {
+    const last = pieces.at(-1)
+    if (last && last[1] === number - 1) last[1] = number
+    else pieces.push([number, number])
+  }
+  return pieces.length > MOST_PIECES ? null : pieces.map(([first, last]) => (first === last ? String(first) : `${first}–${last}`)).join(', ')
+}
+
+/** `Text recognised on pages 1–3, 98% sure · 4 words to check`: what a program has read in the pictures of a document. */
+export function recognisedIn({ t, language }: T, { recognised }: Pick<OneDocument, 'recognised'>): string | null {
+  if (recognised === null) return null
+  const { pages, on, unsure, certainty } = recognised
+  const places = rangesOf(on)
+  const read = places ? t('bases.document.recognised', { count: on.length, pages: places }) : t('files.read.inside', { count: pages })
+  // it never says a hundred while a word has to be looked at
+  const share = Math.floor(Math.min(certainty, unsure > 0 ? 99 : 100))
+  const sure = t('files.read.sure', { share: new Intl.NumberFormat(language, { style: 'percent' }).format(share / 100) })
+  return [`${read}, ${sure}`, unsure > 0 && t('files.read.unsure', { count: unsure })].filter(Boolean).join(' · ')
+}

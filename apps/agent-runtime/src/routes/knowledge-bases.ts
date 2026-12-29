@@ -246,6 +246,11 @@ const Document = z.object({
   noticed: z.array(z.object({ code: z.string(), count: z.int() })).nullable(),
   /** Something of the file is not in its text. */
   isInPart: z.boolean(),
+  /**
+   * What a program has recognised on pages that are pictures: so many of them, `on` with their numbers in a PDF or a TIFF, so many words, and how many of
+   * these are not sure. `certainty` says how sure the program was of a word, from 0 to 100. Null: the text stands in the file itself.
+   */
+  recognised: z.object({ pages: z.int(), on: z.array(z.int()), words: z.int(), unsure: z.int(), certainty: z.number() }).nullable(),
   /** What looks like an order to a model, in a page of a website: `speaks_to_model`, `unseen_text`, `invisible_characters`. It goes to an agent with a mark, and never as an order. */
   marks: z.array(z.string()),
   /** `role:hr`, `person:<id>`. Null: whoever may search in the base. Not there for whoever does not change documents, and for a document that has its rights from the system that it comes from. */
@@ -312,7 +317,7 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
 /** The websites that have brought some of these documents, by their numbers. */
 const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly BaseDocumentRow[]) => runtime.sourcesOfBases.titles(area, all.flatMap(({ about }) => about.source ?? []))
 const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, string>): z.input<typeof Document> => ({
-  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, marks: about.page?.marks ?? [], source: about.source !== null && sources.has(about.source) ? { id: about.source, title: sources.get(about.source)! } : null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
+  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? [], source: about.source !== null && sources.has(about.source) ? { id: about.source, title: sources.get(about.source)! } : null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
 })
 const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */

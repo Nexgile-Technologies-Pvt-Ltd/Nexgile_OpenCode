@@ -20,7 +20,7 @@ import { desksOf } from '../adding.ts'
 import { type Kept, useKept } from '../kept.ts'
 import { nameOfIndex } from '../name-of-index.ts'
 import { systemCalled, systemOfDocument } from '../systems.ts'
-import { type OneBase, type OneDocument, readerName, standsOutside } from '../words.ts'
+import { type OneBase, type OneDocument, readerName, recognisedIn, standsOutside } from '../words.ts'
 import { AboutDocument, ReadersOfDocument } from './DocumentDialogs.tsx'
 import { Differences, DocumentText } from './DocumentText.tsx'
 import { Refused } from './Refused.tsx'
@@ -112,16 +112,19 @@ const Notes = ({ notes }: { notes: readonly string[] }) =>
     </ul>
   )
 
+/** They have a line of their own. */
+const OF_RECOGNITION = ['recognised', 'unsure_words']
+
 /** `index`: the document stands there, where it has no version, and its name is only a number of the store. */
 function About({ document, of, area, seesReaders, index, timeZone }: { document: OneDocument; of: string; area: string; seesReaders: boolean; index: OneBase['index']; timeZone?: string | undefined }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
-  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, fields, hasFile, readers, isReadAsThere, people, source, marks } = document
+  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, marks } = document
   const system = systemOfDocument(name)
   // a document from before there were codes has only the sentences for the agent
   const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
-  const others = noticed === null ? [] : noticedTexts(texts, noticed.filter((one) => !isNotInText(one)))
+  const others = noticed === null ? [] : noticedTexts(texts, noticed.filter((one) => !isNotInText(one) && !(recognised && OF_RECOGNITION.includes(one.code))))
   const known = Object.entries(fields)
   return (
     <div className="mb-6 max-w-3xl space-y-3 text-label">
@@ -157,6 +160,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
           )}
         </p>
       )}
+      {recognised && <p>{recognisedIn(texts, document)}</p>}
       {marks.length > 0 && <Notice title={t('bases.document.marked')}>{t('bases.document.marked.more')}</Notice>}
       {isInPart && (
         <Notice title={t(lacks.length > 0 ? 'bases.document.notes' : 'bases.document.inPart')}>

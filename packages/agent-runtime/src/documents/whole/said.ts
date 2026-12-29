@@ -3,7 +3,8 @@ import type { ReadingNote } from '@nexgile/file-readers/notes'
 
 /** `unseen`: words that nobody sees who opens the file, such as white ones on white. `charts`: drawn from cells, and not read. */
 /** `files_…`: of an archive or an email, those that nobody has read. */
-export const OWN_CODES = ['unseen', 'charts', 'files_password', 'files_damaged', 'files_left_out', 'files_other', 'files_empty'] as const
+/** `recognised`: pictures of which a program has read the text, and `unsure_words` in them. */
+export const OWN_CODES = ['recognised', 'unsure_words', 'unseen', 'charts', 'files_password', 'files_damaged', 'files_left_out', 'files_other', 'files_empty'] as const
 export type NoteCode = ReadingNote['code'] | (typeof OWN_CODES)[number]
 export interface Noticed {
   code: NoteCode
@@ -45,6 +46,8 @@ const SENTENCES: Readonly<Record<NoteCode, (noticed: Noticed) => string>> = {
   formulas_left_out: (all) => `Not every formula of the workbook is listed here${named(all)}. The values are not touched by that.`,
   attachments_left_out: (all) => `${plural(all.count, 'file')} attached to the message ${all.count === 1 ? 'was' : 'were'} not read${named(all, quoted)}.`,
   pictures: (all) => `${plural(all.count, 'picture has', 'pictures have')} no text here${named(all)}. What ${all.count === 1 ? 'it shows' : 'they show'} is not known.`,
+  recognised: ({ count }) => `The text of ${plural(count, 'picture was', 'pictures were')} read by a program.`,
+  unsure_words: ({ count }) => `${plural(count, 'word')} in a picture ${count === 1 ? 'is' : 'are'} not sure. Do not rely on ${count === 1 ? 'it' : 'them'}.`,
   charts: ({ count }) => `${plural(count, 'chart has', 'charts have')} no text here. What ${count === 1 ? 'it shows' : 'they show'} is not known.`,
   files_password: (all) => `${plural(all.count, 'file')} in it ${all.count === 1 ? 'opens' : 'open'} only with a password, and ${was(all)} not read${named(all, quoted)}.`,
   files_damaged: (all) => `${plural(all.count, 'file')} in it ${all.count === 1 ? 'is' : 'are'} damaged, and ${was(all)} not read${named(all, quoted)}.`,

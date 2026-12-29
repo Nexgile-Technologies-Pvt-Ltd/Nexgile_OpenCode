@@ -72,6 +72,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
     "remove": ["rules-of-2025"] }'
   ```
 
+- **Scans and photos** are read where the area has [`files`](files.md#scans-and-photos) among its `features`, by the same program on your own machine as for a run. [How that works for a base](#scans-and-photos-in-a-base) stands below.
 - A file that nobody can read holds up nothing: it is listed under `…/unreadable` with the reason in plain words (a password, an empty file, only pictures, damaged, too large, a virus), and all the others come. `isThere` says whether an older version of the document is still found. A file leaves the list when it comes again, when a change takes it out, or when somebody has seen it: `DELETE …/unreadable?name=…`, and without a name all of them.
 - One person or key can have 2,000 files on their way into bases at one moment, which is ten changes of 200. Whoever sends more gets 429 with `retry-after` and sends the same again.
 - A long file can come in parts: `POST …/files` begins it, `PATCH …/files/<number>` goes on where the last bytes ended, and `DELETE …/files/<number>` throws it away while no change has named it.
@@ -79,6 +80,18 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
 - **Take out all that a look finds**, however many they are: `"removeAll": { "search": "2025/" }` in place of the names. Send as `seen` the version that you have looked at. When one of these documents is another one by now, nothing is changed and you hear it (409).
 
 All routes stand in the [description of the interface](runtime-openapi.json) under `knowledge_bases.`.
+
+### Scans and photos in a base
+
+A scanned contract, or a photo of a delivery note, has no text of its own. In an area with `features: [knowledge, files]` a program on your own machine recognises it, and nothing of it is sent to anybody.
+
+- **The answer names the page.** What was recognised on the third page stands under `Page 3`, as in any other document. In a PDF of both kinds the written pages stay as they are. Pictures in an archive or on an email are read too.
+- **It says how sure it is.** `recognised` of a document has the pages (`on`), the number of words, how many of these are not sure, and how sure the program was of a word (`certainty`, 0 to 100). The Console shows it as `Text recognised on pages 1–3, 98% sure · 4 words to check`. A word that is not sure is named behind its line as `[not sure: 640.00]`, for an agent as for a person.
+- **A page that nobody can read is no text.** The notes of the document name it, and the other pages answer. When nothing at all can be read, the file stands under `…/unreadable`.
+- **It takes its time, and holds up nobody.** A page takes a second or more. Such documents wait in a line of their own, so that a text which comes later is found at once. Of one document 1,000 such pages are read, and the notes name the others.
+- **Nothing is lost.** Each page is kept when it is done, encrypted with the key of its file. After a stop or a crash the reading goes on at the next page.
+- **What came before the part was switched on** is not read again by itself. Bring those files once more: the list `…/unreadable` has them with the reason `scan`, and `only=in_part` finds the documents of which some pages are missing.
+- Photos that lie in [SharePoint, Google Drive, Confluence or Notion](document-systems.md), or on a [website](#websites-as-a-source), are not taken: most of them hold no text. A scanned PDF from there is read.
 
 ## Websites as a source
 
