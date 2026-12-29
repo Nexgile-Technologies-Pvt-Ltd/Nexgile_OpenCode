@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DndContext, DragOverlay, pointerWithin, type Announcements } from '@dnd-kit/core'
+import { DndContext, DragOverlay, type Announcements, type CollisionDetection } from '@dnd-kit/core'
 import { ArrowLeft, Inbox, Layers3, MessageSquarePlus, Plug, Scale, Sparkles, Tag } from 'lucide-react'
 import type { FeedbackSummary, SpecProjectDetail, Theme } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -69,6 +69,16 @@ function useHasRoom(place: RefObject<HTMLElement>): boolean | null {
     return () => observer.disconnect()
   }, [place])
   return width === null ? null : width >= BESIDE_FROM
+}
+
+/**
+ * The theme that is seen under the pointer. dnd-kit's own measure takes the themes for a part of the page that scrolls, but the list keeps its
+ * place beside what somebody reads: a page that scrolled during the drag put every theme somewhere else.
+ */
+const seenUnderPointer: CollisionDetection = ({ droppableContainers, pointerCoordinates }) => {
+  if (!pointerCoordinates) return []
+  const seen = new Set(document.elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y))
+  return droppableContainers.filter(({ node }) => node.current !== null && seen.has(node.current)).map((droppableContainer) => ({ id: droppableContainer.id, data: { droppableContainer, value: 0 } }))
 }
 
 /** A press that ends a drag on the same row is no press on its link. */
@@ -198,6 +208,9 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const showsPane = shown !== null && hasRoom !== null
 
   const sensors = useBoardSensors()
+  // the list beside a theme stays in its place: at its edges it scrolls by itself, and the theme keeps the lines that somebody reads
+  const list = useRef<HTMLDivElement>(null)
+  const autoScroll = useMemo(() => ({ canScroll: (element: Element) => !hasRoom || element === list.current }), [hasRoom])
   const release = useRef<(() => void) | null>(null)
   const nameOf = (items: readonly Movable[] | null | undefined) => (items?.length === 1 ? items[0]!.key : t('specs.feedback.desk.move.several', { count: items?.length ?? 0 }))
   const endDrag = () => {
@@ -253,7 +266,8 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
     <ProjectFrame orgSlug={org.slug} project={project} current="feedback" word={open ? undefined : 'feedback-theme'} title={open ? (title ?? open.key) : t('specs.project.tabs.feedback')} bar={bar}>
       <DndContext
         sensors={sensors}
-        collisionDetection={pointerWithin}
+        collisionDetection={seenUnderPointer}
+        autoScroll={autoScroll}
         onDragStart={({ active }) => {
           const item = active.data.current?.item as Movable | undefined
           if (!item) return
@@ -341,7 +355,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
             <div className={`grid min-w-0 items-start gap-6 ${hasRoom ? 'grid-cols-[minmax(17rem,22.5rem)_minmax(0,1fr)]' : 'grid-cols-1'}`}>
               {showsList && (
                 // on a wide page the list stays where it is while somebody reads the theme beside it
-                <div className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
+                <div ref={list} className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
                   <DeskList
                     place={place}
                     themes={themes}

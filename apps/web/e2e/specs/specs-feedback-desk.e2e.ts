@@ -488,6 +488,33 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(report(page, inBasket.key)).toBeVisible()
   expect(await stored(inBasket)).toEqual([basket.key, 'triaged'])
 
+  // somebody has read down the theme, and the page scrolls once more during the drag: the list stays, and a theme takes what is over it
+  const scrolled = (top: number) => page.locator('[data-desk-pane]').evaluate((pane, top) => {
+    let part = pane.parentElement!
+    while (!(part.scrollHeight > part.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(part).overflowY))) part = part.parentElement!
+    part.scrollTop = top
+    return part.scrollTop
+  }, top)
+  await page.setViewportSize({ width: 1280, height: 620 })
+  expect(await scrolled(10_000)).toBeGreaterThan(100)
+  await newLine(page, third!.key).getByRole('link').hover()
+  await page.mouse.down()
+  const lifted = (await newLine(page, third!.key).boundingBox())!
+  await page.mouse.move(lifted.x + 60, lifted.y - 10, { steps: 4 })
+  await expect(page.locator('[data-desk-overlay]')).toBeVisible()
+  await scrolled(20)
+  await expect(async () => {
+    const { x, y, width, height } = (await themeLine(page, pay.key).boundingBox())!
+    await page.mouse.move(x + width / 2, y + height / 2, { steps: 4 })
+    await expect(themeLine(page, pay.key)).toHaveAttribute('data-desk-over', '', { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+  await page.mouse.up()
+  await expect(notice(page)).toContainText(en('specs.feedback.desk.move.moved_one', { count: 1, theme: pay.key }))
+  expect(await stored(third!)).toEqual([pay.key, 'triaged'])
+  await page.locator('[data-desk-undo]').click()
+  await expect(newLine(page, third!.key)).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 720 })
+
   // a message of the open theme is dragged onto another one, by its handle
   await report(page, inBasket.key).hover()
   await dragOnDesk(page.locator(`[data-desk-grip="${inBasket.key}"]`), themeLine(page, pay.key))
