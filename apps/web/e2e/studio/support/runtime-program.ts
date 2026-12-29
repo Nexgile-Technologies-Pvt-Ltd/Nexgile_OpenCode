@@ -13,17 +13,20 @@ export interface RuntimeProgram {
   says(word: string, withinMs?: number): Promise<string>
   /** Gives it a line on its input, and waits until it says "did". An error with its words when it says something else. */
   tell(line: string): Promise<void>
+  /** A deed with what it needs, as JSON. It says what came of it. An error with its words when it failed. */
+  does<T>(deed: string, input?: object): Promise<T>
   /** Everything of it goes. */
   close(): Promise<void>
 }
 
-export function startProgram(file: 'test-runtime-program.ts' | 'customer-runtime-program.ts' | 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'systems-runtime-program.ts', args: readonly string[]): RuntimeProgram {
+export function startProgram(file: 'test-runtime-program.ts' | 'customer-runtime-program.ts' | 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'systems-runtime-program.ts' | 'company-runtime-program.ts', args: readonly string[]): RuntimeProgram {
   const port = process.env.NEXGILE_DEV_PG_PORT || stackSetting('NEXGILE_DEV_PG_PORT') || '5442'
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^https?_proxy$/i.test(key)))
   const program = spawn(process.env.NEXGILE_E2E_BUN ?? 'bun', [join(REPO_ROOT, 'apps/agent-runtime/src/__tests__', file), ...args], {
     cwd: REPO_ROOT, stdio: ['pipe', 'pipe', 'pipe'], env: { ...env, TEST_DATABASE_URL: `postgres://nexgile:nexgile-dev@127.0.0.1:${port}/postgres` },
   })
   let said = ''
+  let deeds = 0
   let failed: Error | null = null
   const waiting = new Set<() => void>()
   const news = () => waiting.forEach((look) => look())
@@ -62,6 +65,13 @@ export function startProgram(file: 'test-runtime-program.ts' | 'customer-runtime
       program.stdin.write(`${line}\n`)
       const wrong = await says('did', 30_000, before)
       if (wrong !== '') throw new Error(`The Runtime did ${wrong}`)
+    },
+    async does(deed, input = {}) {
+      const number = ++deeds
+      program.stdin.write(`${deed} ${number} ${JSON.stringify(input)}\n`)
+      const { did, failed: why } = JSON.parse(await says(`did ${number}`, 90_000))
+      if (why !== undefined) throw new Error(`The Runtime could not do "${deed}": ${why}`)
+      return did
     },
     async close() {
       if (program.exitCode === null) program.kill('SIGTERM')
