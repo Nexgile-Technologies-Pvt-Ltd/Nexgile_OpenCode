@@ -59,6 +59,7 @@ import { createHubspot } from './fake-apps/hubspot.ts'
 import { createIntercom } from './fake-apps/intercom.ts'
 import { createNotion } from './fake-apps/notion.ts'
 import { createSalesforce } from './fake-apps/salesforce.ts'
+import { createSap } from './fake-apps/sap.ts'
 import { createZendesk } from './fake-apps/zendesk.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
@@ -95,7 +96,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly }
 
 /** What a test does with the services in its own process. */
 export interface Apps {

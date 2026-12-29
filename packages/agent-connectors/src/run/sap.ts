@@ -16,9 +16,9 @@
  * - A number such as "0004711" is a text. Only numbers of items lose their zeros, because SAP itself writes "00010" here and "10" there.
  * - A day that nobody has entered comes as "00000000", as null or not at all. Here it is always nothing.
  */
-import { BadInput, ChangedThere } from '../calls/fill.ts'
+import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { got, refusalIn, sent, textsIn } from './asking.ts'
+import { got, jsonIn, sent, textsIn, valuesFor } from './asking.ts'
 import { isText } from './common.ts'
 import { bytesOfBase64 } from './files.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
@@ -111,7 +111,7 @@ const isWritten = (row: JsonObject, input: JsonObject, shape: Shape): boolean =>
   return Object.keys(shape).every((name) => input[name] === undefined || (there[name] ?? null) === (input[name] === '' ? null : input[name]))
 }
 /** A change of the fields of one record, and whether it was made. */
-function changing(at: string | undefined, path: string, keys: Readonly<Record<string, string>>, one: string, shape: Shape): { change: AppFunction; changed: AppFunction } {
+function changing(at: string | undefined, path: string, keys: Readonly<Record<string, string>>, shape: Shape): { change: AppFunction; changed: AppFunction } {
   const keysOf = (input: JsonObject): JsonObject => Object.fromEntries(Object.entries(keys).map(([ours]) => [ours, numberOf(input[ours], ours)]))
   const place = { ...(at !== undefined && { at }) }
   return {
@@ -124,12 +124,12 @@ function changing(at: string | undefined, path: string, keys: Readonly<Record<st
     },
     changed: async (parts) => {
       const row = recordIn(await parts.ask({ method: 'GET', ...place, path }, keysOf(parts.input)))
-      return { found: isWritten(row, parts.input, shape) ? [{ [one]: parts.input[one]! }] : [] }
+      return { found: isWritten(row, parts.input, shape) ? [keysOf(parts.input)] : [] }
     },
   }
 }
 const { address: _, ...IN_ADDRESS } = ADDRESS
-const partnerAddress = changing(undefined, "/A_BusinessPartnerAddress(BusinessPartner='{partner}',AddressID='{address}')", { partner: 'BusinessPartner', address: 'AddressID' }, 'address', IN_ADDRESS)
+const partnerAddress = changing(undefined, "/A_BusinessPartnerAddress(BusinessPartner='{partner}',AddressID='{address}')", { partner: 'BusinessPartner', address: 'AddressID' }, IN_ADDRESS)
 
 // ── Orders to suppliers ─────────────────────────────────────────────────────────────────────
 
@@ -142,29 +142,26 @@ const ordered = (row: JsonObject, items?: string): JsonObject => ({
   ...shaped(row, ORDER), isDeleted: isText(row.PurchasingDocumentDeletionCode), needsApproval: row.ReleaseIsNotCompleted === true,
   ...(items !== undefined && { items: below(row, items).map((one) => ({ ...shaped(one, ORDER_ITEM, one.DocumentCurrency ?? row.DocumentCurrency), isDeleted: isText(one.PurchasingDocumentDeletionCode) })) }),
 })
-/** Systems of before do not have the new service, and say it with one of these. Nothing else is asked by a number alone, so it can mean nothing else. */
-const isNoService = (error: unknown): boolean => ['not_found', 'not_allowed'].includes(refusalIn(error) ?? '')
 interface OrderQuestion { filter: string[]; since?: string; withItems?: boolean; order?: string }
+/** Systems of before do not have the new service, and say it with one of these. Then the older one is asked, and what it says counts. */
+const NO_SERVICE = [403, 404]
 async function ordersOf(parts: FunctionParts, { filter, since, withItems = false, order = 'PurchaseOrder desc' }: OrderQuestion, most: number): Promise<JsonObject[]> {
-  try {
-    const found: JsonObject[] = []
-    const all = [...filter.map((one) => one.replace(/datetime'(\d{4}-\d\d-\d\d)T00:00:00'/g, '$1')), ...(since === undefined ? [] : [`LastChangeDateTime ge ${new Date(since).toISOString().replace(/\.\d{3}Z$/, 'Z')}`])]
-    const query = { $filter: all.join(' and '), $orderby: order, $top: String(most + 1), ...(withItems && { $expand: '_PurchaseOrderItem' }) }
-    for (let link: string | undefined; ; ) {
-      const { value } = link === undefined
-        ? await parts.ask({ method: 'GET', at: ORDERS, path: '/PurchaseOrder', query: Object.fromEntries(Object.keys(query).map((name) => [name, `\${input.${name.slice(1)}}`])), headers: EXACT }, Object.fromEntries(Object.entries(query).map(([name, one]) => [name.slice(1), one])))
-        : await parts.ask({ method: 'GET', at: ORDERS, path: '/PurchaseOrder', headers: EXACT }, {}, { link })
-      const { value: rows, '@odata.nextLink': next } = value as { value: JsonObject[]; '@odata.nextLink'?: string }
-      if (!Array.isArray(rows)) throw new TypeError('no orders')
-      found.push(...rows)
-      if (!isText(next) || rows.length === 0 || found.length > most) return found.map((row) => ordered(row, withItems ? '_PurchaseOrderItem' : undefined))
-      link = next
-    }
-  } catch (error) {
-    if (!isNoService(error)) throw error
+  const after = (literal: (at: string) => string) => (since === undefined ? [] : [`LastChangeDateTime ge ${literal(since)}`])
+  const all = [...filter.map((one) => one.replace(/datetime'(\d{4}-\d\d-\d\d)T00:00:00'/g, '$1')), ...after((at) => new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z'))]
+  const { places, values } = valuesFor({ $filter: all.join(' and '), $orderby: order, $top: String(most + 1), $expand: withItems ? '_PurchaseOrderItem' : undefined })
+  const question = { method: 'GET', at: ORDERS, path: '/PurchaseOrder', headers: EXACT } as const
+  const found: JsonObject[] = []
+  for (let link: string | undefined; ; ) {
+    const { status, value } = link === undefined ? await parts.ask({ ...question, query: places }, values, { takes: NO_SERVICE }) : await parts.ask(question, {}, { link })
+    if (NO_SERVICE.includes(status)) break
+    const { value: rows, '@odata.nextLink': next } = value as { value: JsonObject[]; '@odata.nextLink'?: string }
+    if (!Array.isArray(rows)) throw new TypeError('no orders')
+    found.push(...rows)
+    if (!isText(next) || rows.length === 0 || found.length > most) return found.map((row) => ordered(row, withItems ? '_PurchaseOrderItem' : undefined))
+    link = next
   }
   const columns = [...columnsOf(ORDER), 'PurchasingDocumentDeletionCode', 'ReleaseIsNotCompleted']
-  const rows = await rowsOf(parts, { at: OLDER_ORDERS, set: 'A_PurchaseOrder', ...(withItems ? { expand: 'to_PurchaseOrderItem' } : { select: columns }), filter: [...filter, ...(since === undefined ? [] : [`LastChangeDateTime ge ${timeLiteral(since)}`])], order }, most)
+  const rows = await rowsOf(parts, { at: OLDER_ORDERS, set: 'A_PurchaseOrder', ...(withItems ? { expand: 'to_PurchaseOrderItem' } : { select: columns }), filter: [...filter, ...after(timeLiteral)], order }, most)
   return rows.map((row) => ordered(row, withItems ? 'to_PurchaseOrderItem' : undefined))
 }
 /** Version 4 of OData writes an amount as a number, unless it is asked for a text. */
@@ -291,7 +288,7 @@ const findInvoices: AppFunction = async (parts) => {
   const keys = [...new Map(rows.map((one) => [`${String(one.FiscalYear)}/${String(one.SupplierInvoice)}`, one])).values()]
   const found: JsonObject[] = []
   for (const group of inGroups(keys)) found.push(...(await invoiceRows(parts, [...filter, `(${group.map((one) => `(SupplierInvoice eq ${quoted(String(one.SupplierInvoice))} and FiscalYear eq ${quoted(String(one.FiscalYear))})`).join(' or ')})`], AT_ONCE)))
-  return { invoices: wanted(found) }
+  return { invoices: wanted(found), more: rows.length > 1_000 }
 }
 const readInvoice: AppFunction = async (parts) => {
   const row = recordIn({ value: await got(parts, KEY, { at: INVOICES, values: keyOf(parts.input), query: { $expand: 'to_SuplrInvcItemPurOrdRef,to_SupplierInvoiceItemGLAcct,to_SupplierInvoiceTax' } }) })
@@ -340,7 +337,7 @@ const release: AppFunction = async (parts) => {
   const { row, how } = await present(parts, INVOICES, KEY, { invoice, year })
   if (stateOf(row) !== 'posted') throw new BadInput(`The invoice ${invoice} of ${year} is ${stateOf(row).replace('_', ' ')} in SAP S/4HANA, so there is no block to take away.`)
   const { value } = await sent(parts, 'POST', '/Release', { at: INVOICES, query: { SupplierInvoice: quoted(invoice), FiscalYear: quoted(year), DiscountDaysHaveToBeShifted: parts.input.shiftDiscount === true ? 'true' : 'false' }, how })
-  if (givenBy(value, 'Release').Success !== true) throw new BadInput('SAP S/4HANA did not release the invoice, and did not say why. Only a block of the check of invoices can be taken away here, and not one that somebody has set in the accounts.')
+  if (givenBy(value, 'Release').Success !== true) throw new NotDone('SAP S/4HANA did not release the invoice, and did not say why. Only a block of the check of invoices can be taken away here, and not one that somebody has set in the accounts.')
   return { invoice, year }
 }
 /** 01 is "wrong posting in this period" in the settings that SAP delivers. */
@@ -354,7 +351,7 @@ const cancelInvoice: AppFunction = async (parts) => {
     query: { SupplierInvoice: quoted(invoice), FiscalYear: quoted(year), ReversalReason: quoted(isText(parts.input.reason) ? numberOf(parts.input.reason, 'reason', 2) : USUAL_REASON), PostingDate: dayLiteral(isText(parts.input.postedOn) ? dayIn(parts.input.postedOn, 'postedOn') : parts.now().toISOString().slice(0, 10)) },
   })
   const { Success: isDone, ReverseDocument: by, FiscalYear: byYear } = givenBy(value, 'Cancel')
-  if (isDone === false) throw new BadInput('SAP S/4HANA did not cancel the invoice, and did not say why.')
+  if (isDone === false) throw new NotDone('SAP S/4HANA did not cancel the invoice, and did not say why.')
   return { invoice, year, cancelledBy: by ?? null, cancelledYear: byYear ?? null }
 }
 const invoiceCancelled: AppFunction = async (parts) => {
@@ -419,7 +416,7 @@ const makeSale: AppFunction = async (parts) => {
   return sale(recordIn(await sent(parts, 'POST', '/A_SalesOrder', { at: SALES, body })))
 }
 const saleMade: AppFunction = async (parts) => ({ found: (await salesRows(parts, [`ExternalDocumentID eq ${quoted(parts.run.attempt!)}`], 10)).map(sale) })
-const saleChange = changing(SALES, "/A_SalesOrder('{order}')", { order: 'SalesOrder' }, 'order', IN_SALE)
+const saleChange = changing(SALES, "/A_SalesOrder('{order}')", { order: 'SalesOrder' }, IN_SALE)
 const deleteSale: AppFunction = async (parts) => {
   const order = numberOf(parts.input.order, 'order')
   const { how } = await present(parts, SALES, "/A_SalesOrder('{order}')", { order })
@@ -456,8 +453,8 @@ const readBill: AppFunction = async (parts) => {
 const MOST_FILE_BYTES = 20_000_000
 const readBillFile: AppFunction = async (parts) => {
   const invoice = numberOf(parts.input.invoice, 'invoice')
-  const { file } = await parts.ask({ method: 'GET', at: BILLING, path: '/GetPDF', query: { BillingDocument: '${input.quoted}' } }, { quoted: quoted(invoice) }, { asFile: Math.ceil(MOST_FILE_BYTES / 3) * 4 })
-  const content = givenBy(JSON.parse(new TextDecoder().decode(file!.bytes)) as Json, 'GetPDF').BillingDocumentBinary
+  const answer = await parts.ask({ method: 'GET', at: BILLING, path: '/GetPDF', query: { BillingDocument: '${input.quoted}' } }, { quoted: quoted(invoice) }, { asFile: Math.ceil(MOST_FILE_BYTES / 3) * 4 })
+  const content = givenBy(jsonIn(answer), 'GetPDF').BillingDocumentBinary
   if (!isText(content)) throw new BadInput(`SAP S/4HANA has no file of the invoice ${invoice}: it was not printed or sent yet.`)
   return { invoice, content: parts.keep({ name: `${invoice}.pdf`, type: 'application/pdf', bytes: bytesOfBase64(content) }) }
 }

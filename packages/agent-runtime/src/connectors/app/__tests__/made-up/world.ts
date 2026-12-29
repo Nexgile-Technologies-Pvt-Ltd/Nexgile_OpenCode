@@ -19,7 +19,8 @@ export interface World {
   secretOf(person: string): string
   /** Who asks when a test names nobody. */
   person: string
-  fields?: Record<string, string>
+  /** One for all, or for a system where the settings name whoever signs in, by the person. */
+  fields?: Record<string, string> | ((person: string) => Record<string, string>)
   /** What only a call says that changes something, when a question goes the same way. */
   changesSay?: string
   /** What an administrator has allowed, for an action that needs it. */
@@ -33,7 +34,7 @@ export function madeUpWorld({ app: id, service, secretOf, person, fields, change
   let count = 0
   let connector: AppConnector
   const kept = new Map<string, JsonObject>()
-  const as = (who: string) => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields }), ...(only && { only }) }, secret: secretOf(who) }) }))
+  const as = (who: string) => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }) }, secret: secretOf(who) }) }))
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())
   beforeEach(() => {

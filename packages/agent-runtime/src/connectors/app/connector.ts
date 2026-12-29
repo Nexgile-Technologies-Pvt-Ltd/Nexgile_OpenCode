@@ -192,10 +192,12 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   const tokens = new Map<string, { headers: Record<string, string>; until: number }>()
   /** A change with the token of the system. One that holds no longer is a clear no to the change, so it goes once more with a new one. */
   async function withToken(system: System, base: string, { header, ask, again }: NonNullable<AppDescription['change_token']>, send: (headers: Record<string, string>, means: Means) => Promise<Answered>): Promise<Answered> {
-    const { refusals } = system.settings.app
+    const { app, fields } = system.settings
+    const { refusals } = app
+    const { headers: always } = requestOf(app, { method: 'GET', path: '/' }, { input: {}, run: {}, settings: fields })
     const key = JSON.stringify([system.signedInAs, base])
     const fresh = async (): Promise<Record<string, string>> => {
-      const { headers } = await sent(system, { method: 'GET', url: `${base}/`, headers: headersOf({ accept: 'application/json', ...system.settings.app.headers, [header]: ask }), body: null }, {}, undefined, { isRead: true }).catch((error: unknown) => { throw beforeChange(error) })
+      const { headers } = await sent(system, { method: 'GET', url: `${base}/`, headers: headersOf({ ...always, [header]: ask }), body: null }, {}, undefined, { isRead: true }).catch((error: unknown) => { throw beforeChange(error) })
       const [token, cookies] = [headers.get(header), headers.getSetCookie().map((one) => one.split(';', 1)[0]!.trim()).filter((one) => !one.endsWith('='))]
       // a service can go without this guard, and then it gives none
       const given = { ...(token !== null && { [header]: token }), ...(cookies.length > 0 && { cookie: cookies.join('; ') }) }
@@ -489,7 +491,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   async function whose(system: System): Promise<{ name: string; id: string; at: Date }> {
     const { account } = system.settings.app
     const { value, at } = await asked(system, account.request, { input: {}, run: {} }, undefined, { isRead: true })
-    const [name, id] = [valueAt(value, account.name), valueAt(value, account.id)]
+    const said = [valueAt(value, account.name), valueAt(value, account.id)]
+    const isThere = said[1] !== undefined && said[1] !== null
+    // some systems tell nobody whose account it is: an answer proves that the one of the settings is let in
+    const [name, id] = account.is_setting !== undefined && isThere ? Array<Json>(2).fill(system.settings.fields[account.is_setting]!) : said
     if (id === undefined || id === null || typeof id === 'object') throw new CallFailure('unusable', 'bad_answer', `${system.name} does not say whose account this is.`)
     return { name: (typeof name === 'string' && name !== '' ? name : String(id)).slice(0, MOST_SIGNS_OF_NAME), id: String(id).slice(0, MOST_SIGNS_OF_NAME), at }
   }

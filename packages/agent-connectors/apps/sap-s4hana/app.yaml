@@ -12,7 +12,7 @@ settings:
   host:
     title: { en: "Address of your SAP S/4HANA without https://, with its port when it has one. For an older system: the address of the service in front of it", de: "Adresse Ihres SAP S/4HANA ohne https://, mit Port, wenn es einen hat. Bei einem älteren System: die Adresse des Dienstes davor" }
     pattern: "^[a-z0-9]+([.-][a-z0-9]+)*(:[1-9][0-9]{1,4})?(/[A-Za-z0-9_-]+([./][A-Za-z0-9_-]+)*)?$"
-    example: my300000-api.s4hana.example.com
+    example: my000000-api.s4hana.ondemand.com
   client:
     title: { en: "Client: three digits. In the public cloud it is 100", de: "Mandant: drei Ziffern. In der Public Cloud ist es 100" }
     pattern: "^[0-9]{3}$"
@@ -54,14 +54,10 @@ rights:
 # SAP does not say whose account it is. That it shows what the service of the business partners has is the proof that it lets us in
 account: { request: { method: GET, path: / }, name: [d, EntitySets, 0], id: [d, EntitySets, 0], is_setting: user }
 
-# https://userapps.support.sap.com/sap/support/knowledge/en/3475617 and the messages of SAP Gateway (/IWFND/MED, /IWBEP/CM_MGW_RT)
+# A service that is switched off, or not given to the user, is /IWFND/MED/170. All other refusals count by their status
 refusals:
   code: [error, code]
-  codes:
-    "/IWFND/MED/170": not_allowed
-    "/IWFND/CM_MGW/096": not_allowed
-    "/IWBEP/CM_MGW_RT/020": not_found
-    "/IWBEP/CM_V4_COS/021": not_found
+  codes: { "/IWFND/MED/170": not_allowed }
   statuses: { "428": version_changed }
   details:
     - { at: [error, message, value] }
@@ -182,7 +178,7 @@ actions:
         postalCode: { type: string, title: Postal code, maxLength: 10 }
         city: { type: string, title: City, maxLength: 40 }
         region: { type: string, title: Region, maxLength: 3, nullable: true }
-        country: { type: string, title: "Country, in two letters", pattern: "^[A-Z]{2}$" }
+        country: { type: string, title: "Country, in two letters", maxLength: 3 }
       required: [partner, address]
     output: { type: object, properties: { partner: { type: string, title: Number of the partner }, address: { type: string, title: Number of the address } } }
     record: "partners/{partner}/addresses/{address}"
@@ -527,8 +523,8 @@ actions:
     version: "1"
     title: { en: Post an invoice of a supplier, de: Eine Lieferantenrechnung buchen }
     about:
-      en: "SAP is asked first whether this supplier has an invoice with this number. Amounts have the places of their currency, and one that has more is refused: nothing is rounded. With a payment block, the invoice is posted and not paid until somebody takes the block away."
-      de: "SAP wird vorher gefragt, ob es von diesem Lieferanten schon eine Rechnung mit dieser Nummer gibt. Beträge haben so viele Stellen wie ihre Währung. Ein Betrag mit mehr Stellen wird abgelehnt, nichts wird gerundet. Mit einer Zahlungssperre ist die Rechnung gebucht, wird aber nicht bezahlt, bis jemand die Sperre aufhebt."
+      en: "SAP is asked first whether this supplier has an invoice with this number. An amount with more places than its currency has is refused, nothing is rounded. With a payment block it waits unpaid."
+      de: "SAP wird vorher gefragt, ob es diese Rechnungsnummer des Lieferanten schon gibt. Beträge mit mehr Stellen als ihre Währung werden abgelehnt. Mit einer Zahlungssperre bleibt sie unbezahlt."
     words:
       en: [enter an invoice, book an invoice, accounts payable, miro, block an invoice for payment]
       de: [Rechnung erfassen, Rechnung buchen, Kreditoren, MIRO, Rechnung zur Zahlung sperren]
@@ -545,7 +541,7 @@ actions:
         number: { type: string, title: Number that the supplier has written on the invoice, maxLength: 16 }
         invoicedOn: { type: string, title: Date of the invoice, format: date }
         postedOn: { type: string, title: "Day on which it is posted. Without it, today", format: date }
-        currency: { type: string, title: "Currency, in three letters", pattern: "^[A-Z]{3}$" }
+        currency: { type: string, title: "Currency, in three letters", maxLength: 3 }
         total: { type: string, title: Total with taxes, format: decimal }
         isCreditNote: { type: boolean, title: It is a credit note }
         lines:
@@ -608,8 +604,8 @@ actions:
     version: "1"
     title: { en: Release a blocked invoice of a supplier, de: Eine gesperrte Lieferantenrechnung freigeben }
     about:
-      en: "Only for a block that the check of invoices has set itself, because of a price or a quantity. A block that somebody has set by hand is taken away in the accounts of SAP. SAP does not show here afterwards that it was released."
-      de: "Nur für eine Sperre, die die Rechnungsprüfung selbst gesetzt hat, etwa wegen eines Preises oder einer Menge. Eine von Hand gesetzte Sperre hebt man in der Buchhaltung von SAP auf. SAP zeigt hier danach nicht, dass sie freigegeben ist."
+      en: "Only for a block that the check of invoices has set itself, not for one that somebody has set by hand. SAP does not show here afterwards that it was released."
+      de: "Nur für eine Sperre, die die Rechnungsprüfung selbst gesetzt hat, nicht für eine von Hand gesetzte. SAP zeigt hier danach nicht, dass sie freigegeben ist."
     words:
       en: [take away a payment block, invoice may be paid, mrbr]
       de: [Zahlungssperre aufheben, Rechnung darf bezahlt werden, MRBR]

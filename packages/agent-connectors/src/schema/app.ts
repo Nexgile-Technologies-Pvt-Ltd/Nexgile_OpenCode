@@ -431,6 +431,7 @@ export const AppDescriptionSchema = z
         name: PlaceSchema,
         id: PlaceSchema,
         of_program: z.literal('itself').describe('A program that signs in without a person has no account over there that it could ask for. It is itself, with the id of its client.').optional(),
+        is_setting: FieldNameSchema.describe('The system tells nobody whose account it is, so it is the one that this setting names. "id" is then a place that the answer has only when the sign-in is right.').optional(),
       })
       .describe('Asks whose account this is. It changes nothing, so it is the test of a connection too.'),
     refusals: RefusalsSchema.optional(),
@@ -568,6 +569,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (event?.account !== undefined && event.account_by === undefined && app.sign_in.service_account) say([...path, 'event', 'account_by'], 'Somebody can sign in with a service account, which knows people by their names. Take a place that has the name, and write "account_by: name".')
     if (event?.token && !Object.hasOwn(app.settings ?? {}, event.token.email)) say([...path, 'event', 'token', 'email'], `"settings" has no field "${event.token.email}".`)
   }
+  if (app.account.is_setting !== undefined) requests(['account', 'is_setting'], `\${settings.${app.account.is_setting}}`)
   if (app.fields_of) rights(['fields_of'], app.fields_of.right)
   for (const [id, action] of Object.entries(app.actions)) {
     const path = ['actions', id]
