@@ -12,6 +12,7 @@ import { lookAt } from '@nexgile/agent-spec/files'
 import { filePath, STEP_KINDS, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { written } from '@nexgile/agent-spec/signs'
 import { nameOfStep, pictureOf, type PictureStep } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -25,6 +26,7 @@ import { EmptyState } from '../EmptyState'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
 import { useNotThere } from '../canvas/linked-place'
+import { TalkInstead, talkingIn } from '../canvas/TalkInstead'
 import type { Pulling } from '../canvas/pull'
 import { Aside, WorkflowCanvas, type CanvasEditing, type CanvasHandle } from '../canvas/WorkflowCanvas'
 import { FOCUS, SaidHere } from '../changes/parts'
@@ -50,7 +52,7 @@ import type { Wanted } from '../ready/ReadyDialog'
 import type { What } from '../ready/take'
 import type { TriesOf } from '../reshape/use-values'
 import { useIsApart } from '../units/Belongs'
-import { queryOf } from '../try/place'
+import { NEW_CHAT, queryOf } from '../try/place'
 import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
 import { idOf, newScript, newStep, newThing, today } from './new-things'
@@ -89,6 +91,9 @@ interface Question {
   after(): void
 }
 
+/** The page of a project that people talk with has a button for so many of its agents. All of them are among its parts. */
+const MOST_OPENED = 3
+
 export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
@@ -106,6 +111,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const wantedNote = asFile ? query.get('note') : null
   const wantedFlow = query.get('workflow') ?? workflowOfNote(files, wantedNote)
   const shown = workflows.find(({ id }) => id === wantedFlow) ?? workflows[0]
+  const talking = talkingIn(model)
   const shownId = shown?.id
   // The step of another workflow is not opened
   const [wantedStep, wantedThing] = [!wantedFlow || shownId === wantedFlow ? query.get('step') : null, query.get('thing')]
@@ -490,7 +496,12 @@ export default function EditWorkflows({ project, version, files: saved, findings
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background px-3 py-2 sm:px-4">{tools}</div>
               {notes}
               <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
-                <EmptyState icon={Workflow} data-no-workflow="">
+                {talking.length > 0 ? (
+                  <TalkInstead agents={talking} tryPath={studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT }))}>
+                    {talking.slice(0, MOST_OPENED).map(({ id, title }) => <SecondaryButton key={id} onClick={() => openThing({ part: 'agents', id })} data-talk-open={id}>{t('studio.canvas.talk.open', { name: written(title) })}</SecondaryButton>)}
+                    <SecondaryButton onClick={() => setMaking({ part: 'workflows', problem: null })} disabled={isLocked} data-first-workflow="">{t('studio.edit.firstWorkflow')}</SecondaryButton>
+                  </TalkInstead>
+                ) : <EmptyState icon={Workflow} data-no-workflow="">
                   <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.canvas.noWorkflowTitle')}</h2>
                   <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
                   <div className="flex flex-wrap items-center justify-center gap-2">
@@ -498,7 +509,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
                     <ShellLink href={studioProjectPath(org.slug, project.id, 'assistant')} className={SECONDARY_BUTTON_CLASS} data-to-assistant="">{t('studio.canvas.toAssistant')}</ShellLink>
                   </div>
                   <Findings findings={findings} />
-                </EmptyState>
+                </EmptyState>}
                 {aside && <Aside label={t('studio.edit.aside')} isAbove>{aside}</Aside>}
               </div>
             </div>

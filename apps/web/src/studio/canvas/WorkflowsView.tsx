@@ -23,10 +23,12 @@ import { pictureOf } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
 import { EmptyState } from '../EmptyState'
 import { Findings } from './Findings'
+import { TalkInstead, talkingIn } from './TalkInstead'
 import { WorkflowCanvas } from './WorkflowCanvas'
 import { useComputerMarks } from '../classes/ComputerMarks'
 import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
 import { usePinMarks } from '../try/Pins'
+import { NEW_CHAT, queryOf } from '../try/place'
 import { usePins } from '../try/use-pins'
 
 const EditWorkflows = lazy(() => import('../edit/EditWorkflows'))
@@ -69,6 +71,8 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   }, [go, shownId, closeNotes])
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
+  const talking = talkingIn(read.package.model)
+  if (!shown && talking.length > 0) return <TalkInstead agents={talking} tryPath={studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT }))} />
   if (!shown) {
     return (
       <EmptyState icon={Workflow} data-no-workflow="">

@@ -99,9 +99,17 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
   } finally {
     await room?.close().catch((error: unknown) => result.notes.push(`The area of the test was not taken away: ${error instanceof Error ? error.message : String(error)}`))
   }
+  if (result.problem && room) {
+    const { areaId } = room
+    result.problem = { ...result.problem, message: withoutMadeUpArea(result.problem.message, areaId) }
+    if (result.judges) result.judges = result.judges.map((one) => ({ ...one, reason: withoutMadeUpArea(one.reason, areaId) }))
+  }
   result.ms = Math.round(performance.now() - began)
   return result
 }
+
+/** Each test has an area of its own, whose name nobody knows. Its settings are those of the area in which the tests run. */
+const withoutMadeUpArea = (message: string, areaId: string): string => message.replaceAll(`the area "${areaId}"`, 'the area in which the tests run')
 
 /** The test as it runs: in its input, a file is a number, as in a real case. What the test expects goes by the same number. */
 function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest; files: GivenFiles } {

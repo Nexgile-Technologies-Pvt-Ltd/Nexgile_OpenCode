@@ -96,6 +96,11 @@ describe('the next release', () => {
     const shown = show({ places: [] })
     contains(shown, ['A place to run No Runtime is connected yet, so a release would wait.', 'Go to the Runtimes'])
     expect(shown).toContain('data-ask-form="real"')
+    // one is there, and has areas for tests only: the page does not say that none is connected (#2087)
+    const forTests = show({ places: [], tests: { places: [{ runtimeId: IDS.user, name: 'Office server', area: 'try-out', isThere: true }], last: null } })
+    contains(forTests, ['A place to run The connected Runtimes have areas for tests only, so a release for the real work would wait. Whoever runs one can add an area for it.', 'Go to the Runtimes'])
+    expect(forTests).not.toContain('No Runtime is connected')
+    expect(show({})).not.toContain('areas for tests only')
     // alone in a personal space nothing is released for the real work
     expect(show({ places: [] }, { isPersonal: true })).not.toContain('data-release-places')
   })

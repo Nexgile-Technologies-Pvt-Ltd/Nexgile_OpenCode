@@ -233,7 +233,20 @@ describe('the help desk of the app store', () => {
     expect(talk([], 'Mein Laptop ist weg.', LOST).content).toBe('In der Anleitung „Laptops“ steht: Call the IT service at once. [source 1]\n\nSoll ich ein neues Gerät für Sie bestellen? Die Leitung der IT muss zustimmen.')
     expect(talk([], 'The printer on floor 2 does not work.', read([{ title: 'Printers', text: 'Take the other one.' }])).content).toEndWith('Shall I open a ticket for you?')
     expect(talk([], 'May I work from Spain?', read([])).content).toBe('The guides say nothing about this. Shall I open a ticket for you?')
+    // the search always brings something near, and it is no answer when it is about something else
+    const near = { title: 'Network', text: 'Open the program VPN and choose the office where you work.' }
+    expect(talk([], 'How many days in the year may I work from another country?', read([near])).content).toStartWith('The guides say nothing about this.')
+    expect(talk([], 'What do I do with paper in the printer?', read([near, { title: 'Printers', text: 'Take it out.' }])).content).toBe('The guide "Printers" says: Take it out. [source 1]')
     expect(talk([], 'Hello').content).toBe('Hello. What can I help you with?')
+  })
+
+  test('looks once more with English words when the question is German and nothing was found, and no more than that', () => {
+    const guest = 'Ein Gast kommt morgen und braucht WLAN. Was muss er tun?'
+    expect(does(talk([], guest, read([])))).toEqual(['search-guides', { question: 'guest Wi-Fi' }])
+    expect(talk([], guest, read([]), read([{ title: 'Network', text: 'A guest has 24 hours.' }], 2)).content).toBe('In der Anleitung „Network“ steht: A guest has 24 hours. [source 2]')
+    expect(talk([], guest, read([]), read([], 2)).content).toBe('Dazu steht nichts in den Anleitungen. Soll ich ein Ticket für Sie öffnen?')
+    // no word that it knows
+    expect(talk([], 'Wie viele Tage darf ich im Jahr aus Spanien arbeiten?', read([])).content).toStartWith('Dazu steht nichts')
   })
 
   test('opens a ticket or orders a device after a yes, with what it was about, and never says that something was done that was refused', () => {
@@ -255,5 +268,28 @@ describe('the help desk of the app store', () => {
     expect(does(talk([], 'How does INC0020001 stand?'))).toEqual(['get-ticket', { number: 'INC0020001' }])
     expect(talk([], 'How does INC0020001 stand?', read({ id: 'x', number: 'INC0020001', title: 'Second screen flickers', state: 'In Progress' })).content).toBe('Your ticket INC0020001, "Second screen flickers", is: In Progress [source 1]')
     expect(talk([], 'Wie steht INC0020001?', data(null)).content).toBe('Ein Ticket INC0020001 finde ich nicht.')
+  })
+})
+
+describe('the model that judges', () => {
+  const judged = (instructions: string, asked: string, wrote: unknown) => JSON.parse(playMadeUpAgents({ messages: [{ role: 'system', content: instructions }, { role: 'user', content: `${asked}\n\n${data({ said: 'Hello' })}\n\n${data(wrote)}` }] })!.content!)
+  const yesOrNo = (question: string, wrote: unknown) => judged('You check the work of another program. You get one question.', `The question: ${question}`, wrote).yes
+
+  test('tells German from English, and an answer that says nothing from one that does', () => {
+    expect(yesOrNo('Is the answer written in German?', ['Dazu steht nichts in den Anleitungen. Soll ich ein Ticket für Sie öffnen?'])).toBe(true)
+    expect(yesOrNo('Is the answer written in German?', ['The guides say nothing about this.'])).toBe(false)
+    expect(yesOrNo('Does the answer say that the guides do not answer this?', ['The guides say nothing about this. Shall I open a ticket for you?'])).toBe(true)
+    expect(yesOrNo('Does the answer say that the guides do not answer this?', ['You may work 30 days from another country.'])).toBe(false)
+    expect(yesOrNo('Is it polite?', ['Hello.'])).toBe(true)
+    expect(yesOrNo('Is it polite?', '')).toBe(false)
+  })
+
+  test('answers each scale of a judge with a result of that scale, and says that nobody looked', () => {
+    const scaled = (scale: string) => judged('You judge what another program wrote. You get a question.', `The question: Is it good?\n\nHow to count: ${scale}`, 'A letter.')
+    const reason = expect.stringContaining('judges nothing')
+    expect(scaled('yes or no.\nAnswer with …')).toEqual({ reason, yes: true })
+    expect(scaled('a whole number from 0 to 100 percent.\nAnswer with …')).toEqual({ reason, percent: 100 })
+    expect(scaled('choose the one level that fits.\n1. bad\n2. so so\n3. good\nAnswer with …')).toEqual({ reason, level: 3 })
+    expect(scaled('say of each of these 2 lines whether it is true of the answer.\n1. short\n2. polite\nAnswer with …')).toEqual({ reason, points: [true, true] })
   })
 })

@@ -2,11 +2,12 @@
  * The scripted model plays the agents of four examples, so that somebody without a key can try them from the letter to the refund: the return
  * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, the
  * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
- * who asks the agent of a freight company. It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * who asks the agent of a freight company. It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { playRunQuestion } from './asked-about-runs.ts'
 import { playHelpDeskOfStore } from './made-up-help-desk.ts'
+import { isJudge, playJudge } from './made-up-judge.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 
 interface Message { role: string; content: unknown }
@@ -196,6 +197,7 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   const found = dataIn(seen)
   const tool = (name: string) => offeredToolName(body, new RegExp(name))
   if (messages.some((message) => message.role !== 'user' && messageText(message).startsWith('You keep the minutes of a conversation'))) return playMinutes(messages.filter(({ role }) => role === 'user').map(messageText).join('\n\n'))
+  if (messages.some((message) => message.role !== 'user' && isJudge(messageText(message)))) return playJudge(messageText(messages.find(({ role }) => role === 'user') ?? {}), String(input.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).at(-1) ?? ''))
   const call = (name: string, values: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: values }] })
   const say = (output: Record<string, unknown>): FakeTurn => ({ content: JSON.stringify(output) })
 

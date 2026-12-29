@@ -276,6 +276,8 @@ export const BOX_IMAGE = 'nexgile/agent-box:dev'
 export const BROWSER_IMAGE = 'nexgile/agent-browser:dev'
 const BUILD_BROWSER = `docker build -f infra/agent-runtime/browser/Dockerfile -t ${BROWSER_IMAGE} .`
 export const DEV_AREAS = ['finance', 'support'] as const
+/** With `--studio` one more, for the real work: it takes only what Studio has released with a second person and a report of the tests. */
+export const DEV_REAL_AREA = 'it-service'
 
 /** The variable with which the Runtime proves itself to the sign-in service. The name is the one of docs/agents/runtime.md. */
 export const SIGN_IN_SECRET_VARIABLE = 'AGENTS_CLIENT_SECRET'
@@ -387,11 +389,18 @@ ${vectorModel === null ? '' : `    # The small model for the search by meaning (
     finance:
       main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
       reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
+      judge: { connection: scripted, model: ${SCRIPTED_MODEL}-judge, prices: { input: "0", output: "0" } }
 ${vectorModel === null ? '' : `      embedding: { connection: here, model: ${EMBEDDING_MODEL.name} }
 `}    support:
       main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
       reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
-releases:
+      judge: { connection: scripted, model: ${SCRIPTED_MODEL}-judge, prices: { input: "0", output: "0" } }
+${studio === null ? '' : `    ${DEV_REAL_AREA}:
+      main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
+      reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
+      judge: { connection: scripted, model: ${SCRIPTED_MODEL}-judge, prices: { input: "0", output: "0" } }
+${vectorModel === null ? '' : `      embedding: { connection: here, model: ${EMBEDDING_MODEL.name} }
+`}`}releases:
   keys:
     - { name: This machine, publicKey: { file: ./${RELEASE_KEY_FILE}.pub } }
 areas:
@@ -467,6 +476,33 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       builder: { people: [member@globex.test] }
       approver: { people: [owner@globex.test] }
       auditor: { people: [viewer@globex.test] }
+${studio === null ? '' : realArea(ports, features)}`
+}
+
+/** The area for the real work: it is not for tests, so a release needs what it needs at a customer. Its people are those of `finance`. */
+function realArea(ports: AgentsPorts, features: readonly string[]): string {
+  const without = features.filter((name) => name !== 'sealed_box')
+  return `  ${DEV_REAL_AREA}:
+    name: IT service
+    timeZone: Europe/Berlin
+    releasesFolder: ./${RELEASES_FOLDER}/${DEV_REAL_AREA}${without.length === 0 ? '' : `
+    features: [${without.join(', ')}]`}${['connections', 'a2a', 'knowledge'].some((name) => without.includes(name)) ? `
+    connectionHosts: [127.0.0.1, localhost]` : ''}
+    # Not marked for tests, so no try of a draft reaches them from here. Chat programs are connected on the page Channels
+    connections:
+      desk:
+        kind: servicenow
+        settings: { url: http://127.0.0.1:${ports.business}/servicely, sign_in: { basic: { user: ${DESK_USER} } } }
+        secret: { env: AGENTS_DESK_PASSWORD }
+${without.includes('knowledge') ? CONNECTIONS_TO_DOCUMENTS : ''}    roles:
+      administrator: { people: [owner@acme.test, admin@acme.test] }
+      operator: { people: [admin@acme.test] }
+      approver: { people: [owner@acme.test, admin@acme.test] }
+      auditor: { people: [viewer@acme.test] }
+      it-lead: { people: [owner@acme.test] }
+      it-head: { people: [admin@acme.test] }
+      it-on-call: { people: [admin@acme.test] }
+      employee: { people: [owner@acme.test, editor@acme.test, member@acme.test, viewer@acme.test] }
 `
 }
 
@@ -1028,6 +1064,11 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       // The cluster holds a second database with logins of its own (Stockly): they do not get into this one
       await connectOnly(ports.postgres, RUNTIME_DATABASE, [RUNTIME_LOGIN])
     }
+    // each run of a draft's tests for Studio connects here first, and makes its own database beside this one
+    if (args.studio) {
+      for (const name of await ensureDatabases(ports.postgres, [TEST_DATABASES])) io.out(`created the database ${name}`)
+      await ensureLogin(ports.postgres, RUNTIME_LOGIN)
+    }
   } catch (e) {
     return giveUp(`the databases could not be made: ${e instanceof Error ? e.message : String(e)}`)
   }
@@ -1055,7 +1096,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     writeFileSync(releaseKey, privateKey, { mode: 0o600 })
     writeFileSync(`${releaseKey}.pub`, publicKey)
   }
-  for (const area of DEV_AREAS) mkdirSync(join(dataDir, RELEASES_FOLDER, area), { recursive: true })
+  for (const area of [...DEV_AREAS, DEV_REAL_AREA]) mkdirSync(join(dataDir, RELEASES_FOLDER, area), { recursive: true })
 
   // The parts, one after the other
   const isSearching = args.features?.includes('knowledge') ?? false

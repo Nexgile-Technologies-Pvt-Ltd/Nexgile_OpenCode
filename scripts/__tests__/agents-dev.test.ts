@@ -19,6 +19,7 @@ import { DEV_LEDGERLY, DEV_SERVICELY, FAULT_KINDS, SERVICELY_RIGHTS, SERVICELY_T
 import { createServicely, SERVICELY_DEFAULT_LIMIT } from '../../infra/dev/fake-business/servicely.ts'
 import { isStockly, STOCKLY_DATABASE, STOCKLY_DAY, STOCKLY_LOGINS, STOCKLY_MOVES_SEEN, STOCKLY_OBJECTS, STOCKLY_PERSON_SETTING, STOCKLY_WRONG, stocklyUrl } from '../../infra/dev/fake-business/stockly.ts'
 import {
+  DEV_REAL_AREA,
   AGENTS_DEV_USAGE,
   AGENTS_PORTS,
   agentsPorts,
@@ -780,9 +781,11 @@ describe('the settings that the Runtime gets', () => {
     expect(Object.keys(settings.models.areas)).toEqual(settings.areas.map(area => area.id))
     for (const roles of Object.values(settings.models.areas)) {
       // The roles that the example package names in its models.yaml
-      expect(Object.keys(roles)).toEqual(['main', 'reserve'])
+      expect(Object.keys(roles)).toEqual(['main', 'reserve', 'judge'])
       expect(roles.main).toMatchObject({ connection: 'scripted', model: SCRIPTED_MODEL, prices: { input: '0', output: '0' } })
       expect(roles.reserve).toMatchObject({ connection: 'scripted', model: `${SCRIPTED_MODEL}-reserve` })
+      // several projects of the app store have tests with a question for a model that judges
+      expect(roles.judge).toMatchObject({ connection: 'scripted', model: `${SCRIPTED_MODEL}-judge` })
     }
     const example = readFileSync(join(ROOT, 'packages', 'agent-runtime', 'examples', 'refund', 'models.yaml'), 'utf8')
     expect([...example.matchAll(/^  ([a-z]+):$/gm)].map(match => match[1])).toEqual(['main', 'reserve'])
@@ -819,6 +822,20 @@ describe('the settings that the Runtime gets', () => {
       testDatabase: { url: expect.stringContaining(`${RUNTIME_LOGIN}@127.0.0.1:5443/agent_tests`), ownerUrl: 'postgres://nexgile@127.0.0.1:5443/agent_tests' },
     })
     expect([studioAddress({}), studioAddress({ NEXGILE_DEV_PLATFORM_PORT: '4400' }, 'NEXGILE_DEV_PLATFORM_PORT=4300\n')]).toEqual(['http://127.0.0.1:4100', 'http://127.0.0.1:4400'])
+  })
+
+  test('with Studio there is a third area for the real work, which takes only a tested release that a second person has approved', () => {
+    const settings = read(runtimeSettings(ports, 'a-client', null, ['chat', 'channels', 'knowledge'], false, '/models/granite', studioAddress({})))
+    const [finance, , it] = settings.areas
+    expect(settings.areas.map(({ id, forTests }) => [id, forTests])).toEqual([['finance', true], ['support', true], [DEV_REAL_AREA, false]])
+    expect(it).toMatchObject({ releasesFolder: expect.stringMatching(/agents-releases[/\\]it-service$/), features: ['channels', 'chat', 'knowledge'], connectionHosts: ['127.0.0.1', 'localhost'] })
+    // no connection of it is marked for tests: a try of a draft reaches none of them
+    expect(it!.connections.map(({ name, forTests, test }) => [name, forTests, test])).toEqual(['desk', ...Object.keys(COMPANY_CONNECTIONS)].map((name) => [name, false, undefined]))
+    // the chat programs of this area are connected on the page Channels
+    expect(it!.channels).toEqual({})
+    expect(Object.keys(settings.models.areas[DEV_REAL_AREA]!)).toEqual(Object.keys(settings.models.areas.finance!))
+    const peopleOf = (area: typeof finance) => [...new Set(Object.values(area!.roles).flatMap(({ people }) => people))].sort()
+    expect(peopleOf(it)).toEqual(peopleOf(finance))
   })
 
   test('with the web, its sites are reached through the made-up one alone, with its authority, and the area finance may open two of them', () => {
@@ -869,7 +886,7 @@ describe('the settings that the Runtime gets', () => {
     const { models } = read(runtimeSettings(ports, 'a-client', null, ['knowledge'], false, '/somewhere/with "signs": and spaces'))
     expect(models.areas.finance!.embedding).toMatchObject({ connection: 'here', model: 'granite-embedding-311m-multilingual-r2' })
     expect(models.connections.here).toEqual({ kind: 'on-this-machine', labels: [], folder: '/somewhere/with "signs": and spaces' })
-    expect(Object.keys(models.areas.support!)).toEqual(['main', 'reserve'])
+    expect(Object.keys(models.areas.support!)).toEqual(['main', 'reserve', 'judge'])
     expect(Object.keys(read(runtimeSettings(ports, 'a-client', null, ['knowledge'])).models.connections)).toEqual(['scripted'])
   })
 
@@ -1235,9 +1252,10 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
           stderr: 'pipe',
         })
         const answers = `${tried.stdout.toString()}${tried.stderr.toString()}`.split('\n').filter(line => line.startsWith('ok'))
-        expect([tried.exitCode, answers.length]).toEqual([0, 2])
+        expect([tried.exitCode, answers.length]).toEqual([0, 3])
         expect(answers[0]).toContain(`${SCRIPTED_MODEL} on "scripted" (finance.main, support.main): answers`)
         expect(answers[1]).toContain(`${SCRIPTED_MODEL}-reserve on "scripted" (finance.reserve, support.reserve): answers`)
+        expect(answers[2]).toContain(`${SCRIPTED_MODEL}-judge on "scripted" (finance.judge, support.judge): answers`)
         const page = await fetch(`http://127.0.0.1:${ports.console}/`)
         expect(page.status).toBe(200)
         expect(await page.text()).toContain('<div id="root">')

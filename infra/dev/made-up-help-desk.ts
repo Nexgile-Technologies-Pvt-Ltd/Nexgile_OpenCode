@@ -31,6 +31,23 @@ const CATEGORIES: ReadonlyArray<[string, RegExp]> = [['network', /network|vpn|wi
 const OFFERS_TICKET = /shall i open a ticket|soll ich ein ticket/i
 const OFFERS_DEVICE = /shall i order|soll ich .*bestellen/i
 
+/** The guides of the project are in English. Somebody who asks in German is looked for with the English words once more, as the instructions want it. */
+const ENGLISH: ReadonlyArray<[string, RegExp]> = [
+  ['guest', /\bg[aä]st/i], ['Wi-Fi', /wlan|wifi|funknetz/i], ['printer', /drucker/i], ['laptop', /laptop|notebook|rechner/i], ['phone', /handy|telefon/i], ['screen', /bildschirm/i], ['lost', IS_LOST], ['broken', IS_BROKEN],
+  ['office network', /büronetz|firmennetz|netzwerk|vpn/i], ['from home', /zu ?hause|homeoffice/i], ['password', /passwort|kennwort/i], ['account', /\bkonto/i], ['new', /\bneue\w*/i], ['paper', /papier/i],
+]
+const inEnglish = (question: string): string => ENGLISH.filter(([, one]) => one.test(question)).map(([word]) => word).join(' ')
+
+interface Part { title: string; text: string }
+/** Words that say nothing about what somebody wants to know. */
+const EMPTY = new Set('about again another anybody anything because before cannot come comes could days does doing done from have help here into just know long lost make many morning much must need needs only please should something their them then there these they this those today tomorrow what when where which will with without work works would year your'.split(' '))
+/** The search brings what is nearest, also when nothing is near. A part answers only when a word of the question stands in it. */
+function fits({ title, text }: Part, question: string): boolean {
+  const there = `${title} ${text}`.toLowerCase()
+  const words = question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? []
+  return words.some((word) => !EMPTY.has(word) && there.includes(word.replace(/(?:ing|ed|es|s)$/, '')))
+}
+
 const signIn = (text: string): string => /\[source \d+\]/.exec(text)?.[0] ?? ''
 /** One line, without the head of Markdown. */
 const flat = (text: string): string => text.replace(/^#.*$/gm, '').replace(/\s+/g, ' ').trim()
@@ -76,11 +93,14 @@ export function playHelpDeskOfStore({ said, before, answers }: DeskTalk, tools: 
   }
 
   if (answer === undefined) return call(tools.guides, { question: last.slice(0, 500) })
-  const [part] = (dataIn(answer).find((one) => Array.isArray(one)) as Array<{ title: string; text: string }> | undefined) ?? []
+  const words = isGerman ? inEnglish(last) : last
+  const part = ((dataIn(answers.at(-1)!).find((one) => Array.isArray(one)) as Part[] | undefined) ?? []).find((one) => fits(one, words))
+  if (!part && isGerman && answers.length === 1 && words !== '') return call(tools.guides, { question: words })
   if (!part) return say('The guides say nothing about this. Shall I open a ticket for you?', 'Dazu steht nichts in den Anleitungen. Soll ich ein Ticket für Sie öffnen?')
   const more = IS_LOST.test(last) && device
     ? [`Shall I order a new ${device} for you? The IT lead has to agree.`, 'Soll ich ein neues Gerät für Sie bestellen? Die Leitung der IT muss zustimmen.']
     : IS_BROKEN.test(last) ? ['Shall I open a ticket for you?', 'Soll ich ein Ticket für Sie öffnen?'] : []
   const text = flat(part.text)
-  return say([`The guide "${part.title}" says: ${text} ${signIn(answer)}`, more[0]].filter(Boolean).join('\n\n'), [`In der Anleitung „${part.title}“ steht: ${text} ${signIn(answer)}`, more[1]].filter(Boolean).join('\n\n'))
+  const source = signIn(answers.at(-1)!)
+  return say([`The guide "${part.title}" says: ${text} ${source}`, more[0]].filter(Boolean).join('\n\n'), [`In der Anleitung „${part.title}“ steht: ${text} ${source}`, more[1]].filter(Boolean).join('\n\n'))
 }
