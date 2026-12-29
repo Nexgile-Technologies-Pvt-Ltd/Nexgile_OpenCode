@@ -55,6 +55,8 @@ export interface StartFormProps {
   /** Whether a Runtime belongs to another unit than the project, so that it cannot be tried there. */
   isApart?: (runtime: StudioRuntime) => boolean
   before: Before | null
+  /** The newest try of the project: a new one begins in the same area, and not in the first of the list, which may have no way to the systems. */
+  last?: Pick<StudioTry, 'runtime' | 'area'> | null
   mayManageRuntimes: boolean
   heading?: RefObject<HTMLHeadingElement>
   onStarted(tries: readonly StudioTry[], focus: TakeFocus): void
@@ -70,7 +72,7 @@ const placeKey = ({ runtimeId, area }: Pick<TryArea, 'runtimeId' | 'area'>) => `
 interface Written { chosen: string; inputs: Readonly<Record<string, InputDraft>> }
 const isWritten = (kept: unknown): kept is Written => isGroup(kept) && isText(kept.chosen) && isGroup(kept.inputs) && Object.values(kept.inputs).every(isKeptInput)
 
-export function StartForm({ client, params, orgSlug, model, version, runtimes, isApart, before, mayManageRuntimes, heading, onStarted, onRefused }: StartFormProps) {
+export function StartForm({ client, params, orgSlug, model, version, runtimes, isApart, before, last = null, mayManageRuntimes, heading, onStarted, onRefused }: StartFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const hasScripts = useGap('sbx', params.orgId)
@@ -89,7 +91,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
   // A step's results are known only where its try was
   const areas = begin ? ready.filter((one) => one.runtimeId === before!.one.runtime.id && one.area === before!.one.area) : ready
   const [place, setPlace] = useState(() => (before ? placeKey({ runtimeId: before.one.runtime.id, area: before.one.area }) : ''))
-  const area = areas.find((one) => placeKey(one) === place) ?? areas[0]
+  const area = areas.find((one) => placeKey(one) === place) ?? areas.find((one) => one.runtimeId === last?.runtime.id && one.area === last.area) ?? areas[0]
 
   const schema: ObjectData | null = begin ? inputOfStep(model, begin.step) : (thing?.input ?? NOTHING)
   const fields = useMemo(() => (schema ? fieldPlaces(schema) : []), [schema])

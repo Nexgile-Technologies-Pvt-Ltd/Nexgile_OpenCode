@@ -15,7 +15,8 @@ sees its tries. Whoever may change the package starts, answers and stops them.
 
 1. **Choose what and where.** A workflow, one agent alone or [one step with code alone](#one-step-with-code-alone), and an area of a Runtime that is connected and takes tries. When none does, the
    page says for each Runtime what is missing: it is not connected yet, nothing is heard of it, it is too old or its settings do not let Studio
-   try, or it has no area for tests.
+   try, or it has no area for tests. With several areas the page begins with the one where the last try of the project ran. An area that has no way to
+   a system that the draft needs refuses that step, and the try says so there: choose another one.
 2. **Fill in the input.** The fields come from the `input` of the workflow or the agent. "Write it as JSON, or take a file" is there for
    everything else, up to 8 MB.
    With the switch `studio.gaps.lib`, **Begin with the input of a test** fills in the fields from one of the project's [tests](test-sets.md), so
