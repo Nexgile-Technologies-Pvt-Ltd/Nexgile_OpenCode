@@ -500,6 +500,132 @@ describe('installSuggestRemote', () => {
     expect(calls).toHaveLength(5)
   })
 
+  describe('typed on with a pause, at the same place, while the first words are on their way', () => {
+    /** The server's answers, each given when the test says so, and its marks. */
+    function slow() {
+      const answers: Array<{ made: (id: string) => Promise<void>; fails: (status: number) => Promise<void> }> = []
+      const all = setup(
+        () =>
+          new Promise((resolve, reject) => {
+            answers.push({
+              made: async (id) => (resolve({ id }), settle()),
+              fails: async (status) => (reject(new PlatformApiError({ status, code: status === 0 ? 'network' : 'forbidden', message: 'x' })), settle()),
+            })
+          }),
+      )
+      const { view, plugin, calls } = all
+      const p = at(view.state.doc, ' of inactivity')
+      const type = (text: string, pos = view.state.selection.from) => plugin.props.handleTextInput(view, pos, pos, text)
+      const marks = async (id: string, pos: number, text: string) => {
+        const tr = view.state.tr.setMeta(ySyncPluginKey, { isChangeOrigin: true })
+        proposeSuggestion(tr, { id, kind: 'insert', from: pos, to: pos, text })
+        view.dispatch(tr)
+        await settle()
+      }
+      const asked = () => calls.map((c) => [(c.body as { text?: string }).text, (c.body.anchor as { quote: { exact: string } }).quote.exact])
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, p)))
+      return { ...all, answers, p, type, marks, asked, drafts: () => draftsOf(view.state).map((d) => [d.text, d.status]) }
+    }
+
+    test('the rest is one text, asked for behind the first once that stands in the document, not once it is answered', async () => {
+      const { answers, p, type, marks, asked, drafts, timers } = slow()
+      type('30 minut')
+      timers.run()
+      type('e')
+      timers.run()
+      await settle()
+      type('s')
+      timers.run()
+      await settle()
+      expect(asked()).toEqual([['30 minut', `${p}-${p}`]])
+      expect(drafts()).toEqual([['30 minut', 'sending'], ['es', 'editing']])
+      await answers[0]!.made('one')
+      expect(drafts()).toEqual([['30 minut', 'sent'], ['es', 'editing']])
+      expect(asked()).toHaveLength(1)
+      await marks('one', p, '30 minut')
+      const end = p + '30 minut'.length
+      expect(asked()).toEqual([['30 minut', `${p}-${p}`], ['es', `${end}-${end}`]])
+      expect(drafts()).toEqual([['es', 'sending']])
+    })
+
+    test('finished before the first is there, because the person goes on elsewhere or leaves the text: it waits too, and other places do not', async () => {
+      const { answers, p, type, marks, asked, drafts, timers, plugin, view } = slow()
+      type('one')
+      timers.run()
+      type(' two')
+      type('else', 2)
+      expect(drafts()).toEqual([['one', 'sending'], [' two', 'sending'], ['else', 'editing']])
+      timers.run()
+      expect(asked().map(([text]) => text)).toEqual(['one', 'else'])
+      type(' three', p)
+      plugin.props.handleDOMEvents.blur(view)
+      await settle()
+      expect(asked()).toHaveLength(2)
+      // the marks may be here before the answer
+      await marks('m1', p, 'one')
+      await answers[0]!.made('m1')
+      expect(asked()[2]).toEqual([' two', `${p + 3}-${p + 3}`])
+      expect(asked()).toHaveLength(3)
+      await answers[2]!.made('m2')
+      await marks('m2', p + 3, ' two')
+      expect(asked()[3]).toEqual([' three', `${p + 7}-${p + 7}`])
+      await answers[1]!.made('m3')
+      await answers[3]!.made('m4')
+      expect(asked()).toHaveLength(4)
+    })
+
+    test('without a connection only the first is tried again, and the rest goes behind it', async () => {
+      const { answers, p, type, marks, asked, drafts, timers } = slow()
+      type('one')
+      timers.run()
+      await answers[0]!.fails(0)
+      type(' two')
+      timers.run()
+      await settle()
+      expect(asked().map(([text]) => text)).toEqual(['one', 'one'])
+      expect(drafts()).toEqual([['one', 'sending'], [' two', 'editing']])
+      await answers[1]!.made('m1')
+      await marks('m1', p, 'one')
+      expect(asked()[2]).toEqual([' two', `${p + 3}-${p + 3}`])
+    })
+
+    test('refused, taken away, or answered without its marks for 15 seconds: the rest does not wait any longer', async () => {
+      for (const end of ['refused', 'discarded', 'lost'] as const) {
+        const { answers, p, type, asked, drafts, timers, off, view } = slow()
+        type('one')
+        timers.run()
+        type(' two')
+        timers.run()
+        if (end === 'refused') await answers[0]!.fails(403)
+        if (end === 'discarded') off.discard(draftsOf(view.state)[0]!.key)
+        if (end === 'lost') {
+          await answers[0]!.made('m1')
+          expect(asked()).toHaveLength(1)
+          expect(timers.pending()).toEqual([SENT_DRAFT_MS])
+          timers.run()
+        }
+        await settle()
+        expect(asked()).toEqual([['one', `${p}-${p}`], [' two', `${p}-${p}`]])
+        expect(drafts()).toEqual([...(end === 'refused' ? [['one', 'refused']] : []), [' two', 'sending']])
+      }
+    })
+
+    test('the page is left: what waited is sent all the same, once', async () => {
+      const { answers, type, asked, timers, off, editor } = slow()
+      type('one')
+      timers.run()
+      type(' two')
+      off()
+      editor.isDestroyed = true
+      await settle()
+      expect(asked()).toHaveLength(1)
+      await answers[0]!.made('m1')
+      expect(asked().map(([text]) => text)).toEqual(['one', ' two'])
+      await answers[1]!.made('m2')
+      expect(asked()).toHaveLength(2)
+    })
+  })
+
   describe('turned off with words that the server does not have yet', () => {
     const away = () => new PlatformApiError({ status: 0, code: 'network', message: 'x' })
     const asks = (page: EventTarget) => {

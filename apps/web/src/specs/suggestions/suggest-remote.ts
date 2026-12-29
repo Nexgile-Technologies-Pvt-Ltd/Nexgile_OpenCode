@@ -57,6 +57,8 @@ export interface Draft {
   reason?: string
   /** Refused only because nobody answered: it is sent again by itself. */
   waits?: boolean
+  /** Finished, and not asked for yet: a text before it at the same place is still on its way (`isBehind`). */
+  held?: boolean
   /** The suggestion it became. */
   id?: string
   /** The range in the shared document itself (`placeOf`); none in an editor without one. */
@@ -80,6 +82,16 @@ export interface DraftEdit {
 }
 
 const hasContent = (d: Pick<Draft, 'from' | 'to' | 'text'>) => d.text.length > 0 || d.from < d.to
+
+/**
+ * Whether a draft made before this one touches it and is not in the document yet. The server writes each where its anchor
+ * says, and this page has no anchor behind a text that it does not have: asked for at the same time, "30 minut", "e" and "s"
+ * became "e30 minuts" where the first answer took longer than a pause in typing.
+ */
+export function isBehind(drafts: readonly Draft[], draft: Draft): boolean {
+  const index = drafts.findIndex((d) => d.key === draft.key)
+  return drafts.slice(0, Math.max(index, 0)).some((d) => (d.waits || d.status === 'sending' || d.status === 'sent') && d.from <= draft.to && d.to >= draft.from)
+}
 
 /** A position before the character (a whole surrogate pair) before `pos` in its block, or null at its start, after a non-text node or in a block that takes no marks. */
 export function previousCharPos(doc: ProseMirrorNode, pos: number): number | null {
@@ -248,7 +260,7 @@ export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: Prose
 
 /** The texts of these drafts that stand in the document since this change, each where its first run of letters does. */
 function textsThatCame(drafts: readonly Draft[], was: ProseMirrorNode, is: ProseMirrorNode): { draft: Draft; from: number; to: number }[] {
-  const waiting = drafts.filter((d) => d.text && (d.status === 'sending' || d.status === 'sent'))
+  const waiting = drafts.filter((d) => d.text && !d.held && (d.status === 'sending' || d.status === 'sent'))
   if (waiting.length === 0) return []
   const before = suggestionsIn(was)
   const out: { draft: Draft; from: number; to: number }[] = []
@@ -503,8 +515,10 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   const current = (): readonly Draft[] => (editor.isDestroyed ? (left ??= draftsOf(view.state).filter(isUnderway)) : draftsOf(view.state))
   const setDrafts = (drafts: Draft[], caret: number | null = null) => {
     if (removed) return
-    if (editor.isDestroyed) left = drafts.filter(isUnderway)
-    else {
+    if (editor.isDestroyed) {
+      left = drafts.filter(isUnderway)
+      queueMicrotask(sendHeld)
+    } else {
       let tr = view.state.tr.setMeta(suggestRemoteKey, { drafts, on } satisfies RemoteState)
       if (caret !== null) tr = tr.setSelection(TextSelection.create(tr.doc, Math.max(0, Math.min(caret, tr.doc.content.size))))
       view.dispatch(tr)
@@ -542,7 +556,9 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       patch(draft.key, { status: 'refused', reason: (error as { localReason?: string }).localReason ?? 'specs.suggestions.errors.anchorNotFound' })
       return
     }
-    patch(draft.key, { status: 'sending', waits: false, request })
+    const held = isBehind(current(), draft)
+    patch(draft.key, { status: 'sending', waits: false, held, request })
+    if (held) return
     options.api.create(request.body, request.idempotencyKey).then(
       (made) => {
         resendDelay = REGISTER_BACKOFF_MS.first
@@ -567,6 +583,13 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         armResend()
       },
     )
+  }
+
+  /** Sends what stood behind a text that has arrived now, or that was refused or taken away. */
+  const sendHeld = () => {
+    if (removed) return
+    for (const d of current()) if (d.held && !isBehind(current(), d)) send(d)
+    if (on && !editor.isDestroyed && sendTimer === null) flushEditing()
   }
 
   const sendWaiting = () => {
@@ -602,7 +625,14 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     }, DRAFT_SEND_MS)
   }
 
+  /** Sends the draft being typed; behind a text that is on its way it stays open, and takes the next letters too. */
   const flushEditing = () => {
+    const editing = draftsOf(view.state).find((d) => d.status === 'editing')
+    if (editing && !isBehind(draftsOf(view.state), editing)) send(editing)
+  }
+
+  /** The person writes no more here: what they were typing is finished. */
+  const finishEditing = () => {
     const editing = draftsOf(view.state).find((d) => d.status === 'editing')
     if (editing) send(editing)
   }
@@ -640,6 +670,11 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         return { ...value, drafts: came.length === 0 ? next : behindWhatCame(next, value.drafts, came, (from, to) => placeOf(old, from, to)) }
       },
     },
+    view: () => ({
+      update: (v) => {
+        if (draftsOf(v.state).some((d) => d.held || d.status === 'editing')) queueMicrotask(sendHeld)
+      },
+    }),
     // The server writes a sent draft's text where the caret is, and the shared document's selection restore keeps the
     // caret before it: the next keystroke went in front of the person's own text (a sentence typed with a pause came
     // out in the wrong order) and Backspace struck the character before it (CMT-029 of the corner-case scenarios,
@@ -702,7 +737,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       },
       handleDOMEvents: {
         blur: () => {
-          flushEditing()
+          finishEditing()
           return false
         },
         cut: (v) => {
@@ -719,7 +754,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   const turnOff = () => {
     if (!on) return
     // what was being typed is sent; it stays, as every draft does that the server has not taken yet
-    if (!editor.isDestroyed) flushEditing()
+    if (!editor.isDestroyed) finishEditing()
     on = false
     if (sendTimer !== null) clearTimer(sendTimer)
     sendTimer = null
