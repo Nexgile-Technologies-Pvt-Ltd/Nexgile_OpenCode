@@ -340,12 +340,16 @@ const EXPECTED = (): string[] => [
 ]
 const TEXT = 'The basket is kept. For 30 days.'
 
-/** Plays the script, each event only when the one before is on the page, so that every one is a write of its own. */
+/**
+ * Plays the script, each event only when the one before is on the page, so that every one is a write of its own. What the page is told besides,
+ * such as that the turn has begun, can come late, and is not the answer to an event.
+ */
 async function play(a: Asked, s: ChatStream, events = SCRIPT(), from = 0): Promise<void> {
+  const played = () => s.events.filter(({ event }) => event === 'step' || event === 'todo' || event === 'delta').length
   for (const e of events.slice(from)) {
-    const had = s.events.length
+    const had = played()
     a.turn.push(e)
-    await until(() => s.events.length, (n) => n > had, `an event for ${JSON.stringify(e)}`)
+    await until(played, (n) => n > had, `an event for ${JSON.stringify(e)}`)
   }
 }
 
