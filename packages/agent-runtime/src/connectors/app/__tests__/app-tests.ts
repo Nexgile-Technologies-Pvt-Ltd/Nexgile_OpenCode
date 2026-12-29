@@ -146,8 +146,12 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     own === undefined ? null : (withOwn(output, about?.output, { ...own, ...more }) as unknown as JsonObject)
   /** Whether a request goes to the system for this. */
   const isAsked = (seen: Seen, { request }: { request: SentExample }): boolean => Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null)
+  /** Whose account it is, a function hears from the connector, which asks the system once for all of them. A function that asks by itself has it in its examples. */
+  const { request: who, answer: whose } = examples.account
+  const asks = (part: unknown): boolean => (Array.isArray(part) ? part.some(asks) : typeof part === 'object' && part !== null && ((part as Partial<SentExample>).path === who.path && (part as Partial<SentExample>).method === who.method ? true : Object.values(part).some(asks)))
+  const account = asks([examples.actions, examples.starts ?? {}]) ? [] : [{ request: who, answer: whose }]
   /** What is asked before `mine`, such as which fields there are. */
-  const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? [])].find((one) => isAsked(seen, one)))
+  const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? []), ...account].find((one) => isAsked(seen, one)))
   /** The files that the input of an example names: their names are their numbers. */
   const filesOf = (files: ActionExample['files'] = {}): ReadonlyMap<string, SentFile> => new Map(Object.entries(files).map(([name, { type, text }]) => {
     const bytes = Buffer.from(text, 'utf8')
@@ -181,7 +185,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const strictAnywhere = (seen: Seen, request: SentExample): string | null => (isAsked(seen, { request }) ? null : strict(app, addresses, 'api', seen, request))
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
-    const one = exchangesOf(example)[count - 1]
+    const all = exchangesOf(example)
+    // a function may ask for five records at the same time, and nobody knows which question arrives first
+    const one = action.request || !all[count - 1] || isAsked(seen, all[count - 1]!) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
     if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
     const { request, status, headers, answer } = one
     const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : strictAnywhere(seen, request)
@@ -231,7 +237,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const outcome = await askOf(connector, id, itsCall)
         expect(outcome).toMatchObject({ kind: 'done', more: one.more === true })
         expect(outputOf(outcome)).toEqual({ output: one.output as Json, kept: one.kept ?? {} })
-        expect(seen.filter((sent) => !signsIn(sent)).length).toBe((one.before?.length ?? 0) + exchangesOf(one).length)
+        const its = [...(one.before ?? []), ...exchangesOf(one)]
+        const asksWho = (sent: Seen) => account.some((each) => isAsked(sent, each))
+        const others = seen.filter((sent) => !signsIn(sent) && !asksWho(sent))
+        expect([others.length, seen.length - others.length <= 1]).toEqual([its.length, true])
         expect(itsCall.written.at(-1)).toEqual(one.written as JsonObject | undefined)
         // what is written down is for the next try, so an example has to show that one too
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()

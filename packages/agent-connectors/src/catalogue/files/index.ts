@@ -17,6 +17,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "linear": () => import('./linear.ts'),
   "salesforce": () => import('./salesforce.ts'),
   "todoist": () => import('./todoist.ts'),
+  "trello": () => import('./trello.ts'),
   "zendesk": () => import('./zendesk.ts'),
 }
 
@@ -35,5 +36,6 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "linear": () => import('./linear.examples.ts'),
   "salesforce": () => import('./salesforce.examples.ts'),
   "todoist": () => import('./todoist.examples.ts'),
+  "trello": () => import('./trello.examples.ts'),
   "zendesk": () => import('./zendesk.examples.ts'),
 }

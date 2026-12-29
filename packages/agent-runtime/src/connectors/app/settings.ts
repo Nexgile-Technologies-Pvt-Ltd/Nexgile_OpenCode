@@ -10,12 +10,12 @@
  */
 import { z } from 'zod'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { fieldProblems } from '@nexgile/agent-connectors/settings'
+import { fieldProblems, type SignInWay } from '@nexgile/agent-connectors/settings'
 import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
-import type { OfInstalledApp } from '../http/sign-ins/settings.ts'
+import type { KeyInHeader, OfInstalledApp } from '../http/sign-ins/settings.ts'
 import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
 
 /** The catalogue: the descriptions by the id of the system. */
@@ -66,7 +66,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
       if (account?.pattern !== undefined && sign_in.certificate.user !== undefined && !new RegExp(account.pattern).test(sign_in.certificate.user)) say(['sign_in', 'certificate', 'user'], `is not in the form that ${app.name} needs: ${account.title.en}, such as "${account.example}".`)
       if (!account && sign_in.certificate.user !== undefined) say(['sign_in', 'certificate', 'user'], `The program works as itself at ${app.name}, so there is no user to name.`)
     }
-    for (const { field, message } of fieldProblems(app, fields)) say(['fields', field], message)
+    for (const { field, message } of fieldProblems(app, fields, sign_in === 'key' ? 'key' : (Object.keys(sign_in)[0] as SignInWay))) say(['fields', field], message)
     for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
     for (const [index, start] of starts.entries()) if (!own(app.starts ?? {}, start)) say(['starts', index], app.starts ? `${app.name} has no start "${start}". There is ${named(Object.keys(app.starts))}.` : `Nothing of ${app.name} can start work.`)
     for (const [action, bounds] of Object.entries(only)) {
@@ -83,7 +83,7 @@ const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn 
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
 export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
-  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp }
+  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp } | KeyInHeader
   app: AppDescription
   /** By their names in the description. */
   addresses: Readonly<Record<string, string>>
@@ -121,7 +121,11 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   if (signIn === 'key') {
     const { as } = app.sign_in.key!
     if (as === 'user') return 'key_as_user'
-    return typeof as === 'object' && 'basic' in as ? { basic: { user: filledLine(as.basic, { settings: fields }) } } : as
+    if (typeof as !== 'object') return as
+    if ('basic' in as) return { basic: { user: filledLine(as.basic, { settings: fields }) } }
+    if (as.with === undefined) return { header: as.header }
+    const [before, after] = as.with.split('${key}').map((part) => filledLine(part, { settings: fields })) as [string, string]
+    return { header: as.header, around: [before, after] }
   }
   if ('program' in signIn) {
     const { token_url, client_in, scope: given, asks_rights, audience } = app.sign_in.program!

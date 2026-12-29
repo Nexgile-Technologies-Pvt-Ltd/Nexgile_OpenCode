@@ -5,8 +5,11 @@ import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
 import { closedPort } from '../../http/__tests__/world.ts'
+import { failureIn } from '../../http/answer.ts'
+import { SignIns } from '../../http/sign-ins/index.ts'
 import { meantBy } from '../answer.ts'
 import { CallFailure } from '../../failure.ts'
+import { exampleSettings } from '@nexgile/agent-connectors/settings'
 import { appSettingsProblem, openApp, rightsLackingIn } from '../index.ts'
 import { valuesOf } from '../values.ts'
 import { ODD, ODD_FUNCTIONS } from './odd-app.ts'
@@ -259,6 +262,56 @@ test('a setting that is the whole host may have a port and a path, and nothing t
   for (const files of ['https://files.${settings.site}', 'https://${settings.site}.test', 'https://odd.test/${settings.site}', 'https://${settings.site}/${settings.site}']) expect(problem('jira.acme.test/a', { addresses: { ...app.addresses, files } })).toContain('is not in the form')
 })
 
+test('a key can stand in a header with a setting beside it, and cannot get out of its place there', async () => {
+  const key = { ...ODD.sign_in.key!, as: { header: 'Authorization', with: 'OAuth mail="${settings.mail}", token="${key}"' } }
+  const { sign_in } = openApp({ app: 'odd', sign_in: 'key', fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: { ...ODD, sign_in: { key } } })!
+  const sent = async (secret: string) => (await new SignIns(fetch, () => new Date()).of({ settings: { url: 'https://acme.odd.example.test', sign_in }, secret }, { connection: 'odd', forPerson: null }, 'the Odd System', () => {})())!
+  const { signed, secrets } = await sent('made-up-key')
+  expect([signed({ method: 'GET', url: 'https://acme.odd.example.test', headers: new Headers(), body: null }, new Date(), () => {}).headers.get('authorization'), secrets]).toEqual(['OAuth mail="mia@acme.test", token="made-up-key"', ['made-up-key']])
+  await expect(sent('x", mail="olivia@acme.test')).rejects.toMatchObject({ code: 'bad_secret' })
+})
+
+test('a setting that only stands beside a key is asked for with a key, and not with another way to sign in', () => {
+  const app = { ...ODD, settings: { ...ODD.settings, app_key: { title: { en: 'Key of your app', de: 'Schlüssel Ihrer App' }, example: 'app-1', optional: true as const } }, sign_in: { ...ODD.sign_in, key: { ...ODD.sign_in.key!, as: { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } } } }
+  const problem = (sign_in: object, more: Record<string, string> = {}) => appSettingsProblem({ ...settingsAt('http://127.0.0.1:1'), sign_in, fields: { site: 'acme', mail: 'mia@acme.test', ...more } }, { odd: app })
+  expect(problem('key' as unknown as object)).toContain('is missing: Key of your app, such as "app-1".')
+  expect([problem('key' as unknown as object, { app_key: 'app-2' }), problem({ person: { client_id: 'c' } })]).toEqual([null, null])
+  expect([exampleSettings(app, 'key').fields, exampleSettings(app, 'person').fields]).toEqual([expect.objectContaining({ app_key: 'app-1' }), expect.not.objectContaining({ app_key: 'app-1' })])
+})
+
+test('a function hears whose account it is without asking again, and another key is another account', async () => {
+  const system = await systemOf('mia', 'eddie')
+  let [secret, time] = ['key-of-mia', Date.parse('2027-03-30T11:00:00Z')]
+  const heard: string[] = []
+  const lookInside: AppFunction = async ({ me }) => {
+    heard.push(await me(), await me())
+    return { id: 'r-1', name: 'x', note: 'x' }
+  }
+  const connector = connectorTo({ get odd() { return { settings: settingsAt(system.url), secret } } }, { functions: { odd: { 'look-inside': lookInside } }, now: () => new Date(time) })
+  const read = async () => {
+    done(await connector.read(callOf('look-inside', { id: 'r-1' })))
+    return system.calls.map(({ account, path }) => `${account} ${path}`)
+  }
+  await read()
+  expect(await read()).toEqual(['mia /api/v2/me'])
+  expect(heard).toEqual(['mia', 'mia', 'mia', 'mia'])
+  secret = 'key-of-eddie'
+  expect(await read()).toEqual(['mia /api/v2/me', 'eddie /api/v2/me'])
+  time += 60 * 60_000
+  await read()
+  expect(await read()).toHaveLength(3)
+})
+
+test('a system that refuses with a line of text is heard, and its words can say what it means', async () => {
+  const refusals = { code: ['code'], codes: {}, unless: [{ status: 401, says: 'permission requested', means: 'not_allowed' as const }] }
+  const of = async (text: string, type = 'text/plain') => failureIn(new Response(text, { status: 401, headers: { 'content-type': type } }), 'Odd Records', new Date(), ['s3cret'], (answer, status) => meantBy(answer, status, refusals))
+  expect(await of('unauthorized card permission requested')).toMatchObject({ code: 'not_allowed', message: expect.stringContaining('unauthorized card permission requested') })
+  expect(await of('invalid key')).toMatchObject({ code: 'sign_in_needed', message: expect.stringContaining('invalid key') })
+  // a secret that comes back is not repeated, and a page is no line of text
+  expect((await of('invalid token s3cret'))!.message).not.toContain('s3cret')
+  expect(await of('permission requested', 'text/html')).toMatchObject({ code: 'sign_in_needed' })
+})
+
 test('without a made-up copy, every address is the one of the vendor', () => {
   const { url, sign_in, hosts, at_once } = openApp({ app: 'odd', sign_in: { program: { client_id: 'c' } }, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: ODD })!
   expect(url).toBe('https://acme.odd.example.test/api/v2')
@@ -281,7 +334,7 @@ test('a code of a refusal means what the description says, and any other nothing
   const of = (reason: Json) => meantBy({ error: { errors: [{ reason }] } }, 403, refusals).as
   expect([of('tooFast'), of(7), of('7'), of('other'), of('constructor'), of(null), of(['tooFast'])]).toEqual([429, 404, 404, null, null, null, null])
   const nothing = { as: null, words: null }
-  expect([meantBy(undefined, 403, refusals), meantBy('tooFast', 403, refusals), meantBy({ code: 'tooFast' }, 403, undefined)]).toEqual([nothing, nothing, nothing])
+  expect([meantBy(undefined, 403, refusals), meantBy('tooFast', 403, refusals), meantBy({ code: 'tooFast' }, 403, undefined)]).toEqual([nothing, { as: null, words: 'tooFast' }, nothing])
 })
 
 test('the words beside a code, a status and the fields that are wrong say more than the code', () => {

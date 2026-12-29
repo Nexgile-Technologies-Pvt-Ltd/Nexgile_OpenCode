@@ -126,6 +126,7 @@ With `use: write` the documents stay in the database of the Runtime, with their 
           store: qdrant
           url: https://vectors.acme.example.com:6333
           sign_in: key
+        secret: { env: VECTORS_KEY }
 ```
 
 The Runtime gives the index its name (`nexgile-…`), and never touches one that it did not make. It begins as soon as a document has its vectors.

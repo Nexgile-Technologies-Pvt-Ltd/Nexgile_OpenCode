@@ -1001,6 +1001,45 @@ It follows these documents, read on 2026-12-29: [developers.asana.com/reference/
 | `POST /_dev/asana/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/asana/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Trello
+
+`trello`, at `/api.trello.com`, `/trello-attachments.s3.amazonaws.com`, `/auth.atlassian.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A wrong API key or a wrong token | 401 with "invalid key" or "invalid token" as plain words | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/) |
+| A key or a token in the address | 400, only here | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/#authorization-header) |
+| A private board, a card on it, and a change by somebody who only observes | 401 "unauthorized … permission requested" | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/) |
+| A call outside the scopes of a token of OAuth 2.0 | 401 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/oauth-2-0/client-configuration/) |
+| A sign-in without "prompt" or without PKCE | a page that says so | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/oauth-2-0/using-oauth-2-with-a-confidential-client/) |
+| A refresh token that was used before | 400 invalid_grant | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/oauth-2-0/using-oauth-2-with-a-confidential-client/) |
+| A number that is none | 400 "invalid id" | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/) |
+| A card, a list or a comment that is not there | 404 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/) |
+| A text of more than 16,384 characters | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/object-definitions/#card-object) |
+| Somebody or a label that is not on the board, a list of another board | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-post) |
+| A value of an own field that is no text, or of the wrong kind, and an own field where they are switched off | 400 and 403 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields/) |
+| A kind of deed that only a webhook tells, such as addLabelToCard | 400, only here: Trello leaves it out | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/) |
+| More than 1,000 entries of a list | 400 | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/nested-resources/) |
+| More than 100 calls in 10 seconds of a token, 300 of a key, or 100 of /members/ and 100 of /search in 900 seconds | 429 without Retry-After | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/) |
+| A link to a file after a minute, or with a sign-in beside it | 403 or 400 of the store | [developer.atlassian.com](https://developer.atlassian.com/cloud/trello/guides/rest-api/object-definitions/) |
+
+It does not play: Webhooks, which Trello signs with SHA-1; Workspaces, Power-Ups, Butler and stickers; Making boards, lists, labels and fields; Votes, covers and places; The limits of how many cards a board holds.
+
+It follows these documents, read on 2026-12-29: [developer.atlassian.com/cloud/trello/rest](https://developer.atlassian.com/cloud/trello/rest/), [developer.atlassian.com/cloud/trello/guides/rest-api/authorization](https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/), [developer.atlassian.com/cloud/trello/guides/oauth-2-0/using-oauth-2-with-a-confidential-client](https://developer.atlassian.com/cloud/trello/guides/oauth-2-0/using-oauth-2-with-a-confidential-client/), [developer.atlassian.com/cloud/trello/guides/rest-api/nested-resources](https://developer.atlassian.com/cloud/trello/guides/rest-api/nested-resources/), [developer.atlassian.com/cloud/trello/guides/rest-api/action-types](https://developer.atlassian.com/cloud/trello/guides/rest-api/action-types/), [developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields](https://developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields/), [developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits](https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/), [developer.atlassian.com/cloud/trello/guides/rest-api/status-codes](https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/), [support.atlassian.com/trello/docs/searching-for-cards-all-boards](https://support.atlassian.com/trello/docs/searching-for-cards-all-boards/).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/trello/card` | `{ "name": "…", "person"?: "mia", "board"?: "Website", "list"?: "To do", "desc"?, "members"?: ["eddie"], "due"?: "2027-04-30T10:00:00Z" }` makes a card as a person |
+| `POST /_dev/trello/change` | `{ "card": "its number or name", "person"?: "mia", "name"?, "desc"?, "due"?: "…" or null, "done"?: true, "closed"?: true, "members"?: ["mia"], "board"?: "Office move", "list"?: "Done", "priority"?: "Low" }` changes a card as a person |
+| `POST /_dev/trello/comment` | `{ "card": "its number or name", "text": "…", "person"?: "mia" }` comments on a card as a person |
+| `POST /_dev/trello/delete` | `{ "card": "its number or name", "person"?: "mia" }` deletes a card for good |
+| `POST /_dev/trello/list` | `{ "list": "Done", "board"?: "Website", "closed": true }` archives a list, with the cards that stand in it |
+| `POST /_dev/trello/board` | `{ "board": "Website", "closed"?: true, "fields"?: false }` closes a board, or switches its own fields off |
+| `POST /_dev/trello/member` | `{ "person": "eddie", "board": "Salaries", "role"?: "normal", "admin", "observer" or "none" }` says who is on a board |
+| `POST /_dev/trello/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/trello/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/trello/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

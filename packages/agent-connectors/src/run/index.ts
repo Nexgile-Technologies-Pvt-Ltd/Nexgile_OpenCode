@@ -21,6 +21,7 @@ import * as intercom from './intercom.ts'
 import * as jira from './jira.ts'
 import * as linear from './linear.ts'
 import * as salesforce from './salesforce.ts'
+import * as trello from './trello.ts'
 import * as zendesk from './zendesk.ts'
 
 export { fieldNameOf } from '../names.ts'
@@ -95,6 +96,8 @@ export interface FunctionParts {
   own: readonly string[]
   /** Which fields a kind of record has here, as this account sees them. It is kept for a day. `names`: asked again when one of them is not there. */
   fields(kind: string, names?: readonly string[]): Promise<RecordKind>
+  /** The number of the account of the connection, as `account` of the description reads it. It is kept for an hour. */
+  me(): Promise<string>
   /** The file behind a number that stands in the input. */
   file(id: Json | undefined): AppFile
   /** Keeps a file with the case. What it gives stands in the place of the file in the answer, in a field with `format: file`. */
@@ -115,7 +118,7 @@ export type AppFunction = (parts: FunctionParts) => Promise<Json>
  * only to read.
  */
 export type Prepare = (parts: PrepareParts) => JsonObject | Promise<JsonObject>
-export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'now' | 'own' | 'fields' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes'>): Promise<AskedAnswer> }
+export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'now' | 'own' | 'fields' | 'me' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes'>): Promise<AskedAnswer> }
 
 /** How a system says which fields its records have in this company. */
 export interface FieldReader {
@@ -132,6 +135,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { asana: asana.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, salesforce: salesforce.RUN }
+export const FUNCTIONS: AppFunctions = { asana: asana.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, salesforce: salesforce.RUN, trello: trello.RUN }
 export const PREPARES: AppPrepares = { confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, zendesk: zendesk.PREPARE }
-export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, salesforce: salesforce.FIELDS, zendesk: zendesk.FIELDS }
+export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, zendesk: zendesk.FIELDS }

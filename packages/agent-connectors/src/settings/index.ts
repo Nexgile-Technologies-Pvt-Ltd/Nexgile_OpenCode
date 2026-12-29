@@ -18,14 +18,18 @@ function staysThere(field: string, value: string, texts: readonly string[]): boo
 }
 const textsOf = (value: unknown): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsOf) : [])
 
+/** Whether a connection does without this setting: some stand only beside a key, and somebody who signs in in another way has none. */
+const isOptional = ({ optional = false }: { optional?: boolean }, name: string, { key }: AppDescription['sign_in'], way: SignInWay): boolean => optional && !(way === 'key' && referencesIn(key?.as).some(([, field]) => field === name))
+
 /** What is wrong with these fields for this system, each with its name. */
-export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<AppDescription, 'name' | 'settings' | 'addresses' | 'sign_in'>, fields: Readonly<Record<string, string>>): FieldProblem[] {
+export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<AppDescription, 'name' | 'settings' | 'addresses' | 'sign_in'>, fields: Readonly<Record<string, string>>, way: SignInWay): FieldProblem[] {
   const texts = textsOf([addresses, sign_in.consent, sign_in.program, sign_in.certificate, sign_in.service_account])
   const inAddress = new Set(referencesIn(texts).map(([, field]) => field))
   const problems: FieldProblem[] = Object.keys(fields).filter((field) => !Object.hasOwn(settings, field)).map((field) => ({ field, message: `${name} has no such field.${Object.keys(settings).length === 0 ? ' It needs none.' : ` There ${Object.keys(settings).length === 1 ? 'is' : 'are'} ${Object.keys(settings).map((one) => `"${one}"`).join(', ')}.`}` }))
-  for (const [field, { title, example, pattern = USUAL_SETTING, optional }] of Object.entries(settings)) {
+  for (const [field, setting] of Object.entries(settings)) {
+    const { title, example, pattern = USUAL_SETTING } = setting
     const value = Object.hasOwn(fields, field) ? fields[field]! : undefined
-    if (value === undefined && optional) continue
+    if (value === undefined && isOptional(setting, field, sign_in, way)) continue
     if (value === undefined || value === '') problems.push({ field, message: `is missing: ${title.en}, such as "${example}".` })
     else if (!new RegExp(pattern).test(value) || (inAddress.has(field) && !staysThere(field, value, texts))) problems.push({ field, message: `is not in the form that ${name} needs: ${title.en}, such as "${example}".` })
   }
@@ -62,7 +66,7 @@ export const isInstalled = ({ sign_in: { certificate } }: Pick<AppDescription, '
 
 /** Settings in the right form, to be filled in: each field that has to be there, with its example. Without a way, the one that needs the least before a first try. */
 export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : sign_in.certificate ? 'certificate' : 'person'): ExampleSettings {
-  const fields = Object.entries(settings).flatMap(([field, { example, optional }]) => (optional ? [] : [[field, example] as const]))
+  const fields = Object.entries(settings).flatMap(([field, setting]) => (isOptional(setting, field, sign_in, way) ? [] : [[field, setting.example] as const]))
   return { app: id, sign_in: way === 'key' ? 'key' : way === 'service_account' ? { service_account: { acts_for: ['service-desk@example.com'] } } : { [way]: { client_id: 'the-id-of-your-program', ...(way === 'certificate' && sign_in.certificate?.account && { user: sign_in.certificate.account.example }) } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
 }
 

@@ -40,6 +40,7 @@ import { uuidOf, valuesOf } from './values.ts'
 /** A list that never ends would keep a run for nothing. */
 const MOST_PAGES = 1_000
 const ACCOUNT_MS = 30_000
+const ACCOUNT_KEPT_MS = 60 * 60_000
 /** For all pages of what has happened since the last time, and the most of it that is read at once. */
 const HAPPENED_MS = 120_000
 const MOST_HAPPENED = 1_000
@@ -135,6 +136,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   const way = new HttpWay(openAppSchema(apps), options)
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
+  const accounts = new Map<string, { id: string; until: number }>()
 
   /** One call from its settings to its outcome. Whoever minds the limits of a day hears of one that is used up, and of the first call that works again. */
   async function through(kind: 'read' | 'write', call: Parameters<typeof way.run>[1], work: (system: System) => Promise<ToolOutcome>, signal?: AbortSignal): Promise<ToolOutcome> {
@@ -229,7 +231,17 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   /** What a function of the catalogue gets beside its way to ask. */
   function partsFor(system: System, call: Asker, { input, run }: Given, own: ObjectData['properties'], notes: Set<string>): Omit<PrepareParts, 'ask'> {
-    return { input, run, now, own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names) }
+    return { input, run, now, own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names), me: () => numberOf(system) }
+  }
+  /** Whose account it is, for a function that asks again and again what this account has done. */
+  async function numberOf(system: System): Promise<string> {
+    const [name, at] = [system.signedInAs, now().getTime()]
+    const known = accounts.get(name)
+    if (known && at < known.until) return known.id
+    const { id } = await whose(system)
+    for (const [one, { until }] of accounts) if (at >= until) accounts.delete(one)
+    accounts.set(name, { id, until: at + ACCOUNT_KEPT_MS })
+    return id
   }
   /** Asks the system and changes nothing. */
   const readsOnly = (system: System, given: Given): PrepareParts['ask'] => async (request, values = given.input, how = {}) => {

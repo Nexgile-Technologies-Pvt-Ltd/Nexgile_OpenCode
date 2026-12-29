@@ -1,0 +1,2699 @@
+# Written from the strict made-up Trello (infra/dev/fake-apps/trello.ts): what it answers.
+settings: { api_key: 00000000000000000000000000ade0e7 }
+account: { request: { method: GET, path: /members/me, query: { fields: fullName } }, answer: { id: 5f0000000000000000000012, fullName: Eddie Editor }, name: Eddie Editor, id: 5f0000000000000000000012 }
+fields_of:
+  kind: card
+  asks:
+    - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,dateLastActivity" } }
+      answer: [ { id: 6b34e4310000ade000000001, name: Website, dateLastActivity: 2027-03-25T11:00:01.000Z }, { id: 6b34e4310000ade000000006, name: Office move, dateLastActivity: 2027-03-27T11:00:01.000Z } ]
+    - request: { method: GET, path: /boards/6b34e4310000ade000000006/customFields }
+      answer:
+        - id: 6b4213310000ade00000001d
+          idModel: 6b34e4310000ade000000006
+          modelType: board
+          name: Priority
+          type: list
+          pos: 16384
+          display: { cardFront: true }
+          options:
+            - { id: 6b4213310000ade00000001e, idCustomField: 6b4213310000ade00000001d, value: { text: Now }, color: none, pos: 16384 }
+            - { id: 6b4213310000ade00000001f, idCustomField: 6b4213310000ade00000001d, value: { text: Later }, color: none, pos: 16384 }
+    - request: { method: GET, path: /boards/6b34e4310000ade000000001/customFields }
+      answer:
+        - id: 6b4213310000ade000000015
+          idModel: 6b34e4310000ade000000001
+          modelType: board
+          name: Priority
+          type: list
+          pos: 16384
+          display: { cardFront: true }
+          options:
+            - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+            - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+            - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+        - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+        - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+        - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+        - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+  gives:
+    - name: Priority
+      key: 6b4213310000ade00000001d 6b4213310000ade000000015
+      title: Priority
+      type: choice
+      choices: [ { value: Now, title: Now }, { value: Later, title: Later }, { value: Low, title: Low }, { value: Medium, title: Medium }, { value: High, title: High } ]
+    - { name: Effort, key: 6b4213310000ade000000019, title: Effort, type: decimal }
+    - { name: Order_number, key: 6b4213310000ade00000001a, title: Order number, type: text }
+    - { name: Promised_on, key: 6b4213310000ade00000001b, title: Promised on, type: date-time }
+    - { name: Checked_by_legal, key: 6b4213310000ade00000001c, title: Checked by legal, type: boolean }
+actions:
+  find-cards:
+    - input: { board: Website, isDone: false, changedSince: 2027-01-01T00:00:00Z }
+      own:
+        Priority: { type: string, nullable: true }
+        Effort: { type: string, format: decimal, nullable: true }
+        Order_number: { type: string, nullable: true }
+        Promised_on: { type: string, format: date-time, nullable: true }
+        Checked_by_legal: { type: boolean, nullable: true }
+      before:
+        - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,dateLastActivity" } }
+          answer: [ { id: 6b34e4310000ade000000001, name: Website, dateLastActivity: 2027-03-25T11:00:01.000Z }, { id: 6b34e4310000ade000000006, name: Office move, dateLastActivity: 2027-03-27T11:00:01.000Z } ]
+        - request: { method: GET, path: /boards/6b34e4310000ade000000006/customFields }
+          answer:
+            - id: 6b4213310000ade00000001d
+              idModel: 6b34e4310000ade000000006
+              modelType: board
+              name: Priority
+              type: list
+              pos: 16384
+              display: { cardFront: true }
+              options:
+                - { id: 6b4213310000ade00000001e, idCustomField: 6b4213310000ade00000001d, value: { text: Now }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade00000001f, idCustomField: 6b4213310000ade00000001d, value: { text: Later }, color: none, pos: 16384 }
+        - request: { method: GET, path: /boards/6b34e4310000ade000000001/customFields }
+          answer:
+            - id: 6b4213310000ade000000015
+              idModel: 6b34e4310000ade000000001
+              modelType: board
+              name: Priority
+              type: list
+              pos: 16384
+              display: { cardFront: true }
+              options:
+                - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+            - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+      request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+      answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+      output:
+        - card: 6ba4f3b10000ade00000002a
+          title: Write the page about prices
+          text: null
+          board: 6b34e4310000ade000000001
+          boardName: Website
+          list: 6b34e4310000ade000000003
+          listName: To do
+          people: [ { person: 5f0000000000000000000013, name: Mia Member, account: miamember } ]
+          labels: [ "customer: Kunde GmbH" ]
+          start: null
+          due: null
+          isDone: false
+          isArchived: false
+          madeAt: 2027-03-25T11:00:01.000Z
+          changedAt: 2027-03-25T11:00:01.000Z
+          link: https://trello.com/c/sHrt0017
+          more: { Priority: null, Effort: null, Order_number: null, Promised_on: null, Checked_by_legal: false }
+        - card: 6b9fadb10000ade000000020
+          title: The menu is broken on phones
+          text: |-
+            It opens **outside** of the screen.
+
+            - Phone A
+            - Phone B
+
+            See [the report](https://status.acme.test/7).
+          board: 6b34e4310000ade000000001
+          boardName: Website
+          list: 6b34e4310000ade000000004
+          listName: Doing
+          people: [ { person: 5f0000000000000000000012, name: Eddie Editor, account: eddieeditor } ]
+          labels: [ urgent ]
+          start: null
+          due: 2027-04-14T15:00:00.000Z
+          isDone: false
+          isArchived: false
+          madeAt: 2027-03-21T11:00:01.000Z
+          changedAt: 2027-03-23T11:00:01.000Z
+          link: https://trello.com/c/sHrt000x
+          more: { Priority: High, Effort: "1.5", Order_number: A-100, Promised_on: null, Checked_by_legal: false }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001/cards
+            query:
+              filter: visible
+              sort: -id
+              fields: name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl
+              members: "true"
+              member_fields: fullName,username
+              customFieldItems: "true"
+              limit: "1000"
+          answer:
+            - id: 6ba4f3b10000ade00000002a
+              name: Write the page about prices
+              desc: ""
+              closed: false
+              due: null
+              dueComplete: false
+              start: null
+              idBoard: 6b34e4310000ade000000001
+              idList: 6b34e4310000ade000000003
+              idMembers: [ 5f0000000000000000000013 ]
+              labels: [ { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green } ]
+              dateLastActivity: 2027-03-25T11:00:01.000Z
+              shortUrl: https://trello.com/c/sHrt0017
+              members: [ { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember } ]
+              customFieldItems: []
+            - id: 6b9fadb10000ade000000020
+              name: The menu is broken on phones
+              desc: |-
+                It opens **outside** of the screen.
+
+                - Phone A
+                - Phone B
+
+                See [the report](https://status.acme.test/7).
+              closed: false
+              due: 2027-04-14T15:00:00.000Z
+              dueComplete: false
+              start: null
+              idBoard: 6b34e4310000ade000000001
+              idList: 6b34e4310000ade000000004
+              idMembers: [ 5f0000000000000000000012 ]
+              labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red } ]
+              dateLastActivity: 2027-03-23T11:00:01.000Z
+              shortUrl: https://trello.com/c/sHrt000x
+              members: [ { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor } ]
+              customFieldItems:
+                - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade000000015, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: 6b4213310000ade000000018, value: null }
+                - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade000000019, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { number: "1.5" } }
+                - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade00000001a, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { text: A-100 } }
+            - id: 6b83fe310000ade00000002d
+              name: Choose a colour
+              desc: ""
+              closed: false
+              due: 2027-03-10T12:00:00.000Z
+              dueComplete: true
+              start: null
+              idBoard: 6b34e4310000ade000000001
+              idList: 6b34e4310000ade000000005
+              idMembers: []
+              labels: []
+              dateLastActivity: 2027-02-28T11:00:01.000Z
+              shortUrl: https://trello.com/c/sHrt001a
+              members: []
+              customFieldItems: []
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001/cards
+            query:
+              filter: visible
+              sort: -id
+              fields: name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl
+              members: "true"
+              member_fields: fullName,username
+              customFieldItems: "true"
+              limit: "1000"
+              before: 6b83fe310000ade00000002d
+          answer: []
+        - request: { method: GET, path: /boards/6b34e4310000ade000000001, query: { fields: name, customFields: "true" } }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            customFields:
+              - id: 6b4213310000ade000000015
+                idModel: 6b34e4310000ade000000001
+                modelType: board
+                name: Priority
+                type: list
+                pos: 16384
+                display: { cardFront: true }
+                options:
+                  - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+                  - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+                  - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+              - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+    - title: With the search
+      input: { words: menu phones, person: eddieeditor, label: urgent, dueBefore: 2027-12-31T23:00:00Z, madeSince: 2026-01-01T00:00:00Z }
+      request:
+        method: GET
+        path: /search
+        query:
+          query: '"menu" "phones"'
+          idBoards: mine
+          modelTypes: cards
+          partial: "true"
+          card_fields: name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl
+          cards_limit: "1000"
+          cards_page: "0"
+          card_board: "true"
+          card_list: "true"
+          card_members: "true"
+      answer:
+        cards:
+          - id: 6b9fadb10000ade000000020
+            name: The menu is broken on phones
+            desc: |-
+              It opens **outside** of the screen.
+
+              - Phone A
+              - Phone B
+
+              See [the report](https://status.acme.test/7).
+            closed: false
+            due: 2027-04-14T15:00:00.000Z
+            dueComplete: false
+            start: null
+            idBoard: 6b34e4310000ade000000001
+            idList: 6b34e4310000ade000000004
+            idMembers: [ 5f0000000000000000000012 ]
+            labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red } ]
+            dateLastActivity: 2027-03-23T11:00:01.000Z
+            shortUrl: https://trello.com/c/sHrt000x
+            board: { id: 6b34e4310000ade000000001, name: Website, closed: false }
+            list: { id: 6b34e4310000ade000000004, name: Doing, closed: false, idBoard: 6b34e4310000ade000000001, pos: 32768 }
+            members: [ { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor } ]
+        options: { terms: [], modifiers: [], modelTypes: [ cards ], partial: true }
+      output:
+        - card: 6b9fadb10000ade000000020
+          title: The menu is broken on phones
+          text: |-
+            It opens **outside** of the screen.
+
+            - Phone A
+            - Phone B
+
+            See [the report](https://status.acme.test/7).
+          board: 6b34e4310000ade000000001
+          boardName: Website
+          list: 6b34e4310000ade000000004
+          listName: Doing
+          people: [ { person: 5f0000000000000000000012, name: Eddie Editor, account: eddieeditor } ]
+          labels: [ urgent ]
+          start: null
+          due: 2027-04-14T15:00:00.000Z
+          isDone: false
+          isArchived: false
+          madeAt: 2027-03-21T11:00:01.000Z
+          changedAt: 2027-03-23T11:00:01.000Z
+          link: https://trello.com/c/sHrt000x
+          more: {}
+      then:
+        - request:
+            method: GET
+            path: /search
+            query:
+              query: '"menu" "phones"'
+              idBoards: mine
+              modelTypes: cards
+              partial: "true"
+              card_fields: name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl
+              cards_limit: "1000"
+              cards_page: "1"
+              card_board: "true"
+              card_list: "true"
+              card_members: "true"
+          answer: { cards: [], options: { terms: [], modifiers: [], modelTypes: [ cards ], partial: true } }
+    - title: A list, and nothing fits
+      input: { board: https://trello.com/b/sHrt0002/website, list: To do, words: zebra }
+      request: { method: GET, path: /boards/sHrt0002, query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" } }
+      answer:
+        id: 6b34e4310000ade000000001
+        name: Website
+        lists:
+          - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+          - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+          - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+        labels:
+          - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+          - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+          - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+          - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+        members:
+          - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+          - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+          - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+          - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+          - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+      output: []
+      then:
+        - request:
+            method: GET
+            path: /search
+            query:
+              query: '"zebra"'
+              idBoards: 6b34e4310000ade000000001
+              modelTypes: cards
+              partial: "true"
+              card_fields: name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl
+              cards_limit: "1000"
+              cards_page: "0"
+              card_board: "true"
+              card_list: "true"
+              card_members: "true"
+          answer: { cards: [], options: { terms: [], modifiers: [], modelTypes: [ cards ], partial: true } }
+    - title: My own on all boards
+      input: { person: me }
+      request:
+        method: GET
+        path: /members/me/cards
+        query: { filter: visible, sort: -id, fields: "name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl", members: "true", member_fields: "fullName,username", limit: "1000" }
+      answer:
+        - id: 6b9fadb10000ade000000020
+          name: The menu is broken on phones
+          desc: |-
+            It opens **outside** of the screen.
+
+            - Phone A
+            - Phone B
+
+            See [the report](https://status.acme.test/7).
+          closed: false
+          due: 2027-04-14T15:00:00.000Z
+          dueComplete: false
+          start: null
+          idBoard: 6b34e4310000ade000000001
+          idList: 6b34e4310000ade000000004
+          idMembers: [ 5f0000000000000000000012 ]
+          labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red } ]
+          dateLastActivity: 2027-03-23T11:00:01.000Z
+          shortUrl: https://trello.com/c/sHrt000x
+          members: [ { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor } ]
+      output:
+        - card: 6b9fadb10000ade000000020
+          title: The menu is broken on phones
+          text: |-
+            It opens **outside** of the screen.
+
+            - Phone A
+            - Phone B
+
+            See [the report](https://status.acme.test/7).
+          board: 6b34e4310000ade000000001
+          boardName: Website
+          list: 6b34e4310000ade000000004
+          listName: null
+          people: [ { person: 5f0000000000000000000012, name: Eddie Editor, account: eddieeditor } ]
+          labels: [ urgent ]
+          start: null
+          due: 2027-04-14T15:00:00.000Z
+          isDone: false
+          isArchived: false
+          madeAt: 2027-03-21T11:00:01.000Z
+          changedAt: 2027-03-23T11:00:01.000Z
+          link: https://trello.com/c/sHrt000x
+          more: {}
+      then:
+        - request:
+            method: GET
+            path: /members/me/cards
+            query:
+              filter: visible
+              sort: -id
+              fields: name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl
+              members: "true"
+              member_fields: fullName,username
+              limit: "1000"
+              before: 6b9fadb10000ade000000020
+          answer: []
+        - request: { method: GET, path: /members/me/boards, query: { filter: all, fields: name } }
+          answer: [ { id: 6b34e4310000ade000000001, name: Website }, { id: 6b34e4310000ade000000006, name: Office move }, { id: 6b34e4310000ade00000000d, name: Website } ]
+  read-card:
+    - input: { card: 6b9fadb10000ade000000020 }
+      own:
+        Priority: { type: string, nullable: true }
+        Effort: { type: string, format: decimal, nullable: true }
+        Order_number: { type: string, nullable: true }
+        Promised_on: { type: string, format: date-time, nullable: true }
+        Checked_by_legal: { type: boolean, nullable: true }
+      before:
+        - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,dateLastActivity" } }
+          answer: [ { id: 6b34e4310000ade000000001, name: Website, dateLastActivity: 2027-03-25T11:00:01.000Z }, { id: 6b34e4310000ade000000006, name: Office move, dateLastActivity: 2027-03-27T11:00:01.000Z } ]
+        - request: { method: GET, path: /boards/6b34e4310000ade000000006/customFields }
+          answer:
+            - id: 6b4213310000ade00000001d
+              idModel: 6b34e4310000ade000000006
+              modelType: board
+              name: Priority
+              type: list
+              pos: 16384
+              display: { cardFront: true }
+              options:
+                - { id: 6b4213310000ade00000001e, idCustomField: 6b4213310000ade00000001d, value: { text: Now }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade00000001f, idCustomField: 6b4213310000ade00000001d, value: { text: Later }, color: none, pos: 16384 }
+        - request: { method: GET, path: /boards/6b34e4310000ade000000001/customFields }
+          answer:
+            - id: 6b4213310000ade000000015
+              idModel: 6b34e4310000ade000000001
+              modelType: board
+              name: Priority
+              type: list
+              pos: 16384
+              display: { cardFront: true }
+              options:
+                - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+            - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+      request:
+        method: GET
+        path: /cards/6b9fadb10000ade000000020
+        query:
+          fields: name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl
+          board: "true"
+          board_fields: name
+          list: "true"
+          members: "true"
+          member_fields: fullName,username
+          checklists: all
+          attachments: "true"
+          customFieldItems: "true"
+      answer:
+        id: 6b9fadb10000ade000000020
+        name: The menu is broken on phones
+        desc: |-
+          It opens **outside** of the screen.
+
+          - Phone A
+          - Phone B
+
+          See [the report](https://status.acme.test/7).
+        closed: false
+        due: 2027-04-14T15:00:00.000Z
+        dueComplete: false
+        start: null
+        idBoard: 6b34e4310000ade000000001
+        idList: 6b34e4310000ade000000004
+        idMembers: [ 5f0000000000000000000012 ]
+        labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red } ]
+        dateLastActivity: 2027-03-23T11:00:01.000Z
+        shortUrl: https://trello.com/c/sHrt000x
+        board: { id: 6b34e4310000ade000000001, name: Website }
+        list: { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768, idBoard: 6b34e4310000ade000000001 }
+        members: [ { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor } ]
+        attachments:
+          - id: 6b9fadb10000ade000000028
+            name: menu.png
+            bytes: 70
+            date: 2027-03-21T11:00:01.000Z
+            idMember: 5f0000000000000000000013
+            isUpload: true
+            mimeType: image/png
+            url: https://trello.com/1/cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028/download/menu.png
+            fileName: menu.png
+            pos: 16384
+            previews: []
+          - id: 6b9fadb10000ade000000029
+            name: The report
+            bytes: null
+            date: 2027-03-21T11:00:01.000Z
+            idMember: 5f0000000000000000000013
+            isUpload: false
+            mimeType: ""
+            url: https://status.acme.test/7
+            fileName: null
+            pos: 16384
+            previews: []
+        checklists:
+          - id: 6ba3a2310000ade000000025
+            name: Before the release
+            idCard: 6b9fadb10000ade000000020
+            idBoard: 6b34e4310000ade000000001
+            pos: 16384
+            checkItems:
+              - { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+              - id: 6ba3a2310000ade000000027
+                name: Try it on Phone B
+                state: incomplete
+                due: 2027-04-10T10:00:00.000Z
+                dueReminder: null
+                idMember: 5f0000000000000000000013
+                pos: 2
+                idChecklist: 6ba3a2310000ade000000025
+        customFieldItems:
+          - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade000000015, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: 6b4213310000ade000000018, value: null }
+          - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade000000019, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { number: "1.5" } }
+          - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade00000001a, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { text: A-100 } }
+      output:
+        card: 6b9fadb10000ade000000020
+        title: The menu is broken on phones
+        text: |-
+          It opens **outside** of the screen.
+
+          - Phone A
+          - Phone B
+
+          See [the report](https://status.acme.test/7).
+        board: 6b34e4310000ade000000001
+        boardName: Website
+        list: 6b34e4310000ade000000004
+        listName: Doing
+        people: [ { person: 5f0000000000000000000012, name: Eddie Editor, account: eddieeditor } ]
+        labels: [ urgent ]
+        start: null
+        due: 2027-04-14T15:00:00.000Z
+        isDone: false
+        isArchived: false
+        madeAt: 2027-03-21T11:00:01.000Z
+        changedAt: 2027-03-23T11:00:01.000Z
+        link: https://trello.com/c/sHrt000x
+        more: { Priority: High, Effort: "1.5", Order_number: A-100, Promised_on: null, Checked_by_legal: false }
+        checklists:
+          - checklist: 6ba3a2310000ade000000025
+            title: Before the release
+            items:
+              - { item: 6ba3a2310000ade000000026, title: Try it on Phone A, isDone: true, due: null, person: null, personName: null }
+              - { item: 6ba3a2310000ade000000027, title: Try it on Phone B, isDone: false, due: 2027-04-10T10:00:00.000Z, person: 5f0000000000000000000013, personName: Mia Member }
+        files:
+          - { file: 6b9fadb10000ade000000028, name: menu.png, bytes: 70, isLink: false, link: null, at: 2027-03-21T11:00:01.000Z }
+          - { file: 6b9fadb10000ade000000029, name: The report, bytes: null, isLink: true, link: https://status.acme.test/7, at: 2027-03-21T11:00:01.000Z }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request: { method: GET, path: /boards/6b34e4310000ade000000001, query: { fields: name, customFields: "true" } }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            customFields:
+              - id: 6b4213310000ade000000015
+                idModel: 6b34e4310000ade000000001
+                modelType: board
+                name: Priority
+                type: list
+                pos: 16384
+                display: { cardFront: true }
+                options:
+                  - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+                  - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+                  - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+              - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+  read-comments:
+    - input: { card: 6b9fadb10000ade000000020 }
+      request:
+        method: GET
+        path: /cards/6b9fadb10000ade000000020/actions
+        query: { filter: commentCard, fields: "data,date,idMemberCreator,type", memberCreator: "true", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+      answer:
+        - id: 6ba250b10000ade000000024
+          data:
+            board: { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }
+            card: { id: 6b9fadb10000ade000000020, name: The menu is broken on phones, idShort: 1, shortLink: sHrt000x }
+            list: { id: 6b34e4310000ade000000004, name: Doing }
+            text: I look at it.
+          date: 2027-03-23T11:00:01.000Z
+          idMemberCreator: 5f0000000000000000000012
+          type: commentCard
+          memberCreator: { id: 5f0000000000000000000012, avatarHash: null, fullName: Eddie Editor, initials: EE, username: eddieeditor }
+        - id: 6ba0ff310000ade000000023
+          data:
+            board: { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }
+            card: { id: 6b9fadb10000ade000000020, name: The menu is broken on phones, idShort: 1, shortLink: sHrt000x }
+            list: { id: 6b34e4310000ade000000004, name: Doing }
+            text: Since the last release, @eddieeditor.
+          date: 2027-03-22T11:00:01.000Z
+          idMemberCreator: 5f0000000000000000000013
+          type: commentCard
+          memberCreator: { id: 5f0000000000000000000013, avatarHash: null, fullName: Mia Member, initials: MM, username: miamember }
+      output:
+        - { comment: 6ba0ff310000ade000000023, by: 5f0000000000000000000013, byName: Mia Member, text: "Since the last release, @eddieeditor.", at: 2027-03-22T11:00:01.000Z }
+        - { comment: 6ba250b10000ade000000024, by: 5f0000000000000000000012, byName: Eddie Editor, text: I look at it., at: 2027-03-23T11:00:01.000Z }
+      then:
+        - request:
+            method: GET
+            path: /cards/6b9fadb10000ade000000020/actions
+            query: { filter: commentCard, fields: "data,date,idMemberCreator,type", memberCreator: "true", memberCreator_fields: "fullName,username", member: "false", limit: "1000", before: 6ba0ff310000ade000000023 }
+          answer: []
+    - title: Nobody has said anything
+      input: { card: https://trello.com/c/sHrt0017/2-prices, newestFirst: true }
+      request:
+        method: GET
+        path: /cards/sHrt0017/actions
+        query: { filter: commentCard, fields: "data,date,idMemberCreator,type", memberCreator: "true", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+      answer: []
+      output: []
+  read-file:
+    - input: { card: 6b9fadb10000ade000000020, file: 6b9fadb10000ade000000028 }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028 }
+      answer:
+        id: 6b9fadb10000ade000000028
+        name: menu.png
+        bytes: 70
+        date: 2027-03-21T11:00:01.000Z
+        idMember: 5f0000000000000000000013
+        isUpload: true
+        mimeType: image/png
+        url: https://trello.com/1/cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028/download/menu.png
+        fileName: menu.png
+        pos: 16384
+        previews: []
+      output: { file: 6b9fadb10000ade000000028, name: menu.png, content: menu.png }
+      kept:
+        menu.png:
+          type: image/png
+          text: "�PNG\r
+
+            \x1a
+
+            \0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\b\x06\0\0\0\x1f\x15ĉ\0\0\0\rIDATx�cd��P\x0f\0\x03�\x01�Z4}k\0\0\0\0IEND�B`�"
+      then:
+        - request: { method: GET, path: /cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028/download/menu.png }
+          status: 302
+          headers: { location: https://trello-attachments.s3.amazonaws.com/6b9fadb10000ade000000028/menu.png?until=1806404461000&X-Amz-Signature=0f2d0ea9f2c3695d192ba4f7ce769fe74c7cb32631375bb3ad110ee947d1fe3d }
+          takes: [ 302 ]
+        - request: { method: GET, path: /6b9fadb10000ade000000028/menu.png, query: { until: "1806404461000", X-Amz-Signature: 0f2d0ea9f2c3695d192ba4f7ce769fe74c7cb32631375bb3ad110ee947d1fe3d } }
+          headers: { content-type: image/png }
+          answer: "�PNG\r
+
+            \x1a
+
+            \0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\b\x06\0\0\0\x1f\x15ĉ\0\0\0\rIDATx�cd��P\x0f\0\x03�\x01�Z4}k\0\0\0\0IEND�B`�"
+  find-boards:
+    - input: {}
+      request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,desc,closed,shortUrl" } }
+      answer:
+        - { id: 6b34e4310000ade000000001, name: Website, desc: The new site., closed: false, shortUrl: https://trello.com/b/sHrt0002 }
+        - { id: 6b34e4310000ade000000006, name: Office move, desc: "", closed: false, shortUrl: https://trello.com/b/sHrt0007 }
+      output:
+        - { board: 6b34e4310000ade000000001, name: Website, about: The new site., isArchived: false, link: https://trello.com/b/sHrt0002 }
+        - { board: 6b34e4310000ade000000006, name: Office move, about: null, isArchived: false, link: https://trello.com/b/sHrt0007 }
+    - title: None is called so
+      input: { words: zebra }
+      request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,desc,closed,shortUrl" } }
+      answer:
+        - { id: 6b34e4310000ade000000001, name: Website, desc: The new site., closed: false, shortUrl: https://trello.com/b/sHrt0002 }
+        - { id: 6b34e4310000ade000000006, name: Office move, desc: "", closed: false, shortUrl: https://trello.com/b/sHrt0007 }
+      output: []
+  read-board:
+    - input: { board: Website }
+      request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+      answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+      output:
+        board: 6b34e4310000ade000000001
+        name: Website
+        about: The new site.
+        isArchived: false
+        link: https://trello.com/b/sHrt0002
+        lists: [ { list: 6b34e4310000ade000000003, name: To do }, { list: 6b34e4310000ade000000004, name: Doing }, { list: 6b34e4310000ade000000005, name: Done } ]
+        labels:
+          - { label: 6b4213310000ade000000010, name: urgent, color: red }
+          - { label: 6b4213310000ade000000011, name: internal, color: sky }
+          - { label: 6b4213310000ade000000012, name: "customer: Kunde GmbH", color: green }
+          - { label: 6b4213310000ade000000013, name: orange, color: orange }
+        people:
+          - { person: 5f0000000000000000000010, name: Olivia Owner, account: oliviaowner }
+          - { person: 5f0000000000000000000011, name: Adam Admin, account: adamadmin }
+          - { person: 5f0000000000000000000012, name: Eddie Editor, account: eddieeditor }
+          - { person: 5f0000000000000000000013, name: Mia Member, account: miamember }
+          - { person: 5f0000000000000000000014, name: Victor Viewer, account: victorviewer }
+        fields:
+          - { field: Priority, name: Priority, choices: [ Low, Medium, High ] }
+          - { field: Effort, name: Effort, choices: [] }
+          - { field: Order_number, name: Order number, choices: [] }
+          - { field: Promised_on, name: Promised on, choices: [] }
+          - { field: Checked_by_legal, name: Checked by legal, choices: [] }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: "name,desc,closed,shortUrl", lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username", customFields: "true" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            desc: The new site.
+            closed: false
+            shortUrl: https://trello.com/b/sHrt0002
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+            customFields:
+              - id: 6b4213310000ade000000015
+                idModel: 6b34e4310000ade000000001
+                modelType: board
+                name: Priority
+                type: list
+                pos: 16384
+                display: { cardFront: true }
+                options:
+                  - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+                  - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+                  - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+              - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+  make-card:
+    - input:
+        board: Website
+        list: Doing
+        title: Set up the printers
+        text: |-
+          # New printers
+
+          The new printers are **here**.
+
+          - Laser 300
+          - Ink 20
+
+          Ask [Mia](mention:miamember), or see `the plan`.
+        people: [ Mia Member, me ]
+        labels: [ urgent ]
+        start: 2027-04-28T08:00:00Z
+        due: 2027-05-01T08:00:00Z
+        position: top
+      request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+      answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+      output: { card: 6bab8b310000ade000000039, link: https://trello.com/c/sHrt001m }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001/actions
+            query: { filter: createCard, since: 2027-03-30T09:59:00.123Z, fields: "data,date,idMemberCreator,type", memberCreator: "false", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+          answer: []
+        - request:
+            method: POST
+            path: /cards
+            body:
+              idList: 6b34e4310000ade000000004
+              name: Set up the printers
+              desc: |-
+                # New printers
+
+                The new printers are **here**.
+
+                - Laser 300
+                - Ink 20
+
+                Ask @miamember, or see `the plan`.
+              due: 2027-05-01T08:00:00.000Z
+              start: 2027-04-28T08:00:00.000Z
+              idMembers: 5f0000000000000000000013,5f0000000000000000000012
+              idLabels: 6b4213310000ade000000010
+              pos: top
+          answer:
+            id: 6bab8b310000ade000000039
+            closed: false
+            dateLastActivity: 2027-03-30T11:00:01.000Z
+            desc: |-
+              # New printers
+
+              The new printers are **here**.
+
+              - Laser 300
+              - Ink 20
+
+              Ask @miamember, or see `the plan`.
+            due: 2027-05-01T08:00:00.000Z
+            dueComplete: false
+            idBoard: 6b34e4310000ade000000001
+            idChecklists: []
+            idLabels: [ 6b4213310000ade000000010 ]
+            idList: 6b34e4310000ade000000004
+            idMembers: [ 5f0000000000000000000013, 5f0000000000000000000012 ]
+            idShort: 5
+            labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red } ]
+            name: Set up the printers
+            pos: 8192
+            shortLink: sHrt001m
+            shortUrl: https://trello.com/c/sHrt001m
+            start: 2027-04-28T08:00:00.000Z
+            url: https://trello.com/c/sHrt001m/5-set-up-the-printers
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+        answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34e4310000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+                - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+                - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000001/actions
+              query: { filter: createCard, since: 2027-03-30T09:59:00.123Z, fields: "data,date,idMemberCreator,type", memberCreator: "false", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+            answer:
+              - id: 6bab8b310000ade00000003b
+                data:
+                  board: { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }
+                  card: { id: 6bab8b310000ade000000039, name: Set up the printers, idShort: 5, shortLink: sHrt001m }
+                  list: { id: 6b34e4310000ade000000004, name: Doing }
+                date: 2027-03-30T11:00:01.000Z
+                idMemberCreator: 5f0000000000000000000012
+                type: createCard
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000001/actions
+              query:
+                filter: createCard
+                since: 2027-03-30T09:59:00.123Z
+                fields: data,date,idMemberCreator,type
+                memberCreator: "false"
+                memberCreator_fields: fullName,username
+                member: "false"
+                limit: "1000"
+                before: 6bab8b310000ade00000003b
+            answer: []
+          - request: { method: GET, path: /cards/6bab8b310000ade000000039, query: { fields: "desc,shortUrl" } }
+            answer:
+              {
+                id: 6bab8b310000ade000000039,
+                desc: "# New printers
+
+
+                  The new printers are **here**.
+
+
+                  - Laser 300
+
+                  - Ink 20
+
+
+                  Ask @miamember, or see `the plan`.",
+                shortUrl: https://trello.com/c/sHrt001m
+              }
+        output: { card: 6bab8b310000ade000000039, link: https://trello.com/c/sHrt001m }
+    - title: Only a title, and not for the first time
+      input: { board: Office move, list: Before, title: Order boxes again }
+      request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+      answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+      output: { card: 6bab8b310000ade000000039, link: https://trello.com/c/sHrt001m }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000006
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000006
+            name: Office move
+            lists: [ { id: 6b34e4310000ade000000008, name: Before, closed: false, pos: 16384 }, { id: 6b34e4310000ade000000009, name: After, closed: false, pos: 32768 } ]
+            labels: [ { id: 6b4213310000ade000000014, idBoard: 6b34e4310000ade000000006, name: urgent, color: red } ]
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000006/actions
+            query: { filter: createCard, since: 2027-03-30T09:59:00.123Z, fields: "data,date,idMemberCreator,type", memberCreator: "false", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+          answer: []
+        - request: { method: POST, path: /cards, body: { idList: 6b34e4310000ade000000008, name: Order boxes again, desc: "", pos: bottom } }
+          answer:
+            id: 6bab8b310000ade000000039
+            closed: false
+            dateLastActivity: 2027-03-30T11:00:01.000Z
+            desc: ""
+            due: null
+            dueComplete: false
+            idBoard: 6b34e4310000ade000000006
+            idChecklists: []
+            idLabels: []
+            idList: 6b34e4310000ade000000008
+            idMembers: []
+            idShort: 2
+            labels: []
+            name: Order boxes again
+            pos: 32768
+            shortLink: sHrt001m
+            shortUrl: https://trello.com/c/sHrt001m
+            start: null
+            url: https://trello.com/c/sHrt001m/2-order-boxes-again
+      known: { before: [ 5abbe4b7ddc1b351ef961414 ] }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+        answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000006
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34e4310000ade000000006
+              name: Office move
+              lists: [ { id: 6b34e4310000ade000000008, name: Before, closed: false, pos: 16384 }, { id: 6b34e4310000ade000000009, name: After, closed: false, pos: 32768 } ]
+              labels: [ { id: 6b4213310000ade000000014, idBoard: 6b34e4310000ade000000006, name: urgent, color: red } ]
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000006/actions
+              query: { filter: createCard, since: 2027-03-30T09:59:00.123Z, fields: "data,date,idMemberCreator,type", memberCreator: "false", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+            answer:
+              - id: 6bab8b310000ade00000003b
+                data:
+                  board: { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 }
+                  card: { id: 6bab8b310000ade000000039, name: Order boxes again, idShort: 2, shortLink: sHrt001m }
+                  list: { id: 6b34e4310000ade000000008, name: Before }
+                date: 2027-03-30T11:00:01.000Z
+                idMemberCreator: 5f0000000000000000000012
+                type: createCard
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000006/actions
+              query:
+                filter: createCard
+                since: 2027-03-30T09:59:00.123Z
+                fields: data,date,idMemberCreator,type
+                memberCreator: "false"
+                memberCreator_fields: fullName,username
+                member: "false"
+                limit: "1000"
+                before: 6bab8b310000ade00000003b
+            answer: []
+          - { request: { method: GET, path: /cards/6bab8b310000ade000000039, query: { fields: "desc,shortUrl" } }, answer: { id: 6bab8b310000ade000000039, desc: "", shortUrl: https://trello.com/c/sHrt001m } }
+        output: { card: 6bab8b310000ade000000039, link: https://trello.com/c/sHrt001m }
+  change-card:
+    - input: { card: 6b9fadb10000ade000000020, addText: Adam has called., isDone: true, addLabels: [ internal ], removePeople: [ me ] }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "dateLastActivity,desc,idBoard,idMembers,labels" } }
+      answer:
+        id: 6b9fadb10000ade000000020
+        dateLastActivity: 2027-03-23T11:00:01.000Z
+        desc: |-
+          It opens **outside** of the screen.
+
+          - Phone A
+          - Phone B
+
+          See [the report](https://status.acme.test/7).
+        idBoard: 6b34e4310000ade000000001
+        idMembers: [ 5f0000000000000000000012 ]
+        labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red } ]
+      output: { card: 6b9fadb10000ade000000020 }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request:
+            method: PUT
+            path: /cards/6b9fadb10000ade000000020
+            body:
+              desc: |-
+                It opens **outside** of the screen.
+
+                - Phone A
+                - Phone B
+
+                See [the report](https://status.acme.test/7).
+
+                Adam has called.
+              dueComplete: true
+              idMembers: ""
+              idLabels: 6b4213310000ade000000010,6b4213310000ade000000011
+          answer:
+            id: 6b9fadb10000ade000000020
+            closed: false
+            dateLastActivity: 2027-03-30T11:00:01.000Z
+            desc: |-
+              It opens **outside** of the screen.
+
+              - Phone A
+              - Phone B
+
+              See [the report](https://status.acme.test/7).
+
+              Adam has called.
+            due: 2027-04-14T15:00:00.000Z
+            dueComplete: true
+            idBoard: 6b34e4310000ade000000001
+            idChecklists: [ 6ba3a2310000ade000000025 ]
+            idLabels: [ 6b4213310000ade000000010, 6b4213310000ade000000011 ]
+            idList: 6b34e4310000ade000000004
+            idMembers: []
+            idShort: 1
+            labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }, { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky } ]
+            name: The menu is broken on phones
+            pos: 16384
+            shortLink: sHrt000x
+            shortUrl: https://trello.com/c/sHrt000x
+            start: null
+            url: https://trello.com/c/sHrt000x/1-the-menu-is-broken-on-phones
+      written: { changedAt: 2027-03-23T11:00:01.000Z }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl" } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          name: The menu is broken on phones
+          desc: |-
+            It opens **outside** of the screen.
+
+            - Phone A
+            - Phone B
+
+            See [the report](https://status.acme.test/7).
+
+            Adam has called.
+          closed: false
+          due: 2027-04-14T15:00:00.000Z
+          dueComplete: true
+          start: null
+          idBoard: 6b34e4310000ade000000001
+          idList: 6b34e4310000ade000000004
+          idMembers: []
+          labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }, { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky } ]
+          dateLastActivity: 2027-03-30T11:00:01.000Z
+          shortUrl: https://trello.com/c/sHrt000x
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34e4310000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+                - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+                - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        output: { card: 6b9fadb10000ade000000020 }
+      version: 2027-03-23T11:00:01.000Z
+    - title: The whole text, dates are taken away, and not for the first time
+      input:
+        card: 6b9fadb10000ade000000020
+        title: It fails
+        text: |-
+          # New printers
+
+          The new printers are **here**.
+
+          - Laser 300
+          - Ink 20
+
+          Ask [Mia](mention:miamember), or see `the plan`.
+        due: null
+        labels: []
+        people: [ mia member ]
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "dateLastActivity,desc,idBoard,idMembers,labels" } }
+      answer:
+        id: 6b9fadb10000ade000000020
+        dateLastActivity: 2027-03-23T11:00:01.000Z
+        desc: |-
+          It opens **outside** of the screen.
+
+          - Phone A
+          - Phone B
+
+          See [the report](https://status.acme.test/7).
+        idBoard: 6b34e4310000ade000000001
+        idMembers: [ 5f0000000000000000000012 ]
+        labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red } ]
+      output: { card: 6b9fadb10000ade000000020 }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request:
+            method: PUT
+            path: /cards/6b9fadb10000ade000000020
+            body:
+              {
+                name: It fails,
+                desc: "# New printers
+
+
+                  The new printers are **here**.
+
+
+                  - Laser 300
+
+                  - Ink 20
+
+
+                  Ask @miamember, or see `the plan`.",
+                due: null,
+                idMembers: 5f0000000000000000000013,
+                idLabels: ""
+              }
+          answer:
+            id: 6b9fadb10000ade000000020
+            closed: false
+            dateLastActivity: 2027-03-30T11:00:01.000Z
+            desc: |-
+              # New printers
+
+              The new printers are **here**.
+
+              - Laser 300
+              - Ink 20
+
+              Ask @miamember, or see `the plan`.
+            due: null
+            dueComplete: false
+            idBoard: 6b34e4310000ade000000001
+            idChecklists: [ 6ba3a2310000ade000000025 ]
+            idLabels: []
+            idList: 6b34e4310000ade000000004
+            idMembers: [ 5f0000000000000000000013 ]
+            idShort: 1
+            labels: []
+            name: It fails
+            pos: 16384
+            shortLink: sHrt000x
+            shortUrl: https://trello.com/c/sHrt000x
+            start: null
+            url: https://trello.com/c/sHrt000x/1-it-fails
+      known: { changedAt: 2027-03-01T08:00:00.000Z }
+      written: { changedAt: 2027-03-23T11:00:01.000Z }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl" } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          name: It fails
+          desc: |-
+            # New printers
+
+            The new printers are **here**.
+
+            - Laser 300
+            - Ink 20
+
+            Ask @miamember, or see `the plan`.
+          closed: false
+          due: null
+          dueComplete: false
+          start: null
+          idBoard: 6b34e4310000ade000000001
+          idList: 6b34e4310000ade000000004
+          idMembers: [ 5f0000000000000000000013 ]
+          labels: []
+          dateLastActivity: 2027-03-30T11:00:01.000Z
+          shortUrl: https://trello.com/c/sHrt000x
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34e4310000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+                - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+                - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        output: { card: 6b9fadb10000ade000000020 }
+      version: null
+  move-card:
+    - input: { card: 6b9fadb10000ade000000020, list: Done }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "dateLastActivity,idBoard,idList" } }
+      answer: { id: 6b9fadb10000ade000000020, dateLastActivity: 2027-03-23T11:00:01.000Z, idBoard: 6b34e4310000ade000000001, idList: 6b34e4310000ade000000004 }
+      output: { card: 6b9fadb10000ade000000020, boardBefore: 6b34e4310000ade000000001, listBefore: 6b34e4310000ade000000004 }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request: { method: PUT, path: /cards/6b9fadb10000ade000000020, body: { idList: 6b34e4310000ade000000005 } }
+          answer:
+            id: 6b9fadb10000ade000000020
+            closed: false
+            dateLastActivity: 2027-03-30T11:00:01.000Z
+            desc: |-
+              It opens **outside** of the screen.
+
+              - Phone A
+              - Phone B
+
+              See [the report](https://status.acme.test/7).
+            due: 2027-04-14T15:00:00.000Z
+            dueComplete: false
+            idBoard: 6b34e4310000ade000000001
+            idChecklists: [ 6ba3a2310000ade000000025 ]
+            idLabels: [ 6b4213310000ade000000010 ]
+            idList: 6b34e4310000ade000000005
+            idMembers: [ 5f0000000000000000000012 ]
+            idShort: 1
+            labels: [ { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red } ]
+            name: The menu is broken on phones
+            pos: 32768
+            shortLink: sHrt000x
+            shortUrl: https://trello.com/c/sHrt000x
+            start: null
+            url: https://trello.com/c/sHrt000x/1-the-menu-is-broken-on-phones
+      known: { was: { card: 6b9fadb10000ade000000020, boardBefore: 6b34e4310000ade000000001, listBefore: 6b34e4310000ade000000004 } }
+      written: { was: { card: 6b9fadb10000ade000000020, boardBefore: 6b34e4310000ade000000001, listBefore: 6b34e4310000ade000000004 } }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "idBoard,idList" } }
+        answer: { id: 6b9fadb10000ade000000020, idBoard: 6b34e4310000ade000000001, idList: 6b34e4310000ade000000005 }
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34e4310000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+                - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+                - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        output: { card: 6b9fadb10000ade000000020, boardBefore: 6b34e4310000ade000000001, listBefore: 6b34e4310000ade000000004 }
+      version: 2027-03-23T11:00:01.000Z
+    - title: To another board
+      input: { card: 6b9fadb10000ade000000020, board: Office move, list: Before, position: top }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "dateLastActivity,idBoard,idList" } }
+      answer: { id: 6b9fadb10000ade000000020, dateLastActivity: 2027-03-23T11:00:01.000Z, idBoard: 6b34e4310000ade000000001, idList: 6b34e4310000ade000000004 }
+      output: { card: 6b9fadb10000ade000000020, boardBefore: 6b34e4310000ade000000001, listBefore: 6b34e4310000ade000000004 }
+      then:
+        - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+          answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000006
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000006
+            name: Office move
+            lists: [ { id: 6b34e4310000ade000000008, name: Before, closed: false, pos: 16384 }, { id: 6b34e4310000ade000000009, name: After, closed: false, pos: 32768 } ]
+            labels: [ { id: 6b4213310000ade000000014, idBoard: 6b34e4310000ade000000006, name: urgent, color: red } ]
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request: { method: PUT, path: /cards/6b9fadb10000ade000000020, body: { idBoard: 6b34e4310000ade000000006, idList: 6b34e4310000ade000000008, pos: top } }
+          answer:
+            id: 6b9fadb10000ade000000020
+            closed: false
+            dateLastActivity: 2027-03-30T11:00:01.000Z
+            desc: |-
+              It opens **outside** of the screen.
+
+              - Phone A
+              - Phone B
+
+              See [the report](https://status.acme.test/7).
+            due: 2027-04-14T15:00:00.000Z
+            dueComplete: false
+            idBoard: 6b34e4310000ade000000006
+            idChecklists: [ 6ba3a2310000ade000000025 ]
+            idLabels: []
+            idList: 6b34e4310000ade000000008
+            idMembers: [ 5f0000000000000000000012 ]
+            idShort: 1
+            labels: []
+            name: The menu is broken on phones
+            pos: 8192
+            shortLink: sHrt000x
+            shortUrl: https://trello.com/c/sHrt000x
+            start: null
+            url: https://trello.com/c/sHrt000x/1-the-menu-is-broken-on-phones
+      known: { was: { card: 6b9fadb10000ade000000020, boardBefore: 6b34e4310000ade000000001, listBefore: 6b34e4310000ade000000004 } }
+      written: { was: { card: 6b9fadb10000ade000000020, boardBefore: 6b34e4310000ade000000001, listBefore: 6b34e4310000ade000000004 } }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "idBoard,idList" } }
+        answer: { id: 6b9fadb10000ade000000020, idBoard: 6b34e4310000ade000000006, idList: 6b34e4310000ade000000008 }
+        then:
+          - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+            answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000006
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34e4310000ade000000006
+              name: Office move
+              lists: [ { id: 6b34e4310000ade000000008, name: Before, closed: false, pos: 16384 }, { id: 6b34e4310000ade000000009, name: After, closed: false, pos: 32768 } ]
+              labels: [ { id: 6b4213310000ade000000014, idBoard: 6b34e4310000ade000000006, name: urgent, color: red } ]
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        output: { card: 6b9fadb10000ade000000020, boardBefore: 6b34e4310000ade000000001, listBefore: 6b34e4310000ade000000004 }
+      version: null
+  fill-in-fields:
+    - input: { card: 6b9fadb10000ade000000020, more: { Priority: Low, Effort: "2.5", Order_number: null, Promised_on: 2027-05-01T08:00:00Z, Checked_by_legal: true } }
+      own:
+        Priority: { type: string, nullable: true }
+        Effort: { type: string, format: decimal, nullable: true }
+        Order_number: { type: string, nullable: true }
+        Promised_on: { type: string, format: date-time, nullable: true }
+        Checked_by_legal: { type: boolean, nullable: true }
+      before:
+        - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,dateLastActivity" } }
+          answer: [ { id: 6b34e4310000ade000000001, name: Website, dateLastActivity: 2027-03-25T11:00:01.000Z }, { id: 6b34e4310000ade000000006, name: Office move, dateLastActivity: 2027-03-27T11:00:01.000Z } ]
+        - request: { method: GET, path: /boards/6b34e4310000ade000000006/customFields }
+          answer:
+            - id: 6b4213310000ade00000001d
+              idModel: 6b34e4310000ade000000006
+              modelType: board
+              name: Priority
+              type: list
+              pos: 16384
+              display: { cardFront: true }
+              options:
+                - { id: 6b4213310000ade00000001e, idCustomField: 6b4213310000ade00000001d, value: { text: Now }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade00000001f, idCustomField: 6b4213310000ade00000001d, value: { text: Later }, color: none, pos: 16384 }
+        - request: { method: GET, path: /boards/6b34e4310000ade000000001/customFields }
+          answer:
+            - id: 6b4213310000ade000000015
+              idModel: 6b34e4310000ade000000001
+              modelType: board
+              name: Priority
+              type: list
+              pos: 16384
+              display: { cardFront: true }
+              options:
+                - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+            - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+            - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: "dateLastActivity,idBoard" } }
+      answer: { id: 6b9fadb10000ade000000020, dateLastActivity: 2027-03-23T11:00:01.000Z, idBoard: 6b34e4310000ade000000001 }
+      output: { card: 6b9fadb10000ade000000020 }
+      then:
+        - request: { method: GET, path: /boards/6b34e4310000ade000000001, query: { fields: name, customFields: "true" } }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            customFields:
+              - id: 6b4213310000ade000000015
+                idModel: 6b34e4310000ade000000001
+                modelType: board
+                name: Priority
+                type: list
+                pos: 16384
+                display: { cardFront: true }
+                options:
+                  - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+                  - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+                  - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+              - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+              - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+        - request:
+            method: PUT
+            path: /cards/6b9fadb10000ade000000020/customFields
+            body:
+              customFieldItems:
+                - { idCustomField: 6b4213310000ade000000015, idValue: 6b4213310000ade000000016 }
+                - { idCustomField: 6b4213310000ade000000019, value: { number: "2.5" } }
+                - { idCustomField: 6b4213310000ade00000001a, value: "", idValue: "" }
+                - { idCustomField: 6b4213310000ade00000001b, value: { date: 2027-05-01T08:00:00.000Z } }
+                - { idCustomField: 6b4213310000ade00000001c, value: { checked: "true" } }
+          answer:
+            - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade000000015, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: 6b4213310000ade000000016, value: null }
+            - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade000000019, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { number: "2.5" } }
+            - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade00000001b, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { date: 2027-05-01T08:00:00.000Z } }
+            - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade00000001c, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { checked: "true" } }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, customFieldItems: "true" } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          idBoard: 6b34e4310000ade000000001
+          customFieldItems:
+            - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade000000015, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: 6b4213310000ade000000016, value: null }
+            - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade000000019, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { number: "2.5" } }
+            - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade00000001b, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { date: 2027-05-01T08:00:00.000Z } }
+            - { id: 6b4213310000ade000000020, idCustomField: 6b4213310000ade00000001c, idModel: 6b9fadb10000ade000000020, modelType: card, idValue: null, value: { checked: "true" } }
+        then:
+          - request: { method: GET, path: /boards/6b34e4310000ade000000001, query: { fields: name, customFields: "true" } }
+            answer:
+              id: 6b34e4310000ade000000001
+              name: Website
+              customFields:
+                - id: 6b4213310000ade000000015
+                  idModel: 6b34e4310000ade000000001
+                  modelType: board
+                  name: Priority
+                  type: list
+                  pos: 16384
+                  display: { cardFront: true }
+                  options:
+                    - { id: 6b4213310000ade000000016, idCustomField: 6b4213310000ade000000015, value: { text: Low }, color: none, pos: 16384 }
+                    - { id: 6b4213310000ade000000017, idCustomField: 6b4213310000ade000000015, value: { text: Medium }, color: none, pos: 16384 }
+                    - { id: 6b4213310000ade000000018, idCustomField: 6b4213310000ade000000015, value: { text: High }, color: none, pos: 16384 }
+                - { id: 6b4213310000ade000000019, idModel: 6b34e4310000ade000000001, modelType: board, name: Effort, type: number, pos: 16384, display: { cardFront: true } }
+                - { id: 6b4213310000ade00000001a, idModel: 6b34e4310000ade000000001, modelType: board, name: Order number, type: text, pos: 16384, display: { cardFront: true } }
+                - { id: 6b4213310000ade00000001b, idModel: 6b34e4310000ade000000001, modelType: board, name: Promised on, type: date, pos: 16384, display: { cardFront: true } }
+                - { id: 6b4213310000ade00000001c, idModel: 6b34e4310000ade000000001, modelType: board, name: Checked by legal, type: checkbox, pos: 16384, display: { cardFront: true } }
+        output: { card: 6b9fadb10000ade000000020 }
+      version: 2027-03-23T11:00:01.000Z
+  delete-card:
+    - input: { card: 6ba4f3b10000ade00000002a }
+      request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: "dateLastActivity,name" } }
+      answer: { id: 6ba4f3b10000ade00000002a, dateLastActivity: 2027-03-25T11:00:01.000Z, name: Write the page about prices }
+      output: {}
+      then: [ { request: { method: DELETE, path: /cards/6ba4f3b10000ade00000002a }, answer: { limits: {} } } ]
+      look: { request: { method: GET, path: /cards/6ba4f3b10000ade00000002a }, status: 404, answer: The requested resource was not found., output: {} }
+      version: 2027-03-25T11:00:01.000Z
+  write-comment:
+    - input: { card: 6ba4f3b10000ade00000002a, text: "It is **ready**, [Mia](mention:miamember)." }
+      request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: idBoard } }
+      answer: { id: 6ba4f3b10000ade00000002a, idBoard: 6b34e4310000ade000000001 }
+      output: { card: 6ba4f3b10000ade00000002a, comment: 6bab8b310000ade000000039 }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request:
+            method: GET
+            path: /cards/6ba4f3b10000ade00000002a/actions
+            query: { filter: commentCard, since: 2027-03-30T09:59:00.123Z, fields: "data,date,idMemberCreator,type", memberCreator: "false", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+          answer: []
+        - request: { method: POST, path: /cards/6ba4f3b10000ade00000002a/actions/comments, body: { text: "It is **ready**, @miamember." } }
+          answer:
+            id: 6bab8b310000ade000000039
+            data:
+              board: { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }
+              card: { id: 6ba4f3b10000ade00000002a, name: Write the page about prices, idShort: 2, shortLink: sHrt0017 }
+              list: { id: 6b34e4310000ade000000003, name: To do }
+              text: It is **ready**, @miamember.
+            date: 2027-03-30T11:00:01.000Z
+            idMemberCreator: 5f0000000000000000000012
+            type: commentCard
+            appCreator: null
+            memberCreator: { id: 5f0000000000000000000012, avatarHash: null, fullName: Eddie Editor, initials: EE, username: eddieeditor }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: idBoard } }
+        answer: { id: 6ba4f3b10000ade00000002a, idBoard: 6b34e4310000ade000000001 }
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34e4310000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34e4310000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+                - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+                - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+          - request:
+              method: GET
+              path: /cards/6ba4f3b10000ade00000002a/actions
+              query: { filter: commentCard, since: 2027-03-30T09:59:00.123Z, fields: "data,date,idMemberCreator,type", memberCreator: "false", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+            answer:
+              - id: 6bab8b310000ade000000039
+                data:
+                  board: { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }
+                  card: { id: 6ba4f3b10000ade00000002a, name: Write the page about prices, idShort: 2, shortLink: sHrt0017 }
+                  list: { id: 6b34e4310000ade000000003, name: To do }
+                  text: It is **ready**, @miamember.
+                date: 2027-03-30T11:00:01.000Z
+                idMemberCreator: 5f0000000000000000000012
+                type: commentCard
+          - request:
+              method: GET
+              path: /cards/6ba4f3b10000ade00000002a/actions
+              query:
+                filter: commentCard
+                since: 2027-03-30T09:59:00.123Z
+                fields: data,date,idMemberCreator,type
+                memberCreator: "false"
+                memberCreator_fields: fullName,username
+                member: "false"
+                limit: "1000"
+                before: 6bab8b310000ade000000039
+            answer: []
+        output: { card: 6ba4f3b10000ade00000002a, comment: 6bab8b310000ade000000039 }
+    - title: To everybody on the card, and not for the first time
+      input: { card: 6b9fadb10000ade000000020, text: "Done, [all](mention:card)." }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard } }
+      answer: { id: 6b9fadb10000ade000000020, idBoard: 6b34e4310000ade000000001 }
+      output: { card: 6b9fadb10000ade000000020, comment: 6bab8b310000ade000000039 }
+      then:
+        - request:
+            method: GET
+            path: /cards/6b9fadb10000ade000000020/actions
+            query: { filter: commentCard, since: 2027-03-30T09:59:00.123Z, fields: "data,date,idMemberCreator,type", memberCreator: "false", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+          answer: []
+        - request: { method: POST, path: /cards/6b9fadb10000ade000000020/actions/comments, body: { text: "Done, @card." } }
+          answer:
+            id: 6bab8b310000ade000000039
+            data:
+              board: { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }
+              card: { id: 6b9fadb10000ade000000020, name: The menu is broken on phones, idShort: 1, shortLink: sHrt000x }
+              list: { id: 6b34e4310000ade000000004, name: Doing }
+              text: Done, @card.
+            date: 2027-03-30T11:00:01.000Z
+            idMemberCreator: 5f0000000000000000000012
+            type: commentCard
+            appCreator: null
+            memberCreator: { id: 5f0000000000000000000012, avatarHash: null, fullName: Eddie Editor, initials: EE, username: eddieeditor }
+      known: { before: [ 5abbe4b7ddc1b351ef961414 ] }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard } }
+        answer: { id: 6b9fadb10000ade000000020, idBoard: 6b34e4310000ade000000001 }
+        then:
+          - request:
+              method: GET
+              path: /cards/6b9fadb10000ade000000020/actions
+              query: { filter: commentCard, since: 2027-03-30T09:59:00.123Z, fields: "data,date,idMemberCreator,type", memberCreator: "false", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+            answer:
+              - id: 6bab8b310000ade000000039
+                data:
+                  board: { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }
+                  card: { id: 6b9fadb10000ade000000020, name: The menu is broken on phones, idShort: 1, shortLink: sHrt000x }
+                  list: { id: 6b34e4310000ade000000004, name: Doing }
+                  text: Done, @card.
+                date: 2027-03-30T11:00:01.000Z
+                idMemberCreator: 5f0000000000000000000012
+                type: commentCard
+          - request:
+              method: GET
+              path: /cards/6b9fadb10000ade000000020/actions
+              query:
+                filter: commentCard
+                since: 2027-03-30T09:59:00.123Z
+                fields: data,date,idMemberCreator,type
+                memberCreator: "false"
+                memberCreator_fields: fullName,username
+                member: "false"
+                limit: "1000"
+                before: 6bab8b310000ade000000039
+            answer: []
+        output: { card: 6b9fadb10000ade000000020, comment: 6bab8b310000ade000000039 }
+  delete-comment:
+    - input: { comment: 6bab8b310000ade000000039 }
+      request: { method: DELETE, path: /actions/6bab8b310000ade000000039 }
+      answer: { _value: null }
+      output: {}
+      look: { request: { method: GET, path: /actions/6bab8b310000ade000000039 }, status: 404, answer: The requested resource was not found., output: {} }
+  add-checklist:
+    - input: { card: 6ba4f3b10000ade00000002a, title: Before we publish }
+      request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: idBoard, checklists: all } }
+      answer: { id: 6ba4f3b10000ade00000002a, idBoard: 6b34e4310000ade000000001, checklists: [] }
+      output: { card: 6ba4f3b10000ade00000002a, checklist: 6bab8b310000ade000000039 }
+      then:
+        - request: { method: POST, path: /cards/6ba4f3b10000ade00000002a/checklists, body: { name: Before we publish } }
+          answer: { id: 6bab8b310000ade000000039, name: Before we publish, idCard: 6ba4f3b10000ade00000002a, idBoard: 6b34e4310000ade000000001, pos: 16384, checkItems: [] }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: idBoard, checklists: all } }
+        answer:
+          id: 6ba4f3b10000ade00000002a
+          idBoard: 6b34e4310000ade000000001
+          checklists: [ { id: 6bab8b310000ade000000039, name: Before we publish, idCard: 6ba4f3b10000ade00000002a, idBoard: 6b34e4310000ade000000001, pos: 16384, checkItems: [] } ]
+        output: { card: 6ba4f3b10000ade00000002a, checklist: 6bab8b310000ade000000039 }
+    - title: Not for the first time
+      input: { card: 6ba796b10000ade000000033, title: Steps }
+      request: { method: GET, path: /cards/6ba796b10000ade000000033, query: { fields: idBoard, checklists: all } }
+      answer: { id: 6ba796b10000ade000000033, idBoard: 6b34e4310000ade000000006, checklists: [] }
+      output: { card: 6ba796b10000ade000000033, checklist: 6bab8b310000ade000000039 }
+      then:
+        - request: { method: POST, path: /cards/6ba796b10000ade000000033/checklists, body: { name: Steps } }
+          answer: { id: 6bab8b310000ade000000039, name: Steps, idCard: 6ba796b10000ade000000033, idBoard: 6b34e4310000ade000000006, pos: 16384, checkItems: [] }
+      known: { before: [ 5abbe4b7ddc1b351ef961414 ] }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /cards/6ba796b10000ade000000033, query: { fields: idBoard, checklists: all } }
+        answer:
+          id: 6ba796b10000ade000000033
+          idBoard: 6b34e4310000ade000000006
+          checklists: [ { id: 6bab8b310000ade000000039, name: Steps, idCard: 6ba796b10000ade000000033, idBoard: 6b34e4310000ade000000006, pos: 16384, checkItems: [] } ]
+        output: { card: 6ba796b10000ade000000033, checklist: 6bab8b310000ade000000039 }
+  remove-checklist:
+    - input: { card: 6b9fadb10000ade000000020, checklist: 6ba3a2310000ade000000025 }
+      request: { method: DELETE, path: /checklists/6ba3a2310000ade000000025 }
+      answer: { limits: {} }
+      output: {}
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+        answer: { id: 6b9fadb10000ade000000020, idBoard: 6b34e4310000ade000000001, checklists: [] }
+        output: {}
+  add-checklist-item:
+    - input: { card: 6b9fadb10000ade000000020, title: Tell the customers, due: 2027-05-01T08:00:00Z, person: me }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+      answer:
+        id: 6b9fadb10000ade000000020
+        idBoard: 6b34e4310000ade000000001
+        checklists:
+          - id: 6ba3a2310000ade000000025
+            name: Before the release
+            idCard: 6b9fadb10000ade000000020
+            idBoard: 6b34e4310000ade000000001
+            pos: 16384
+            checkItems:
+              - { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+              - id: 6ba3a2310000ade000000027
+                name: Try it on Phone B
+                state: incomplete
+                due: 2027-04-10T10:00:00.000Z
+                dueReminder: null
+                idMember: 5f0000000000000000000013
+                pos: 2
+                idChecklist: 6ba3a2310000ade000000025
+      output: { card: 6b9fadb10000ade000000020, checklist: 6ba3a2310000ade000000025, item: 6bab8b310000ade000000039 }
+      then:
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer:
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        - request: { method: POST, path: /checklists/6ba3a2310000ade000000025/checkItems, body: { name: Tell the customers, checked: false, due: 2027-05-01T08:00:00.000Z, idMember: 5f0000000000000000000012 } }
+          answer:
+            id: 6bab8b310000ade000000039
+            name: Tell the customers
+            state: incomplete
+            due: 2027-05-01T08:00:00.000Z
+            dueReminder: null
+            idMember: 5f0000000000000000000012
+            pos: 49152
+            idChecklist: 6ba3a2310000ade000000025
+      written: { before: [ 6ba3a2310000ade000000026, 6ba3a2310000ade000000027 ] }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          idBoard: 6b34e4310000ade000000001
+          checklists:
+            - id: 6ba3a2310000ade000000025
+              name: Before the release
+              idCard: 6b9fadb10000ade000000020
+              idBoard: 6b34e4310000ade000000001
+              pos: 16384
+              checkItems:
+                - { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+                - id: 6ba3a2310000ade000000027
+                  name: Try it on Phone B
+                  state: incomplete
+                  due: 2027-04-10T10:00:00.000Z
+                  dueReminder: null
+                  idMember: 5f0000000000000000000013
+                  pos: 2
+                  idChecklist: 6ba3a2310000ade000000025
+                - id: 6bab8b310000ade000000039
+                  name: Tell the customers
+                  state: incomplete
+                  due: 2027-05-01T08:00:00.000Z
+                  dueReminder: null
+                  idMember: 5f0000000000000000000012
+                  pos: 49152
+                  idChecklist: 6ba3a2310000ade000000025
+        output: { card: 6b9fadb10000ade000000020, checklist: 6ba3a2310000ade000000025, item: 6bab8b310000ade000000039 }
+    - title: Not for the first time
+      input: { card: 6b9fadb10000ade000000020, checklist: Before the release, title: Look again, isDone: true }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+      answer:
+        id: 6b9fadb10000ade000000020
+        idBoard: 6b34e4310000ade000000001
+        checklists:
+          - id: 6ba3a2310000ade000000025
+            name: Before the release
+            idCard: 6b9fadb10000ade000000020
+            idBoard: 6b34e4310000ade000000001
+            pos: 16384
+            checkItems:
+              - { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+              - id: 6ba3a2310000ade000000027
+                name: Try it on Phone B
+                state: incomplete
+                due: 2027-04-10T10:00:00.000Z
+                dueReminder: null
+                idMember: 5f0000000000000000000013
+                pos: 2
+                idChecklist: 6ba3a2310000ade000000025
+      output: { card: 6b9fadb10000ade000000020, checklist: 6ba3a2310000ade000000025, item: 6bab8b310000ade000000039 }
+      then:
+        - request: { method: POST, path: /checklists/6ba3a2310000ade000000025/checkItems, body: { name: Look again, checked: true } }
+          answer: { id: 6bab8b310000ade000000039, name: Look again, state: complete, due: null, dueReminder: null, idMember: null, pos: 49152, idChecklist: 6ba3a2310000ade000000025 }
+      known: { before: [ 5abbe4b7ddc1b351ef961414 ] }
+      written: { before: [ 6ba3a2310000ade000000026, 6ba3a2310000ade000000027 ] }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          idBoard: 6b34e4310000ade000000001
+          checklists:
+            - id: 6ba3a2310000ade000000025
+              name: Before the release
+              idCard: 6b9fadb10000ade000000020
+              idBoard: 6b34e4310000ade000000001
+              pos: 16384
+              checkItems:
+                - { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+                - id: 6ba3a2310000ade000000027
+                  name: Try it on Phone B
+                  state: incomplete
+                  due: 2027-04-10T10:00:00.000Z
+                  dueReminder: null
+                  idMember: 5f0000000000000000000013
+                  pos: 2
+                  idChecklist: 6ba3a2310000ade000000025
+                - { id: 6bab8b310000ade000000039, name: Look again, state: complete, due: null, dueReminder: null, idMember: null, pos: 49152, idChecklist: 6ba3a2310000ade000000025 }
+        output: { card: 6b9fadb10000ade000000020, checklist: 6ba3a2310000ade000000025, item: 6bab8b310000ade000000039 }
+  change-checklist-item:
+    - input: { card: 6b9fadb10000ade000000020, item: Try it on Phone A, isDone: true }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+      answer:
+        id: 6b9fadb10000ade000000020
+        idBoard: 6b34e4310000ade000000001
+        checklists:
+          - id: 6ba3a2310000ade000000025
+            name: Before the release
+            idCard: 6b9fadb10000ade000000020
+            idBoard: 6b34e4310000ade000000001
+            pos: 16384
+            checkItems:
+              - { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+              - id: 6ba3a2310000ade000000027
+                name: Try it on Phone B
+                state: incomplete
+                due: 2027-04-10T10:00:00.000Z
+                dueReminder: null
+                idMember: 5f0000000000000000000013
+                pos: 2
+                idChecklist: 6ba3a2310000ade000000025
+      output: { card: 6b9fadb10000ade000000020, item: 6ba3a2310000ade000000026 }
+      then:
+        - request: { method: PUT, path: /cards/6b9fadb10000ade000000020/checkItem/6ba3a2310000ade000000026, body: { state: complete } }
+          answer: { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+      known: { item: 6ba3a2310000ade000000026 }
+      written: { item: 6ba3a2310000ade000000026 }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          idBoard: 6b34e4310000ade000000001
+          checklists:
+            - id: 6ba3a2310000ade000000025
+              name: Before the release
+              idCard: 6b9fadb10000ade000000020
+              idBoard: 6b34e4310000ade000000001
+              pos: 16384
+              checkItems:
+                - { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+                - id: 6ba3a2310000ade000000027
+                  name: Try it on Phone B
+                  state: incomplete
+                  due: 2027-04-10T10:00:00.000Z
+                  dueReminder: null
+                  idMember: 5f0000000000000000000013
+                  pos: 2
+                  idChecklist: 6ba3a2310000ade000000025
+        output: { card: 6b9fadb10000ade000000020, item: 6ba3a2310000ade000000026 }
+    - title: Not for the first time
+      input: { card: 6b9fadb10000ade000000020, item: Try it on Phone A, title: Another step, person: null, due: null }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+      answer:
+        id: 6b9fadb10000ade000000020
+        idBoard: 6b34e4310000ade000000001
+        checklists:
+          - id: 6ba3a2310000ade000000025
+            name: Before the release
+            idCard: 6b9fadb10000ade000000020
+            idBoard: 6b34e4310000ade000000001
+            pos: 16384
+            checkItems:
+              - { id: 6ba3a2310000ade000000026, name: Try it on Phone A, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+              - id: 6ba3a2310000ade000000027
+                name: Try it on Phone B
+                state: incomplete
+                due: 2027-04-10T10:00:00.000Z
+                dueReminder: null
+                idMember: 5f0000000000000000000013
+                pos: 2
+                idChecklist: 6ba3a2310000ade000000025
+      output: { card: 6b9fadb10000ade000000020, item: 6ba3a2310000ade000000026 }
+      then:
+        - request: { method: PUT, path: /cards/6b9fadb10000ade000000020/checkItem/6ba3a2310000ade000000026, body: { name: Another step, due: null, idMember: "" } }
+          answer: { id: 6ba3a2310000ade000000026, name: Another step, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+      known: { item: 6ba3a2310000ade000000026 }
+      written: { item: 6ba3a2310000ade000000026 }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          idBoard: 6b34e4310000ade000000001
+          checklists:
+            - id: 6ba3a2310000ade000000025
+              name: Before the release
+              idCard: 6b9fadb10000ade000000020
+              idBoard: 6b34e4310000ade000000001
+              pos: 16384
+              checkItems:
+                - { id: 6ba3a2310000ade000000026, name: Another step, state: complete, due: null, dueReminder: null, idMember: null, pos: 1, idChecklist: 6ba3a2310000ade000000025 }
+                - id: 6ba3a2310000ade000000027
+                  name: Try it on Phone B
+                  state: incomplete
+                  due: 2027-04-10T10:00:00.000Z
+                  dueReminder: null
+                  idMember: 5f0000000000000000000013
+                  pos: 2
+                  idChecklist: 6ba3a2310000ade000000025
+        output: { card: 6b9fadb10000ade000000020, item: 6ba3a2310000ade000000026 }
+  remove-checklist-item:
+    - input: { card: 6b9fadb10000ade000000020, item: 6ba3a2310000ade000000026 }
+      request: { method: DELETE, path: /cards/6b9fadb10000ade000000020/checkItem/6ba3a2310000ade000000026 }
+      answer: { limits: {} }
+      output: {}
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: idBoard, checklists: all } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          idBoard: 6b34e4310000ade000000001
+          checklists:
+            - id: 6ba3a2310000ade000000025
+              name: Before the release
+              idCard: 6b9fadb10000ade000000020
+              idBoard: 6b34e4310000ade000000001
+              pos: 16384
+              checkItems:
+                - id: 6ba3a2310000ade000000027
+                  name: Try it on Phone B
+                  state: incomplete
+                  due: 2027-04-10T10:00:00.000Z
+                  dueReminder: null
+                  idMember: 5f0000000000000000000013
+                  pos: 2
+                  idChecklist: 6ba3a2310000ade000000025
+        output: {}
+  add-file:
+    - input: { card: 6b9fadb10000ade000000020, file: plan.txt }
+      files: { plan.txt: { type: text/plain, text: "First, second.\n" } }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: id, attachments: "true" } }
+      answer:
+        id: 6b9fadb10000ade000000020
+        attachments:
+          - id: 6b9fadb10000ade000000028
+            name: menu.png
+            bytes: 70
+            date: 2027-03-21T11:00:01.000Z
+            idMember: 5f0000000000000000000013
+            isUpload: true
+            mimeType: image/png
+            url: https://trello.com/1/cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028/download/menu.png
+            fileName: menu.png
+            pos: 16384
+            previews: []
+          - id: 6b9fadb10000ade000000029
+            name: The report
+            bytes: null
+            date: 2027-03-21T11:00:01.000Z
+            idMember: 5f0000000000000000000013
+            isUpload: false
+            mimeType: ""
+            url: https://status.acme.test/7
+            fileName: null
+            pos: 16384
+            previews: []
+      output: { card: 6b9fadb10000ade000000020, file: 6bab8b310000ade000000039 }
+      then:
+        - request: { method: POST, path: /cards/6b9fadb10000ade000000020/attachments, body: { name: plan.txt, file: { name: plan.txt, type: text/plain, text: "First, second.\n" } } }
+          answer:
+            id: 6bab8b310000ade000000039
+            name: plan.txt
+            bytes: 15
+            date: 2027-03-30T11:00:01.000Z
+            idMember: 5f0000000000000000000012
+            isUpload: true
+            mimeType: text/plain;charset=utf-8
+            url: https://trello.com/1/cards/6b9fadb10000ade000000020/attachments/6bab8b310000ade000000039/download/plan.txt
+            fileName: plan.txt
+            pos: 16384
+            previews: []
+      written: { before: [ 6b9fadb10000ade000000028, 6b9fadb10000ade000000029 ] }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: id, attachments: "true" } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          attachments:
+            - id: 6b9fadb10000ade000000028
+              name: menu.png
+              bytes: 70
+              date: 2027-03-21T11:00:01.000Z
+              idMember: 5f0000000000000000000013
+              isUpload: true
+              mimeType: image/png
+              url: https://trello.com/1/cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028/download/menu.png
+              fileName: menu.png
+              pos: 16384
+              previews: []
+            - id: 6b9fadb10000ade000000029
+              name: The report
+              bytes: null
+              date: 2027-03-21T11:00:01.000Z
+              idMember: 5f0000000000000000000013
+              isUpload: false
+              mimeType: ""
+              url: https://status.acme.test/7
+              fileName: null
+              pos: 16384
+              previews: []
+            - id: 6bab8b310000ade000000039
+              name: plan.txt
+              bytes: 15
+              date: 2027-03-30T11:00:01.000Z
+              idMember: 5f0000000000000000000012
+              isUpload: true
+              mimeType: text/plain;charset=utf-8
+              url: https://trello.com/1/cards/6b9fadb10000ade000000020/attachments/6bab8b310000ade000000039/download/plan.txt
+              fileName: plan.txt
+              pos: 16384
+              previews: []
+        output: { card: 6b9fadb10000ade000000020, file: 6bab8b310000ade000000039 }
+    - title: Not for the first time
+      input: { card: 6ba4f3b10000ade00000002a, file: plan.txt }
+      files: { plan.txt: { type: text/plain, text: "First, second.\n" } }
+      request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: id, attachments: "true" } }
+      answer: { id: 6ba4f3b10000ade00000002a, attachments: [] }
+      output: { card: 6ba4f3b10000ade00000002a, file: 6bab8b310000ade000000039 }
+      then:
+        - request: { method: POST, path: /cards/6ba4f3b10000ade00000002a/attachments, body: { name: plan.txt, file: { name: plan.txt, type: text/plain, text: "First, second.\n" } } }
+          answer:
+            id: 6bab8b310000ade000000039
+            name: plan.txt
+            bytes: 15
+            date: 2027-03-30T11:00:01.000Z
+            idMember: 5f0000000000000000000012
+            isUpload: true
+            mimeType: text/plain;charset=utf-8
+            url: https://trello.com/1/cards/6ba4f3b10000ade00000002a/attachments/6bab8b310000ade000000039/download/plan.txt
+            fileName: plan.txt
+            pos: 16384
+            previews: []
+      known: { before: [ 5abbe4b7ddc1b351ef961414 ] }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: id, attachments: "true" } }
+        answer:
+          id: 6ba4f3b10000ade00000002a
+          attachments:
+            - id: 6bab8b310000ade000000039
+              name: plan.txt
+              bytes: 15
+              date: 2027-03-30T11:00:01.000Z
+              idMember: 5f0000000000000000000012
+              isUpload: true
+              mimeType: text/plain;charset=utf-8
+              url: https://trello.com/1/cards/6ba4f3b10000ade00000002a/attachments/6bab8b310000ade000000039/download/plan.txt
+              fileName: plan.txt
+              pos: 16384
+              previews: []
+        output: { card: 6ba4f3b10000ade00000002a, file: 6bab8b310000ade000000039 }
+  add-link:
+    - input: { card: 6ba4f3b10000ade00000002a, link: https://app.example.com/orders/4711, title: Order 4711 }
+      request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: id, attachments: "true" } }
+      answer: { id: 6ba4f3b10000ade00000002a, attachments: [] }
+      output: { card: 6ba4f3b10000ade00000002a, file: 6bab8b310000ade000000039 }
+      then:
+        - request: { method: POST, path: /cards/6ba4f3b10000ade00000002a/attachments, body: { url: https://app.example.com/orders/4711, name: Order 4711 } }
+          answer:
+            id: 6bab8b310000ade000000039
+            name: Order 4711
+            bytes: null
+            date: 2027-03-30T11:00:01.000Z
+            idMember: 5f0000000000000000000012
+            isUpload: false
+            mimeType: ""
+            url: https://app.example.com/orders/4711
+            fileName: null
+            pos: 16384
+            previews: []
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /cards/6ba4f3b10000ade00000002a, query: { fields: id, attachments: "true" } }
+        answer:
+          id: 6ba4f3b10000ade00000002a
+          attachments:
+            - id: 6bab8b310000ade000000039
+              name: Order 4711
+              bytes: null
+              date: 2027-03-30T11:00:01.000Z
+              idMember: 5f0000000000000000000012
+              isUpload: false
+              mimeType: ""
+              url: https://app.example.com/orders/4711
+              fileName: null
+              pos: 16384
+              previews: []
+        output: { card: 6ba4f3b10000ade00000002a, file: 6bab8b310000ade000000039 }
+    - title: Not for the first time
+      input: { card: 6b9fadb10000ade000000020, link: https://app.example.com/orders/4711 }
+      request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: id, attachments: "true" } }
+      answer:
+        id: 6b9fadb10000ade000000020
+        attachments:
+          - id: 6b9fadb10000ade000000028
+            name: menu.png
+            bytes: 70
+            date: 2027-03-21T11:00:01.000Z
+            idMember: 5f0000000000000000000013
+            isUpload: true
+            mimeType: image/png
+            url: https://trello.com/1/cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028/download/menu.png
+            fileName: menu.png
+            pos: 16384
+            previews: []
+          - id: 6b9fadb10000ade000000029
+            name: The report
+            bytes: null
+            date: 2027-03-21T11:00:01.000Z
+            idMember: 5f0000000000000000000013
+            isUpload: false
+            mimeType: ""
+            url: https://status.acme.test/7
+            fileName: null
+            pos: 16384
+            previews: []
+      output: { card: 6b9fadb10000ade000000020, file: 6bab8b310000ade000000039 }
+      then:
+        - request: { method: POST, path: /cards/6b9fadb10000ade000000020/attachments, body: { url: https://app.example.com/orders/4711 } }
+          answer:
+            id: 6bab8b310000ade000000039
+            name: https://app.example.com/orders/4711
+            bytes: null
+            date: 2027-03-30T11:00:01.000Z
+            idMember: 5f0000000000000000000012
+            isUpload: false
+            mimeType: ""
+            url: https://app.example.com/orders/4711
+            fileName: null
+            pos: 16384
+            previews: []
+      known: { before: [ 5abbe4b7ddc1b351ef961414 ] }
+      written: { before: [ 6b9fadb10000ade000000028, 6b9fadb10000ade000000029 ] }
+      look:
+        request: { method: GET, path: /cards/6b9fadb10000ade000000020, query: { fields: id, attachments: "true" } }
+        answer:
+          id: 6b9fadb10000ade000000020
+          attachments:
+            - id: 6b9fadb10000ade000000028
+              name: menu.png
+              bytes: 70
+              date: 2027-03-21T11:00:01.000Z
+              idMember: 5f0000000000000000000013
+              isUpload: true
+              mimeType: image/png
+              url: https://trello.com/1/cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028/download/menu.png
+              fileName: menu.png
+              pos: 16384
+              previews: []
+            - id: 6b9fadb10000ade000000029
+              name: The report
+              bytes: null
+              date: 2027-03-21T11:00:01.000Z
+              idMember: 5f0000000000000000000013
+              isUpload: false
+              mimeType: ""
+              url: https://status.acme.test/7
+              fileName: null
+              pos: 16384
+              previews: []
+            - id: 6bab8b310000ade000000039
+              name: https://app.example.com/orders/4711
+              bytes: null
+              date: 2027-03-30T11:00:01.000Z
+              idMember: 5f0000000000000000000012
+              isUpload: false
+              mimeType: ""
+              url: https://app.example.com/orders/4711
+              fileName: null
+              pos: 16384
+              previews: []
+        output: { card: 6b9fadb10000ade000000020, file: 6bab8b310000ade000000039 }
+  remove-file:
+    - input: { card: 6b9fadb10000ade000000020, file: 6b9fadb10000ade000000028 }
+      request: { method: DELETE, path: /cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028 }
+      answer: { limits: {} }
+      output: {}
+      look: { request: { method: GET, path: /cards/6b9fadb10000ade000000020/attachments/6b9fadb10000ade000000028 }, status: 404, answer: The requested resource was not found., output: {} }
+starts:
+  card-made:
+    - input: { board: Website, list: To do }
+      ask:
+        before:
+          - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+            answer: [ { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34c8100000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+          - request:
+              method: GET
+              path: /boards/6b34c8100000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34c8100000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34c8100000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34c8100000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34c8100000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b41f7100000ade000000010, idBoard: 6b34c8100000ade000000001, name: urgent, color: red }
+                - { id: 6b41f7100000ade000000011, idBoard: 6b34c8100000ade000000001, name: internal, color: sky }
+                - { id: 6b41f7100000ade000000012, idBoard: 6b34c8100000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b41f7100000ade000000013, idBoard: 6b34c8100000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        request:
+          method: GET
+          path: /boards/6b34c8100000ade000000001/actions
+          query:
+            filter: createCard,copyCard,convertToCardFromCheckItem,emailCard
+            since: 2027-03-30T10:00:00Z
+            fields: data,date,idMemberCreator,type
+            memberCreator: "true"
+            memberCreator_fields: fullName,username
+            member: "false"
+            limit: "1000"
+        answer:
+          - id: 6bab81d00000ade00000003b
+            data:
+              board: { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }
+              card: { id: 6bab81d00000ade000000039, name: The printer is on fire, idShort: 5, shortLink: sHrt001m }
+              list: { id: 6b34c8100000ade000000003, name: To do }
+            date: 2027-03-30T10:20:00.000Z
+            idMemberCreator: 5f0000000000000000000013
+            type: createCard
+            memberCreator: { id: 5f0000000000000000000013, avatarHash: null, fullName: Mia Member, initials: MM, username: miamember }
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34c8100000ade000000001/actions
+              query:
+                filter: createCard,copyCard,convertToCardFromCheckItem,emailCard
+                since: 2027-03-30T10:00:00Z
+                fields: data,date,idMemberCreator,type
+                memberCreator: "true"
+                memberCreator_fields: fullName,username
+                member: "false"
+                limit: "1000"
+                before: 6bab81d00000ade00000003b
+            answer: []
+          - request: { method: GET, path: /cards/6bab81d00000ade000000039, query: { fields: "name,desc,closed,due,dueComplete,start,idBoard,idList,idMembers,labels,dateLastActivity,shortUrl" } }
+            answer:
+              id: 6bab81d00000ade000000039
+              name: The printer is on fire
+              desc: Please **help**.
+              closed: false
+              due: null
+              dueComplete: false
+              start: null
+              idBoard: 6b34c8100000ade000000001
+              idList: 6b34c8100000ade000000003
+              idMembers: []
+              labels: []
+              dateLastActivity: 2027-03-30T10:20:00.000Z
+              shortUrl: https://trello.com/c/sHrt001m
+        nothing: []
+      output:
+        card: 6bab81d00000ade000000039
+        title: The printer is on fire
+        text: Please **help**.
+        board: 6b34c8100000ade000000001
+        boardName: Website
+        list: 6b34c8100000ade000000003
+        listName: To do
+        people: []
+        labels: []
+        start: null
+        due: null
+        isDone: false
+        isArchived: false
+        madeAt: 2027-03-30T10:20:00.000Z
+        changedAt: 2027-03-30T10:20:00.000Z
+        link: https://trello.com/c/sHrt001m
+        by: 5f0000000000000000000013
+        byName: Mia Member
+        at: 2027-03-30T10:20:00.000Z
+  card-changed:
+    - input: { board: Website, field: [ isDone ] }
+      ask:
+        before:
+          - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+            answer: [ { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34c8100000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+          - request:
+              method: GET
+              path: /boards/6b34c8100000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34c8100000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34c8100000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34c8100000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34c8100000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b41f7100000ade000000010, idBoard: 6b34c8100000ade000000001, name: urgent, color: red }
+                - { id: 6b41f7100000ade000000011, idBoard: 6b34c8100000ade000000001, name: internal, color: sky }
+                - { id: 6b41f7100000ade000000012, idBoard: 6b34c8100000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b41f7100000ade000000013, idBoard: 6b34c8100000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        request:
+          method: GET
+          path: /boards/6b34c8100000ade000000001/actions
+          query:
+            filter: updateCard,addMemberToCard,removeMemberFromCard
+            since: 2027-03-30T10:00:00Z
+            fields: data,date,idMemberCreator,type
+            memberCreator: "true"
+            memberCreator_fields: fullName,username
+            member: "false"
+            limit: "1000"
+        answer:
+          - id: 6bab81d00000ade00000003a
+            data:
+              board: { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }
+              card: { id: 6b9f91900000ade000000020, name: It fails, idShort: 1, shortLink: sHrt000x, dueComplete: true }
+              list: { id: 6b34c8100000ade000000004, name: Doing }
+              old: { dueComplete: false }
+            date: 2027-03-30T10:20:00.000Z
+            idMemberCreator: 5f0000000000000000000013
+            type: updateCard
+            memberCreator: { id: 5f0000000000000000000013, avatarHash: null, fullName: Mia Member, initials: MM, username: miamember }
+          - id: 6bab81d00000ade000000039
+            data:
+              board: { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }
+              card: { id: 6b9f91900000ade000000020, name: It fails, idShort: 1, shortLink: sHrt000x }
+              list: { id: 6b34c8100000ade000000004, name: Doing }
+              old: { name: The menu is broken on phones }
+            date: 2027-03-30T10:20:00.000Z
+            idMemberCreator: 5f0000000000000000000013
+            type: updateCard
+            memberCreator: { id: 5f0000000000000000000013, avatarHash: null, fullName: Mia Member, initials: MM, username: miamember }
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34c8100000ade000000001/actions
+              query:
+                filter: updateCard,addMemberToCard,removeMemberFromCard
+                since: 2027-03-30T10:00:00Z
+                fields: data,date,idMemberCreator,type
+                memberCreator: "true"
+                memberCreator_fields: fullName,username
+                member: "false"
+                limit: "1000"
+                before: 6bab81d00000ade000000039
+            answer: []
+        nothing: []
+      output:
+        card: 6b9f91900000ade000000020
+        title: It fails
+        change: 6bab81d00000ade00000003a-isDone
+        field: isDone
+        from: "false"
+        to: "true"
+        by: 5f0000000000000000000013
+        byName: Mia Member
+        at: 2027-03-30T10:20:00.000Z
+        link: https://trello.com/c/sHrt000x
+  card-moved:
+    - input: { board: Website, list: Done }
+      ask:
+        before:
+          - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+            answer: [ { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34c8100000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+          - request:
+              method: GET
+              path: /boards/6b34c8100000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34c8100000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34c8100000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34c8100000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34c8100000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b41f7100000ade000000010, idBoard: 6b34c8100000ade000000001, name: urgent, color: red }
+                - { id: 6b41f7100000ade000000011, idBoard: 6b34c8100000ade000000001, name: internal, color: sky }
+                - { id: 6b41f7100000ade000000012, idBoard: 6b34c8100000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b41f7100000ade000000013, idBoard: 6b34c8100000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        request:
+          method: GET
+          path: /boards/6b34c8100000ade000000001/actions
+          query:
+            filter: updateCard:idList,moveCardToBoard
+            since: 2027-03-30T10:00:00Z
+            fields: data,date,idMemberCreator,type
+            memberCreator: "true"
+            memberCreator_fields: fullName,username
+            member: "false"
+            limit: "1000"
+        answer:
+          - id: 6bab81d00000ade000000039
+            data:
+              board: { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }
+              card: { id: 6b9f91900000ade000000020, name: The menu is broken on phones, idShort: 1, shortLink: sHrt000x, idList: 6b34c8100000ade000000005 }
+              old: { idList: 6b34c8100000ade000000004 }
+              listBefore: { id: 6b34c8100000ade000000004, name: Doing }
+              listAfter: { id: 6b34c8100000ade000000005, name: Done }
+            date: 2027-03-30T10:20:00.000Z
+            idMemberCreator: 5f0000000000000000000013
+            type: updateCard
+            memberCreator: { id: 5f0000000000000000000013, avatarHash: null, fullName: Mia Member, initials: MM, username: miamember }
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34c8100000ade000000001/actions
+              query:
+                filter: updateCard:idList,moveCardToBoard
+                since: 2027-03-30T10:00:00Z
+                fields: data,date,idMemberCreator,type
+                memberCreator: "true"
+                memberCreator_fields: fullName,username
+                member: "false"
+                limit: "1000"
+                before: 6bab81d00000ade000000039
+            answer: []
+        nothing: []
+      output:
+        card: 6b9f91900000ade000000020
+        title: The menu is broken on phones
+        from: Doing
+        list: 6b34c8100000ade000000005
+        listName: Done
+        isNew: false
+        change: 6bab81d00000ade000000039
+        by: 5f0000000000000000000013
+        byName: Mia Member
+        at: 2027-03-30T10:20:00.000Z
+        link: https://trello.com/c/sHrt000x
+  comment-written:
+    - input: { board: Website }
+      ask:
+        before:
+          - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+            answer: [ { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34c8100000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+          - request:
+              method: GET
+              path: /boards/6b34c8100000ade000000001
+              query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+            answer:
+              id: 6b34c8100000ade000000001
+              name: Website
+              lists:
+                - { id: 6b34c8100000ade000000003, name: To do, closed: false, pos: 16384 }
+                - { id: 6b34c8100000ade000000004, name: Doing, closed: false, pos: 32768 }
+                - { id: 6b34c8100000ade000000005, name: Done, closed: false, pos: 49152 }
+              labels:
+                - { id: 6b41f7100000ade000000010, idBoard: 6b34c8100000ade000000001, name: urgent, color: red }
+                - { id: 6b41f7100000ade000000011, idBoard: 6b34c8100000ade000000001, name: internal, color: sky }
+                - { id: 6b41f7100000ade000000012, idBoard: 6b34c8100000ade000000001, name: "customer: Kunde GmbH", color: green }
+                - { id: 6b41f7100000ade000000013, idBoard: 6b34c8100000ade000000001, name: "", color: orange }
+              members:
+                - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+                - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+                - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+                - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+                - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+        request:
+          method: GET
+          path: /boards/6b34c8100000ade000000001/actions
+          query: { filter: commentCard, since: 2027-03-30T10:00:00Z, fields: "data,date,idMemberCreator,type", memberCreator: "true", memberCreator_fields: "fullName,username", member: "false", limit: "1000" }
+        answer:
+          - id: 6bab81d00000ade000000039
+            data:
+              board: { id: 6b34c8100000ade000000001, name: Website, shortLink: sHrt0002 }
+              card: { id: 6b9f91900000ade000000020, name: The menu is broken on phones, idShort: 1, shortLink: sHrt000x }
+              list: { id: 6b34c8100000ade000000004, name: Doing }
+              text: It is still so.
+            date: 2027-03-30T10:20:00.000Z
+            idMemberCreator: 5f0000000000000000000013
+            type: commentCard
+            memberCreator: { id: 5f0000000000000000000013, avatarHash: null, fullName: Mia Member, initials: MM, username: miamember }
+        then:
+          - request:
+              method: GET
+              path: /boards/6b34c8100000ade000000001/actions
+              query:
+                filter: commentCard
+                since: 2027-03-30T10:00:00Z
+                fields: data,date,idMemberCreator,type
+                memberCreator: "true"
+                memberCreator_fields: fullName,username
+                member: "false"
+                limit: "1000"
+                before: 6bab81d00000ade000000039
+            answer: []
+        nothing: []
+      output:
+        card: 6b9f91900000ade000000020
+        title: The menu is broken on phones
+        comment: 6bab81d00000ade000000039
+        by: 5f0000000000000000000013
+        byName: Mia Member
+        text: It is still so.
+        at: 2027-03-30T10:20:00.000Z
+        link: https://trello.com/c/sHrt000x
+tasks:
+  - { language: en, text: Which cards of the website board are still open in Trello?, finds: find-cards }
+  - { language: en, text: Make a card in Trello for this request, finds: make-card }
+  - { language: en, text: Archive the card and put the label urgent on it, finds: change-card }
+  - { language: en, text: Tell the people on the card that the customer has called, finds: write-comment }
+  - { language: en, text: Put the card into the list Done, finds: move-card }
+  - { language: en, text: Tick off the step on the checklist, finds: change-checklist-item }
+  - { language: en, text: "When a card gets to Done, tell the customer", finds: card-moved }
+  - { language: de, text: Welche Karten in Trello sind diese Woche fällig?, finds: find-cards }
+  - { language: de, text: Lege für diese Anfrage eine Karte an, finds: make-card }
+  - { language: de, text: Verschiebe die Karte in die nächste Spalte, finds: move-card }
+  - { language: de, text: Welche Listen und Labels hat das Board?, finds: read-board }
+  - { language: de, text: "Wenn jemand in der Karte kommentiert, fasse es zusammen", finds: comment-written }

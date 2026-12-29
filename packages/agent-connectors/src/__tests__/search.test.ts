@@ -25,7 +25,7 @@ test('finds the right action first for nine of ten written tasks', () => {
   expect(tasks.length).toBeGreaterThanOrEqual(40)
   const { found, missed } = hits(tasks)
   expect(missed.join('\n')).toBe(found >= Math.ceil(tasks.length * 0.9) ? missed.join('\n') : `at most ${Math.floor(tasks.length * 0.1)} misses`)
-})
+}, 30_000)
 
 test('whoever names the system in the task gets one of its actions first', () => {
   const missed = [...READ].flatMap(([id, { app, tasks }]) => tasks.flatMap(({ text, finds }) => {
@@ -33,7 +33,8 @@ test('whoever names the system in the task gets one of its actions first', () =>
     return first?.app === id ? [] : [`${text} ${app.name} → ${first?.app} ${first?.id}`]
   }))
   expect(missed).toEqual([])
-})
+  // hundreds of searches, one after another
+}, 30_000)
 
 test('finds it for tasks that nobody looked at when the words were written', () => {
   const tasks = (

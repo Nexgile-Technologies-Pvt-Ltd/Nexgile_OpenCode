@@ -52,6 +52,9 @@ export type ProofSettings = z.infer<typeof ProofSchema>
  */
 export type OfInstalledApp = Omit<HttpTokenServiceSettings, 'signed'> & { signed: SignedTokenSettings & { as: 'bearer'; answer: { token: Place; ends_at: Place } } }
 
+/** Only a description of the catalogue has it: a key in a header with something around it. */
+export interface KeyInHeader { header: string; around: readonly [before: string, after: string] }
+
 export const HttpTokenServiceSchema = TokenServiceSchema.extend({
   /** `certificate`: the client certificate of the connection says who asks, and only the name of the client stands in the form (RFC 8705). */
   client_in: z.enum(['header', 'body', 'certificate']).meta({ usual: 'header' }).optional(),
