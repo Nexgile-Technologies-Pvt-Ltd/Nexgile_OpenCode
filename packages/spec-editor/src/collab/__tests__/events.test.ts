@@ -391,7 +391,7 @@ describe('a page that is online again, or whose computer woke up', () => {
     FakeEventSource.made[0]!.open()
     FakeEventSource.made[0]!.send(JSON.stringify(event('41')))
     back()
-    expect(FakeEventSource.made.map((s) => [s.closed, s.url.split('?')[1]])).toEqual([[true, undefined], [false, 'lastEventId=41']])
+    expect(FakeEventSource.made.map((s) => [s.closed, s.url.split('?')[1] ?? ''])).toEqual([[true, ''], [false, 'lastEventId=41']])
     FakeEventSource.made[1]!.open()
     expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open'])
     sub.close()
