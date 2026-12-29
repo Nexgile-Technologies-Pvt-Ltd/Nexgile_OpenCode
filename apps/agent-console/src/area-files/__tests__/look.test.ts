@@ -1,7 +1,7 @@
 /** What the page of all files makes of its address, and of what the Runtime says about a file. */
 import { describe, expect, test } from 'bun:test'
-import { textsOf } from '../../i18n/index.ts'
-import { addressText, ageIn, caseToHold, isLooking, type ListedFile, lookedIn, nameOfFile, queryOf, whoText, whyStays } from '../look.ts'
+import { textsOf } from '../../i18n/all.ts'
+import { addressText, ageIn, caseToHold, isLooking, type ListedFile, lookedIn, nameOfFile, queryOf, whatBecame, whoText, whyStays } from '../look.ts'
 import { daysText, daysToChoose, isLonger } from '../pages/HowLong.tsx'
 import { roomText } from '../pages/Room.tsx'
 
@@ -41,6 +41,17 @@ describe('a file', () => {
   test('can be held with its case, once, also while the case is open', () => {
     expect([file(), file({ kept: { why: 'open', at: null } }), file({ kept: { why: 'always', at: null } })].map(caseToHold)).toEqual(['case-1', 'case-1', 'case-1'])
     expect([file({ kept: { why: 'hold', at: null } }), file({ case: null }), file({ case: { id: 'case-1', key: null, run: null, isTry: true } }), file({ kept: { why: 'deleting', at: null } })].map(caseToHold)).toEqual([null, null, null, null])
+  })
+
+  test('was deleted when no answer came and the list has it no more, and was not while one of them could still go', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => file({ id })) as [ListedFile, ListedFile, ListedFile]
+    const now = (...files: ListedFile[]) => new Map(files.map((one) => [one.id, one]))
+    const held = file({ id: 'b', kept: { why: 'hold', at: null } })
+    const deleting = file({ id: 'c', name: null, kept: { why: 'deleting', at: null } })
+    expect(whatBecame([a, b, c], now())).toEqual({ deleted: 3, deleting: 0, left: [] })
+    expect(whatBecame([a, b, c], now(held, deleting))).toEqual({ deleted: 2, deleting: 1, left: [{ file: held, why: 'held' }] })
+    // nothing was done, or not everything: somebody can press again
+    expect([whatBecame([a, b], now(a, b)), whatBecame([a, b], now(b)), whatBecame([b], now(held))]).toEqual([null, null, null])
   })
 
   test('has a name, somebody who gave it, and an age in words', () => {

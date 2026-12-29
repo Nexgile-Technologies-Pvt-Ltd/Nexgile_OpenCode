@@ -496,7 +496,7 @@ The page says how many files there are and how large they are together. With `fi
 
 | Route | What it does | Who |
 | --- | --- | --- |
-| `GET /api/v1/areas/<area>/files` | The list: `search`, `kind`, `origin`, `olderThanDays`, `only`, page by page with `before`, or all as `format=csv` | Operator, auditor |
+| `GET /api/v1/areas/<area>/files` | The list: `search`, `kind`, `origin`, `olderThanDays`, `only`, or some files by their numbers with `ids`, page by page with `before`, or all as `format=csv` | Operator, auditor |
 | `GET …/files-space` | How many there are, their size, the limit, and for how long they stay | Operator, auditor, administrator |
 | `POST …/files/deletions` | Deletes up to 200 of them: `{ files, reason }` | Operator, as a person |
 | `GET …/holds`, `POST …/holds`, `POST …/holds/<hold>/end` | The holds: what there is, put one on a case, end one | Operator, auditor to read |

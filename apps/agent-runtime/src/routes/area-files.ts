@@ -28,6 +28,8 @@ const DAY_MS = 86_400_000
 const LINES_AT_ONCE = 1000
 
 const FILTER = {
+  /** None but these, with commas between them: for whoever wants to know what became of some that they have seen. An address with more than 100 can be too long for a server on the way. */
+  ids: z.string().max(10_000).transform((text) => text.split(',')).pipe(z.array(Id).min(1).max(MOST_FILES_DELETED)).optional(),
   /** Letters of its name, the beginning of the key of its case, or letters of the name of whoever gave it. */
   search: Search.optional(),
   kind: z.enum(KIND_WORDS).optional(),
@@ -38,8 +40,8 @@ const FILTER = {
   only: z.enum(['held', 'personal', 'bank']).optional(),
 }
 const Filter = z.object(FILTER)
-const filterOf = ({ olderThanDays, search, kind, origin, only }: z.output<typeof Filter>, now: Date): AreaFilesFilter => ({
-  ...(search !== undefined && { search }), ...(kind && { kind }), ...(origin && { origin }), ...(only && { only }), ...(olderThanDays !== undefined && { before: new Date(now.getTime() - olderThanDays * DAY_MS) }),
+const filterOf = ({ ids, olderThanDays, search, kind, origin, only }: z.output<typeof Filter>, now: Date): AreaFilesFilter => ({
+  ...(ids && { ids }), ...(search !== undefined && { search }), ...(kind && { kind }), ...(origin && { origin }), ...(only && { only }), ...(olderThanDays !== undefined && { before: new Date(now.getTime() - olderThanDays * DAY_MS) }),
 })
 
 const Kept = z.object({

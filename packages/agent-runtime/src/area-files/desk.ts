@@ -65,7 +65,7 @@ const DELETED = 'files.deleted'
 /** The database reads this event too: `listFileDays`. */
 const DAYS_SET = 'files.days_set'
 const SPACE = 'files.space'
-/** So long the sum over all files of an area is right enough: with a million of them, PostgreSQL adds for a third of a second. */
+/** A sum over all files of an area is right enough for a hundred times as long as it took, and never for longer than this: with a million of them, PostgreSQL adds for a third of a second. */
 const SUM_MS = 30_000
 /** Whoever deletes something waits so long for the bytes. */
 const WAIT_MS = 1_500
@@ -76,7 +76,7 @@ type Because = { because: 'person'; reason: string } | { because: 'time'; days: 
 type OfCase = { caseId: string; files: string[] } & Because
 
 export class AreaFiles {
-  private readonly sums = new Map<string, { at: number; sum: Promise<{ files: number; bytes: number }> }>()
+  private readonly sums = new Map<string, { until: number; sum: Promise<{ files: number; bytes: number }> }>()
 
   constructor(private readonly options: AreaFilesOptions) {}
 
@@ -101,18 +101,27 @@ export class AreaFiles {
     return { time: await this.timeIn(tx, now), recordDays: (await getRecordTime(tx, now))?.days ?? null }
   }
 
-  /** How many files fit, and their bytes. Of all files of the area, a sum of the last half minute will do. */
+  /** How many files fit, and their bytes. Of all files of the area, a sum of the last moments will do. */
   async space(areaId: string, filter: AreaFilesFilter = {}): Promise<FileSpace> {
     const { store, mostOf } = this.options
     const most = mostOf(areaId)
     const isAll = Object.values(filter).every((value) => value === undefined)
     if (!isAll) return { ...(await store.inArea(areaId, (tx) => countAreaFiles(tx, filter), 'area_files.count')), most }
     const known = this.sums.get(areaId)
-    if (known && performance.now() - known.at < SUM_MS) return { ...(await known.sum), most }
+    if (known && performance.now() < known.until) return { ...(await known.sum), most }
+    const begun = performance.now()
     const sum = store.inArea(areaId, (tx) => countAreaFiles(tx, {}), 'area_files.count')
-    this.sums.set(areaId, { at: performance.now(), sum })
-    sum.catch(() => this.sums.delete(areaId))
-    return { ...(await sum), most }
+    // whoever asks in the meantime waits for the same one
+    const asked = { until: Infinity, sum }
+    this.sums.set(areaId, asked)
+    try {
+      const counted = await sum
+      asked.until = performance.now() + Math.min(SUM_MS, (performance.now() - begun) * 100)
+      return { ...counted, most }
+    } catch (error) {
+      if (this.sums.get(areaId) === asked) this.sums.delete(areaId)
+      throw error
+    }
   }
 
   /** Whether a file of this size still has room, and takes it. What runs bring and write while they work has room in any case: a limit of the space does not end them. */

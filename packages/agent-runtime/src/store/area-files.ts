@@ -12,6 +12,8 @@ import { OUTSIDE } from './outside.ts'
 
 /** What somebody looks for. Everything that is not there counts for nothing. */
 export interface AreaFilesFilter {
+  /** None but these. */
+  ids?: readonly string[]
   /** Letters of its name, the beginning of the key of its case or of what the case is about, or letters of the name of the person who gave it. */
   search?: string
   kind?: KindWord
@@ -83,11 +85,12 @@ const beginnings = (types: readonly string[]): string[] => types.filter((type) =
 /** Two tables with the same names of columns, so far as somebody can look for them. Each way of the search finds the newest of a page by itself. */
 function waysTo(tx: AreaTx, filter: AreaFilesFilter, after: AreaFilesAfter | null, table: 'files' | 'answers') {
   const part = partOf(tx)
-  const { search, kind, origin, before, only } = filter
+  const { ids, search, kind, origin, before, only } = filter
   const types = kind === undefined ? null : kind === 'other' ? NAMED_TYPES : typesOfWord(kind)
   const isOfTypes = types && part`(f.type = any(array(select jsonb_array_elements_text(${JSON.stringify(exact(types))}::text::jsonb))) or exists (select 1 from jsonb_array_elements_text(${JSON.stringify(beginnings(types))}::text::jsonb) b (start) where f.type ^@ b.start))`
   const isFile = table === 'files'
   const fit = part`f.area_id = ${tx.area}
+    ${ids ? part`and f.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))` : part``}
     ${after ? part`and (f.added_at, f.id) < (${after.addedAt}, ${after.id})` : part``}
     ${before ? part`and f.added_at < ${before}` : part``}
     ${isOfTypes ? (kind === 'other' ? part`and not ${isOfTypes}` : part`and ${isOfTypes}`) : part``}

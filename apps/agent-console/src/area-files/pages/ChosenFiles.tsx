@@ -3,15 +3,17 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf, type Answer, ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
-import { type Console, useConsole, useTexts } from '../../state/console.tsx'
+import { type Console, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { caseToHold, type ListedFile, nameOfFile, whyStays } from '../look.ts'
+import { caseToHold, type ListedFile, nameOfFile, whatBecame, whyStays } from '../look.ts'
 import { Refused } from './Refused.tsx'
 
 /** The Runtime deletes no more at once. */
 const MOST_DELETED = 200
+/** The numbers of so many files fit into one address, also on the way through a server of the company that takes no longer one than most do. */
+const MOST_ASKED = 100
 /** Each one is a file of its own in the folder of the person. */
 const MOST_SAVED = 20
 /** In a question. */
@@ -27,8 +29,6 @@ interface ChosenProps {
   chosen: ReadonlyMap<string, ListedFile>
   /** Those that the page shows now. */
   listed: readonly ListedFile[]
-  /** When the page heard last. */
-  at: number | null
   onChosen(files: ReadonlyMap<string, ListedFile>): void
   refresh(): void
 }
@@ -39,7 +39,13 @@ interface Outcome {
   left: ReadonlyArray<{ name: string; why: Left }>
 }
 
-export function ChosenFiles({ area, chosen, listed, at, onChosen, refresh }: ChosenProps) {
+/** What the Runtime says of the files that are ticked, also of those on other pages of the list. One that is not in it is deleted. */
+interface Became {
+  at: number
+  files: ReadonlyMap<string, ListedFile>
+}
+
+export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenProps) {
   const texts = useTexts()
   const { t } = texts
   const { client, address } = useConsole()
@@ -47,8 +53,16 @@ export function ChosenFiles({ area, chosen, listed, at, onChosen, refresh }: Cho
   const box = useRef<HTMLHeadingElement>(null)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const done = useRef<{ words: string; outcome: Outcome | null }>({ words: '', outcome: null })
+  /** So often no answer came, for what is ticked now. */
+  const [lost, setLost] = useState(0)
+  const [parts, setParts] = useState<ReadonlyArray<Became | undefined>>([])
+  /** What was sent last. */
+  const sent = useRef<{ files: ListedFile[]; cases: string[] }>({ files: [], cases: [] })
+  const asked = lost === 0 ? [] : partsOf([...chosen.keys()])
+  const known = asked.flatMap((_, index) => parts[index] ?? [])
+  const became: Became | null = lost === 0 || known.length < asked.length ? null : { at: Math.min(...known.map(({ at }) => at)), files: new Map(known.flatMap(({ files }) => [...files])) }
   // what the page has heard since the file was ticked counts
-  const now = new Map(listed.map((file) => [file.id, file]))
+  const now = new Map([...(became?.files ?? []), ...listed.map((file) => [file.id, file] as const)])
   const files = [...chosen.values()].map((file) => now.get(file.id) ?? file)
   const mayChange = maySee({ needs: 'files.delete' }, area.roles)
   const open = files.filter(({ mayOpen, kept }) => mayOpen && kept.why !== 'deleting')
@@ -59,50 +73,72 @@ export function ChosenFiles({ area, chosen, listed, at, onChosen, refresh }: Cho
   /** Why a button does nothing now. Null: it does. */
   const because = {
     save: none ? null : open.length < files.length ? t('areaFiles.save.closed', { count: files.length - open.length }) : files.length > MOST_SAVED ? t('areaFiles.save.most', { count: MOST_SAVED }) : null,
-    hold: none ? null : cases.length === 0 ? t('areaFiles.hold.none') : null,
+    hold: none || cases.length > 0 ? null : t(files.some(({ kept }) => kept.why === 'hold') ? 'areaFiles.hold.already' : 'areaFiles.hold.none'),
     delete: none ? null : files.length > MOST_DELETED ? t('areaFiles.delete.most', { count: MOST_DELETED }) : going.length === 0 ? t('areaFiles.delete.none') : null,
   }
-  const reasons = [...new Set([because.save, ...(mayChange ? [because.hold, because.delete] : [])].filter((one) => one !== null))]
-  const offBecause = (why: string | null): string | null => (none ? `${id}-none` : why === null ? null : `${id}-why`)
+  const offBecause = (what: keyof typeof because): string | null => (none ? `${id}-none` : because[what] === null ? null : `${id}-${what}`)
   // whoever ticks the next ones has read it
   useEffect(() => {
     if (!none) setOutcome(null)
   }, [none])
+  const choice = [...chosen.keys()].join()
+  useEffect(() => {
+    setLost(0)
+    setParts([])
+  }, [choice])
   const finish = (): void => {
     setOutcome(done.current.outcome)
     onChosen(new Map())
     refresh()
   }
+  const lookAgain = (): void => {
+    setLost((times) => times + 1)
+    refresh()
+  }
+  const wasDeleted = (): boolean => {
+    const now = became && whatBecame(sent.current.files, became.files)
+    if (!now) return false
+    done.current = { words: t('areaFiles.delete.said', { count: now.deleted }), outcome: { ...now, left: now.left.map(({ file, why }) => ({ name: nameOfFile(texts, file), why })) } }
+    return true
+  }
+  const wereHeld = (): boolean => {
+    const held = new Set([...(became?.files.values() ?? [])].flatMap(({ case: ofCase, kept }) => (ofCase && kept.why === 'hold' ? [ofCase.id] : [])))
+    return sent.current.cases.every((one) => held.has(one))
+  }
   return (
     <section
       aria-labelledby={`${id}-title`}
       data-tour-at="chosen"
-      className={`min-w-0 flex-1 basis-80 rounded-lg border bg-sunken px-4 py-4 ${none ? '' : 'z-10 self-end shadow-elev-2 sm:sticky sm:bottom-2'}`}
+      className={`min-w-0 flex-1 basis-80 rounded-lg border bg-sunken px-4 py-4 ${none ? '' : 'sticky bottom-2 z-10 self-start shadow-elev-2'}`}
     >
+      {asked.map((ids, index) => (
+        <WhatBecame key={index} area={area.id} ids={ids} times={lost} onKnown={(part) => setParts((all) => Object.assign([...all], { [index]: part }))} />
+      ))}
       <div className="flex flex-wrap items-center gap-2">
         <h2 ref={box} id={`${id}-title`} tabIndex={-1} className="me-auto text-label-lg font-semibold">
           {none ? t('areaFiles.chosen.none') : t('areaFiles.chosen', { count: files.length })}
         </h2>
-        <Button {...offOf(offBecause(because.save))} onClick={offBecause(because.save) === null ? () => void saveAll(address, area.id, files) : undefined}>
+        <Button {...offOf(offBecause('save'))} onClick={offBecause('save') === null ? () => void saveAll(address, area.id, files) : undefined}>
           {t('areaFiles.save')}
         </Button>
         {mayChange && (
           <>
             <ReasonDialog
               label={t('areaFiles.hold')}
-              offBecause={offBecause(because.hold)}
+              offBecause={offBecause('hold')}
               title={t('areaFiles.hold.title', { count: cases.length })}
               confirm={t('areaFiles.hold.go')}
               confirmLook="main"
               reasonLabel={t('areaFiles.hold.reason')}
               send={async (reason) => {
+                sent.current = { files: [], cases }
                 done.current = { words: t('areaFiles.hold.said', { count: cases.length }), outcome: null }
                 for (const one of cases) await holdOne(client, area.id, one, reason)
               }}
               failed={(failure) => <Refused failure={failure} gone="areaFiles.hold.gone" />}
-              refresh={refresh}
-              at={at}
-              hasArrived={() => cases.length === 0}
+              refresh={lookAgain}
+              at={became?.at ?? null}
+              hasArrived={wereHeld}
               said={() => done.current.words}
               onDone={finish}
               goesAway={() => box.current}
@@ -113,12 +149,12 @@ export function ChosenFiles({ area, chosen, listed, at, onChosen, refresh }: Cho
             <ReasonDialog
               label={t('areaFiles.delete')}
               look="danger"
-              offBecause={offBecause(because.delete)}
+              offBecause={offBecause('delete')}
               title={t('areaFiles.delete.title', { count: going.length })}
               confirm={t('areaFiles.delete.go')}
               reasonLabel={t('areaFiles.delete.reason')}
-              onOpen={() => (done.current = { words: t('areaFiles.delete.said', { count: going.length }), outcome: null })}
               send={async (reason) => {
+                sent.current = { files: going, cases: [] }
                 const names = new Map(files.map((file) => [file.id, nameOfFile(texts, file)]))
                 const { deleted, left, deleting } = await client('files.delete', { params: { area: area.id }, body: { files: going.map((file) => file.id), reason } }, { timeoutMs: 60_000 })
                 done.current = {
@@ -127,9 +163,9 @@ export function ChosenFiles({ area, chosen, listed, at, onChosen, refresh }: Cho
                 }
               }}
               failed={(failure) => <Refused failure={failure} gone="areaFiles.left.gone" />}
-              refresh={refresh}
-              at={at}
-              hasArrived={() => going.length === 0}
+              refresh={lookAgain}
+              at={became?.at ?? null}
+              hasArrived={wasDeleted}
               said={() => done.current.words}
               onDone={finish}
               goesAway={() => box.current}
@@ -146,10 +182,13 @@ export function ChosenFiles({ area, chosen, listed, at, onChosen, refresh }: Cho
           {t(mayChange ? 'areaFiles.chosen.how' : 'areaFiles.chosen.howToSave')}
         </p>
       )}
-      {!none && reasons.length > 0 && (
-        <p id={`${id}-why`} className="mt-2 text-label">
-          {reasons.join(' ')}
-        </p>
+      {(mayChange ? (['save', 'hold', 'delete'] as const) : (['save'] as const)).map(
+        (what) =>
+          because[what] !== null && (
+            <p key={what} id={`${id}-${what}`} className="mt-2 text-label">
+              {because[what]}
+            </p>
+          ),
       )}
       {outcome && (
         <div id={`${id}-none`} className="mt-3 text-label">
@@ -162,6 +201,18 @@ export function ChosenFiles({ area, chosen, listed, at, onChosen, refresh }: Cho
     </section>
   )
 }
+
+/** Asks what became of the files, as soon as it can and as long as it stands there. */
+function WhatBecame({ area, ids, times, onKnown }: { area: string; ids: string; times: number; onKnown(became: Became): void }) {
+  const { data, at, refresh } = useAnswer('files.list', { params: { area }, query: { ids, limit: MOST_ASKED } })
+  useEffect(() => void refresh(), [times])
+  useEffect(() => {
+    if (data && at !== null) onKnown({ at, files: new Map(data.files.map((file) => [file.id, file])) })
+  }, [data, at])
+  return null
+}
+
+const partsOf = (ids: readonly string[]): string[] => Array.from({ length: Math.ceil(ids.length / MOST_ASKED) }, (_, index) => ids.slice(index * MOST_ASKED, (index + 1) * MOST_ASKED).join())
 
 const offOf = (because: string | null) => (because === null ? {} : { 'aria-disabled': true, 'aria-describedby': because, className: 'cursor-default opacity-50' })
 

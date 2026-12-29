@@ -360,6 +360,16 @@ async function kept(bench: Bench, context: BrowserContext, what: { name: 'letter
   return { ...opened, now }
 }
 
+/** The page Files with one case of two files, which both are ticked. */
+async function drawer(bench: Bench, context: BrowserContext) {
+  const key = unique('claim')
+  await bench.tell('filesOfArea', { area: 'drawer', cases: [{ key, daysAgo: 3, files: [{ name: 'letter.txt' }, { name: 'answer.txt' }] }] })
+  const { page, get } = await at(bench, context, 'drawer', `files?search=${key}`, ['operator'])
+  for (const name of ['letter.txt', 'answer.txt']) await main(page).getByRole('checkbox', { name: `Choose: ${name}` }).check()
+  await settled(page)
+  return { page, key, get, chosen: main(page).getByRole('region', { name: /files? (chosen|deleted)|No file chosen/ }), there: async () => (await get(`files?search=${key}`)).files }
+}
+
 /** What an agent remembers about a customer of its own: two entries, open on the page. */
 async function memory(bench: Bench, context: BrowserContext, area: 'finance' | 'annals' = 'finance') {
   const { id } = await bench.tell('remembered', { area, value: unique('C'), texts: ['Wants letters on paper.', 'Pays late.'] })
@@ -3157,6 +3167,51 @@ export const BUTTONS: Record<string, PressedButton> = {
         await send('POST', `knowledge-bases/${id}/measurements`, {})
       }, 'papyrus')
       return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await its('/measured')).newest.state === 'open' ? 0 : 1) }
+    },
+  },
+  'files that are deleted for ever': {
+    route: 'files.delete',
+    hears: /^2 files deleted\.$/,
+    async open(bench, context) {
+      const { page, chosen, there } = await drawer(bench, context)
+      const form = await inDialog(page, chosen.getByRole('button', { name: 'Delete now' }), 'Why are they deleted?', 'Delete for ever')
+      return { page, ...form, shows: () => expect(chosen).toContainText('2 files deleted.'), count: async () => ((await there()).length === 0 ? 1 : 0) }
+    },
+  },
+  'a case that has to stay for a legal case': {
+    route: 'holds.put',
+    hears: /^The case is held\.$/,
+    async open(bench, context) {
+      const { page, key, chosen, get } = await drawer(bench, context)
+      const form = await inDialog(page, chosen.getByRole('button', { name: 'Hold' }), 'Why does it have to stay?', 'Hold')
+      return { page, ...form, shows: () => expect(main(page).getByRole('region', { name: 'Held for a legal case' })).toContainText(key), count: async () => (await get('holds')).holds.filter((hold: any) => hold.case === key).length }
+    },
+  },
+  'a case that may go again': {
+    route: 'holds.end',
+    hears: /^The hold has ended\.$/,
+    async open(bench, context) {
+      const { page, key, chosen, get } = await drawer(bench, context)
+      const { button } = await inDialog(page, chosen.getByRole('button', { name: 'Hold' }), 'Why does it have to stay?', 'Hold')
+      await button().click()
+      await expect(dialog(page)).toHaveCount(0)
+      await settled(page)
+      const end = (): Locator => main(page).getByRole('button', { name: `End the hold: ${key}` })
+      const form = await inDialog(page, end(), 'Why does it end?', 'End the hold')
+      return { page, ...form, shows: isGone(end), count: async () => ((await get('holds')).holds.some((hold: any) => hold.case === key) ? 0 : 1) }
+    },
+  },
+  'how long files are kept': {
+    route: 'settings.set',
+    hears: /^Saved\. A shorter time counts one week from now\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'sideboard', 'files', ['administrator'])
+      const saved = async (): Promise<number> => (await get('settings')).settings.find(({ name }: { name: string }) => name === 'fileDays').change?.number ?? 0
+      const [card, before] = [main(page).getByRole('region', { name: 'How long files are kept' }), await saved()]
+      const choice = card.getByRole('combobox')
+      await choice.selectOption((await choice.inputValue()) === '90' ? '60' : '90')
+      const form = await inDialog(page, card.getByRole('button', { name: 'Save' }), 'Why? It stands in the record.', 'Save')
+      return { page, ...form, shows: () => expect(card).toContainText('Saved. A shorter time counts one week from now.'), count: async () => ((await saved()) > before ? 1 : 0) }
     },
   },
   'the way out': {

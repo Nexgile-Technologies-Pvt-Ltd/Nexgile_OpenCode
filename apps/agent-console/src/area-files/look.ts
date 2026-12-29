@@ -60,6 +60,18 @@ export const whyStays = ({ kept: { why }, case: ofCase }: ListedFile): 'open' | 
 /** The case that stays with this file when somebody puts a hold on it. Null: there is none, or it is only a try. */
 export const caseToHold = ({ case: ofCase, kept: { why } }: ListedFile): string | null => (ofCase === null || ofCase.isTry || why === 'hold' || why === 'deleting' ? null : ofCase.id)
 
+/**
+ * What became of files that somebody wanted to delete, when no answer came: what the Runtime lists of them now says it. Null: some of them could still go,
+ * so it was not done, or not for all of them.
+ */
+export function whatBecame(sent: readonly ListedFile[], now: ReadonlyMap<string, ListedFile>): { deleted: number; deleting: number; left: Array<{ file: ListedFile; why: Exclude<ReturnType<typeof whyStays>, null> }> } | null {
+  const states = sent.map(({ id }) => now.get(id))
+  const deleting = states.filter((file) => file?.kept.why === 'deleting').length
+  const left = states.flatMap((file) => (file === undefined || file.kept.why === 'deleting' ? [] : [{ file, why: whyStays(file) }]))
+  if (left.length === sent.length || left.some(({ why }) => why === null)) return null
+  return { deleted: sent.length - left.length, deleting, left: left as never }
+}
+
 export const nameOfFile = ({ t }: Pick<Texts, 't'>, { name }: Pick<ListedFile, 'name'>): string => (name === null ? t('areaFiles.nameless') : visible(name))
 
 export function whoText({ t }: Pick<Texts, 't'>, { who: { kind, name } }: ListedFile): string {

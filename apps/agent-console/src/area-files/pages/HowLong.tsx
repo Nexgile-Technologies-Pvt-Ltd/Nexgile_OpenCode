@@ -73,12 +73,8 @@ function Choice({ area, me, now, refresh }: Pick<HowLongProps, 'area' | 'me'> & 
     )
   }
   const chosen = form.draft ?? form.now
-  const change = (from: Days, to: Days) => (
-    <div className="space-y-2 text-label">
-      <p>{t('areaFiles.days.change', { from: daysText(texts, from), to: daysText(texts, to) })}</p>
-      {!isLonger(from, to) && <p>{t('areaFiles.days.weekLater')}</p>}
-    </div>
-  )
+  const change = (to: Days) => <p className="text-label">{t('areaFiles.days.change', { from: daysText(texts, form.now), to: daysText(texts, to) })}</p>
+  const needsSecond = isLonger(form.now, chosen)
   return (
     <>
       <label>
@@ -91,10 +87,16 @@ function Choice({ area, me, now, refresh }: Pick<HowLongProps, 'area' | 'me'> & 
           ))}
         </select>
       </label>
-      <WaitingChange form={form} isHere={() => true} changes={(is) => change(form.now, is)} />
+      <WaitingChange form={form} isHere={() => true} changes={change} />
       {form.waiting === null && (
-        <SaveDraft form={form} title={t('areaFiles.days.change.title')} valueWith={(days) => days} needsSecond={isLonger(form.now, chosen)}>
-          {change(form.now, chosen)}
+        <SaveDraft
+          form={form}
+          title={t('areaFiles.days.change.title')}
+          valueWith={(days) => days}
+          needsSecond={needsSecond}
+          words={{ then: t(needsSecond ? 'areaFiles.days.second' : 'areaFiles.days.weekLater'), saved: t('areaFiles.days.saved') }}
+        >
+          {change(chosen)}
         </SaveDraft>
       )}
     </>

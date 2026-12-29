@@ -54,7 +54,7 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
     <>
       <Look looked={looked} onLook={(next, { isTyped }) => go(next, '', isTyped && looked.search !== '')}>
         {last.current && <p>{roomText(texts, last.current)}</p>}
-        {found && <p>{t('areaFiles.found', { count: found.files, files: found.files.toLocaleString(language), size: sizeOf(language, found.bytes) })}</p>}
+        {found && <p>{found.files === 0 ? t('areaFiles.found.none') : t('areaFiles.found', { count: found.files, files: found.files.toLocaleString(language), size: sizeOf(language, found.bytes) })}</p>}
       </Look>
       <div className="flex flex-wrap items-stretch gap-4">
         <section aria-label={t('areaFiles.title')} className="min-w-0 basis-full" data-tour-at="files">
@@ -77,13 +77,13 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
                 on={data.next === null ? null : { text: t('agents.list.more'), go: () => go(looked, data.next!) }}
               />
             )}
+            {data && data.files.length > 0 && <p className="mt-2 text-label text-secondary">{t('areaFiles.zone', { zone: data.timeZone })}</p>}
           </KnownPart>
         </section>
         <ChosenFiles
           area={area}
           chosen={chosen}
           listed={data?.files ?? []}
-          at={known.at}
           onChosen={(files) => setTicked({ of: lookKey, files })}
           refresh={refresh}
         />
@@ -144,10 +144,10 @@ function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
           <RowName className="@max-4xl:pe-10">
             <NameOf area={area} file={file} />
           </RowName>
-          <Cell of="case">
+          <Cell of="case" className="@4xl:min-w-32">
             <CaseOf area={area} file={file} />
           </Cell>
-          <Cell of="who">
+          <Cell of="who" className="@4xl:min-w-28">
             <bdi>{whoText(texts, file)}</bdi>
           </Cell>
           <Cell of="size" className="@4xl:whitespace-nowrap">{sizeOf(language, file.size)}</Cell>

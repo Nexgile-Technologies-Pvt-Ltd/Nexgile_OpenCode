@@ -11383,6 +11383,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
+      ids?: string
       search?: string
       kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
       origin?: "came" | "written"
@@ -11504,6 +11505,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
+      ids?: string
       search?: string
       kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
       origin?: "came" | "written"

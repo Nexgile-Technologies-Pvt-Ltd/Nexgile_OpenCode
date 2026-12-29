@@ -63,6 +63,17 @@ describe('the list', () => {
     ] as Array<[Record<string, string | number>, string[]]>) expect([query, await names(query)]).toEqual([query, found])
   })
 
+  test('has none but those that somebody asks for by their numbers, and nothing for one that is not there or belongs to another area', async () => {
+    const [none, other] = ['file-00000000-0000-7000-8000-000000000000', 'file-00000000-0000-7000-8000-000000000001']
+    expect(await names({ ids: `${one.file},${none}` })).toEqual(['Müller invoice.txt'])
+    expect(await names({ ids: `${two.file},${one.file}`, search: 'letter' })).toEqual(['=1+1 letter.csv'])
+    expect(await names({ ids: `${none},${other}` })).toEqual([])
+    for (const ids of ['', ',', `${one.file},`, Array.from({ length: 201 }, () => none).join()]) {
+      const refused = await shop.ask('GET', `/files?ids=${encodeURIComponent(ids)}`, undefined, shop.olga)
+      expect([refused.status, JSON.stringify(refused.body)]).toEqual([400, expect.stringContaining('ids')])
+    }
+  })
+
   test('comes page by page, and no file twice', async () => {
     const seen: string[] = []
     for (let before: string | null = ''; before !== null; ) {
