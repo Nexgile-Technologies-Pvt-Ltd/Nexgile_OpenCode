@@ -46,9 +46,9 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
 }
 
 const WAIT: Partial<Record<TalkRefusal, string>> = { busy: '1', files_wait: '10' }
-const refusedTalk = ({ reason, message, fields, stop }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
+const refusedTalk = ({ reason, message, say, fields, stop }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
   new HttpError(CODES[reason], message, {
-    reason, ...(CODES[reason] === 'bad_request' && { fields: fields ?? [{ field: reason === 'files_wrong' ? 'files' : field, message, code: reason }] }), ...(WAIT[reason] && { headers: { 'retry-after': WAIT[reason] } }), ...(stop && overBudget(stop)),
+    reason, ...(say !== undefined && { say }), ...(CODES[reason] === 'bad_request' && { fields: fields ?? [{ field: reason === 'files_wrong' ? 'files' : field, message, code: reason }] }), ...(WAIT[reason] && { headers: { 'retry-after': WAIT[reason] } }), ...(stop && overBudget(stop)),
   })
 
 /** Whoever has no role here either is not told that there is such an area. */

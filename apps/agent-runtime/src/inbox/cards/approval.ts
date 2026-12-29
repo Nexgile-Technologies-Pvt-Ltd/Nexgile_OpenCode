@@ -45,7 +45,7 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
 
 export async function answerApproval(runtime: Runtime, { areaId, channel, personId, id, language }: AskedHere, { answer, reason, saw }: { answer: 'yes' | 'no'; reason: string; saw: string }): Promise<AskTaken> {
   const result = await runtime.approvals.decide({ areaId, approvalId: id, person: personId, answer, reason: reason.trim() || null, here: { channel, saw } })
-  return result.kind === 'refused' ? { kind: 'refused', problem: refusedOnCard(language, result.problem.code), keeps: result.problem.code !== 'content_refused' } : { kind: result.kind }
+  return result.kind === 'refused' ? { kind: 'refused', problem: refusedOnCard(language, result.problem), keeps: result.problem.code !== 'content_refused' } : { kind: result.kind }
 }
 
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')

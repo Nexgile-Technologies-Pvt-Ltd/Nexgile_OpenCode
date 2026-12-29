@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { AnswerProblemCode, InboxRefusal } from '@nexgile/agent-runtime/people'
 import { LANGUAGES, LOCALES, textsOf } from '../../i18n/all.ts'
 import { NO_NAMES } from '../../runs/types.ts'
-import { askerOf, deedOf, limitWords, problemText, roleName } from '../words.ts'
+import { askerOf, deedOf, limitWords, problemText, refusedText, roleName } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -17,6 +17,14 @@ test('every reason of the Runtime for a no has a sentence of its own in each lan
     for (const code of [...Object.keys(refusals), 'said_yes']) expect(problemText(textsOf(language), code)).toMatch(/[.]$/)
     for (const code of Object.keys(fields)) expect([language, code, Object.hasOwn(LOCALES[language], `inbox.field.${code}`)]).toEqual([language, code, true])
   }
+})
+
+test('of a text that was not taken, the words of the area stand in place of ours, and of a stop who made it', () => {
+  const texts = textsOf('en')
+  expect(refusedText(texts, { code: 'content_refused', message: 'This was not kept.', say: 'Please call us: 0800\u202E 123.' })).toBe('Please call us: 0800[U+202E] 123.')
+  expect(refusedText(texts, { code: 'content_refused', message: 'This was not kept.' })).toBe(problemText(texts, 'content_refused'))
+  expect(refusedText(texts, { code: 'stopped', message: 'Ada has stopped it.' })).toBe(`${problemText(texts, 'stopped')} Ada has stopped it.`)
+  expect(refusedText(texts, null)).toBe(problemText(texts, 'answer_refused'))
 })
 
 test('the button says what happens, and hidden signs in it are seen', () => {

@@ -368,7 +368,12 @@ function Tell({ plan, area, me, run, ask, at }: Omit<OnePlanProps, 'words' | 'ti
       )}
       <div role="alert" className="mt-2 empty:hidden">
         {failure instanceof Lost && <NoAnswer text="plans.unsure" at={at} lost={failure} />}
-        {no && <Notice kind="bad">{t(no)}</Notice>}
+        {no && (
+          <Notice kind="bad">
+            <p>{t(no)}</p>
+            {failure instanceof ApiError && failure.say !== null && <p className="mt-2 break-words whitespace-pre-line">{visible(failure.say)}</p>}
+          </Notice>
+        )}
       </div>
       {failure instanceof ApiError && !no && <ErrorNotice error={failure} />}
     </form>

@@ -127,7 +127,7 @@ Status 200 and JSON:
 | `ask` | A person decides. An action waits for an [approval](approvals.md), also one that needs none otherwise. The input of a run waits before its first step. What came from outside goes on, and the next action of the run waits. What an agent answers, it writes again, or a person decides |
 | `stop` | It does not go on, whatever a person says. The action is refused, the input is not taken, or the step ends |
 
-`reason` is for people: they read it in the approval and in the record, as plain text in one line, at most 300 characters. A model never reads it, only that the check said no. So nobody can give an agent an order through your server.
+`reason` is for people: they read it in the approval and in the record, as plain text in one line, at most 300 characters. Whoever wrote a text that it stops reads it too, in the chat and in an answer. Somebody [outside the company](outside-answers.md) never does. A model never reads it, only that the check said no. So nobody can give an agent an order through your server.
 
 To hide parts, add `hide` to `go_on`, `note` or `ask`:
 

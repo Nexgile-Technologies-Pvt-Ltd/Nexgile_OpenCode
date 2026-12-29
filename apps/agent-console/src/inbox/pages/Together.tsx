@@ -13,7 +13,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { isBlocked, useSend } from '../use-send.ts'
-import { deedOf, problemText, titleOfFiles, type Approval } from '../words.ts'
+import { deedOf, refusedText, titleOfFiles, type Approval } from '../words.ts'
 import { FilesBehind } from './FilesBehind.tsx'
 import { SendingNotice, type InboxPlace } from './parts.tsx'
 import { One, Values } from './Values.tsx'
@@ -132,7 +132,7 @@ export function Together({ place, view, reason, isOpen, times }: { place: InboxP
               <ul className="list-disc ps-4">
                 {results.map(({ id, deed, outcome, problem }) => (
                   <li key={id} className="break-words">
-                    {deed}: {problem ? problemText(texts, problem.code) : t(`inbox.together.${outcome as 'taken' | 'late' | 'not_together' | 'open'}`)}
+                    {deed}: {problem ? refusedText(texts, problem) : t(`inbox.together.${outcome as 'taken' | 'late' | 'not_together' | 'open'}`)}
                   </li>
                 ))}
               </ul>

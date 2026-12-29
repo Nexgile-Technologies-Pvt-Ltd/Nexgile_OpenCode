@@ -1876,8 +1876,12 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
-"model.called: The model model-a answered, because the limit of model-a (house) was used up.
+"model.called: The model model-a (models) answered, because the limit of model-a (house) was used up.
     (plain)"
+,
+  
+"model.called: The model model-a (models) gave no answer (timeout). It was asked because model-a (house) was too slow.
+    (bad)"
 ,
   
 "model.called: The model model-a gave no answer (timeout). It was asked because a person stopped model-b.
@@ -4446,8 +4450,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
-"model.called: Das Modell model-a hat geantwortet, weil das Limit von model-a (house) aufgebraucht war.
+"model.called: Das Modell model-a (models) hat geantwortet, weil das Limit von model-a (house) aufgebraucht war.
     (plain)"
+,
+  
+"model.called: Das Modell model-a (models) hat nicht geantwortet (timeout). Es wurde gefragt, weil model-a (house) zu langsam war.
+    (bad)"
 ,
   
 "model.called: Das Modell model-a hat nicht geantwortet (timeout). Es wurde gefragt, weil jemand model-b angehalten hat.

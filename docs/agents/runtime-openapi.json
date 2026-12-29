@@ -137512,6 +137512,9 @@
                             "message": {
                               "type": "string"
                             },
+                            "say": {
+                              "type": "string"
+                            },
                             "fields": {
                               "type": "array",
                               "items": {
@@ -139969,6 +139972,9 @@
                             "message": {
                               "type": "string"
                             },
+                            "say": {
+                              "type": "string"
+                            },
                             "fields": {
                               "type": "array",
                               "items": {
@@ -142405,6 +142411,9 @@
                               ]
                             },
                             "message": {
+                              "type": "string"
+                            },
+                            "say": {
                               "type": "string"
                             },
                             "fields": {
@@ -145652,6 +145661,9 @@
                                   "message": {
                                     "type": "string"
                                   },
+                                  "say": {
+                                    "type": "string"
+                                  },
                                   "fields": {
                                     "type": "array",
                                     "items": {
@@ -146893,6 +146905,9 @@
                             "message": {
                               "type": "string"
                             },
+                            "say": {
+                              "type": "string"
+                            },
                             "fields": {
                               "type": "array",
                               "items": {
@@ -148027,6 +148042,9 @@
                               ]
                             },
                             "message": {
+                              "type": "string"
+                            },
+                            "say": {
                               "type": "string"
                             },
                             "fields": {
@@ -151739,6 +151757,9 @@
                             "message": {
                               "type": "string"
                             },
+                            "say": {
+                              "type": "string"
+                            },
                             "fields": {
                               "type": "array",
                               "items": {
@@ -152279,6 +152300,9 @@
                               ]
                             },
                             "message": {
+                              "type": "string"
+                            },
+                            "say": {
                               "type": "string"
                             },
                             "fields": {

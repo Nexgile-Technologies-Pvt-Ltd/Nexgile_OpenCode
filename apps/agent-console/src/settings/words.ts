@@ -45,6 +45,9 @@ export function settingName({ t }: Pick<Texts, 't'>, name: string): string {
   return isNamed(name) ? t(NAMES[id!]!, { key: visible(key.join('.')) }) : visible(name)
 }
 
+/** For a sentence that has quotation marks around the name: `Change “Model ‘main’”`. */
+export const nameInQuotes = (texts: Pick<Texts, 't'>, name: string): string => settingName(texts, name).replace(/“([^“”]*)”/, '‘$1’').replace(/„([^„“]*)“/, '‚$1‘')
+
 export const personName = ({ t }: Pick<Texts, 't'>, by: Change['by']): string => (by.name === null ? t('shell.somebody') : visible(by.name))
 
 const isPlain = (value: unknown): value is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof value)

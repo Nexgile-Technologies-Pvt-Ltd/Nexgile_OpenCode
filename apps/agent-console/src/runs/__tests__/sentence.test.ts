@@ -219,6 +219,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   passedOver([{ connection: 'models', model: 'model-b', reason: 'away', since: '2026-12-04T08:12:00.000Z' }]),
   passedOver(PASSED_OVER.map((reason) => ({ connection: 'models', model: `model-${reason}`, reason, since: null }))),
   passedOver([{ connection: 'house', model: 'model-a', reason: 'limit', since: null }]),
+  passedOver([{ connection: 'house', model: 'model-a', reason: 'slow', since: null }], { failure: 'timeout' }),
   passedOver([{ connection: 'models', model: 'model-b', reason: 'stopped', since: null }], { failure: 'timeout' }),
   passedOver([{ connection: 'models', model: 'model-b', reason: 'not_tested', since: null }], { failure: 'server_error', model: null }),
   back,

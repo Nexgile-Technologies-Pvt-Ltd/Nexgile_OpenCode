@@ -33,10 +33,11 @@ export function idOf(title: string): string {
   return plain.replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, MOST_OF_AN_ID).replace(/-+$/, '')
 }
 
-/** `own`: the roles of the person. One of them that is no role of the Runtime is most likely the one that answers for what they bring. */
+/** `own`: the roles of the person. The only one that is no role of the Runtime is most likely the one that answers for what they bring. Of several ones, nobody knows which: with one of everybody, such as `employee`, everybody could change the documents. */
 export function firstWritten(own: readonly string[]): Written {
   const RUNTIME = ['administrator', 'approver', 'auditor', 'builder', 'operator']
-  return { title: '', about: '', owner: own.find((role) => !RUNTIME.includes(role)) ?? '', editors: [], searchers: [], isForAll: true, packages: [], needsApproval: false, forTests: false, keepDays: '365' }
+  const named = own.filter((role) => !RUNTIME.includes(role))
+  return { title: '', about: '', owner: named.length === 1 ? named[0]! : '', editors: [], searchers: [], isForAll: true, packages: [], needsApproval: false, forTests: false, keepDays: '365' }
 }
 
 export function writtenOf({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays }: Base): Written {

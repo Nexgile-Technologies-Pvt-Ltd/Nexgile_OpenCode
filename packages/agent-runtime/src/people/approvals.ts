@@ -19,7 +19,7 @@ import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, needsIns
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
 import { harmRefused } from './harm.ts'
 import { addressesOf, answeredOutside, askOutside, closeOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
-import { type AnsweredHere, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, whyNotTaken, type Refused } from './refusals.ts'
+import { type AnsweredHere, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, type Refused } from './refusals.ts'
 import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
 import { STOPPED_WORKER } from './taken-back.ts'
@@ -170,7 +170,7 @@ export class PostgresApprovals implements Approvals {
     // What a stranger writes is looked at before anybody or anything reads it
     const looked = reason === null ? null : await this.deps.content.check({ areaId, caseId: found.row.caseId, place: 'input', value: reason, about: { run: found.row.runId } })
     const harmful = looked?.verdict === 'refuse' ? await harmRefused(this.deps, areaId, found.row, looked, reason) : null
-    if (harmful !== null) return refused('content_refused', harmful)
+    if (harmful !== null) return { kind: 'refused', problem: { code: 'content_refused', message: harmful, details: { say: harmful } } }
     if (looked?.verdict === 'refuse') return refused('content_refused', 'The rules here do not take something that stands in this text, such as the number of a card. Write it in another way.')
     const said = looked === null ? null : (looked.value as string)
 
@@ -350,7 +350,7 @@ export class PostgresApprovals implements Approvals {
     if (at === null) return { kind: 'looked', value, note: null }
     const { value: kept, ...note } = await this.deps.content.check({ areaId, caseId: at.caseId, place: 'input', value, about: { run: at.runId } })
     const words = note.verdict === 'refuse' ? await harmRefused(this.deps, areaId, at, note, value) : null
-    return note.verdict === 'refuse' ? contentRefused([whyNotTaken(note), ...(words === null ? [] : [words])].join(' ')) : { kind: 'looked', value: kept as unknown as T, note }
+    return note.verdict === 'refuse' ? contentRefused(note, words) : { kind: 'looked', value: kept as unknown as T, note }
   }
 
   private async noteWritten(tx: AreaTx, row: ApprovalRow, what: string, note?: ContentNote | null): Promise<void> {

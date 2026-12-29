@@ -4,7 +4,7 @@
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { useTexts } from '../state/console.tsx'
+import { useAnswer, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -231,7 +231,7 @@ function HarmForm({ area, me, harm, words, asked, refresh }: Props) {
       {!looksAtAll(shown) && <p className="mt-1 text-label text-secondary">{t('content.harm.off')}</p>}
       <details className="mt-2" open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className={SMALL_SUMMARY}>{t('content.harm.more')}</summary>
-        <Details harm={shown} file={file} words={words} showsProblems={tries > 0} change={change} />
+        <Details area={area.id} harm={shown} file={file} words={words} showsProblems={tries > 0} change={change} />
       </details>
       <SaveDraft
         form={form}
@@ -275,11 +275,14 @@ function OneSubject({ subject, harm, file, onChange }: { subject: Subject; harm:
 }
 
 /** Each level, who is told, what holds while the small model is away, and what people read. */
-function Details({ harm, file, words, showsProblems, change }: { harm: HarmSetting; file: HarmSetting | null; words: Words; showsProblems: boolean; change(next: HarmSetting): void }) {
+function Details({ area, harm, file, words, showsProblems, change }: { area: string; harm: HarmSetting; file: HarmSetting | null; words: Words; showsProblems: boolean; change(next: HarmSetting): void }) {
   const texts = useTexts()
   const { t } = texts
   const id = useId()
-  const roles = [...ROLES, ...harm.tell.filter((role) => !(ROLES as readonly string[]).includes(role))]
+  // an area has roles of its own beside the five, such as one for the people who care for employees
+  const known = useAnswer('people.roles', { params: { area } }).data?.roles ?? []
+  const roles = [...new Set<string>([...ROLES, ...known.map(({ role }) => role), ...harm.tell])]
+  const nobody = harm.tell.filter((role) => known.some((one) => one.role === role && one.people === 0))
   return (
     <div className="mt-2 space-y-5 text-label">
       {file !== null && <p className="text-secondary">{t('content.harm.file')}</p>}
@@ -326,6 +329,7 @@ function Details({ harm, file, words, showsProblems, change }: { harm: HarmSetti
           ))}
         </div>
         {harm.tell.length === 0 && <p className="font-medium text-destructive">{t('content.harm.tell.nobody')}</p>}
+        {nobody.length > 0 && <p className="font-medium">{t('content.harm.tell.empty', { roles: listOf(texts, nobody.map((role) => roleName(texts, role))) })}</p>}
       </fieldset>
       <label className="block max-w-prose">
         <span className="mb-1 block font-medium">{t('content.harm.away')}</span>

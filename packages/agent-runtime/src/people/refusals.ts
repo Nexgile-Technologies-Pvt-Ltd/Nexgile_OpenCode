@@ -30,7 +30,16 @@ export const MAY_NOT: Record<MayNot, string> = {
 }
 export const NOT_FOUND = refused('not_found', 'This does not exist any more.')
 
-export const contentRefused = (why: string): Refused => refused('content_refused', `This was not kept. ${why}`)
+/** `words`: what the area says to whoever wrote a text that can hurt somebody. Nothing of the text is kept. */
+export const contentRefused = (note: ContentNote, words: string | null): Refused => ({
+  kind: 'refused', problem: { code: 'content_refused', message: ['This was not kept.', whyNotTaken(note), ...(words === null ? [] : [words])].join(' '), details: { ...sayOf(note, words) } },
+})
+
+/** What the company itself says to whoever wrote it, in its own language: the words of the area, or the reason that a check of the company gave. */
+export const sayOf = ({ refusedBy }: ContentNote, words: string | null): { say?: string } => {
+  const say = words ?? (refusedBy?.forPeople ? refusedBy.reason : null)
+  return say === null ? {} : { say }
+}
 
 /** Why the content checks do not let something in, for the person who wrote it. */
 export const whyNotTaken = ({ refusedBy, harms = [] }: ContentNote): string => {

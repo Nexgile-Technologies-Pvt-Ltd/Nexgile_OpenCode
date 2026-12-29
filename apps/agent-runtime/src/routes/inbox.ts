@@ -40,6 +40,8 @@ export const Outcome = z.enum(['taken', 'late', 'refused'])
 export const Problem = z.object({
   code: z.enum(INBOX_REFUSALS),
   message: z.string(),
+  /** Of `content_refused`: what the area, or a check of the company, says to whoever wrote it. */
+  say: z.string().optional(),
   /** What does not fit in an answer to a question, by its field. */
   fields: z.array(z.object({ field: z.string(), code: z.string(), message: z.string() })).optional(),
 })
@@ -93,8 +95,8 @@ async function questionOf({ runtime, area, caller }: Context, id: string): Promi
 }
 
 export const problemOf = ({ problem: { code, message, details } }: Refused): z.input<typeof Problem> => {
-  const fields = (details as { problems?: AnswerProblem[] } | undefined)?.problems
-  return { code: code satisfies InboxRefusal, message, ...(fields ? { fields } : {}) }
+  const { problems: fields, say } = (details ?? {}) as { problems?: AnswerProblem[]; say?: string }
+  return { code: code satisfies InboxRefusal, message, ...(say === undefined ? {} : { say }), ...(fields ? { fields } : {}) }
 }
 
 /** What became of what a person sent, with the approval as it is now. */

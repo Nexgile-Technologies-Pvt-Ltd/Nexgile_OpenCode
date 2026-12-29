@@ -1,6 +1,7 @@
 /** What a card in a chat program says about an approval or a question (CHN-5), in the words of the Console. */
-import type { InboxRefusal } from '@nexgile/agent-runtime/people'
+import type { InboxRefusal, Refused } from '@nexgile/agent-runtime/people'
 import type { Language } from '@nexgile/agent-runtime/channels'
+import { written } from '@nexgile/agent-spec/signs'
 
 const EN = {
   yes: 'Yes, once, with these values',
@@ -221,8 +222,11 @@ export const CARD_WORDS: CardWords = { en: EN, de: DE }
 export const sayOnCard = (language: Language, word: CardWord, values: Record<string, string> = {}): string =>
   CARD_WORDS[language][word].replace(/\{(\w+)\}/g, (all, name: string) => (Object.hasOwn(values, name) ? values[name]! : all))
 
-/** The sentence for a no of the inbox. */
-export const refusedOnCard = (language: Language, code: InboxRefusal): string => REFUSED[code]?.[language] ?? sayOnCard(language, 'needs_console')
+/** The sentence for a no of the inbox. `details.say`: what the area, or a check of the company, says to whoever wrote it. */
+export const refusedOnCard = (language: Language, { code, details }: Pick<Refused['problem'], 'code' | 'details'>): string => {
+  const said = (details as { say?: string } | undefined)?.say
+  return said !== undefined ? written(said) : (REFUSED[code]?.[language] ?? sayOnCard(language, 'needs_console'))
+}
 
 const ROLES: Record<string, Record<Language, string>> = {
   builder: { en: 'Builder', de: 'Entwicklung' }, approver: { en: 'Approver', de: 'Freigabe' }, operator: { en: 'Operator', de: 'Betrieb' }, auditor: { en: 'Auditor', de: 'Prüfung' }, administrator: { en: 'Administrator', de: 'Verwaltung' },

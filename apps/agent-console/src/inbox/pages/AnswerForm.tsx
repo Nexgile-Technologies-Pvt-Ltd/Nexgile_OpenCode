@@ -13,7 +13,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { isBlocked, useSend } from '../use-send.ts'
-import { problemText, type Question } from '../words.ts'
+import { problemText, type Question, refusedText } from '../words.ts'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
 
 /** A file of 50 MB through a slow line. */
@@ -29,7 +29,7 @@ interface SentFile {
 
 interface Outcome {
   outcome: 'taken' | 'late' | 'refused'
-  problem: { code: string; fields?: ReadonlyArray<{ field: string; code: string }> } | null
+  problem: { code: string; message?: string | undefined; say?: string | undefined; fields?: ReadonlyArray<{ field: string; code: string }> } | null
 }
 export interface QuestionFormProps {
   /** Null: it stands in something that has a title and a border of its own. */
@@ -117,7 +117,7 @@ export function QuestionForm({ title, fields: all, isShown, given, is, mayAnswer
         if (result.outcome === 'taken') await onTaken(isDeclined)
         else {
           show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code }) => [field, fieldProblem(texts, code, fields.find(({ name }) => name === field))])))
-          setSaid(result.outcome === 'late' ? t('inbox.late') : problemText(texts, result.problem?.code ?? 'answer_refused'))
+          setSaid(result.outcome === 'late' ? t('inbox.late') : refusedText(texts, result.problem))
         }
         await refresh()
       },

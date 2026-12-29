@@ -61,7 +61,7 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
 
 export async function answerQuestion(runtime: Runtime, { areaId, channel, personId, id }: AskedHere, writer: CardWriter, { fields: typed, saw }: { fields: Readonly<Record<string, string>>; saw: string }): Promise<AskTaken> {
   const view = await questionView(runtime, areaId, personId, id, { keepsSigns: true })
-  if (view?.values !== 'shown') return { kind: 'refused', problem: refusedOnCard(writer.language, 'not_asked'), keeps: false }
+  if (view?.values !== 'shown') return { kind: 'refused', problem: refusedOnCard(writer.language, { code: 'not_asked' }), keeps: false }
   if (view.state !== 'open') return { kind: 'late' }
   const fields = fieldsOf(view.form, view.details)
   const problems = new Map<string, string>()
@@ -77,7 +77,7 @@ export async function answerQuestion(runtime: Runtime, { areaId, channel, person
     const result = await runtime.questions.answer({ areaId, questionId: id, person: personId, answer: answer as Json, here: { channel, saw } })
     if (result.kind !== 'refused') return { kind: result.kind }
     const { code, details } = result.problem
-    if (code !== 'answer_refused') return { kind: 'refused', problem: refusedOnCard(writer.language, code), keeps: code !== 'content_refused' }
+    if (code !== 'answer_refused') return { kind: 'refused', problem: refusedOnCard(writer.language, result.problem), keeps: code !== 'content_refused' }
     for (const { field, code: what } of (details as { problems: Array<{ field: string; code: string }> }).problems) problems.set(field, sayProblem(writer, fields.find(({ name }) => name === field), what))
   }
   return { kind: 'refused', problem: [...problems].map(([name, problem]) => `${written(fields.find((field) => field.name === name)?.title ?? name)}: ${problem}`).join('\n'), keeps: true }

@@ -7,7 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { isOneOfMany, personName, type Proposal, readValue, type Setting, settingName, writtenValue } from '../words.ts'
+import { isOneOfMany, nameInQuotes, personName, type Proposal, readValue, type Setting, writtenValue } from '../words.ts'
 import { Differences, Value } from './Differences.tsx'
 import { useKnown } from './known.tsx'
 import { Refused } from './Refused.tsx'
@@ -133,7 +133,7 @@ export function ChangeSetting(props: SettingButtonProps) {
   return (
     <ReasonDialog
       label={t('changes.change')}
-      title={t('changes.change.title', { name: settingName(texts, setting.name) })}
+      title={t('changes.change.title', { name: nameInQuotes(texts, setting.name) })}
       confirm={t('changes.change.now')}
       offBecause={sending.offBecause}
       confirmLook="main"
@@ -196,7 +196,7 @@ export function GoBack({ to, words, onOpen, onClose, onDone, ...props }: GoBackP
   const { t } = texts
   const { client } = useConsole()
   const sending = useSending(props)
-  const name = settingName(texts, setting.name)
+  const name = nameInQuotes(texts, setting.name)
   const way = to > 0 ? WAYS.change : setting.file === null ? WAYS.nothing : WAYS.file
   return (
     <ReasonDialog

@@ -56,15 +56,16 @@ const onlyOne = (gives: JsonObject | undefined): Json => (gives === undefined ? 
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
 
-/** Why the models before this one did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
-function whyPassedOver({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): string {
+/** The model that was asked, and why the ones before it did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
+function insteadOf({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): { asked: string | null; reasons: string } {
   const all = [...(model ? [model] : []), ...passedOver]
-  const isTwice = (name: string) => all.filter((one) => one.model === name).length > 1
-  return words.list(passedOver.map(({ connection, model: name, reason, since }) => {
-    const values = { model: isTwice(name) ? `${name} (${connection})` : name }
+  const nameOf = ({ connection, model: name }: { connection: string; model: string }): string => (all.filter((one) => one.model === name).length > 1 ? `${name} (${connection})` : name)
+  const reasons = words.list(passedOver.map(({ reason, since, ...one }) => {
+    const values = { model: nameOf(one) }
     if (reason === 'away' && since !== null) return words.t('runs.story.passed.awaySince', { ...values, at: words.times.moment(since) })
     return words.t(keyNamed(`runs.story.passed.${reason}`) ?? 'runs.story.passed.away', values)
   }))
+  return { asked: model && nameOf(model), reasons }
 }
 
 export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & Partial<Pick<RunEventView, 'values'>>, asked: Asked, words: Words): Sentence {
@@ -329,9 +330,9 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
       if (event.v === 2 && event.passedOver.length > 0) {
-        const reasons = whyPassedOver(event, words)
-        if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model, reasons }))
-        return say('bad', event.model ? sentence('runs.story.modelInsteadFailed', { model, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
+        const { asked: other, reasons } = insteadOf(event, words)
+        if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model: other ?? model, reasons }))
+        return say('bad', other !== null ? sentence('runs.story.modelInsteadFailed', { model: other, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
       }
       if (event.v === 3 && event.failure === null) return say('plain', sentence(`runs.story.modelLevel.${event.level}`, { model }))
       if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))

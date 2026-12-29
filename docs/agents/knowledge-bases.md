@@ -98,7 +98,7 @@ A scanned contract, or a photo of a delivery note, has no text of its own. In an
 
 A base can read a website by itself, again and again: help pages, a price page, the intranet. Each page is a document of the base. When a page of the site changes, the base gets a new version with the new text, and nobody has to copy anything. The program reads from where the Runtime runs, so it reaches the sites inside your own network too.
 
-The owner of the base or an administrator names the site: on the page of the base under **Sources**, **Add a website**. One address is enough, and **Add and read it** begins at once. A card then stands for the site:
+The owner of the base or an administrator names the site: on the page of the base under **Sources**, **Add a source**, then **A website**. One address is enough, and **Add and read it** begins at once. A card then stands for the site:
 
 - **How it stands:** when it was read the last time, how far it is while it is read, and in red why it could not be read. **Read now** and **Pause** are beside it.
 - **Pages to take** has the paths in one line, and `not` before those that are left out: `/guides/*, not /guides/old/*`. **More settings** has the first pages, the name, files, the sign-in and the way to delete the source.

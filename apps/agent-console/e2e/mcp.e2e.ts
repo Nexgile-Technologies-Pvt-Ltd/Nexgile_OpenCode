@@ -126,6 +126,8 @@ test('a server with a key: a wrong one is refused in words, the right one shows 
   await signIn(page).getByLabel('Key or token').fill('wrong')
   await page.keyboard.press('Enter')
   await expect(signIn(page).getByRole('alert')).toContainText('The server does not take this key.')
+  // it never took it, so nobody reads that it does not take it any more
+  await expect(signIn(page).getByRole('alert')).not.toContainText('any more')
   await expectAccessible(page)
   // nothing is saved that nobody has looked at
   await main(page).getByLabel('Name of the connection').fill('ledger')
@@ -202,6 +204,7 @@ test('a service that knows only clients made by hand says what to type, and the 
   await expect(tools(page).getByRole('heading')).toHaveText('Tools: 7 found')
   await save(page, 'warehouse')
   await expect(tools(page).getByRole('heading')).toHaveText('Tools: 7 found')
+  await expect(signIn(page)).toContainText('knows this Runtime by a client that was made there')
   expect(await one('warehouse')).toMatchObject({ way: 'program', needsSecret: false })
 })
 

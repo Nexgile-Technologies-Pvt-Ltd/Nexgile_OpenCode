@@ -146,7 +146,8 @@ test('to let more through needs a second administrator: they read what changes a
 })
 
 test('each level on its own, who is told, and what people read: a worse level never gets less care, and a text that helps nobody cannot be saved', async ({ page, context, bench }) => {
-  await bench.signInAs(context, 'Ada', { cloister: ['administrator'] })
+  // the area has a role of its own for this
+  await bench.signInAs(context, 'Ada', { cloister: ['administrator', 'care-team'] })
   const rules = await open(page, bench, 'cloister')
   await rules.getByRole('button', { name: 'Look for harmful content' }).click()
   await rules.getByText(MORE).click()
@@ -165,6 +166,10 @@ test('each level on its own, who is told, and what people read: a worse level ne
   await rules.getByRole('checkbox', { name: 'Operator' }).uncheck()
   await expect(rules).toContainText('Somebody has to be told.')
   await rules.getByRole('checkbox', { name: 'Approver' }).check()
+  await expect(rules).toContainText('Nobody has this role now: Approver.')
+  await rules.getByRole('checkbox', { name: 'care-team' }).check()
+  await rules.getByRole('checkbox', { name: 'Approver' }).uncheck()
+  await expect(rules).not.toContainText('Nobody has this role now')
   const words = rules.getByRole('group', { name: 'What somebody reads who may hurt themselves' })
   await expect(words.getByRole('textbox')).toHaveCount(2)
   await expect(words.getByRole('textbox', { name: 'English' })).toHaveValue(/116 123/)
@@ -183,7 +188,7 @@ test('each level on its own, who is told, and what people read: a worse level ne
   await save(page)
   await expect(rules).toContainText('Saved. It holds within five seconds.')
   const harm = await harmOf(page, bench, 'cloister')
-  expect(harm).toMatchObject({ places: { input: { hate: { low: 'note', medium: 'note', high: 'refuse' } } }, tell: ['approver'] })
+  expect(harm).toMatchObject({ places: { input: { hate: { low: 'note', medium: 'note', high: 'refuse' } } }, tell: ['care-team'] })
   // the German words stay beside the new English ones, so that nobody reads another language than their own
   expect(harm.says.self_harm.en).toBe('Please call us now: 0800 123.\nWe are there day and night.')
   expect(harm.says.self_harm.de).toContain('116 123')

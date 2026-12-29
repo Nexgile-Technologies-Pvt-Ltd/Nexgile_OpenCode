@@ -115,6 +115,7 @@ test('whoever has no start open to them has no such pages, and an operator reads
   await expect(starts.nth(0)).toContainText('Whoever has the role “employee” may start it too.')
   await expect(starts.nth(2)).not.toContainText('Whoever has the role')
   await expect(operator.getByRole('link', { name: /^Start “/ })).toHaveCount(2)
+  await expect(operator.getByRole('main')).not.toContainText('may not start it')
   await expectAccessible(operator)
   await operator.goto(`${bench.address}/areas/mill/runs`)
   await expect(operator.getByRole('main')).toContainText('There is no run in this area yet.')
@@ -124,6 +125,17 @@ test('whoever has no start open to them has no such pages, and an operator reads
   await expect(operator.getByText('The run works in your name')).toHaveCount(0)
   await first.close()
   await second.close()
+})
+
+test('whoever sees a start that they may not use reads which roles it takes', async ({ context, bench }) => {
+  await bench.tell('starts', { area: 'mill', triggers: TRIGGERS })
+  const { page } = await open(bench, context, '/starts', 'Ada', ['administrator'], 'mill')
+  const starts = page.getByRole('main').getByRole('listitem')
+  await expect(starts).toHaveCount(3)
+  await expect(starts.nth(0)).toContainText(/You see it here and may not start it\. That takes the role “Operator”, “Builder”,? or “employee”\./)
+  await expect(starts.nth(0)).not.toContainText('may start it too')
+  await expect(page.getByRole('link', { name: /^Start “/ })).toHaveCount(0)
+  await expectAccessible(page)
 })
 
 test('the inbox leads to the run for whom it is theirs, and to nobody else who is asked about it', async ({ browser, bench }) => {

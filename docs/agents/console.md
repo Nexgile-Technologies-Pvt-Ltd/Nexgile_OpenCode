@@ -117,7 +117,7 @@ In an area with the part `runs`, the page of a run has **List** and **Picture** 
 
 | Part | What it says |
 | --- | --- |
-| The table | State, time, cost, model, the values with which they began, and the way. Beside them stand the step that took the most of the difference in time, how many more calls of models there were, and what is different at the step where they part. **More about both runs** has the rest, such as how long each tool took |
+| The table | State, time, cost, model, the values with which they began, and the way. Beside them stand the step that took the most of the difference in time, with the run in which it took longer, how many more calls of models there were, and what is different at the step where they part. **More about both runs** has the rest, such as how long each tool took |
 | First difference | The first step in the order of the workflow at which something is not the same: only one of the releases has it, only one of the runs came to it, a person was asked in one of them, it ended in another way, it was tried more often, another model answered, or other values came out. A step in a loop is named with its round. Another time alone is no difference |
 | Here they go different ways | The first step at which they part, when that is a later one |
 | Both pictures | A step that is different has the mark ≠, and one that only one release has says so. Branches to which neither of them came are left out; **Every step** shows them. A press on a step chooses it in both |

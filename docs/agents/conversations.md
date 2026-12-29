@@ -247,7 +247,7 @@ A message that is refused is not written down. The error has a sentence for the 
 | `reason` | Means |
 | --- | --- |
 | `empty`, `too_long` | There is no letter and no file in it, or it has more than 100,000 characters. A summary has more than 8,000 |
-| `content_refused` | The content checks of the area do not let it in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever wrote it |
+| `content_refused` | The content checks of the area do not let it in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever wrote it. When [a check of the company](company-checks.md) refused it and gives its reason to people, `say` holds that reason |
 | `header_wrong` | A header of the request that [goes on to a system](starts.md#headers-that-go-on-to-the-systems) cannot go through. Each message brings its own |
 | `files_wrong` | A file cannot come with it. `fields` names each of them, such as `files.0`, with a sentence and one of [these codes](files.md#what-a-start-says-about-its-files) |
 | `files_wait` | 503: the program that looks for viruses is not done yet. Send it again after the seconds in `Retry-After` |

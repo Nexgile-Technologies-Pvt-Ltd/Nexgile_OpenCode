@@ -47,7 +47,7 @@ areas:
 | --- | --- |
 | `places` | For each of the [four places](content-checks.md#the-four-places) and each subject one rule, or a rule from a level on. What is not named goes through, but for self-harm (below) |
 | `away` | What happens while the small models cannot work. `wait` (when nothing is said): the text waits until it can, and the work goes on by itself. `go_on`: the text goes on, and the record says `harm_not_checked` |
-| `tell` | The roles whose people hear at once, by email and under "Problems", of what is stopped and of what a person has to look at. `operator` when nothing is said. The first one is asked whether a case is worked on |
+| `tell` | The roles whose people hear at once, by email and under "Problems", of what is stopped and of what a person has to look at. `operator` when nothing is said. It can also be a role of the area's own, such as `care-team`: the page offers those that somebody has or that a package asks for. The first one is asked whether a case is worked on |
 | `says` | What somebody reads who may hurt themselves (`self_harm`), and whose text is stopped (`refused`). One text by language (`de`, `en`), and `any` for all others. Without it the words of the program hold |
 
 `harm: {}` is enough to begin: then the Runtime looks for self-harm, a person is told, and everything else goes through.

@@ -12,7 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
-import { deedOf, problemText, roleName, type Approval } from '../words.ts'
+import { deedOf, refusedText, roleName, type Approval } from '../words.ts'
 import { Undo } from './Reasons.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
@@ -68,7 +68,7 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
       setAsked(false)
     }
     return send(ask, async (answer) => {
-      setSaid(answer.outcome === 'late' ? t('inbox.late') : answer.problem ? problemOf(answer.problem) : null)
+      setSaid(answer.outcome === 'late' ? t('inbox.late') : answer.problem ? refusedText(texts, answer.problem) : null)
       if (answer.outcome === 'taken') {
         setPanel(null)
         await taken(answer)
@@ -76,7 +76,6 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
       await refresh()
     })
   }
-  const problemOf = ({ code, message }: NonNullable<Outcome['problem']>): string => (code === 'stopped' ? `${problemText(texts, code)} ${visible(message)}` : problemText(texts, code))
 
   const yes = (): void =>
     void tell(

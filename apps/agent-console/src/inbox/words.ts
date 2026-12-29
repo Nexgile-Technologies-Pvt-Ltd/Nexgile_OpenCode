@@ -89,3 +89,10 @@ export function limitWords({ t, language }: Texts, { name, per, max, takes, left
 
 /** Every reason of the Runtime for a no, and why somebody may not decide (`INBOX_REFUSALS` in `@nexgile/agent-runtime/people`). */
 export const problemText = ({ t }: Texts, code: string): string => t(`inbox.problem.${code}` as TextKey)
+
+/** Why what a person sent was not taken. The area, or a check of the company, can have words of its own for them. Of a stop, the Runtime says who made it. */
+export function refusedText(texts: Texts, problem: { code: string; message?: string | undefined; say?: string | undefined } | null | undefined): string {
+  if (!problem) return problemText(texts, 'answer_refused')
+  if (problem.say !== undefined) return visible(problem.say)
+  return problem.code === 'stopped' && problem.message !== undefined ? `${problemText(texts, problem.code)} ${visible(problem.message)}` : problemText(texts, problem.code)
+}

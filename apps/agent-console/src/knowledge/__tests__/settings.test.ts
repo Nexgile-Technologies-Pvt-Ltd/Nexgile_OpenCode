@@ -17,6 +17,8 @@ describe('a new knowledge base', () => {
 
   test('belongs at first to a role of the person that is no role of the Runtime', () => {
     expect([['administrator', 'finance-head'], ['administrator', 'approver'], []].map((roles) => firstWritten(roles).owner)).toEqual(['finance-head', '', ''])
+    // everybody may have the first one: whoever makes the base says which of their roles answers for it
+    expect(firstWritten(['administrator', 'employee', 'finance-head']).owner).toBe('')
   })
 
   test('says what is missing, field by field', () => {

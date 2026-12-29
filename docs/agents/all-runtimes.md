@@ -31,7 +31,7 @@ Then comes one line for each Runtime and area:
 | Quality | The mean of what [judges](judges.md) said of the runs that they scored, from 1 to 5. Below 4 it is marked |
 | Answers for it | The people and roles that [answer for the agents](agents-list.md) of this area, whoever answers for the most first |
 
-An area for tests has a line only when something in it cost money. An area that the settings of a Runtime do not have any more keeps its line while its days
+An area for tests has a line only when something ran in it in these days, because that can cost money too. Its runs and its cost are in the sums, its agents are not in "Agents at work". An area that the settings of a Runtime do not have any more keeps its line while its days
 count. A Runtime that was not heard for five minutes keeps its last numbers and says when it was heard last.
 
 **A number that is missing says why.** "Not known": the Runtime was not heard yet, or its version does not tell this number. "Kept back": the settings of the
@@ -100,6 +100,8 @@ that it still has.
 **One exception.** When a [unit](units.md) has a budget for a month that counts this Runtime, the cost goes to Studio in spite of `cost`: no setting of one Runtime
 takes its cost out of a budget that others decided. Studio uses it for that sum alone. The page, the file, the email and the page of the Runtime say "Kept
 back", and the log of the Runtime has the line `studio_cost_counts`. The sum of the unit is shown to those who see the unit.
+
+A Runtime counts from its first start with a `studio.address` in its settings, also before somebody connects it. What ran before that start is in no number here; the Console of the Runtime has it.
 
 A Runtime that cannot reach Studio works on, and tells what happened when the line is back. Told twice counts once.
 
