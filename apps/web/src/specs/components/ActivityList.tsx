@@ -883,7 +883,7 @@ export function ActivityList({ snapshot, lookup, now, placeOf = () => null, onLo
                 </span>
                 <div className="flex min-w-0 flex-col gap-0.5 py-3 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                   <div className="flex min-w-0 flex-col items-start gap-0.5">
-                    <span className="min-w-0 break-words" title={wholeSentence === sentence ? undefined : wholeSentence}>
+                    <span className="min-w-0 wrap-anywhere" title={wholeSentence === sentence ? undefined : wholeSentence}>
                       {sentence}
                       {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
                     </span>

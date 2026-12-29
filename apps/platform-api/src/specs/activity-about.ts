@@ -146,8 +146,8 @@ export const UNNAMED: Readonly<Record<string, string>> = {
 export const NAMED_TYPES: readonly string[] = Object.keys(NAMED)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-/** A name in a line of a list: a feedback item without a title has its words. */
-const NAME_CHARS = 200
+/** A name in a line of a list, as long as the longest title there is, a work item's: the page shows it whole. A feedback item without a title has its words. */
+const NAME_CHARS = 300
 
 /** The names of what these entries are about, by the id of the entry. */
 export async function namesOfActivity(tx: OrgTx, projectId: string, entries: readonly Pick<ShownActivity, 'id' | 'objectType' | 'objectId'>[]): Promise<Map<string, ActivityAbout>> {

@@ -193,7 +193,7 @@ test('who may only read, a file for one person, and the same people on a phone',
     await viewer.keyboard.press('Alt+ArrowDown')
     await rowOf(viewer, 'For all.md').getByRole('link').click()
     await viewer.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(viewer)).toEqual(['Show what was decided', 'About this file'])
+    expect(await menuOf(viewer)).toEqual(['Show what was decided', 'About this file', 'Copy link'])
     await viewer.keyboard.press('Escape')
     await expect(aboutOf(viewer).getByRole('button')).toHaveCount(0)
     await expectNoSeriousViolations(viewer)
@@ -460,7 +460,7 @@ test('somebody with a part of the project has a list of the files that are linke
   await rowOf(their, 'Parcels.md').getByRole('link').click()
   await expect(fileOf(their)).toContainText('refused twice')
   await their.locator('[data-bar-part="menu"]').click()
-  expect(await menuOf(their)).toEqual(['About this file'])
+  expect(await menuOf(their)).toEqual(['About this file', 'Copy link'])
   await their.keyboard.press('Escape')
   // the search and the address of the other file say nothing of it
   await their.locator('[data-tree-filter-button]').click()

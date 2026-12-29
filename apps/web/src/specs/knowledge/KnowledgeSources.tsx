@@ -176,10 +176,13 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
     focusNext.current = null
   }, [sources, focusName])
 
-  // The button the dialog was opened from is gone once a source was counted, and stands in the heading then, or the other way round
+  // The button the dialog was opened from is gone once a source was counted, and stands in the heading then, or the other way round;
+  // the list may say so only after the dialog has closed
+  const hadDialog = useRef(false)
   useEffect(() => {
-    if (dialog === null && focusNext.current === null && isFocusLost()) connect.current?.focus()
-  }, [dialog])
+    if (dialog !== null) hadDialog.current = true
+    else if (hadDialog.current && focusNext.current === null && isFocusLost()) connect.current?.focus()
+  }, [dialog, asks])
 
   const params = (source: KnowledgeSource) => ({ orgId, sourceId: source.id })
 
