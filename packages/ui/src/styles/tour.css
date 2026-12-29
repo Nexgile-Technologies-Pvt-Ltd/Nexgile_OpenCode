@@ -9,8 +9,9 @@ tr[data-tour-place] {
   outline-offset: -2px !important;
 }
 
-/* What lies at the end of a page can be scrolled out from under the card. `data-tour-room` is a page that is as long as what is on it, and on a phone each one is */
-body:has([data-tour-corner^='bottom']) [data-tour-room]::after {
+/* What lies at the end of a page can be scrolled out from under the card. `data-tour-room`, or the class of the same name, is a page that is as long as what is on it, and on a
+   phone each one is */
+body:has([data-tour-corner^='bottom']) :is([data-tour-room], .tour-room)::after {
   content: '';
   display: block;
   height: 14rem;
@@ -20,5 +21,9 @@ body:has([data-tour-corner^='bottom']) [data-tour-room]::after {
     content: '';
     display: block;
     height: 14rem;
+  }
+  /* it stands inside of `main`, which has the room already */
+  body:has([data-tour-corner^='bottom']) .tour-room::after {
+    display: none;
   }
 }

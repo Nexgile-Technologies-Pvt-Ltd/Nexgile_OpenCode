@@ -1,5 +1,5 @@
 /**
- * The card of a tour, in a corner of the window in which it hides neither the place that it shows nor what has the focus, nor a field for a longer text. It takes no focus by itself, waits while a
+ * The card of a tour, in a corner of the window in which it hides neither the place that it shows nor what has the focus, nor a field for a longer text, and else as few buttons as it can. It takes no focus by itself, waits while a
  * dialog is open, and goes when it is closed. F8 leads to it from anywhere on the page, and from it to the place of the step.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -31,6 +31,7 @@ export interface TourCardProps<Words extends string, Need extends string> {
 }
 
 const PLACES: Readonly<Record<Corner, string>> = { 'bottom-end': 'bottom-4 end-4', 'bottom-start': 'bottom-4 start-4', 'top-end': 'top-20 end-4', 'top-start': 'top-20 start-4' }
+const CONTROLS = 'a[href], button, input, select, summary'
 const SHAPE = 'inline-flex min-h-9 items-center justify-center rounded-lg px-3 py-1.5 text-label-sm font-semibold wrap-anywhere pointer-coarse:min-h-11'
 const LOOKS = {
   main: `${SHAPE} bg-accent-solid text-on-accent hover:brightness-95 aria-disabled:cursor-default aria-disabled:opacity-50`,
@@ -81,8 +82,9 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
       const box = card.current?.getBoundingClientRect()
       if (!box) return
       const focused = document.activeElement
+      const controls = () => [...document.querySelectorAll(CONTROLS)].filter((one) => !card.current!.contains(one)).map((one) => one.getBoundingClientRect())
       const boxes = [guide.at(), focused !== document.body && !card.current!.contains(focused) ? focused : null, ...document.querySelectorAll('textarea')].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
-      setCorner((now) => freeCorner(box, boxes, { width: document.documentElement.clientWidth, height: window.innerHeight }, { first: now, isRightToLeft: getComputedStyle(card.current!).direction === 'rtl' }))
+      setCorner((now) => freeCorner(box, boxes, { width: document.documentElement.clientWidth, height: window.innerHeight }, { first: now, isRightToLeft: getComputedStyle(card.current!).direction === 'rtl', controls }))
     }
     const soon = (): void => void (frame ||= requestAnimationFrame(measure))
     measure()

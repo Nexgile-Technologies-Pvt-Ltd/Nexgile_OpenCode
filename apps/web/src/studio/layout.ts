@@ -1,6 +1,7 @@
 /** Shared surfaces for Studio pages. Editor panes keep their own scrolling and sizing. */
-/** A word that is longer than its line, such as in the name of a project or a unit, breaks: no text makes a page wider than the screen. */
-export const STUDIO_PAGE = 'flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-4 font-sans wrap-break-word text-foreground sm:gap-7 sm:px-8 sm:pt-6 sm:pb-10'
+/** A word that is longer than its line, such as in the name of a project or a unit, breaks: no text makes a page wider than the screen. `tour-room`: the end can be scrolled out from under the
+ *  card of a tour. */
+export const STUDIO_PAGE = 'tour-room flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-4 font-sans wrap-break-word text-foreground sm:gap-7 sm:px-8 sm:pt-6 sm:pb-10'
 export const PAGE_STACK = 'flex w-full min-w-0 max-w-full flex-col gap-4 text-label'
 export const CARD = 'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5'
 export const SECTION_TITLE = 'text-label-lg font-semibold outline-none wrap-anywhere'

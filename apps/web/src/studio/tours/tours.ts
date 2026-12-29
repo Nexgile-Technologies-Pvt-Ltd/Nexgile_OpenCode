@@ -34,7 +34,7 @@ export const TOURS = [
       {
         // on a narrow page the list stands alone
         id: 'rules', on: 'map', places: [
-          { at: '[data-map-start]', says: 'studio.tours.first.rules' },
+          { at: '[data-map-start] > div', says: 'studio.tours.first.rules' },
           { at: '[data-map-list]', says: 'studio.tours.first.rules' },
         ],
       },
