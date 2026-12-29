@@ -9,7 +9,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
-import { dateIn } from '../../ui/time.ts'
+import { changedDayIn, dateIn } from '../../ui/time.ts'
 import { documentPath } from '../address.ts'
 import { nameOfIndex } from '../name-of-index.ts'
 import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
@@ -140,7 +140,8 @@ function PartCard({ area, base, question, version, part, place, onMarked }: Pick
   const [isWhole, setWhole] = useState(false)
   const isLong = text.length > LONG_TEXT
   const id = useId()
-  const at = document.at === null ? null : dateIn(language, Date.parse(document.at), base.timeZone)
+  // an index has no versions, and says when a document was changed there
+  const at = document.at === null ? null : document.version === 0 ? changedDayIn(language, document.at, base.timeZone) : dateIn(language, Date.parse(document.at), base.timeZone)
   return (
     <li data-part={keyOf(part)} aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-3">
       <div className="flex items-start justify-between gap-3">
