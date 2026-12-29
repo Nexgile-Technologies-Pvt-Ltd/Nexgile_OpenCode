@@ -278,6 +278,10 @@ export interface CreateResult {
   short: Record<string, number>
 }
 
+/** How many of what somebody had created here are there, also those whose answer was lost on its way and that the list names as created since. */
+export const createdHere = (documents: readonly RecoveryDocument[], made: ReadonlySet<string>, tried: ReadonlySet<string>): number =>
+  documents.filter((d) => made.has(documentKey(d)) || (d.created && tried.has(documentKey(d)))).length
+
 const RATE_WAITS = 5
 const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000))
 

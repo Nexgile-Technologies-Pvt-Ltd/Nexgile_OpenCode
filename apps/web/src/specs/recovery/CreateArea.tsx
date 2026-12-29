@@ -15,7 +15,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import type { SpecsProblem } from '../specs-errors'
 import type { RunParams } from './dialogs'
-import { chosenAfter, chosenFirst, createDocuments, createProblem, documentKey, mayCreate, recoveryProblem, type CreateResult } from './model'
+import { chosenAfter, chosenFirst, createdHere, createDocuments, createProblem, documentKey, mayCreate, recoveryProblem, type CreateResult } from './model'
 import { Boxed } from './parts'
 
 export function CreateAreaDialog({ client, params, area, userId, seq, onClose, onChanged }: { client: SpecsClient; params: RunParams; area: Pick<RecoveryArea, 'id' | 'name'>; userId: string; /** Counts what happened in the project. */ seq: number; onClose(): void; /** Something of the area was created. */ onChanged(): void }) {
@@ -27,6 +27,8 @@ export function CreateAreaDialog({ client, params, area, userId, seq, onClose, o
   /** While documents are created: how many of how many. */
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null)
   const [result, setResult] = useState<CreateResult>({ created: [], refused: [], short: {} })
+  /** What was asked for here: an answer that never came says nothing of a document that is there. */
+  const [tried, setTried] = useState<ReadonlySet<string>>(new Set())
   const working = useRef(false)
   /** What somebody ticked or unticked here. */
   const touched = useRef(new Set<string>())
@@ -60,6 +62,7 @@ export function CreateAreaDialog({ client, params, area, userId, seq, onClose, o
 
   const made = useMemo(() => new Set(result.created), [result])
   const refused = useMemo(() => new Set(result.refused), [result])
+  const done = createdHere(documents ?? [], made, tried)
   const mayMake = (d: RecoveryDocument) => mayCreate(d, userId) && !made.has(documentKey(d)) && !refused.has(documentKey(d))
   const next = (documents ?? []).filter((d) => mayMake(d) && chosen.has(documentKey(d)))
   const busy = progress !== null
@@ -70,6 +73,7 @@ export function CreateAreaDialog({ client, params, area, userId, seq, onClose, o
     const before = result
     setProblem(null)
     setProgress({ done: 0, of: next.length })
+    setTried(new Set([...tried, ...next.map(documentKey)]))
     const add = (now: CreateResult): CreateResult => ({ created: [...before.created, ...now.created], refused: [...before.refused, ...now.refused], short: { ...before.short, ...now.short } })
     try {
       await createDocuments(next, {
@@ -84,13 +88,15 @@ export function CreateAreaDialog({ client, params, area, userId, seq, onClose, o
       if (open.current) setProblem(createProblem(error))
     } finally {
       working.current = false
+      // what was told meanwhile was not read: the list says what is there, also of the one whose answer did not come
+      if (open.current) setRound((n) => n + 1)
       onChanged()
       if (open.current) setProgress(null)
     }
   }
 
   const count = (n: number) => ({ count: n, documents: formatNumber(n) })
-  const finished = documents !== null && !busy && problem === null && (made.size > 0 || refused.size > 0) && next.length === 0
+  const finished = documents !== null && !busy && (done > 0 || refused.size > 0) && next.length === 0
   const others = (documents ?? []).some((d) => !d.created && !mayCreate(d, userId))
   return (
     <SettingsDialog
@@ -170,9 +176,9 @@ export function CreateAreaDialog({ client, params, area, userId, seq, onClose, o
             <ProgressBar done={progress.done} of={progress.of} label={t('specs.recovery.create.progressLabel')} text={t('specs.recovery.create.progress', { done: formatNumber(progress.done), of: formatNumber(progress.of) })} />
           </>
         )}
-        {finished && <Boxed data-recovery-created={made.size}>{[...(made.size > 0 ? [t('specs.recovery.create.done', count(made.size))] : []), ...(refused.size > 0 ? [t('specs.recovery.create.notDone', count(refused.size))] : [])].join(' ')}</Boxed>}
+        {finished && <Boxed data-recovery-created={done}>{[...(done > 0 ? [t('specs.recovery.create.done', count(done))] : []), ...(refused.size > 0 ? [t('specs.recovery.create.notDone', count(refused.size))] : [])].join(' ')}</Boxed>}
       </div>
-      <SpecsProblemNotice problem={problem} {...(documents === null ? { onRetry: () => { setProblem(null); setRound((n) => n + 1) } } : {})} />
+      <SpecsProblemNotice problem={finished ? null : problem} {...(documents === null ? { onRetry: () => { setProblem(null); setRound((n) => n + 1) } } : {})} />
     </SettingsDialog>
   )
 }

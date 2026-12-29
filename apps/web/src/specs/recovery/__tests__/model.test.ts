@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -191,6 +191,17 @@ describe('creating the documents of an area', () => {
     expect(await createDocuments(docs, { create, onStep: (r) => steps.push(r.created.length) })).toEqual({ created: keys, refused: [], short: {} })
     expect(calls).toEqual(['feature-1', 'feature-2', 'feature-3'])
     expect(steps).toEqual([1, 2, 3])
+  })
+
+  test('QAL-1: one whose answer was lost counts once the list says that it is there; what somebody else created before does not', () => {
+    const [first, second] = [keys[0]!, keys[1]!]
+    const now = [document(1), document(2, { created: true }), document(3, { created: true })]
+    expect(createdHere(now, new Set([first]), new Set([first, second]))).toBe(2)
+    // it is not there: the answer that did not come was a refusal, or never reached the server
+    expect(createdHere([document(1), document(2), document(3)], new Set([first]), new Set([first, second]))).toBe(1)
+    // counted once, also when both say it
+    expect(createdHere(now, new Set([first, second]), new Set([first, second]))).toBe(2)
+    expect(createdHere(now, new Set(), new Set())).toBe(0)
   })
 
   test('one that is there already counts, a name in use is left out, and the others go on', async () => {

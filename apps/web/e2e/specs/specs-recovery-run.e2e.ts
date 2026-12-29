@@ -327,8 +327,24 @@ test.describe('A run, with runner containers', () => {
     await expect(dialog(eva).locator('input[type="checkbox"]:checked')).toHaveCount(3)
     await expectNoSeriousViolations(eva, { include: 'dialog[open]' })
     await fits(eva, 'the documents of an area')
+    // the second one is created and its answer lost, and nothing gets through for a while: the page says it, goes on from there, and counts all three
+    team.people[EVA]!.consoleGuard.allow(/ERR_CONNECTION_RESET/)
+    let [calls, isLost] = [0, true]
+    await eva.route('**/apply', async (route) => {
+      calls += 1
+      if (calls === 1 || !isLost) return route.continue()
+      if (calls === 2) await route.fetch()
+      await route.abort('connectionreset')
+    })
     await eva.locator('[data-recovery-create-confirm]').click()
+    await expect(eva.locator('dialog[open] [data-recovery-made]')).toHaveCount(2, { timeout: 30_000 })
+    await expect(eva.locator('[data-recovery-created]')).toHaveCount(0)
+    await expect(dialog(eva)).toContainText(en('specs.agent.errors.offline'))
+    isLost = false
+    await eva.locator('[data-recovery-create-confirm="1"]').click()
     await expect(eva.locator('[data-recovery-created="3"]')).toBeVisible()
+    await expect(dialog(eva)).not.toContainText(en('specs.agent.errors.offline'))
+    await eva.unroute('**/apply')
     await eva.locator('[data-recovery-create-close]').click()
     await expect(rows(eva)).toHaveCount(2)
     // the area is not in the list any more, so the caret is on the list and not at the start of the page
