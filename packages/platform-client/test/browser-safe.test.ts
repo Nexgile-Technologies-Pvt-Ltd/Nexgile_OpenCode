@@ -1139,6 +1139,10 @@
  * KNW-6 (2026-12-28): the meetings that arrive by themselves (eight routes, a person's choices and what waits for them, the three places)
  * add 6,048 bytes minified and 1,513 gzip to main's 1,406,364 and 338,637, which was 2.6 KB below the budget: 3,388 past 1,376 KB and 182
  * past 332 KB. Both plans still go on, so the budget is now 1,440 KB minified and 348 KB gzip.
+ *
+ * Studio (2026-12-29): the routes of its plan of one day (skills, trials, tries of rules, sets of rules, rounds of an experiment, answers
+ * judged, classes of data, the page over all Runtimes) and small ones of Specs brought main to 1,479,557 bytes minified and 357,458 gzip:
+ * 4,997 past 1,440 KB and 1,106 past 348 KB. That plan goes on, so the budget is now 1,504 KB minified and 364 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1154,7 +1158,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1440 * 1024, gzipBytes: 348 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1504 * 1024, gzipBytes: 364 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
