@@ -117,6 +117,19 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   const link = new URL(await owner.locator('[data-form-link]').inputValue())
   expect(link.pathname).toMatch(new RegExp(`^/f/${team.orgId}/[A-Za-z0-9_-]{43}$`))
   await expectNoSeriousViolations(owner)
+  // the button beside the link copies it; where the browser keeps the clipboard to itself, the link is marked and the page says which keys copy it
+  const copy = owner.locator('[data-form-copy]')
+  await owner.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }))
+  await copy.click()
+  await expect(owner.locator('[data-form-copied="byHand"]')).toHaveText(en('specs.feedback.connect.copy.byHand'))
+  await expect(copy).toHaveText(en('specs.feedback.formSettings.copy'))
+  await expect(owner.locator('[data-form-link]')).toBeFocused()
+  expect(await owner.evaluate(() => window.getSelection()?.toString())).toBe(link.href)
+  await owner.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void ((window as unknown as { __copied?: string }).__copied = text) } }))
+  await copy.click()
+  await expect(copy).toHaveText(en('specs.feedback.formSettings.copied'))
+  await expect(owner.locator('[data-form-copied="yes"]')).toHaveText(en('specs.feedback.formSettings.copied'))
+  expect(await owner.evaluate(() => (window as unknown as { __copied?: string }).__copied)).toBe(link.href)
 
   // someone signed out
   const outside = await browser.newContext()

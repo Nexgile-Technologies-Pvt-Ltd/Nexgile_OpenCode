@@ -218,12 +218,20 @@ test('each button leads to the exact control in one press, or to the document wi
   // no Git server is connected to the organisation yet: that comes first
   await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repositories-settings] [data-git-settings-link]'))
   await leadsTo('requirement', `${base}/new`, page.locator('[data-change-form] textarea'))
-  await press('design')
-  await expect(page).toHaveURL((url) => url.pathname === `${base}/design`)
-  await press('work_items')
-  await expect(page).toHaveURL((url) => url.pathname === `${base}/items`)
-  await press('build')
-  await expect(page).toHaveURL((url) => url.pathname === `${base}/items`)
+  const begins: ReadonlyArray<[ProjectFirstStep, string, Locator]> = [
+    ['design', `${base}/design`, page.locator('[data-map-empty] [data-piece-action="main"]')],
+    ['work_items', `${base}/items`, page.locator('[data-place-empty] [data-piece-action="main"]')],
+    ['build', `${base}/items`, page.locator('[data-place-empty] [data-piece-action="main"]')],
+  ]
+  for (const [id, path, control] of begins) {
+    await leadsTo(id, path, control)
+    // pressed once more on that page, where the address does not change: it still says where to begin
+    await go(page, id).focus()
+    await expect(page.locator('[data-led-here]'), id).toHaveCount(0)
+    await go(page, id).click()
+    await expect(control, id).toBeFocused()
+    await expect(control, id).toHaveAttribute('data-led-here', '')
+  }
 
   await fakeGithub.installApp(team.org, { repositories: ['shop-demo'] })
   await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repository-select]'))

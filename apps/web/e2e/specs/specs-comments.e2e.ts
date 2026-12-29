@@ -307,6 +307,17 @@ test('AC9, AC12, AC5: Copy link opens the thread for another member; unsafe Mark
   await expect(owner.locator('[data-comment-copy-link]')).toHaveText(en('specs.comments.thread.linkCopied'))
   const copied = await owner.evaluate(() => (window as unknown as { __copied?: string }).__copied ?? '')
   expect(copied).toBe(`${new URL(owner.url()).origin}${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}?thread=${made.id}`)
+  // a browser that keeps the clipboard to itself: the address bar has the link, and the thread says so
+  await owner.evaluate(() => {
+    window.history.replaceState(window.history.state, '', window.location.pathname)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('not allowed')) } })
+  })
+  await owner.locator('[data-comment-copy-link]').click()
+  await expect(owner.locator('[data-comment-link-copied="byHand"]')).toHaveText(en('cloud.common.copyFailed'))
+  await expect(owner.locator('[data-comment-link-copied="byHand"]')).toBeInViewport()
+  expect(owner.url()).toBe(copied)
+  // the thread stays open and the page works on
+  await expect(owner.locator('[data-comment-copy-link]')).toHaveText(en('specs.comments.thread.copyLink'))
 
   // The Editor opens it: the thread is open and its words are in view, highlighted
   const dialogs = dialogGuard(editor)
