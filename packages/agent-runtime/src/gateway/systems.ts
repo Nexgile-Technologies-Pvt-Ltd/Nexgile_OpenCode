@@ -181,7 +181,7 @@ export class Systems {
     if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome), notes: wordsFrom(outcome.notes) }
     if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
     // nobody hears this question again when it gets lost here
-    const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, outcome)) }
+    const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), outcome)) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
   }
 
@@ -208,7 +208,7 @@ export class Systems {
     if (found?.kind === 'not_known' && found.waitsFor !== undefined) return atWork(found.waitsFor, found.waitsUntil)
     if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message }
     // that is the answer to the call itself, so no look can say anything else
-    if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, found)), details: BY_SYSTEM, ofAttempt: true }
+    if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), found)), details: BY_SYSTEM, ofAttempt: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
     const kept = found.kind === 'answered' && found.files ? await this.withFiles(asking, tool, found, way.call) : found
     if (found.kind === 'found') await this.tellPlace(asking, tool, way.call, found)
@@ -283,7 +283,7 @@ export class Systems {
     }
     try {
       // nobody can ask the system for this answer again, so a database that is away for a moment must not make it lost
-      return (await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.shown(asking, fits.value, personal)))?.value ?? null
+      return (await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.shown(unhurried(asking), fits.value, personal)))?.value ?? null
     } catch (err) {
       this.parts.log.warn('action_answer_not_checked', { action: tool.id, problem: errorName(err) })
       return null
@@ -621,6 +621,9 @@ const MOST_NOTES = 50
 const LONGEST_NOTE = 1_000
 /** The notes of a connector, never more than an agent reads. They can name a field as the system wrote it, and have to be kept beside what was done. */
 const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => madeSaveable(note.length > LONGEST_NOTE ? `${note.slice(0, LONGEST_NOTE)}…` : note))
+
+/** What a system says about a change is worth the moment that its check needs, also when the program ends or the run was stopped: nobody can ask for it again. */
+const unhurried = (asking: Asking): Asking => ({ ...asking, signal: new AbortController().signal })
 
 /** The check asked for a list and has shown that it happened: when one entry is in it, that is what the action has made. */
 const theOne = (wanted: DataSchema, shown: Json): Json => (wanted.type === 'object' && Array.isArray(shown) && shown.length === 1 ? shown[0]! : shown)

@@ -69,6 +69,19 @@ describe('only HubSpot', () => {
   const state = () => apps.state('hubspot')
   const later = (ms: number) => { time = new Date(time.getTime() + ms) }
 
+  test('the notes on a ticket, a contact, a company and a deal are read with the newest first', async () => {
+    const first = (list: string) => String(state()[list][0].id)
+    for (const [kind, id] of [['ticket', first('tickets')], ['contact', first('contacts')], ['company', first('companies')], ['deal', first('deals')]] as const) {
+      const there = (await read(`read-notes-of-${kind}`, { [kind]: id })) as Array<{ html: string }>
+      for (const text of ['Called them.', 'They call back on Monday.']) {
+        later(60_000)
+        expect(await write(`write-note-on-${kind}`, { [kind]: id, text })).toMatchObject({ kind: 'done' })
+      }
+      later(60_000)
+      expect((await read(`read-notes-of-${kind}`, { [kind]: id })).map(({ html }: { html: string }) => html)).toEqual(['They call back on Monday.', 'Called them.', ...there.map(({ html }) => html)])
+    }
+  })
+
   test('without the property for our mark nothing is made, and somebody hears who makes it', async () => {
     await apps.do('hubspot', 'mark', { there: false })
     const before = JSON.stringify(state().contacts)

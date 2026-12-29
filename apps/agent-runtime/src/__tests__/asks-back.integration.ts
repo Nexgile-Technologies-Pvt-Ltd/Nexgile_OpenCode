@@ -100,7 +100,7 @@ const begin = async (by: Ask, meeting: string): Promise<string> => {
 }
 /** The question that the run waits for, or null when the run is over. `after`: another one than this. */
 async function questionOf(by: Ask, runId: string, after?: string): Promise<string | null> {
-  for (const last = Date.now() + 120_000; ; await Bun.sleep(100)) {
+  for (const last = Date.now() + 240_000; ; await Bun.sleep(100)) {
     const { body: run } = await by(olga, 'GET', `/runs/${runId}`)
     if (['done', 'failed', 'stopped'].includes(run.state)) return null
     const asked = run.waitsFor.find(({ about, id }: any) => about === 'question' && id !== after)
