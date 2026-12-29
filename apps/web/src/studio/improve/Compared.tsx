@@ -58,7 +58,7 @@ export function Fell({ numbers, ...where }: Where & { numbers: Numbers }) {
 
 export function Table({ numbers, version, ...where }: Where & { numbers: Numbers; version: number }) {
   const { t } = useTranslation()
-  const { tests, cases, others, scores, usd, ms, repaired } = numbers
+  const { tests, cases, unjudged, others, scores, usd, ms, repaired } = numbers
   const share = ({ good, of }: { good: number; of: number }) => t('studio.improve.goodOf', { good: formatNumber(good), all: formatNumber(of) })
   const rows: Array<{ key: string; label: ReactNode; before: ReactNode; after: ReactNode; isBetter: boolean }> = [
     ...(tests.before.of > 0 ? [{ key: 'tests', label: t('studio.improve.row.tests'), before: share(tests.before), after: share(tests.after), isBetter: tests.after.good > tests.before.good }] : []),
@@ -95,6 +95,7 @@ export function Table({ numbers, version, ...where }: Where & { numbers: Numbers
           </tbody>
         </table>
       )}
+      {unjudged > 0 && <p className="text-label-sm text-secondary" data-unjudged={unjudged}>{t('studio.improve.unjudged', { count: unjudged, number: formatNumber(unjudged) })}</p>}
       {repaired.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-3" data-repaired={repaired.length}>
           <p className="font-medium">{t('studio.improve.repaired', { count: repaired.length, number: formatNumber(repaired.length) })}</p>

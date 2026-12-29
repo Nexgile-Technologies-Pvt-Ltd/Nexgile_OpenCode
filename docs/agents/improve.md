@@ -115,7 +115,7 @@ With fewer than three cases the page says that a change can look better by chanc
 | --- | --- |
 | `not_allowed`: the area does not let its work be used | Set `improvesIn` in the area with the real work |
 | No group, though people complain | Nobody has written it down: [marks](quality.md) and judges are what it reads |
-| Many cases that nobody can read | Their data was deleted, or a [rule of the area](content-checks.md) keeps them from a model |
+| Many cases that nobody can read | Whoever marked them wrote no reason, their data was deleted, or a [rule of the area](content-checks.md) keeps them from a model |
 | "Nothing that a proposal may do would help" | Read the cause of the group. For a missing document or rule, a person has to write it |
 | It is better in the cases, and a test fell | Look at the test first: it is what somebody wanted to stay as it is |
 

@@ -190,7 +190,8 @@ function HowTried({ look: { change, models }, state, way, model }: { look: Studi
     if (one.left !== null) return t(LEFT[one.left])
     if (one.edits === null) return t('studio.improve.tried.missing')
     const { good, of } = goodOf(one.runs)
-    return of === 0 ? t('studio.improve.tried.notRun') : t('studio.improve.tried.good', { good: formatNumber(good), all: formatNumber(of) })
+    if (of === 0) return t(one.runs.some(({ result }) => result === 'unknown') ? 'studio.improve.tried.notJudged' : 'studio.improve.tried.notRun')
+    return t('studio.improve.tried.good', { good: formatNumber(good), all: formatNumber(of) })
   }
   return (
     <details className="min-w-0">

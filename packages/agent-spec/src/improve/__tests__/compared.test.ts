@@ -32,6 +32,15 @@ describe('before and after', () => {
     expect(compareChange(state({ best: null }))).toMatchObject({ verdict: 'unknown', cases: { before: { good: 0, of: 0 } }, usd: null })
     expect(compareChange(state({ before: [gone, gone, gone] })).verdict).toBe('unknown')
   })
+  it('says nothing about a change when no case could be judged, and says how many were not', () => {
+    const runs = (after: TriedRun[]) => state().ways!.map((way) => ({ ...way, runs: way.runs.length ? after : [] }))
+    // the judge did not answer: that is no "as good as before"
+    expect(compareChange(state({ before: [unknown, unknown, unknown], ways: runs([unknown, unknown, unknown]) }))).toMatchObject({ verdict: 'unknown', unjudged: 3, isComplete: true, cases: { after: { good: 0, of: 0 } } })
+    // a case whose data is gone was never tried, and one that is known on one side alone says nothing
+    expect(compareChange(state({ before: [gone, bad, bad], ways: runs([gone, unknown, good]) }))).toMatchObject({ verdict: 'better', unjudged: 1, cases: { before: { good: 0, of: 1 }, after: { good: 1, of: 1 } } })
+    expect([compareChange(state()).unjudged, compareChange(state({ best: 0 })).unjudged, compareChange(state({ best: null })).unjudged]).toEqual([0, 0, 0])
+    expect(compareChange(state({ before: [unknown, unknown, unknown], testsOf: 1, tests: [test('a', [good], [bad])] })).verdict).toBe('worse')
+  })
   it('counts only what ran on both sides, with its scores and its cost', () => {
     const [low, high] = [run('not_good', { scores: [{ judge: 'Helps', value: 40 }], usd: '0.02', ms: 2_000 }), run('good', { scores: [{ judge: 'Helps', value: 90 }, { judge: 'Polite', value: 100 }] })]
     const seen = compareChange(state({ before: [low, unknown, gone], ways: [{ ...state().ways![1]!, runs: [high, good, gone] }], best: 0 }))

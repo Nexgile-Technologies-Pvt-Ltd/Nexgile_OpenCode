@@ -38,6 +38,8 @@ export interface ComparedChange {
   others: Sides<Passed>
   /** The cases of the group that ran on both sides. */
   cases: Sides<Passed>
+  /** Cases of the group that ran on both sides, and of which nobody knows on one of them whether they are good: no judge answered, or they did not come to an end. They count nowhere. */
+  unjudged: number
   /** From 0 to 100, the average of the cases and the tests that have one on both sides. */
   scores: ComparedScore[]
   /** Average of one case or test, of those that ran on both sides. Null: none did. */
@@ -47,7 +49,7 @@ export interface ComparedChange {
    * - `worse`: something that was good is not any more;
    * - `better`: nothing fell, and more cases of the group are good;
    * - `same`: nothing fell, and no more cases of the group are good;
-   * - `unknown`: not all of it was tried.
+   * - `unknown`: not all of it was tried, or none of the cases of the group could be judged.
    */
   verdict: 'better' | 'worse' | 'same' | 'unknown'
   isComplete: boolean
@@ -60,6 +62,7 @@ const average = (numbers: readonly number[]): number => numbers.reduce((all, one
 export function compareChange(state: ImproveState): ComparedChange {
   const way: Way | undefined = state.best === null ? undefined : state.ways?.[state.best]
   const cases = state.before.flatMap((before, at) => (ran(before) && ran(way?.runs[at]) ? [{ before: [before], after: [way!.runs[at]!] }] : []))
+  const unjudged = state.before.filter(({ result }, at) => result !== 'not_there' && way?.runs[at] !== undefined).length - cases.length
   const tests = state.tests.filter((one) => resultOf(one.before) !== null && resultOf(one.after) !== null)
   const of = (list: ReadonlyArray<Pick<TriedTest, 'before' | 'after'>>): Sides<Passed> => {
     const good = (side: 'before' | 'after') => ({ good: list.filter((one) => resultOf(one[side]) === true).length, of: list.length })
@@ -78,11 +81,12 @@ export function compareChange(state: ImproveState): ComparedChange {
     tests: of(tests.filter((one) => one.of === 'package')),
     others: of(tests.filter((one) => one.of === 'other')),
     cases: byCase,
+    unjudged,
     scores: scoresOf(all),
     usd: both(({ usd }) => Number(usd)),
     ms: both(({ ms }) => ms),
     // that something fell is known as soon as it was seen, whatever is still missing
-    verdict: fell.length > 0 ? 'worse' : !isComplete ? 'unknown' : byCase.after.good > byCase.before.good ? 'better' : 'same',
+    verdict: fell.length > 0 ? 'worse' : !isComplete || cases.length === 0 ? 'unknown' : byCase.after.good > byCase.before.good ? 'better' : 'same',
   }
 }
 

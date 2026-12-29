@@ -249,7 +249,7 @@ test('what is missing, not complete, about few cases, without a proposal or brok
   await page.goto(improvePath(org, project))
   await isShown(page)
   await expect(page.locator('[data-not-all="look-end"]')).toHaveText('Not complete: the $1.00 were used up, and nobody has looked at 7 cases.')
-  await expect(press(page, 'rest')).toHaveText('1 more case is like no other. 2 cases cannot be read any more, or a rule keeps them from a model.')
+  await expect(press(page, 'rest')).toHaveText('1 more case is like no other. 2 cases have no reason written down, cannot be read any more, or a rule keeps them from a model.')
   const open = async (group: { id: string }) => {
     await page.goto(improvePath(org, project, { group: group.id }))
     await isShown(page)
@@ -279,6 +279,18 @@ test('what is missing, not complete, about few cases, without a proposal or brok
     await triedChange(page.request, org, project, runtime, look, few, stateOf({ cases: stateOf().cases.slice(0, 2), before: stateOf().before.slice(0, 2), ways: [way({ runs: way().runs.slice(0, 2) })] }))
     await open(few)
     await expect(page.locator('[data-not-all="few"]')).toHaveText('There are only 2 cases. A change can look better by chance.')
+  })
+  await test.step('no case could be judged: nobody knows, and the page does not say "as before"', async () => {
+    const all = stateOf()
+    const unknown = (runs: typeof all.before) => runs.map((run) => ({ ...run, result: 'unknown' as const }))
+    await triedChange(page.request, org, project, runtime, look, language, { ...all, before: unknown(all.before), ways: [way({ runs: unknown(way().runs) })], best: 0 })
+    await open(language)
+    await expect(part(page, 'change')).toHaveAttribute('data-verdict', 'unknown')
+    await expect(row(page, 'cases')).toHaveCount(0)
+    await expect(page.locator('[data-unjudged="14"]')).toHaveText('14 cases are not counted: no judge gave an answer, or they did not come to their end.')
+    await press(page, 'how-tried').click()
+    await expect(page.locator('[data-way]')).toContainText('Tried, but no case could be judged. This one is proposed.')
+    await expect(page.locator('[data-verdict-words]')).toHaveText('Not everything was tried and judged, so nobody can say whether it is better.')
   })
   await test.step('no way helps, and a second try', async () => {
     await triedChange(page.request, org, project, runtime, look, room, stateOf({ ways: [way({ left: 'refused_before', runs: [] })], best: null, tests: [], testsOf: 0 }), 'no_way')
