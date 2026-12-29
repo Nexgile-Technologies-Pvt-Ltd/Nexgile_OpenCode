@@ -249,6 +249,9 @@ test('twelve runs: five lines and "7 more", which opens all of them in place, al
   const more = page.locator('[data-agents-more]')
   await expect(more).toHaveText(w('more_other', { n: 7 }))
   await expect(more).toHaveAttribute('aria-expanded', 'false')
+  // in a window that has room for all of it
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height: 2_000 })
   await lines(page).nth(4).locator('[data-work-open]').focus()
   await page.keyboard.press('Tab')
   await expect(more).toBeFocused()
@@ -256,6 +259,21 @@ test('twelve runs: five lines and "7 more", which opens all of them in place, al
   await expect(lines(page)).toHaveCount(12)
   await expect(more).toHaveText(w('fewer'))
   await expect(more, 'the focus stays on the button').toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(lines(page)).toHaveCount(5)
+  // where the new lines push the button out of sight, the focus is on the first of them: Tab goes to its link, and a second Enter opens nothing
+  await page.setViewportSize({ width: size.width, height: 600 })
+  await more.press('Enter')
+  await expect(lines(page)).toHaveCount(12)
+  await expect(more).not.toBeInViewport()
+  await expect(lines(page).nth(5), 'the first new line').toBeFocused()
+  await expect(lines(page).nth(5)).toBeInViewport()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`${url}$`))
+  await page.keyboard.press('Tab')
+  await expect(lines(page).nth(5).locator('[data-work-open]')).toBeFocused()
+  await page.setViewportSize(size)
+  await more.focus()
 
   await mark(page)
   await endRun(made[11]!, { errorCode: 'internal' })

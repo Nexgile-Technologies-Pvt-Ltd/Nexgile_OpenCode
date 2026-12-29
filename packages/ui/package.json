@@ -56,6 +56,7 @@
     "./silence-behind": "./src/lib/silence-behind.ts",
     "./chosen-index": "./src/lib/chosen-index.ts",
     "./focus-when-gone": "./src/lib/focus-when-gone.ts",
+    "./focus-new-lines": "./src/lib/focus-new-lines.ts",
     "./late-drawing": "./src/lib/late-drawing.ts",
     "./sanitize-inline-svg": "./src/lib/sanitize-inline-svg.ts",
     "./svg-frame": "./src/components/artifacts/renderers/svg-frame.ts",

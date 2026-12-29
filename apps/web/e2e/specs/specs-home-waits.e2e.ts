@@ -116,7 +116,8 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       for (const left of [1, 0]) {
         await page.locator('[data-expert-text]').fill('Nothing, the shop sleeps.')
         await page.locator('[data-expert-send]').click()
-        await expect(left ? page.locator(`[data-expert-questions="${left}"]`) : page.locator('[data-expert-thanks]')).toBeVisible()
+        // after the last one an agent writes down what was said, which takes minutes where no runner answers
+        await expect(left ? page.locator(`[data-expert-questions="${left}"]`) : page.locator('[data-expert-thanks], [data-expert-wait]')).toBeVisible()
       }
     },
   },
@@ -223,8 +224,13 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
   page_alert: {
     // PGE-6: the page with the card of what is not finished
-    opens: (page) => alertCard(page, 'untested'),
-    does: (page) => putAside(page, 'untested', 'not_a_problem'),
+    // while the agent works at the answer of a line before this one, one line stands for the cards (PGE-6)
+    opens: (page) => alertCard(page, 'untested').or(page.locator('[data-document-alerts-folded]')),
+    async does(page) {
+      const folded = page.locator('[data-document-alerts-folded]')
+      if (await folded.isVisible()) await folded.click()
+      await putAside(page, 'untested', 'not_a_problem')
+    },
   },
   old_system: {
     // OLD-1: the old system with the step that is next; what is no old system after all is taken away
