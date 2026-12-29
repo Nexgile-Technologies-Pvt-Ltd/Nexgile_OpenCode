@@ -138,9 +138,7 @@ public final class Area {
     }
 
     /** The bytes of a file. */
-    public byte[] fetchFile(String id) {
-        return bytes(way("files.content", Map.of("file", id)).path(), Api.FileInfo.of(call("files.get", Map.of("file", id))).digest());
-    }
+    public byte[] fetchFile(String id) { return bytes(way("files.content", Map.of("file", id)).path(), Api.FileInfo.of(call("files.get", Map.of("file", id))).digest()); }
 
     byte[] bytes(String path, String digest) {
         return line.open("GET", path, new Line.Asked(Map.of(), null, Map.of("Accept", "*/*")), new Line.Time((Duration) null), answer -> {

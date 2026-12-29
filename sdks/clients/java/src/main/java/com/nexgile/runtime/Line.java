@@ -174,9 +174,8 @@ final class Line {
                 time.sleep(Duration.ZERO);
                 var why = String.valueOf(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
                 if (error instanceof SSLException && why.contains("PKIX")) throw new NexgileException.NotReached("The certificate of " + address + " is not one that is trusted here. Name the authority of your company with certificates().");
-                var isTaken = !(error instanceof ConnectException);
-                if (isOnce && isTaken || pause.compareTo(patient.left()) >= 0 || why.contains("407")) throw new NexgileException.NotReached(address + " did not answer: " + why);
-                mayBeDone |= isTaken;
+                mayBeDone |= !(error instanceof ConnectException);
+                if (isOnce && mayBeDone || pause.compareTo(patient.left()) >= 0 || why.contains("407")) throw new NexgileException.NotReached(address + " did not answer: " + why);
                 time.sleep(pause);
                 continue;
             }
