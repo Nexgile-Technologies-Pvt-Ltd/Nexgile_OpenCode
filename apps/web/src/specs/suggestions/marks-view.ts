@@ -16,6 +16,7 @@ import type { Suggestion } from '@nexgile/platform-client'
 import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { blockSuggestionOf, mayAddSuggestions, suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { besideStruck } from './beside-struck'
 import { authorOf } from './panel-model'
 import type { SuggestionRecords } from './records'
 
@@ -163,6 +164,7 @@ export function installSuggestionMarks(editor: Pick<Editor, 'view' | 'registerPl
     props: {
       decorations: (state) => suggestionMarksKey.getState(state)?.decorations ?? DecorationSet.empty,
       attributes: { 'data-suggest-view': '' },
+      ...besideStruck,
     },
     view(view) {
       records.want(suggestionMarksKey.getState(view.state)?.ids ?? [])

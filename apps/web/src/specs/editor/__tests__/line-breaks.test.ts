@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DOMParser, type ParseOptions } from '@tiptap/pm/model'
 import { N, specSchema } from '@nexgile/spec-editor'
-import { LineBreaksAsText } from '../extensions'
+import { LineBreaksAsText } from '../line-breaks'
 
 const schema = specSchema('requirements')
 

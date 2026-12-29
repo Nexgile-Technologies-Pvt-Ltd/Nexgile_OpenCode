@@ -3,7 +3,9 @@
  * Enter that only picks the word of the input method used to save the half of it. Chromium composes the word itself,
  * as with an input method of the system.
  */
+import type { CDPSession, Page } from '@playwright/test'
 import { itemBox } from './support/item-screen.ts'
+import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown } from './support/spec-editor.ts'
 import { clientOf, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 test('the Enter that picks a Japanese word saves nothing; the next one saves the whole title', async ({ page, browser, browserName, specsTeam }) => {
@@ -34,3 +36,67 @@ test('the Enter that picks a Japanese word saves nothing; the next one saves the
   await expect(shown).toBeVisible()
   await expect(await itemBox(page, 'title')).toHaveValue('予約')
 })
+
+const EDITOR = 'editor@acme.test'
+const COMMENTER = 'member@acme.test'
+
+/** The word as it stands in the text while it is put together, letter by letter; the proposals of the system belong to it. */
+async function compose(system: CDPSession, steps: readonly string[]): Promise<void> {
+  for (const text of steps) await system.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+}
+
+for (const [role, email] of [['editor', EDITOR], ['commenter', COMMENTER]] as const) {
+  test(`Suggesting as ${role}: a Japanese word is one suggestion, over marked text and beside a colleague, and one that is given up is none`, async ({ browser, browserName, specsTeam }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium can be told to compose a word')
+    const team = await specsTeam(browser, [{ email, orgRole: 'editor' }])
+    const target = await editorSpec(team, { [email]: role })
+    const documentId = target.documents.requirements!
+    const text = '# Requirements Document\n\nA link is refused after 15 minutes.\n\nA link works once.\n'
+    await seedDocument(team, documentId, text)
+    const owner = team.owner.page
+    const { page } = team.people[email]!
+    await openDocument(owner, team, target, 'requirements')
+    await openDocument(page, team, target, 'requirements')
+    if (role === 'editor') await page.keyboard.press('Control+Alt+KeyS')
+    await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+    const system = await page.context().newCDPSession(page)
+    const marked = (at: Page, part: 'insert' | 'delete') => async () => (await editorContent(at).locator(`.spec-suggest-part[data-suggest-part="${part}"]`).allTextContents()).join('|')
+    const records = async () => {
+      const { items } = await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })
+      return items.map(({ kind, beforeText, afterText }) => [kind, beforeText, afterText]).filter(([, before, after]) => before || after)
+    }
+
+    // over marked text: its first letter stood there twice
+    await selectText(page, '15 minutes')
+    await compose(system, ['3', '30', '30ふ', '30ふん'])
+    await system.send('Input.insertText', { text: '30分' })
+    for (const at of [page, owner]) {
+      await expect.poll(marked(at, 'insert')).toBe('30分')
+      await expect.poll(marked(at, 'delete')).toBe('15 minutes')
+    }
+    await expect.poll(records, { timeout: 15_000 }).toEqual([['replace', '15 minutes', '30分']])
+
+    // given up with Escape
+    await caretAtEndOf(page, 'works once.')
+    await compose(system, ['か', 'かん', ''])
+    // a colleague writes in the line in which the next word is put together
+    await caretAtEndOf(page, 'A link works')
+    await compose(system, ['に', 'にほ'])
+    await caretAtEndOf(owner, 'works once.')
+    await owner.keyboard.type(' Really.')
+    await expect(editorContent(page)).toContainText('Really.')
+    await compose(system, ['にほん'])
+    await system.send('Input.insertText', { text: '日本' })
+    for (const at of [page, owner]) await expect.poll(marked(at, 'insert')).toBe('30分|日本')
+    await expect.poll(records, { timeout: 15_000 }).toEqual([['replace', '15 minutes', '30分'], ['insert', '', '日本']])
+    // in Editing the colleague writes a word into the proposed one, which stays a proposal
+    await selectText(owner, '日本')
+    for (const key of ['ArrowLeft', 'ArrowRight']) await owner.keyboard.press(key)
+    const colleague = await owner.context().newCDPSession(owner)
+    await compose(colleague, ['と', 'とと'])
+    await colleague.send('Input.insertText', { text: '都' })
+    for (const at of [page, owner]) await expect.poll(marked(at, 'insert')).toBe('30分|日都本')
+    // the text itself has only what the colleague wrote
+    await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toBe(text.replace('once.', 'once. Really.'))
+  })
+}

@@ -40,7 +40,7 @@
  */
 import { Extension, type AnyExtension } from '@tiptap/core'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
-import { DOMParser, Fragment, Slice, type Node as ProseMirrorNode, type ParseOptions, type Schema } from '@tiptap/pm/model'
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { columnResizing, columnResizingPluginKey, TableView } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet, type EditorView, type ViewMutationRecord } from '@tiptap/pm/view'
@@ -67,6 +67,7 @@ import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
 import { imageUploadsPlugin } from './attachments/image-uploads'
 import { createImageView } from './attachments/image-view'
 import { createEmbedView } from './attachments/embed-view'
+import { LineBreaksAsText } from './line-breaks'
 import { suggestionCopyPlugin } from '../suggestions/copy-plugin'
 import { isSuggesting } from '../suggestions/suggest-remote'
 import type { AttachmentUploadDeps } from './attachments/upload'
@@ -454,25 +455,6 @@ function ownBlockCaretPlugin(): Plugin {
       return to === null ? null : state.tr.setSelection(TextSelection.create(state.doc, to)).setMeta('addToHistory', false)
     },
   })
-}
-
-/**
- * Reads typing back with a block's line breaks as text. A soft line break in a paragraph, and a suggested line break
- * (SPC-04), are "\n" text. ProseMirror reads a "\n" it finds in the DOM as the schema's `linebreakReplacement`
- * (TipTap's hard break), so typing next to one turned it into a hard break: `\` in the Markdown, or a suggestion that
- * could no longer be tracked. In the editor's own DOM a "\n" is the document's text, so it is read as written
- * ("full" whitespace, as ProseMirror already reads code blocks). Only the reading of typing in a block changes: a
- * paste keeps the default reading (`parseSlice`).
- */
-export class LineBreaksAsText extends DOMParser {
-  constructor(schema: Schema) {
-    super(schema, DOMParser.fromSchema(schema).rules)
-  }
-
-  override parse(dom: globalThis.Node, options: ParseOptions = {}): ProseMirrorNode {
-    const inBlock = options.preserveWhitespace === true && options.topNode?.inlineContent === true
-    return super.parse(dom, inBlock ? { ...options, preserveWhitespace: 'full' } : options)
-  }
 }
 
 /** A mark was pressed: its rule in the Rules tab (feature-rules/index.ts registers it), with the new wording. */
