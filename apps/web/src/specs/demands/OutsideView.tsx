@@ -15,6 +15,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -84,7 +85,7 @@ type Requests = ReadonlyArray<Pick<ChangeRequestSummary, 'number' | 'title'>>
 type Marking = Pick<MarkContractScopeBody, 'mark' | 'changeRequest'>
 
 /** Why the ticked ones are done: one choice, and for a change request which. */
-export function MarkBar({ count, view, requests, busy, onMark }: { count: number; view: View; requests: Requests | null; busy: boolean; onMark(next: Marking): void }) {
+export function MarkBar({ count, view, requests, busy, onMark, onClear }: { count: number; view: View; requests: Requests | null; busy: boolean; onMark(next: Marking): void; onClear(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [mark, setMark] = useState<ContractScopeMark | ''>('')
@@ -92,8 +93,11 @@ export function MarkBar({ count, view, requests, busy, onMark }: { count: number
   const [tried, setTried] = useState(false)
   const fault = tried && mark === '' ? t('specs.demands.outside.choose') : null
   return (
-    <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-accent/40 bg-raised p-3" role="region" aria-label={t('specs.demands.outside.why')} data-outside-bar={count}>
-      <p className="basis-full text-label-sm font-medium" aria-live="polite">{t('specs.demands.outside.ticked', { count })}</p>
+    <ChosenBar
+      label={t('specs.demands.outside.why')}
+      title={<p className="basis-full text-label-sm font-medium" aria-live="polite">{t('specs.demands.outside.ticked', { count })}</p>}
+      className="flex flex-wrap items-end gap-3" data-outside-bar={count}
+    >
       <Labelled id={`${id}-mark`} label={t('specs.demands.outside.why')} fault={fault}>
         <select id={`${id}-mark`} className={SELECT} value={mark} disabled={busy} onChange={(event) => setMark(event.target.value as ContractScopeMark | '')} {...describedBy(`${id}-mark`, { fault })} data-outside-mark-choice="">
           <option value="">{t('specs.demands.outside.pick')}</option>
@@ -120,7 +124,8 @@ export function MarkBar({ count, view, requests, busy, onMark }: { count: number
         {busy ? t('specs.demands.saving') : t('specs.demands.outside.apply', { count })}
       </PrimaryButton>
       {view !== 'open' && <SecondaryButton disabled={busy} onClick={() => onMark({ mark: null, changeRequest: null })} data-outside-mark-clear="">{t('specs.demands.outside.clear')}</SecondaryButton>}
-    </div>
+      <LetGoButton onClear={onClear} disabled={busy} backTo="[data-outside-tick-all]" />
+    </ChosenBar>
   )
 }
 
@@ -246,27 +251,35 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
               {CONTRACT_SCOPE_TYPES.map((x) => <option key={x} value={x}>{t(SCOPE_TYPE_KEYS[x])}</option>)}
             </select>
           </Labelled>
-          <div ref={status} tabIndex={-1} className={said ? 'flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent' : 'sr-only'} data-outside-said="">
-            <p role="status" className="min-w-0 flex-1 basis-48">{said?.words ?? ''}</p>
-            {said?.undo && <SecondaryButton disabled={busy} onClick={() => send(said.undo!, null)} data-outside-undo="">{t('specs.demands.bulk.undo')}</SecondaryButton>}
-          </div>
-          <SpecsProblemNotice problem={problem} />
-          {chosen.length > 0 && mayMark && <MarkBar count={chosen.length} view={view} requests={requests} busy={busy} onMark={mark} />}
           {rows.status === 'loading' && <SkeletonRows rows={4} label={t('specs.demands.loading')} />}
           {rows.status === 'error' && <SpecsProblemNotice problem={listProblem} onRetry={() => void rowsList.load()} />}
           {rows.status === 'ready' && rows.items.length === 0 && <p role="status" className="text-label-sm text-foreground/70" data-outside-none="">{t(type ? 'specs.demands.outside.none.type' : EMPTY_KEYS[view])}</p>}
           {rows.items.length > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center gap-3 text-label-sm">
+              <p className="text-foreground/70" data-outside-total={at?.total}>{t('specs.demands.rows.shown', { shown: rows.items.length, total: at?.total ?? rows.items.length })}</p>
+              {mayMark && (
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" className="size-4" checked={chosen.length === rows.items.length} onChange={(event) => setTicked(event.target.checked ? new Set(rows.items.map(outsideKey)) : new Set())} data-outside-tick-all="" />
+                  {t('specs.demands.bulk.all')}
+                </label>
+              )}
+            </div>
+          )}
+          <AtFoot>
+            <SaidAtFoot
+              boxRef={status}
+              onDismiss={() => setSaid(null)}
+              actions={said?.undo && <SecondaryButton className="shrink-0" disabled={busy} onClick={() => send(said.undo!, null)} data-outside-undo="">{t('specs.demands.bulk.undo')}</SecondaryButton>}
+              data-outside-said=""
+            >
+              {said?.words}
+            </SaidAtFoot>
+            {problem && <RefusedAtFoot onDismiss={() => setProblem(null)}><SpecsProblemNotice problem={problem} /></RefusedAtFoot>}
+            {chosen.length > 0 && mayMark && <MarkBar count={chosen.length} view={view} requests={requests} busy={busy} onMark={mark} onClear={() => setTicked(new Set())} />}
+          </AtFoot>
+          {rows.items.length > 0 && (
             <>
-              <div className="flex min-w-0 flex-wrap items-center gap-3 text-label-sm">
-                <p className="text-foreground/70" data-outside-total={at?.total}>{t('specs.demands.rows.shown', { shown: rows.items.length, total: at?.total ?? rows.items.length })}</p>
-                {mayMark && (
-                  <label className="inline-flex items-center gap-2">
-                    <input type="checkbox" className="size-4" checked={chosen.length === rows.items.length} onChange={(event) => setTicked(event.target.checked ? new Set(rows.items.map(outsideKey)) : new Set())} data-outside-tick-all="" />
-                    {t('specs.demands.bulk.all')}
-                  </label>
-                )}
-              </div>
-              <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby={`${id}-title`} data-outside-rows={rows.items.length}>
+              <ul className={`${SPECS_PANEL} divide-y divide-border ${chosen.length > 0 ? CLEAR_OF_FOOT : ''}`} aria-labelledby={`${id}-title`} data-outside-rows={rows.items.length}>
                 {rows.items.map((item) => (
                   <OutsideRow
                     key={outsideKey(item)}

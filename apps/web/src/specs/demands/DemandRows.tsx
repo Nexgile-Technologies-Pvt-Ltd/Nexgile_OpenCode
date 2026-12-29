@@ -6,6 +6,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, type Demand, type DemandList, type DemandState } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ChosenBar, CLEAR_OF_FOOT, LetGoButton } from '../components/AtFoot'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useVersionTimes } from '../versions/parts'
@@ -91,7 +92,7 @@ export function DemandFilterBar({ filters, people, sectionTitle, isAnswered, onF
 }
 
 /** What is done with every ticked demand at once. */
-export function BulkBar({ count, proposed, people, busy, isControls, mayEditList, onChange, onLinks }: { count: number; proposed: number; people: readonly Person[]; busy: boolean; isControls: boolean; mayEditList: boolean; onChange(change: BulkChange): void; onLinks(decision: 'accept' | 'decline'): void }) {
+export function BulkBar({ count, proposed, people, busy, isControls, mayEditList, onChange, onLinks, onClear }: { count: number; proposed: number; people: readonly Person[]; busy: boolean; isControls: boolean; mayEditList: boolean; onChange(change: BulkChange): void; onLinks(decision: 'accept' | 'decline'): void ; onClear(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [state, setState] = useState('')
@@ -108,8 +109,11 @@ export function BulkBar({ count, proposed, people, busy, isControls, mayEditList
   }
   const hint = t(isControls ? 'specs.controls.answer.reasonHint' : 'specs.demands.bulk.reasonHint')
   return (
-    <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-accent/40 bg-raised p-3" role="region" aria-label={t('specs.demands.bulk.label')} data-demand-bulk="">
-      <p className="basis-full text-label-sm font-medium" aria-live="polite" data-demand-ticked={count}>{t('specs.demands.bulk.ticked', { count })}</p>
+    <ChosenBar
+      label={t('specs.demands.bulk.label')}
+      title={<p className="basis-full text-label-sm font-medium" aria-live="polite" data-demand-ticked={count}>{t('specs.demands.bulk.ticked', { count })}</p>}
+      className="flex flex-wrap items-end gap-3" data-demand-bulk=""
+    >
       <Labelled id={`${id}-state`} label={t('specs.demands.field.state')}>
         <select id={`${id}-state`} className={SELECT} value={state} disabled={busy} onChange={(event) => setState(event.target.value)} data-bulk-field="state">
           <option value="">{t('specs.demands.bulk.keep')}</option>
@@ -144,7 +148,8 @@ export function BulkBar({ count, proposed, people, busy, isControls, mayEditList
           <SecondaryButton disabled={busy} onClick={() => onLinks('decline')} data-bulk-links="decline">{t('specs.demands.bulk.declineLinks', { count: proposed })}</SecondaryButton>
         </>
       )}
-    </div>
+      <LetGoButton onClear={onClear} disabled={busy} backTo="[data-demand-tick-all]" />
+    </ChosenBar>
   )
 }
 
@@ -191,6 +196,6 @@ export function DemandRow({ demand: d, orgSlug, projectKey, href, isControl, tic
   )
 }
 
-export function DemandListBox({ label, children }: { label: string; children: React.ReactNode }) {
-  return <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-label={label} data-demand-rows="">{children}</ul>
+export function DemandListBox({ label, isChosenFrom = false, children }: { label: string; isChosenFrom?: boolean; children: React.ReactNode }) {
+  return <ul className={`${SPECS_PANEL} divide-y divide-border ${isChosenFrom ? CLEAR_OF_FOOT : ''}`} aria-label={label} data-demand-rows="">{children}</ul>
 }

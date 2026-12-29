@@ -156,7 +156,7 @@ export function RunsView({ org, project, client, plan, seq }: { org: CurrentOrg;
 
       {(!none || data.openInAll > 0) && (
         <section aria-labelledby="runs-open" className="flex min-w-0 flex-col gap-2" data-runs-open={data.openInAll}>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className={`flex min-w-0 flex-wrap items-center justify-between gap-2 -mx-3 rounded-lg border px-3 py-2 ${chosen.length > 0 ? 'sticky top-2 z-10 border-border bg-raised shadow-elev-2' : 'border-transparent'}`}>
             <h3 id="runs-open" className="text-label-sm font-semibold">{t('specs.parityRuns.open.title', { count: data.openInAll, formatted: formatNumber(data.openInAll) })}</h3>
             <span className="flex min-w-0 flex-wrap gap-2">
               {chosen.length > 0 && <PrimaryButton onClick={() => decide(chosen)} disabled={busy || chosen.length > PARITY_RUN_LIMITS.decided} data-runs-decide-ticked={chosen.length}>{t('specs.parityRuns.decide.openMany', { count: chosen.length, formatted: formatNumber(chosen.length) })}</PrimaryButton>}

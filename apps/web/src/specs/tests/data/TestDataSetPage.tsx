@@ -24,6 +24,7 @@ import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { AGENT_DRAWER_ID } from '../../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../../agent/chat/drawer-state'
+import { AtFoot, RefusedAtFoot, SaidAtFoot } from '../../components/AtFoot'
 import { PageBar } from '../../components/PageBar'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { ProjectFrame } from '../../components/ProjectFrame'
@@ -89,7 +90,7 @@ export function SetView({ org, project, client, set, real, isOn, onSet, onAgain 
   const mayEdit = set.may.edit && isOn
   const params = { orgId: org.orgId, setId: set.id }
   const project_ = useRef({ orgId: org.orgId, projectId: project.id }).current
-  const { busy, problem, send } = useSendOf(dataProblem, onAgain)
+  const { busy, problem, send, clear } = useSendOf(dataProblem, onAgain)
   const [doing, setDoing] = useState<'keep' | 'more' | 'decide' | null>(null)
   const [said, setSaid] = useState<{ words: string; href?: string; link?: string } | null>(null)
   const [isChanging, setIsChanging] = useState(false)
@@ -151,10 +152,12 @@ export function SetView({ org, project, client, set, real, isOn, onSet, onAgain 
         {set.keptAt && set.keptBy?.name && <span>{t('specs.tests.data.keptBy', { name: set.keptBy.name, time: dateTime(set.keptAt) })}</span>}
         {set.cases > 0 && <span>{t('specs.tests.data.usedIn', { count: set.cases })}</span>}
       </p>
-      <p role="status" className="rounded-md bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-said="">
-        {said && <>{said.words}{said.href && <> <ShellLink href={said.href} className={SPECS_LINK}>{said.link}</ShellLink></>}</>}
-      </p>
-      <SpecsProblemNotice problem={problem} />
+      <AtFoot>
+        <SaidAtFoot onDismiss={() => setSaid(null)} data-said="">
+          {said && <>{said.words}{said.href && <> <ShellLink href={said.href} className={SPECS_LINK}>{said.link}</ShellLink></>}</>}
+        </SaidAtFoot>
+        {problem && <RefusedAtFoot onDismiss={clear}><SpecsProblemNotice problem={problem} /></RefusedAtFoot>}
+      </AtFoot>
 
       {(set.state === 'uploading' || set.state === 'reading' || set.state === 'working') && (
         <div role="status" className={`${SPECS_PANEL} flex min-w-0 items-start gap-3 p-4 text-label-sm`} data-moving={set.state}>
@@ -212,7 +215,7 @@ export function SetView({ org, project, client, set, real, isOn, onSet, onAgain 
           onStale={onAgain}
         >
           {mayEdit && (isDraft || set.state === 'ready') && (
-            <div className="flex min-w-0 flex-wrap items-center gap-2 pt-1">
+            <div className={`flex min-w-0 flex-wrap items-center gap-2 pt-1 ${chosen.size > 0 ? 'sticky bottom-3 z-10 -mx-2 rounded-lg bg-raised px-2 pb-1 shadow-elev-2' : ''}`}>
               {isDraft && <PrimaryButton className={THUMB} disabled={busy} aria-disabled={busy} onClick={keep} data-keep="">{doing === 'keep' ? t('specs.tests.data.keep.busy') : t(set.tables.length > 1 ? 'specs.tests.data.keep.all' : 'specs.tests.data.keep.button', { count: set.rows, rows: formatNumber(set.rows) })}</PrimaryButton>}
               {likeId && <SecondaryButton className={THUMB} disabled={busy} aria-disabled={busy} onClick={more} data-more-like={likeId}>{doing === 'more' ? t('specs.tests.data.more.busy') : t('specs.tests.data.more.button', { row: likeId })}</SecondaryButton>}
               <SecondaryButton className={THUMB} disabled={busy || !mayUse} onClick={() => setUsing(true)} data-use-in-case="">{chosen.size > 0 ? t('specs.tests.data.use.buttonChosen', { count: chosen.size }) : t('specs.tests.data.use.button')}</SecondaryButton>

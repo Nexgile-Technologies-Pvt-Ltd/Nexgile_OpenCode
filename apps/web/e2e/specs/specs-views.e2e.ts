@@ -511,7 +511,7 @@ test('AC4 in the page: Shift+click selects a range, one change sets assignee and
   await page.locator('[data-bulk-undo]').press('Enter')
   const said = page.locator('[data-bulk-done="back"]')
   await expect(said).toHaveText('Taken back, except for BK-2: somebody changed it meanwhile, so it stays as it is now.')
-  await expect(said.locator('span:focus')).toHaveCount(1)
+  await expect(said).toBeFocused()
   await expectNoSeriousViolations(page)
   for (let n = 1; n <= 6; n++) {
     const it = await itemOf(team, `BK-${n}`)

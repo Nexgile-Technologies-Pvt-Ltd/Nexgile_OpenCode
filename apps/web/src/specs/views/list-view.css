@@ -5,6 +5,9 @@
   min-width: 0;
   font-size: var(--fs-label-sm);
   color: var(--foreground);
+
+  /* the bar for the chosen items stands at the foot of the window: a row that gets the focus is not left behind it */
+  &[data-choosing] * { scroll-margin-block-end: 12rem; }
 }
 
 .work-line {

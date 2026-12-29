@@ -327,6 +327,48 @@ describe('bulk edits', () => {
     expect(await mine.bulk(['id-1'], { status: 'done' })).toBe(false)
   })
 
+  test('more than one call takes go in groups; what was changed before a refusal stays, and Undo takes all of it back', async () => {
+    const many = Array.from({ length: 450 }, (_, n) => item(n + 1))
+    let refused = 'NEX-300'
+    let down = false
+    const { client, calls } = fakeClient((c) => {
+      if (c.id !== 'specs.workItems.bulk') return { items: many, nextCursor: null }
+      const { items } = c.input.body as { items: Array<{ key: string; version: number }> }
+      if (items.length > 200) throw err(400, 'validation_failed')
+      if (items.some((i) => i.key === refused)) throw err(409, 'version_conflict', { stale: [{ key: refused, version: 5 }] })
+      if (down && items.some((i) => i.key === 'NEX-401')) throw err(503, 'unavailable')
+      return { changed: items.length, items: items.map((i) => ({ key: i.key, version: i.version + 1 })), before: items.map((i) => ({ key: i.key, priority: 'low' })) }
+    })
+    const sent = () => calls.filter((c) => c.id === 'specs.workItems.bulk').map((c) => (c.input.body as { items: unknown[] }).items.length)
+    const heard: Array<{ changed: number; left: string[] }> = []
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.onBulk = (result) => heard.push(result)
+    store.setQuery(Q, new Set())
+    await flush()
+    expect(await store.bulk(many.map((i) => i.id), { priority: 'high' })).toBe(false)
+    expect(sent()).toEqual([200, 200])
+    expect(heard).toEqual([{ changed: 200, left: many.slice(200).map((i) => i.id) }])
+    expect(store.getSnapshot()).toMatchObject({ bulkBusy: false, failure: { kind: 'conflict', keys: ['NEX-300'], retry: null } })
+    expect(store.canTakeBack).toBe(true)
+
+    // the rest again: the last group gets no answer, and Try again sends only that one, with the key it had
+    refused = ''
+    down = true
+    expect(await store.bulk(heard[0]!.left, { priority: 'high' })).toBe(false)
+    expect(heard[1]).toEqual({ changed: 200, left: many.slice(400).map((i) => i.id) })
+    down = false
+    store.getSnapshot().failure!.retry!()
+    await flush()
+    expect(sent().slice(2)).toEqual([200, 50, 50])
+    const keys = calls.filter((c) => c.id === 'specs.workItems.bulk').map((c) => c.opts?.idempotencyKey)
+    expect(keys[4]).toBe(keys[3]!)
+    expect(new Set(keys).size).toBe(4)
+    expect(heard[2]).toEqual({ changed: 250, left: [] })
+    expect(store.getSnapshot().failure).toBeNull()
+    expect(await store.takeBack()).toEqual({ kept: [] })
+    expect(sent().slice(5)).toEqual([200, 50])
+  })
+
   test('Undo gives each item what it had: one change for all that had the same, and one that was canceled goes back alone (#1865)', async () => {
     const before = [
       { key: 'NEX-1', status: 'todo' as const, statusId: null, blockedReason: null },

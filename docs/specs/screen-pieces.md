@@ -136,7 +136,12 @@ press does nothing. When the promise is refused, the row says why below its line
 that asks first opens a dialog and gives no promise. Put what takes something away last, `danger` and `apart`.
 
 **Choosing** is there when the page gives `chosen` and `onChosen`. A box takes the place of the symbol while somebody is at the row, and in all
-rows once something is chosen. The page shows what can be done with the chosen ones, above the list.
+rows once something is chosen.
+
+What can be done with the chosen ones stands in `ChosenBar`, and what came of it in `SaidAtFoot` or, when it was refused, in `RefusedAtFoot`
+(`apps/web/src/specs/components/AtFoot.tsx`). All of them stand in one `AtFoot`, at the foot of the window over the list, so they are in sight
+wherever in a long list somebody ticks, and no row moves when they come. The list gets `CLEAR_OF_FOOT`: a row that gets the focus is not under
+the bar. After a change the page reads as many rows again as it showed, not the first page.
 
 | Key | What it does |
 |---|---|

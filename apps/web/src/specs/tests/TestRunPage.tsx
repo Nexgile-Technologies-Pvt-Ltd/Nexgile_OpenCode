@@ -24,6 +24,7 @@
  * something changed.
  */
 import { serverNow } from '../../server-clock'
+import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
 import { LineSearch, ListSearch } from '../components/ListSearch'
@@ -250,6 +251,10 @@ export interface TestRunViewProps {
   onToggleAll(on: boolean): void
   onFold(group: string, folded: boolean): void
   onAssign(testerId: string | null): void
+  /** So many were given to somebody just now. */
+  assigned?: number | null
+  /** What that came to was read, or the next one begins. */
+  onAssignedRead(): void
 }
 
 /**
@@ -338,13 +343,16 @@ function ExecutionFiltersBar({ filters, people, onFilters, before, after }: Pick
   )
 }
 
-function AssignBar({ count, people, busy, onAssign }: { count: number; people: People; busy: boolean; onAssign(testerId: string | null): void }) {
+function AssignBar({ count, people, busy, onAssign, onClear }: { count: number; people: People; busy: boolean; onAssign(testerId: string | null): void; onClear(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [tester, setTester] = useState('')
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-foreground/[0.03] p-3" role="region" aria-label={t('specs.tests.run.assignLabel')} data-run-assign="">
-      <p className="basis-full text-label-sm font-medium" aria-live="polite" data-run-selected={count}>{t('specs.tests.run.selected', { count })}</p>
+    <ChosenBar
+      label={t('specs.tests.run.assignLabel')}
+      title={<p className="basis-full text-label-sm font-medium" aria-live="polite" data-run-selected={count}>{t('specs.tests.run.selected', { count })}</p>}
+      className="flex flex-wrap items-end gap-3" data-run-assign=""
+    >
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-tester`} className="text-label-sm font-medium">{t('specs.tests.run.giveTo')}</label>
         <select id={`${id}-tester`} className={SELECT} value={tester} disabled={busy} onChange={(event) => setTester(event.target.value)} data-run-assign-tester="">
@@ -363,7 +371,8 @@ function AssignBar({ count, people, busy, onAssign }: { count: number; people: P
       >
         {busy ? t('specs.tests.run.assigning') : t('specs.tests.run.assign')}
       </PrimaryButton>
-    </div>
+      <LetGoButton onClear={onClear} disabled={busy} backTo="[data-run-tick-all]" />
+    </ChosenBar>
   )
 }
 
@@ -372,7 +381,7 @@ function ExecutionRows({ selectAll, items, tick, selected, now, onToggle, onOpen
   // on a phone each execution is a card: a table that scrolls sideways hid the results
   const isCard = useNewScreens()
   return (
-    <div className="overflow-x-auto">
+    <div className={`overflow-x-auto ${selected.size > 0 ? CLEAR_OF_FOOT : ''}`}>
       <table className={`spec-list-table w-full border-collapse text-left text-label-sm ${isCard ? 'spec-records md:min-w-[32rem]' : 'min-w-[32rem]'}`} data-run-table="">
         <caption className="sr-only">{t('specs.tests.run.caption')}</caption>
         <thead>
@@ -426,6 +435,8 @@ export function TestRunView(props: TestRunViewProps) {
   const rights = testsRights(useHeldRights(answer.allowed))
   const locale = i18n.language || 'en'
   const tick = list.mayManage && run.status !== 'completed'
+  const isChoosing = tick && selected.size > 0
+  const assigned = props.assigned ?? null
   const groups = useMemo(() => groupExecutions(list.items, filters.group, list.groups), [list.items, filters.group, list.groups])
   const allTicked = list.items.length > 0 && list.items.every((e) => selected.has(e.id))
   const names = new Map(people.map((p) => [p.userId, p.displayName]))
@@ -480,7 +491,7 @@ export function TestRunView(props: TestRunViewProps) {
   const notices = (
     <div aria-live="polite" className={newScreens ? 'empty:hidden' : undefined} data-run-notice="">
       {props.notice}
-      {props.problem && <TestsProblemNotice problem={props.problem} />}
+      {props.problem && !isChoosing && <TestsProblemNotice problem={props.problem} />}
     </div>
   )
   const executions = (
@@ -492,7 +503,13 @@ export function TestRunView(props: TestRunViewProps) {
         before={views}
         after={list.items.length > 0 && <div className="ms-auto flex flex-wrap items-center gap-3">{!isInHead && tickAll}{total}</div>}
       />
-      {tick && selected.size > 0 && <AssignBar count={selected.size} people={people} busy={Boolean(props.assignBusy)} onAssign={props.onAssign} />}
+      <AtFoot>
+        <SaidAtFoot takesFocus onDismiss={props.onAssignedRead} {...(assigned === null ? {} : { 'data-run-assigned': assigned })}>
+          {assigned !== null && t('specs.tests.run.assigned', { count: assigned })}
+        </SaidAtFoot>
+        {isChoosing && props.problem && <RefusedAtFoot onDismiss={props.onAssignedRead}><TestsProblemNotice problem={props.problem} /></RefusedAtFoot>}
+        {isChoosing && <AssignBar count={selected.size} people={people} busy={Boolean(props.assignBusy)} onAssign={props.onAssign} onClear={() => props.onToggleAll(false)} />}
+      </AtFoot>
       <FoundSaid isFiltered={hasExecutionFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.run.total', { count: list.total }) : t('specs.tests.run.noMatch')} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={4} label={t('specs.tests.run.loading')} />
@@ -668,7 +685,8 @@ function FlashNotice({ flash, orgSlug, projectKey }: { flash: Flash | null; orgS
   if (flash.kind === 'ended') return <Notice tone="info"><span data-run-ended-notice="">{t('specs.tests.run.endedNotice')}</span></Notice>
   if (flash.kind === 'agentStarted') return <Notice tone="info"><span data-run-agent-started={flash.count}>{t('specs.tests.agent.startedNotice', { count: flash.count })}</span></Notice>
   if (flash.kind === 'started') return <Notice tone="info"><span data-run-started-notice="">{t('specs.tests.run.startedNotice')}</span></Notice>
-  if (flash.kind === 'assigned') return <Notice tone="info"><span data-run-assigned={flash.count}>{t('specs.tests.run.assigned', { count: flash.count })}</span></Notice>
+  // said at the foot of the list, where it was pressed
+  if (flash.kind === 'assigned') return null
   return (
     <Notice tone="info">
       <span data-run-saved={flash.added}>
@@ -981,6 +999,11 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     setFlash(null)
     setProblem(null)
   }
+  /** What came of the last choice was read, or the next one begins. */
+  const nextChoice = () => {
+    setFlash((now) => (now?.kind === 'assigned' ? null : now))
+    setProblem(null)
+  }
   const openAgent = () => {
     quiet()
     setAgentProblem(null)
@@ -1140,7 +1163,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           }}
           onMore={() => void more()}
           onRetry={() => void loadList(filters)}
-          onToggle={(ids, on) =>
+          onToggle={(ids, on) => {
+            nextChoice()
             setSelected((current) => {
               const next = new Set(current)
               for (const id of ids) {
@@ -1149,8 +1173,11 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
               }
               return next
             })
-          }
-          onToggleAll={(on) => setSelected(on ? new Set(list.items.map((e) => e.id)) : new Set())}
+          }}
+          onToggleAll={(on) => {
+            nextChoice()
+            setSelected(on ? new Set(list.items.map((e) => e.id)) : new Set())
+          }}
           onFold={(group, folded) =>
             setCollapsed((current) => {
               const next = new Set(current)
@@ -1160,6 +1187,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
             })
           }
           onAssign={(testerId) => void assign(testerId)}
+          assigned={!open && flash?.kind === 'assigned' ? flash.count : null}
+          onAssignedRead={nextChoice}
         />
       )}
       {answer && filingBug && (

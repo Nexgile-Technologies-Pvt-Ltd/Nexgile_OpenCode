@@ -16,6 +16,7 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { AtFoot, ChosenBar, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ControlFilterBar, ControlMatrix, GapList, GapNumbers, StateNumbers } from '../controls/ControlViews'
@@ -335,7 +336,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
       await client.call('specs.controls.check', { params: { ...params, demandId: control.demand.id } })
       after({ words: t('specs.controls.gaps.held'), undo: null })
     })
-  const withDecisions = view === 'waiting' && mayEditList
+  const isDeciding = (view === 'waiting' || view === 'declined') && mayEditList && chosen.length > 0
   const mayTick = view === 'demands' ? mayEdit : mayEditList && view !== 'dropped'
 
   const mayLink = mayEdit && agentOn && list.counts.listed > 0
@@ -394,11 +395,6 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           ))}
         </ul>
       </nav>
-      <div ref={status} tabIndex={-1} className={said ? 'flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent' : 'sr-only'} data-demands-said="">
-        <p role="status" className="min-w-0 flex-1 basis-48">{said?.words ?? ''}</p>
-        {said?.undo && <SecondaryButton disabled={busy} onClick={() => send(undoBatches(said.undo!), true)} data-demands-undo={said.undo.length}>{t('specs.demands.bulk.undo')}</SecondaryButton>}
-      </div>
-      <SpecsProblemNotice problem={problem} />
 
       {view === 'sections' && (
         <SectionsView
@@ -448,43 +444,63 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           {view === 'demands' && <StateCounts counts={list.counts} state={filters.state} isControls={isControls} onState={(state) => go({ view, filters: { ...filters, state } })} />}
           {view === 'demands' && list.delivery !== null && <DeliveryCounts counts={list.delivery} chosen={filters.delivery} onChoose={(delivery) => go({ view, filters: { ...filters, delivery } })} />}
           <DemandFilterBar filters={filters} people={people} sectionTitle={sectionTitle} isAnswered={view === 'demands'} onFilters={(f) => go({ view, filters: f })} />
-          {view === 'demands' && chosen.length > 0 && mayEdit && <BulkBar count={chosen.length} proposed={linkIds.length} people={people} busy={busy} isControls={isControls} mayEditList={mayEditList} onChange={changeAll} onLinks={decideLinks} />}
           {rows.status === 'loading' && <SkeletonRows rows={4} label={t('specs.demands.loading')} />}
           {rows.status === 'error' && <SpecsProblemNotice problem={listProblem} onRetry={() => void rowsList.load()} />}
           {rows.status === 'ready' && rows.items.length === 0 && (
             <p role="status" className="text-label-sm text-foreground/70" data-demand-rows-none="">{t(emptyRowsKey(rowsView, { isFiltered: hasFilters(filters), hasFiles: list.files.length > 0 }))}</p>
           )}
           {rows.items.length > 0 && (
-            <>
-              <div className="flex min-w-0 flex-wrap items-center gap-3 text-label-sm">
-                <p className="text-foreground/70" data-demand-total={total.current}>{t('specs.demands.rows.shown', { shown: rows.items.length, total: total.current })}</p>
-                {mayTick && (
-                  <label className="inline-flex items-center gap-2">
-                    <input type="checkbox" className="size-4" checked={chosen.length === rows.items.length} onChange={(event) => setTicked(event.target.checked ? new Set(shownIds) : new Set())} data-demand-tick-all="" />
-                    {t('specs.demands.bulk.all')}
-                  </label>
-                )}
-                {withDecisions && chosen.length > 0 && (
-                  <>
-                    <PrimaryButton disabled={busy} onClick={() => decide('accept', chosen.map((d) => d.id))} data-demands-accept={chosen.length}>{t('specs.demands.waiting.acceptMany', { count: chosen.length })}</PrimaryButton>
-                    <SecondaryButton disabled={busy} onClick={() => decide('decline', chosen.map((d) => d.id))} data-demands-decline={chosen.length}>{t('specs.demands.waiting.declineMany', { count: chosen.length })}</SecondaryButton>
-                  </>
-                )}
-                {view === 'declined' && mayEditList && chosen.length > 0 && <SecondaryButton disabled={busy} onClick={() => decide('restore', chosen.map((d) => d.id))} data-demands-restore={chosen.length}>{t('specs.demands.waiting.restoreMany', { count: chosen.length })}</SecondaryButton>}
-              </div>
-              <DemandListBox label={t(VIEW_KEYS[view])}>
-                {rows.items.map((d) =>
-                  view === 'demands' ? (
-                    <DemandRow key={d.id} demand={d} orgSlug={org.slug} projectKey={at.projectKey} href={hrefOf({ ...here, demand: d.id })} isControl={isControls} ticked={ticked.has(d.id)} onTick={mayTick ? (on) => tick(d.id, on) : null} />
-                  ) : (
-                    <WaitingRow key={d.id} demand={d} files={list.files} ticked={ticked.has(d.id)} busy={busy} onTick={mayTick ? (on) => tick(d.id, on) : null} onDecide={mayTick ? (decision) => decide(decision, [d.id]) : null} />
-                  ),
-                )}
-              </DemandListBox>
-              {rows.status === 'ready' && listProblem && <SpecsProblemNotice problem={listProblem} />}
-              {rows.hasMore && <SecondaryButton className="self-center" disabled={rows.loadingMore} onClick={() => void rowsList.loadMore()} data-demands-more="">{t(rows.loadingMore ? 'specs.demands.loading' : 'specs.demands.rows.more')}</SecondaryButton>}
-            </>
+            <div className="flex min-w-0 flex-wrap items-center gap-3 text-label-sm">
+              <p className="text-foreground/70" data-demand-total={total.current}>{t('specs.demands.rows.shown', { shown: rows.items.length, total: total.current })}</p>
+              {mayTick && (
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" className="size-4" checked={chosen.length === rows.items.length} onChange={(event) => setTicked(event.target.checked ? new Set(shownIds) : new Set())} data-demand-tick-all="" />
+                  {t('specs.demands.bulk.all')}
+                </label>
+              )}
+            </div>
           )}
+        </>
+      )}
+      <AtFoot>
+        <SaidAtFoot
+          boxRef={status}
+          onDismiss={() => setSaid(null)}
+          actions={said?.undo && <SecondaryButton className="shrink-0" disabled={busy} onClick={() => send(undoBatches(said.undo!), true)} data-demands-undo={said.undo.length}>{t('specs.demands.bulk.undo')}</SecondaryButton>}
+          data-demands-said=""
+        >
+          {said?.words}
+        </SaidAtFoot>
+        {problem && <RefusedAtFoot onDismiss={() => setProblem(null)}><SpecsProblemNotice problem={problem} /></RefusedAtFoot>}
+        {view === 'demands' && chosen.length > 0 && mayEdit && <BulkBar count={chosen.length} proposed={linkIds.length} people={people} busy={busy} isControls={isControls} mayEditList={mayEditList} onChange={changeAll} onLinks={decideLinks} onClear={() => setTicked(new Set())} />}
+        {isDeciding && (
+          <ChosenBar label={t('specs.demands.bulk.label')} className="flex flex-wrap items-center gap-2" data-demand-decide={chosen.length}>
+            <p className="me-auto font-medium" aria-live="polite">{t('specs.demands.bulk.ticked', { count: chosen.length })}</p>
+            {view === 'declined' ? (
+              <SecondaryButton disabled={busy} onClick={() => decide('restore', chosen.map((d) => d.id))} data-demands-restore={chosen.length}>{t('specs.demands.waiting.restoreMany', { count: chosen.length })}</SecondaryButton>
+            ) : (
+              <>
+                <PrimaryButton disabled={busy} onClick={() => decide('accept', chosen.map((d) => d.id))} data-demands-accept={chosen.length}>{t('specs.demands.waiting.acceptMany', { count: chosen.length })}</PrimaryButton>
+                <SecondaryButton disabled={busy} onClick={() => decide('decline', chosen.map((d) => d.id))} data-demands-decline={chosen.length}>{t('specs.demands.waiting.declineMany', { count: chosen.length })}</SecondaryButton>
+              </>
+            )}
+            <LetGoButton onClear={() => setTicked(new Set())} disabled={busy} backTo="[data-demand-tick-all]" />
+          </ChosenBar>
+        )}
+      </AtFoot>
+      {rowsView !== null && rows.items.length > 0 && (
+        <>
+          <DemandListBox label={t(VIEW_KEYS[view])} isChosenFrom={chosen.length > 0}>
+            {rows.items.map((d) =>
+              view === 'demands' ? (
+                <DemandRow key={d.id} demand={d} orgSlug={org.slug} projectKey={at.projectKey} href={hrefOf({ ...here, demand: d.id })} isControl={isControls} ticked={ticked.has(d.id)} onTick={mayTick ? (on) => tick(d.id, on) : null} />
+              ) : (
+                <WaitingRow key={d.id} demand={d} files={list.files} ticked={ticked.has(d.id)} busy={busy} onTick={mayTick ? (on) => tick(d.id, on) : null} onDecide={mayTick ? (decision) => decide(decision, [d.id]) : null} />
+              ),
+            )}
+          </DemandListBox>
+          {rows.status === 'ready' && listProblem && <SpecsProblemNotice problem={listProblem} />}
+          {rows.hasMore && <SecondaryButton className="self-center" disabled={rows.loadingMore} onClick={() => void rowsList.loadMore()} data-demands-more="">{t(rows.loadingMore ? 'specs.demands.loading' : 'specs.demands.rows.more')}</SecondaryButton>}
         </>
       )}
 

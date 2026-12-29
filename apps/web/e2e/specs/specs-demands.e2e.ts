@@ -513,9 +513,12 @@ test('the page by keyboard alone, at 320 px, and without a serious finding of ax
   await page.keyboard.press('Space')
   expect(await cutOff()).toBe(0)
   for (let i = 0; i < 40; i++) {
-    if (await page.evaluate(() => document.activeElement?.matches('[data-bulk-field="state"]') === true)) break
+    if (await page.evaluate(() => document.activeElement?.matches('[data-bulk-open]') === true)) break
     await page.keyboard.press('Shift+Tab')
   }
+  // on a phone the bar is one line until then
+  await page.keyboard.press('Enter')
+  await tabTo(page, '[data-bulk-field="state"]')
   await page.keyboard.type('Refused')
   await expect(page.locator('[data-bulk-field="state"]')).toHaveValue('refused')
   await tabTo(page, '[data-bulk-field="reason"]')

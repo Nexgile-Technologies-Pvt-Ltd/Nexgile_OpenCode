@@ -1,9 +1,8 @@
 /**
  * The table's row selection (SPC-11 step 3): a checkbox per row, Shift+click for the rows between the last one
  * clicked and this one, and the header's checkbox for every row read. Selected items are kept by id, so a row that
- * another person edits (or that moves) stays selected. A bulk edit takes at most 200 items.
+ * another person edits (or that moves) stays selected.
  */
-import { WORK_ITEM_QUERY_LIMITS } from '@nexgile/platform-client'
 
 export interface Selection {
   ids: ReadonlySet<string>
@@ -12,9 +11,6 @@ export interface Selection {
 }
 
 export const NO_SELECTION: Selection = { ids: new Set(), anchor: null }
-
-/** The most items one bulk edit changes. */
-export const BULK_MAX = WORK_ITEM_QUERY_LIMITS.bulkItems
 
 /**
  * A click on a row's checkbox. With `shift` and an anchor among `order` (the ids of the rows read, in order), every

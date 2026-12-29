@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { ListTodo, ScanLine, X } from 'lucide-react'
+import { ListTodo, ScanLine } from 'lucide-react'
 import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -59,6 +59,7 @@ import { onProjectEvent } from '../versions/store'
 import { CheckAgainstCode } from '../agent/CheckPanel'
 import { ExportCsvButton, ExportCsvProblem, useCsvExport, type ExportClient } from './ExportCsv'
 import { BoardView } from './BoardView'
+import { AtFoot, SaidAtFoot } from '../components/AtFoot'
 import { BulkBar } from './BulkBar'
 import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { refOfItem } from '../agent/chat/references'
@@ -276,8 +277,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
    * How many items the last bulk edit changed: the bar goes with the selection, so this says that it worked. After Undo (#1865) `kept` has
    * the items that somebody changed meanwhile and that stay as they are.
    */
-  const [bulkDone, setBulkDone] = useState<{ count: number; kept: string[] | null } | null>(null)
-  const bulkSaid = useRef<HTMLSpanElement>(null)
+  const [bulkDone, setBulkDone] = useState<{ count: number; kept: string[] | null; isPart?: boolean } | null>(null)
+  const bulkSaid = useRef<HTMLDivElement>(null)
   const fallbackColumns = columnsOf(state.look)
   const setState = useCallback((next: ViewState) => {
     setStateRaw(next)
@@ -613,6 +614,17 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       for (const s of [store, side]) if (s) s.onStored = null
     }
   }, [store, side, memories, phasesAgain])
+  // What was changed is let go; of more than one call takes, those that it did not come to stay ticked
+  useEffect(() => {
+    store.onBulk = ({ changed, left }) => {
+      phasesAgain()
+      setBulkDone({ count: changed, kept: null, isPart: left.length > 0 })
+      setSelection(left.length > 0 ? { ids: new Set(left), anchor: null } : NO_SELECTION)
+    }
+    return () => {
+      store.onBulk = null
+    }
+  }, [store, phasesAgain])
   const inTurn = async (item: WorkItemListItem, seen: number | undefined, save: (seen: number | undefined) => Promise<boolean>): Promise<boolean> => {
     if (item.key !== openKey) return save(seen)
     const { turns } = memories.of(item.key)
@@ -793,6 +805,17 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         ...(isQuiet ? [{ id: 'epics', label: t('specs.views.kinds.epics') }] : []),
       ]
 
+  const forgetSaid = () => {
+    workList.forgetMoved()
+    workList.forgetMade()
+  }
+  const showsList = asList && project !== null && snap.status === 'ready' && !waiting && !isBare && !findsNothing && workList.lines.length > 0
+  // what is said at the foot of the list, the newest of the list's own ones
+  const movedTo = showsList ? workList.moved : null
+  const madeKey = showsList && !movedTo ? workList.madeOutOfSight : null
+  const started = showsList && !movedTo && !madeKey ? startedNext : null
+  const changedMany = selectedIds.length === 0 || bulkDone?.isPart ? bulkDone : null
+
   return (
     <section {...(isQuiet ? { 'aria-label': title, className: 'flex min-w-0 flex-col gap-2' } : { 'aria-labelledby': `${id}-heading`, className: `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:gap-4 sm:p-6` })} data-work-item-views={myWork ? 'my-work' : 'project'} data-views-kind={kind}>
       {isQuiet && props.bar?.slot && createPortal(
@@ -885,7 +908,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       />}
       {paused && <div data-live-paused=""><Notice tone="info">{t('specs.views.liveUpdatesPaused')}</Notice></div>}
       {failure && (
-        <div className="flex flex-wrap items-center gap-2" data-views-failure={failure.kind}>
+        // in sight also far down in a long list, where the change was made
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-md bg-background" data-views-failure={failure.kind}>
           <Notice>{failureWords()}</Notice>
           {failure.retry && <PrimaryButton onClick={failure.retry} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
           {failure.withChildren && <PrimaryButton onClick={failure.withChildren} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
@@ -914,70 +938,6 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           }}
         />
       )}
-      {bulkDone !== null && selectedIds.length === 0 && (
-        <div data-bulk-done={bulkDone.kept ? 'back' : ''}>
-          <Notice tone="info">
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span ref={bulkSaid} tabIndex={-1} className="min-w-0 outline-none wrap-anywhere">
-                {bulkDone.kept === null
-                  ? t('specs.views.bulk.done', { count: bulkDone.count })
-                  : bulkDone.kept.length === 0
-                    ? t('specs.views.bulk.back', { count: bulkDone.count })
-                    : t('specs.views.bulk.backKept', { count: bulkDone.kept.length, keys: bulkDone.kept.length > 20 ? `${bulkDone.kept.slice(0, 20).join(', ')} …` : bulkDone.kept.join(', ') })}
-              </span>
-              {bulkDone.kept === null && store.canTakeBack && (
-                <SecondaryButton
-                  className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11"
-                  disabled={snap.bulkBusy}
-                  onClick={async () => {
-                    const back = await store.takeBack()
-                    if (!back) return
-                    phasesAgain()
-                    setBulkDone({ count: bulkDone.count, kept: back.kept })
-                    // the button goes with the press: the keyboard goes to what it did
-                    bulkSaid.current?.focus()
-                  }}
-                  data-bulk-undo=""
-                >
-                  {t('specs.views.list.undo')}
-                </SecondaryButton>
-              )}
-            </span>
-          </Notice>
-        </div>
-      )}
-      {selectable && selectedIds.length > 0 && (
-        <BulkBar
-          count={selectedIds.length}
-          busy={snap.bulkBusy}
-          people={lookups.assignees ?? lookups.people}
-          phases={lookups.phases}
-          statuses={bulkStatuses}
-          onApply={async (set) => {
-            const ok = await store.bulk(selectedIds, set, undefined, set.status === 'done' || bulkStatuses.some((s) => s.value === set.statusId && s.category === 'done'))
-            if (ok) {
-              phasesAgain()
-              setBulkDone({ count: selectedIds.length, kept: null })
-              setSelection(NO_SELECTION)
-            }
-            return ok
-          }}
-          onClear={() => setSelection(NO_SELECTION)}
-          {...(project && addToChatShown(org.orgId)
-            ? {
-                // AGT-4.3: the selected items go into Ask the agent's question box, as the table orders them
-                onAddToChat: () => {
-                  const byId = new Map(baseRows.flatMap((r) => (r.kind === 'item' ? [[r.item.id, r.item] as const] : [])))
-                  const refs = selectedIds.flatMap((id) => {
-                    const item = byId.get(id)
-                    return item ? [refOfItem('workItem', { id: item.id, key: item.key, title: item.title ?? '' })] : []
-                  })
-                  addToChat({ orgId: org.orgId, projectId: project.id }, refs)
-                },
-              }
-            : {})}
-        />
-      )}
       {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {phasesFailed && (
@@ -996,7 +956,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           {filtered ? t('specs.workItems.list.noMatch') : myWork ? t('specs.views.myWork.empty') : t('specs.workItems.list.empty')}
         </p>
       )}
-      {asList && project && snap.status === 'ready' && !waiting && !isBare && !findsNothing && workList.lines.length > 0 && (
+      {showsList && project && (
         <>
           {state.group === 'phase' && phases.length === 0 && !phasesFailed && canChangePhases && !(empty && filtered) && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-offer-phases="">
@@ -1036,29 +996,6 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             onNewAgain={workList.onNewAgain}
             onNewDrop={workList.onNewDrop}
           />
-          {startedNext && !workList.moved && !workList.madeOutOfSight && (
-            <div role="status" className="sticky bottom-3 z-20 mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border bg-raised py-1.5 ps-3.5 pe-1.5 text-label-sm shadow-elev-2" data-next-started={startedNext.itemKey}>
-              <span className="min-w-0 wrap-anywhere">{t('specs.next.started', { key: startedNext.itemKey })}</span>
-              <ShellLink href={cloudRunPath(org.slug, project.key, startedNext.itemKey, startedNext.runId)} className="text-accent underline-offset-2 hover:underline">{t('specs.next.see')}</ShellLink>
-              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-11" aria-label={t('specs.views.dismiss')} onClick={() => setStartedNext(null)}><X aria-hidden="true" className="size-4" /></button>
-            </div>
-          )}
-          {(workList.moved || workList.madeOutOfSight) && (
-            <div role="status" className="sticky bottom-3 z-20 mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border bg-raised py-1.5 ps-3.5 pe-1.5 text-label-sm shadow-elev-2" data-list-said={workList.moved ? 'moved' : 'made'}>
-              {workList.moved ? (
-                <>
-                  <span className="min-w-0 wrap-anywhere">{t('specs.views.list.moved', { key: workList.moved.key, name: workList.moved.to })}</span>
-                  {workList.moved.back && <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={workList.moved.back} data-list-undo="">{t('specs.views.list.undo')}</SecondaryButton>}
-                </>
-              ) : (
-                <>
-                  <span className="min-w-0 wrap-anywhere">{t('specs.views.list.madeOutOfSight', { key: workList.madeOutOfSight })}</span>
-                  <ItemLink orgSlug={org.slug} projectKey={project.key} itemKey={workList.madeOutOfSight!} className="text-accent underline-offset-2 hover:underline">{t('specs.views.list.openIt')}</ItemLink>
-                </>
-              )}
-              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-11" aria-label={t('specs.views.dismiss')} onClick={() => { workList.forgetMoved(); workList.forgetMade() }}><X aria-hidden="true" className="size-4" /></button>
-            </div>
-          )}
         </>
       )}
       {kind === 'table' && !asList && snap.status === 'ready' && !waiting && !empty && (
@@ -1133,6 +1070,86 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           />
         </div>
       )}
+      <AtFoot>
+        <SaidAtFoot
+          onDismiss={() => setStartedNext(null)}
+          {...(started ? { 'data-next-started': started.itemKey } : {})}
+          actions={started && project && <ShellLink href={cloudRunPath(org.slug, project.key, started.itemKey, started.runId)} className="shrink-0 text-accent underline-offset-2 hover:underline">{t('specs.next.see')}</ShellLink>}
+        >
+          {started && t('specs.next.started', { key: started.itemKey })}
+        </SaidAtFoot>
+        <SaidAtFoot
+          onDismiss={forgetSaid}
+          {...(movedTo ? { 'data-list-said': 'moved' } : madeKey ? { 'data-list-said': 'made' } : {})}
+          actions={
+            movedTo
+              ? movedTo.back && <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={movedTo.back} data-list-undo="">{t('specs.views.list.undo')}</SecondaryButton>
+              : madeKey && project && <ItemLink orgSlug={org.slug} projectKey={project.key} itemKey={madeKey} className="shrink-0 text-accent underline-offset-2 hover:underline">{t('specs.views.list.openIt')}</ItemLink>
+          }
+        >
+          {movedTo ? t('specs.views.list.moved', { key: movedTo.key, name: movedTo.to }) : madeKey && t('specs.views.list.madeOutOfSight', { key: madeKey })}
+        </SaidAtFoot>
+        <SaidAtFoot
+          takesFocus
+          boxRef={bulkSaid}
+          onDismiss={() => setBulkDone(null)}
+          {...(changedMany ? { 'data-bulk-done': changedMany.kept ? 'back' : '' } : {})}
+          actions={
+            changedMany?.kept === null && store.canTakeBack && (
+              <SecondaryButton
+                className="h-8 shrink-0 !px-2.5 text-label-sm pointer-coarse:h-11"
+                disabled={snap.bulkBusy}
+                onClick={async () => {
+                  const back = await store.takeBack()
+                  if (!back) return
+                  phasesAgain()
+                  setBulkDone({ ...changedMany, kept: back.kept })
+                  // the button goes with the press: the keyboard goes to what it did
+                  bulkSaid.current?.focus({ preventScroll: true })
+                }}
+                data-bulk-undo=""
+              >
+                {t('specs.views.list.undo')}
+              </SecondaryButton>
+            )
+          }
+        >
+          {changedMany && (
+            changedMany.kept === null
+              ? t('specs.views.bulk.done', { count: changedMany.count })
+              : changedMany.kept.length === 0
+                ? t('specs.views.bulk.back', { count: changedMany.count })
+                : t('specs.views.bulk.backKept', { count: changedMany.kept.length, keys: changedMany.kept.length > 20 ? `${changedMany.kept.slice(0, 20).join(', ')} …` : changedMany.kept.join(', ') })
+          )}
+        </SaidAtFoot>
+        {selectable && selectedIds.length > 0 && (
+          <BulkBar
+            count={selectedIds.length}
+            busy={snap.bulkBusy}
+            people={lookups.assignees ?? lookups.people}
+            phases={lookups.phases}
+            statuses={bulkStatuses}
+            onApply={(set) => {
+              setBulkDone(null)
+              return store.bulk(selectedIds, set, undefined, set.status === 'done' || bulkStatuses.some((s) => s.value === set.statusId && s.category === 'done'))
+            }}
+            onClear={() => setSelection(NO_SELECTION)}
+            {...(project && addToChatShown(org.orgId)
+              ? {
+                  // AGT-4.3: the selected items go into Ask the agent's question box, as the table orders them
+                  onAddToChat: () => {
+                    const byId = new Map(baseRows.flatMap((r) => (r.kind === 'item' ? [[r.item.id, r.item] as const] : [])))
+                    const refs = selectedIds.flatMap((id) => {
+                      const item = byId.get(id)
+                      return item ? [refOfItem('workItem', { id: item.id, key: item.key, title: item.title ?? '' })] : []
+                    })
+                    addToChat({ orgId: org.orgId, projectId: project.id }, refs)
+                  },
+                }
+              : {})}
+          />
+        )}
+      </AtFoot>
       {managing && project && props.phases && (
         <PhasesDialog client={client} orgId={org.orgId} projectId={project.id} phases={props.phases} onChanged={() => props.onPhasesChanged?.()} onClose={() => setManaging(false)} />
       )}

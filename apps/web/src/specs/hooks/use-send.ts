@@ -28,5 +28,5 @@ export function useSendOf<P extends { stale?: boolean }>(problemOf: (error: unkn
       if (open.current) setBusy(false)
     }
   }
-  return { busy, problem, send }
+  return { busy, problem, send, clear: () => setProblem(null) }
 }

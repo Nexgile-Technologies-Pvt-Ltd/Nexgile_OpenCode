@@ -446,7 +446,7 @@ task's page, because that story would otherwise never start.
   reason. You are not told about your own change, but you are told when an agent working for you sets Blocked.
 
 Changes that come from `tasks.md`, and unassignments made when a person leaves the project, notify nobody. Several
-changes within 5 minutes give one notification. Several items changed at once, with the bar below the table, give each
+changes within 5 minutes give one notification. Several items changed at once, with the bar at the foot of the window, give each
 person one: "SHOP-4 · Keep the basket and 13 more". It opens the list.
 
 An email about an item given to you waits ten minutes, so that those of somebody who goes through a list come as one.

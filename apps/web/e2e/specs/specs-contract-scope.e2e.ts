@@ -340,9 +340,12 @@ test('the pages of a contract at 320 px, by keyboard alone and without a serious
   await page.keyboard.press('Space')
   expect(await cutOff(page)).toBe(0)
   for (let i = 0; i < 20; i++) {
-    if (await page.evaluate(() => document.activeElement?.matches('[data-outside-mark-choice]') === true)) break
+    if (await page.evaluate(() => document.activeElement?.matches('[data-bulk-open]') === true)) break
     await page.keyboard.press('Shift+Tab')
   }
+  // on a phone the bar is one line until then
+  await page.keyboard.press('Enter')
+  await tabTo(page, '[data-outside-mark-choice]')
   await page.keyboard.type('Internal')
   await tabTo(page, '[data-outside-mark-apply]')
   await page.keyboard.press('Enter')

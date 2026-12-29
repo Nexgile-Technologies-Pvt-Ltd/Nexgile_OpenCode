@@ -40,7 +40,7 @@ first of the built-in views, so its address is the page's own (`/o/<org>/specs/<
   the mouse; each item gets the phase (or the person, the requirement) that it stands under. One that could not be saved stays there with **Try again**. When
   the filters do not show the new item, the page names it with a link.
 - **Several items.** The box at the start of a row, Shift for a range, or **Choose all items of this group** in the menu of a heading;
-  then the bar above the list [changes them all](#changing-many-items-at-once).
+  then the bar at the foot of the window [changes them all](#changing-many-items-at-once).
 - **Keys.** The list is one stop for Tab. The arrows go from line to line and through the parts of a row; on a heading the right arrow
   opens and the left one folds, and from an item the left arrow goes to its heading. Enter opens the item (on its box too), or the field; Space chooses.
 - A project **without phases** opens as a plain list and offers to make them.
@@ -114,8 +114,8 @@ stays when you close the item.
   answer within 10 seconds, the service unavailable, no connection), the row goes back as it was and **Your change was
   not saved** offers **Try again**.
 - **Selecting rows**: tick a row's box, then Shift and tick another to select every row between them; the header's box
-  selects every row read. A row someone else edits stays selected. With rows selected, the bar above the table changes
-  them all at once (see "Changing many items at once").
+  selects every row read. A row someone else edits stays selected. With rows selected, the bar at the foot of the window
+  changes them all at once (see "Changing many items at once").
 - **Live updates**: other people's changes appear within a couple of seconds, in their place (a row that no longer
   matches the filters leaves; one that now does comes in). When the connection drops, the page says **Live updates
   paused** and reads the rows again once it is back. A browser tab that you do not look at gets no live updates; when you
@@ -233,11 +233,13 @@ it named that day, and the time zone is not part of it. A relative value can be 
 
 ## Changing many items at once
 
-Select up to 200 items of a project and set their status, assignee, priority, phase or due date, or add and remove
-labels. Either every item changes or none does: if someone changed one of them since you loaded the list, nothing is
-changed and you are told which item. Each item shows the change in its own history, and the project's activity shows
-one entry for the whole edit. Blocked needs a reason, as for one item. In a project with statuses of its own the
-status menu lists them by name ([work-items.md](work-items.md#your-projects-own-statuses)).
+Select items of a project and set their status, assignee, priority, phase or due date, or add and remove labels. Either
+every item changes or none does: if someone changed one of them since you loaded the list, nothing is changed and you are
+told which item. More than 200 items go in groups of 200, one after the other: what was changed before a refusal stays,
+the page says how many, and the others stay selected. Each item shows the change in its own history, and the project's
+activity shows one entry for each group. **Undo** beside "12 items changed." takes all of it back. On a phone the bar is
+one line, and **Change…** opens the rest of it. Blocked needs a reason, as for one item. In a project with statuses of
+its own the status menu lists them by name ([work-items.md](work-items.md#your-projects-own-statuses)).
 
 ## Moving cards
 

@@ -373,7 +373,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await clientOf(team).call('specs.testCases.bulk', { params: { orgId: team.orgId, projectId: target.project.id }, body: { ids: [voucher.id], status: 'deprecated' } })
   await page.locator('[data-tests-bulk-undo]').press('Enter')
   await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.backKept_one', { count: 1 }))
-  await expect(page.locator('[data-tests-bulk-result] span:focus')).toHaveCount(1)
+  await expect(page.locator('[data-tests-bulk-result] > [tabindex="-1"]').first()).toBeFocused()
   await expect(page.locator('[data-tests-bulk-undo]')).toHaveCount(0)
   expect([(await caseOf(team, cart.id)).status, (await caseOf(team, voucher.id)).status]).toEqual(['draft', 'deprecated'])
   // without anybody in between, all of them

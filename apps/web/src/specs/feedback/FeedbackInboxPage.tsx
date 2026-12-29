@@ -25,6 +25,7 @@ import { canCancel } from '../agent/model'
 import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { refOfItem } from '../agent/chat/references'
+import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, SaidAtFoot } from '../components/AtFoot'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { MessageSquareText } from 'lucide-react'
@@ -41,6 +42,7 @@ import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
+import { readAsLong } from '../tests/model'
 import { serverNow } from '../../server-clock'
 import { useNow } from '../../shell/use-now'
 
@@ -95,6 +97,8 @@ export interface FeedbackInboxViewProps {
   onToggle(id: string, on: boolean): void
   onToggleAll(on: boolean): void
   onBulk(change: BulkChange): void
+  /** What the last change of several came to was read, or the next one begins. */
+  onResultRead(): void
   onNewFeedback(): void
   onSuggest(): void
   /** AGT-4.3: Add to chat on a row: the item goes into Ask the agent's question box (shown when given). */
@@ -143,15 +147,18 @@ function Filters({ filters, themes, offersDays, onFilters }: Pick<FeedbackInboxV
   )
 }
 
-function BulkBar({ count, themes, busy, onBulk }: { count: number; themes: readonly Theme[]; busy: boolean; onBulk(change: BulkChange): void }) {
+function BulkBar({ count, themes, busy, onBulk, onClear }: { count: number; themes: readonly Theme[]; busy: boolean; onBulk(change: BulkChange): void; onClear(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [status, setStatus] = useState('')
   const [theme, setTheme] = useState('')
   const change: BulkChange = { ...(status ? { status: status as FeedbackStatus } : {}), ...(theme ? { themeId: theme === 'none' ? null : theme } : {}) }
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-foreground/[0.03] p-3" role="region" aria-label={t('specs.feedback.bulk.label')} data-feedback-bulk="">
-      <p className="text-label-sm font-medium" aria-live="polite">{t('specs.feedback.bulk.selected', { count })}</p>
+    <ChosenBar
+      label={t('specs.feedback.bulk.label')}
+      title={<p className="text-label-sm font-medium" aria-live="polite">{t('specs.feedback.bulk.selected', { count })}</p>}
+      className="flex flex-wrap items-end gap-3" data-feedback-bulk=""
+    >
       <LabelledSelect id={`${id}-status`} label={t('specs.feedback.bulk.setStatus')} value={status} onChange={(event) => setStatus(event.target.value)} disabled={busy} data-bulk-status="">
         <option value="">{t('specs.feedback.bulk.keep')}</option>
         {SETTABLE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
@@ -164,7 +171,8 @@ function BulkBar({ count, themes, busy, onBulk }: { count: number; themes: reado
       <PrimaryButton onClick={() => onBulk(change)} disabled={busy || Object.keys(change).length === 0} data-feedback-bulk-apply="">
         {busy ? t('specs.feedback.bulk.applying') : t('specs.feedback.bulk.apply')}
       </PrimaryButton>
-    </div>
+      <LetGoButton onClear={onClear} disabled={busy} backTo="[data-feedback-tick-all]" />
+    </ChosenBar>
   )
 }
 
@@ -194,16 +202,16 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
       {props.newFeedback}
       {props.proposals}
       <Filters filters={filters} themes={themes} offersDays={props.offersDays} onFilters={props.onFilters} />
-      {canTriage && selected.size > 0 && <BulkBar count={selected.size} themes={themes} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} />}
-      <div aria-live="polite" data-feedback-bulk-result="">
-        {props.bulkResult && (
-          <Notice tone={props.bulkResult.conflicts + props.bulkResult.failed > 0 ? 'error' : 'info'}>
-            {t('specs.feedback.bulk.done', { count: props.bulkResult.changed })}
-            {props.bulkResult.conflicts > 0 && ` ${t('specs.feedback.bulk.conflicts', { count: props.bulkResult.conflicts })}`}
-            {props.bulkResult.failed > 0 && ` ${t('specs.feedback.bulk.failed', { count: props.bulkResult.failed })}`}
-          </Notice>
-        )}
-      </div>
+      <AtFoot>
+        <SaidAtFoot takesFocus onDismiss={props.onResultRead} data-feedback-bulk-result="">
+          {props.bulkResult && [
+            t('specs.feedback.bulk.done', { count: props.bulkResult.changed }),
+            props.bulkResult.conflicts > 0 && t('specs.feedback.bulk.conflicts', { count: props.bulkResult.conflicts }),
+            props.bulkResult.failed > 0 && t('specs.feedback.bulk.failed', { count: props.bulkResult.failed }),
+          ].filter(Boolean).join(' ')}
+        </SaidAtFoot>
+        {canTriage && selected.size > 0 && <BulkBar count={selected.size} themes={themes} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onClear={() => props.onToggleAll(false)} />}
+      </AtFoot>
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={4} label={t('specs.feedback.inbox.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
@@ -213,7 +221,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
           <p className="text-label-sm text-muted-foreground">{hasFilters(filters) ? t('specs.feedback.inbox.noMatch') : t('specs.feedback.inbox.empty')}</p>
         </ProjectEmpty>
       ) : (
-        <div className="overflow-x-auto">
+        <div className={`overflow-x-auto ${selected.size > 0 ? CLEAR_OF_FOOT : ''}`}>
           <table className="spec-list-table spec-records w-full md:min-w-[40rem] border-collapse text-left text-label-sm" data-feedback-table="">
             <caption className="sr-only">{t('specs.feedback.inbox.caption')}</caption>
             <thead>
@@ -328,15 +336,18 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   }, [client, org.orgId, project.id])
 
   const load = useCallback(
-    async (f: InboxFilters) => {
+    async (f: InboxFilters, shown = 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
-        const page = await client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQueryOf(f, null, INBOX_PAGE_SIZE) })
+        const { items, next } = await readAsLong(shown, async (cursor) => {
+          const page = await client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQueryOf(f, cursor, INBOX_PAGE_SIZE) })
+          return { items: page.items, nextCursor: page.nextCursor ?? null }
+        })
         if (n !== read.current) return
-        setList({ status: 'ready', items: page.items, next: page.nextCursor ?? null, problem: null, more: false })
+        setList({ status: 'ready', items, next, problem: null, more: false })
         setNow(serverNow())
-        setSelected((current) => new Set([...current].filter((id) => page.items.some((i) => i.id === id))))
+        setSelected((current) => new Set([...current].filter((id) => items.some((i) => i.id === id))))
       } catch (error) {
         if (n !== read.current) return
         setList((current) => ({ ...current, status: 'error', problem: feedbackProblem(error), more: false }))
@@ -353,8 +364,11 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
 
   useEffect(loadThemes, [loadThemes])
 
+  // as long as it was: whoever is far down in it stays there
+  const long = useRef(0)
+  long.current = list.items.length
   const reloadAll = useCallback(() => {
-    void load(filters)
+    void load(filters, long.current)
     loadThemes()
   }, [filters, load, loadThemes])
   useAppliedFeedback(org.orgId, reloadAll)
@@ -450,14 +464,21 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         onMore={() => void more()}
         onRetry={() => void load(filters)}
         {...(addToChatShown(org.orgId) ? { onAddToChat: (item: FeedbackSummary, from: Element) => void addToChat({ orgId: org.orgId, projectId: project.id }, [refOfItem('feedbackItem', item)], { from }) } : {})}
-        onToggle={(id, on) => setSelected((current) => {
-          const next = new Set(current)
-          if (on) next.add(id)
-          else next.delete(id)
-          return next
-        })}
-        onToggleAll={(on) => setSelected(on ? new Set(list.items.map((i) => i.id)) : new Set())}
+        onToggle={(id, on) => {
+          setBulkResult(null)
+          setSelected((current) => {
+            const next = new Set(current)
+            if (on) next.add(id)
+            else next.delete(id)
+            return next
+          })
+        }}
+        onToggleAll={(on) => {
+          setBulkResult(null)
+          setSelected(on ? new Set(list.items.map((i) => i.id)) : new Set())
+        }}
         onBulk={(change) => void bulk(change)}
+        onResultRead={() => setBulkResult(null)}
         onNewFeedback={() => {
           setSent(null)
           setComposing(true)
