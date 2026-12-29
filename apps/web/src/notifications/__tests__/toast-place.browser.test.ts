@@ -72,7 +72,7 @@ describe.skipIf(fixture.isMissing)('where a notice stands', () => {
   test('it is looked up as the person presses, types and goes into a field', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.locator('form').evaluate((box) => { box.removeAttribute('data-chat-form'); box.setAttribute('data-connections-evidence', '') })
-    const show = (isShown: boolean) => page.locator('form').evaluate((box, hidden) => { box.hidden = hidden }, !isShown)
+    const show = (isShown: boolean) => page.locator('form').evaluate((box, hidden) => { (box as HTMLElement).hidden = hidden }, !isShown)
     const agent = page.getByRole('button', { name: 'Agent' })
     // each alone, and before the notice goes by itself after 4 seconds, which is looked at too
     for (const [what, act] of [
