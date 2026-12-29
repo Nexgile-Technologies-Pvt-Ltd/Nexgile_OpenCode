@@ -1,0 +1,15 @@
+id: a-normal-case
+title: A hole in the road gets an order
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-1
+  day: 2026-11-10
+  message: There is a big hole in the road in front of Lindenweg 14. My car jumps each time.
+expect:
+  result: planned
+  output: ["not is_missing(${output.how_fast}) and ${output.how_fast} == 'within 3 days'"]
+  actions:
+    - { action: open-order, times: 1, with: { urgency: "2" } }
+  systems:
+    - { read: orders-of-place, with: { about: road at lindenweg 14 in 2026-11 }, expect: "len(${output}) == 1" }

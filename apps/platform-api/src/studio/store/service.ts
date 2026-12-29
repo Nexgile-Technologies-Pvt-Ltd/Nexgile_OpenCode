@@ -237,12 +237,12 @@ export async function deleteFromStore(env: StudioEnv, tx: OrgTx, by: Caller, ent
 
 export type From = { ready: string } | { entryId: string; number: number }
 
-/** A new project with these files. The package is called as the project is. */
-export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, { from, title, description, message, unitId }: { from: From; title: string; description: string; message: string; unitId?: string | null | undefined }): Promise<StudioProject> {
+/** A new project with these files. The package is called as the project is. `withIndustries`: the ready projects for one industry are there too (`studio.gaps.lib`). */
+export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, withIndustries: boolean, { from, title, description, message, unitId }: { from: From; title: string; description: string; message: string; unitId?: string | null | undefined }): Promise<StudioProject> {
   let unitOf: string | null = null
   let files: StudioFileInput[]
   let writtenBy: Array<string | null> = []
-  if ('ready' in from) files = await readyFiles(from.ready)
+  if ('ready' in from) files = await readyFiles(from.ready, withIndustries)
   else {
     const version = await visible(tx, by, from.entryId, from.number)
     if (version.state !== 'approved') throw conflict('waiting', 'This version is not approved yet.')
@@ -259,9 +259,9 @@ export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, { from
   return project
 }
 
-async function readyFiles(id: string): Promise<StudioFileInput[]> {
-  const { filesOfReady, isReadyId } = await import('@nexgile/agent-spec/app-store')
-  if (!isReadyId(id)) throw new ApiError('not_found', 'There is no such ready project.')
+async function readyFiles(id: string, withIndustries: boolean): Promise<StudioFileInput[]> {
+  const { filesOfReady, INDUSTRY_READY_IDS, isReadyId } = await import('@nexgile/agent-spec/app-store')
+  if (!isReadyId(id) || (!withIndustries && (INDUSTRY_READY_IDS as readonly string[]).includes(id))) throw new ApiError('not_found', 'There is no such ready project.')
   return [...(await filesOfReady(id satisfies ReadyId))].map(([path, bytes]) => ({ path, content: wordsOf(bytes) }))
 }
 

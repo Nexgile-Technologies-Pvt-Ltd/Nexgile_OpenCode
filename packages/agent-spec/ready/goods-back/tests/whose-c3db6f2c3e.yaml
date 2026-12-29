@@ -1,0 +1,11 @@
+id: whose-c3db6f2c3e
+title: "whose: customer something else, paid_by missing, delivered 2026-01-15, arrived 2026-01-15"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"whose\", at \"paid_by\". The field \"paid_by\" is missing. paid_by: missing."
+rule: whose
+made_from:
+  entry: rule:whose
+  digest: sha256:28ea2c7ab7d8ccf68be3eace95bfa1ea2610b69f8c805876581547c8bb1ea126
+  test: sha256:4a74bf69030497d2dcd3cb6984355ffa3c5548ba4075073cab3b2e16cd31a17a
+at: 2026-01-15T12:00:00Z
+input: { customer: something else, delivered: 2026-01-15, arrived: 2026-01-15 }
+expect: { state: failed }

@@ -1,0 +1,13 @@
+id: in-german
+title: Papers in German
+workflow: loan-request
+input:
+  requestId: l-309
+  kind: car
+  amount: "8500.00"
+  rate: "190.00"
+  letter: Ich möchte ein gebrauchtes Auto kaufen. Das Angebot des Händlers liegt bei. Ich wohne allein.
+  papers: Gehaltsabrechnung August 2026, Auszahlung 2.340,20 Euro. September 2026, Auszahlung 2.340,20 Euro. Oktober 2026, Auszahlung 2.340,20 Euro. --- Angebot Autohaus, 8.500,00 Euro. --- Mietvertrag, 640,00 Euro.
+answers:
+  - { step: ask-adviser, by: "role:loan-adviser", value: { decision: "yes", words: "Wir freuen uns, dass wir Ihnen helfen können." }, after: 2h }
+expect: { result: agreed, output: ["not is_missing(${output.left}) and decimal(${output.left}) == 660.20"] }

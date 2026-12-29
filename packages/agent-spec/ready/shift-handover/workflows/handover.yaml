@@ -1,0 +1,186 @@
+id: handover
+title: Hand over a shift
+time_zone: Europe/Berlin
+case:
+  key: ${input.shiftId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-tablet, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    shiftId: { type: string, minLength: 1, maxLength: 80, title: Number of the shift }
+    notes:
+      type: array
+      title: The notes of the shift
+      minItems: 1
+      maxItems: 100
+      items:
+        type: object
+        properties:
+          by: { type: string, minLength: 1, maxLength: 100, title: Who }
+          at: { type: string, maxLength: 20, title: When }
+          text: { type: string, minLength: 1, maxLength: 2000, title: Note }
+        required: [by, at, text]
+  required: [shiftId, notes]
+steps:
+  - id: sort
+    title: Sort the notes
+    kind: agent
+    agent: note-sorter
+    with: { notes: "${input.notes}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: first
+    title: What has to be done first?
+    kind: rule
+    rule: what-first
+    with: { danger: "${steps.sort.output.danger}", open: "${steps.sort.output.open}", unclear: "${steps.sort.output.unclear}" }
+  - id: ask-lead
+    title: Clear it up
+    when: ${steps.first.output.clear_up}
+    kind: ask
+    to: role:shift-lead
+    question: "Before you go home: what is meant by this? ${steps.first.output.questions}"
+    form:
+      - { id: words, label: What is meant?, kind: text, required: true, max_length: 2000 }
+    deadline: 15m
+    stand_in: role:next-shift-lead
+    give_up: 30m
+    on_failure: continue
+  - id: page
+    title: Write the page
+    kind: agent
+    agent: page-writer
+    with:
+      danger: ${steps.sort.output.danger}
+      open: ${steps.sort.output.open}
+      done: ${steps.sort.output.done}
+      unclear: ${steps.sort.output.unclear}
+      cleared_up: ${steps.ask-lead.output.words}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: look
+    title: Look for each danger on the page
+    kind: each
+    items: ${steps.sort.output.danger}
+    at_once: 5
+    max: 20
+    steps:
+      - id: there
+        title: Is it on the page?
+        kind: rule
+        rule: place-is-there
+        with: { page: "${steps.page.output.page}", where: "${item.where}" }
+    output: { there: "${steps.there.output.there}", where: "${item.where}" }
+  - { id: whole, title: Is every danger on the page?, kind: rule, rule: all-there, with: { found: "${steps.look.output}" } }
+  - id: how
+    title: Is something dangerous?
+    kind: choose
+    branches:
+      - id: missing
+        title: A danger is missing on the page
+        when: not ${steps.whole.output.whole}
+        steps:
+          - id: ask-missing
+            title: Read the notes yourself
+            kind: ask
+            to: role:next-shift-lead
+            question: Danger at ${steps.whole.output.missing}! The page below does not say it, so please read the notes of the shift too. ${steps.page.output.page}
+            form:
+              - id: read
+                label: What do you do?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: I know what is dangerous }
+                  - { value: stop, label: We do not start before it is safe }
+            deadline: 15m
+            stand_in: role:production-lead
+            give_up: 2h
+            on_failure:
+              steps:
+                - id: ask-missing-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has confirmed the handover of ${input.shiftId}. There is danger at ${steps.whole.output.missing}.
+              then: stop
+          - id: over-missing
+            title: The shift is handed over
+            kind: end
+            result: handed-over
+            message: The shift ${input.shiftId} is handed over. There is danger at ${steps.whole.output.missing}.
+      - id: danger
+        title: Something is dangerous
+        when: ${steps.first.output.dangerous}
+        steps:
+          - id: ask-danger
+            title: Read it before you start
+            kind: ask
+            to: role:next-shift-lead
+            question: Please read this before your shift starts. ${steps.page.output.page}
+            form:
+              - id: read
+                label: What do you do?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: I know what is dangerous }
+                  - { value: stop, label: We do not start before it is safe }
+            deadline: 30m
+            stand_in: role:production-lead
+            give_up: 2h
+            on_failure:
+              steps:
+                - id: ask-danger-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has confirmed the handover of ${input.shiftId}, and something is dangerous. ${steps.page.output.page}
+              then: stop
+          - id: safe
+            title: Does the shift start?
+            kind: choose
+            branches:
+              - id: wait
+                title: The shift waits
+                when: ${steps.ask-danger.output.read} == 'stop'
+                steps:
+                  - id: waits
+                    title: The shift does not start yet
+                    kind: end
+                    result: waits
+                    message: The next shift does not start before it is safe. ${steps.page.output.page}
+            otherwise:
+              title: The shift starts
+              steps:
+                - { id: over-danger, title: The shift is handed over, kind: end, result: handed-over, message: "${steps.page.output.page}" }
+    otherwise: { steps: [] }
+  - id: ask-read
+    title: Read the page
+    kind: ask
+    to: role:next-shift-lead
+    question: ${steps.page.output.page}
+    form:
+      - { id: read, label: Handover, kind: choice, required: true, options: [{ value: "yes", label: I have read it }] }
+      - { id: note, label: Is something missing?, kind: text, max_length: 1000 }
+    deadline: 1h
+    stand_in: role:production-lead
+    give_up: 8h
+    on_failure:
+      steps:
+        - id: ask-read-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has confirmed the handover of ${input.shiftId}. ${steps.page.output.page}
+      then: stop
+  - { id: handed-over, title: The shift is handed over, kind: end, result: handed-over, message: "${steps.page.output.page}" }
+output:
+  dangerous: ${steps.first.output.dangerous}
+  danger: ${steps.sort.output.danger}
+  open: ${steps.sort.output.open}
+  page: ${steps.page.output.page}
+deadline: 2d
+budget:
+  money: { amount: "0.20", currency: EUR }

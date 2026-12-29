@@ -1,0 +1,12 @@
+id: in-words-ea6d53d2d9
+title: "in-words: not_in_facts [\"something else\"], against_facts missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"in-words\", at \"against_facts\". The field \"against_facts\" is missing. against_facts: missing."
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:365984c15f008e0ac33c2d64fe37dadc5fe721d183eb335c868142673670e357
+  test: sha256:8a0e2ae0a4b2f290bf9c71d452fb33a8084839e858b490393efbbbcb5b61e131
+at: 2026-01-15T12:00:00Z
+input:
+  not_in_facts: [something else]
+expect: { state: failed }

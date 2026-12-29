@@ -1,0 +1,12 @@
+id: whose-d436a39c93
+title: "whose: customer another one, paid_by another one, delivered 2026-01-15, arrived 2026-01-15"
+rule: whose
+made_from:
+  entry: rule:whose
+  digest: sha256:28ea2c7ab7d8ccf68be3eace95bfa1ea2610b69f8c805876581547c8bb1ea126
+  test: sha256:4c2319223158b118de8a6df9200499b1203eb161440b56af98234641f3004f22
+at: 2026-01-15T12:00:00Z
+input: { customer: another one, paid_by: another one, delivered: 2026-01-15, arrived: 2026-01-15 }
+expect:
+  state: done
+  output: ["${output.same} == true", "${output.days} == 0"]

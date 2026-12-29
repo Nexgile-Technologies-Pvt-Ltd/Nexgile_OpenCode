@@ -1,0 +1,11 @@
+id: who-looks-7e9e1f40ef
+title: "who-looks: stars 13, hurt true, lawyer true, about goods, bad something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: who-looks
+made_from:
+  entry: rule:who-looks
+  digest: sha256:c8e51956c643fd8109d188f045d3269722d3e069a20c6439264ea9f20e1eeb6c
+  test: sha256:1bb8084dad07a8c763c85aa7f04115382ed832a33d1fef977530fdd5de773d90
+at: 2025-12-31T12:00:00Z
+input: { stars: 13, hurt: true, lawyer: true, about: goods, bad: something else }
+expect: { state: failed }

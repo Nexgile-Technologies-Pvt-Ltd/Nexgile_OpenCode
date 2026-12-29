@@ -1,0 +1,15 @@
+id: too-late
+title: One day later the contract goes on for a year
+workflow: cancel
+input:
+  letterId: k-803
+  arrived: 2026-10-01
+  contract: H-4412
+  ends: 2026-12-31
+  notice_months: 3
+  shown: false
+  letter: I would like to cancel H-4412 at the end of this year.
+expect:
+  result: confirmed
+  output: ["not is_missing(${output.last_day}) and ${output.last_day} == 2027-12-31"]
+  judge: [Does the letter say why the contract goes on for a year?]

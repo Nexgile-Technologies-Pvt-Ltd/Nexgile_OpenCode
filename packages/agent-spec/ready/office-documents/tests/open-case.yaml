@@ -1,0 +1,12 @@
+id: open-case
+title: A case in court is still open
+workflow: documents
+input:
+  requestId: d-4
+  arrived: 2026-11-10
+  request: Give me the letters about the bridge that fell down.
+  list: [{ number: D-3, title: Letters about the bridge, about: The court looks into it, pages: 12 }]
+  texts: [{ number: D-3, text: The hearing in court is on 12 March 2027. }]
+answers:
+  - { step: ask-lawyer, by: "role:lawyer", value: { decision: none, why: The court has not decided yet. Ask us again afterwards. }, after: 2d }
+expect: { result: decided, output: ["not is_missing(${output.lawyer}) and ${output.lawyer}"] }

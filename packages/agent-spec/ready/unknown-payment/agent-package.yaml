@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: unknown-payment
+version: "1.0.0"
+title: A payment that somebody does not know
+description: A customer sees a payment that they did not make. An agent finds out which one they mean, a table says how fast somebody has to act, and the case is opened at once. When the card may be in the wrong hands, a person blocks it within minutes. The customer hears what happens next.
+owner: role:fraud-lead

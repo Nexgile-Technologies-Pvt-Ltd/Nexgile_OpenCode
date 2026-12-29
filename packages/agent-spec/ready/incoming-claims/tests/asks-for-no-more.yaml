@@ -1,0 +1,12 @@
+id: asks-for-no-more
+title: The second agent alone asks only for what is missing
+agent: answer-writer
+input:
+  number: s-699
+  report: My window is broken, the bill is attached.
+  missing: photos of the damage
+  still_going_on: false
+  next: We go on as soon as the papers are here.
+expect:
+  output: ["contains(${output.answer}, 's-699')", "contains(${output.answer}, 'photos')"]
+  judge: [Does the answer ask for photos and for nothing else?]

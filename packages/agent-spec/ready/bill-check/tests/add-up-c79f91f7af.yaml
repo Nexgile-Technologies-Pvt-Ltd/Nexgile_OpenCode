@@ -1,0 +1,20 @@
+id: add-up-c79f91f7af
+title: "add-up: lines [{\"sum\":\"100.00\",\"fits\":true,\"words\":\"s…, total 99.99"
+description: "total: one step below 100.00."
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:1c17639a0cb9ae2b978355d8765abb6ef2733c2939a70fd4b46f1f17adba119a
+  test: sha256:e218d4506a73efdd6fce7469af27095d369de41f7794cabd7bd5d8f082b0473f
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - { sum: "100.00", fits: true, words: something else }
+  total: "99.99"
+expect:
+  state: done
+  output:
+    - ${output.right} == 100.00
+    - ${output.open} == 0
+    - ${output.adds_up} == false
+    - ${output.wrong} == ''

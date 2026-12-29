@@ -1,0 +1,1 @@
+models: { main: { description: Reads one contract and answers in the language of the customer. A model that reads long texts well. } }

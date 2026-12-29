@@ -1,0 +1,19 @@
+id: exchange
+title: The customer wants the right size and no money
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "75.00", status: paid, description: Boots }]
+input:
+  returnId: r-8
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "75.00"
+  delivered: 2026-11-02
+  arrived: 2026-11-08
+  found: like-new
+  letter: Please send them in size 41.
+answers:
+  - { step: ask-service, by: "role:service-team", value: { decision: exchange, note: Size 41 goes out today. }, after: 1h }
+expect: { result: by-a-person, actions: [{ action: pay-back, times: 0 }] }

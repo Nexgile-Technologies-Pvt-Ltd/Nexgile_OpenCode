@@ -1,0 +1,35 @@
+id: add-up
+title: Add up the bill
+description: The customer pays their own share. What is left is never below zero.
+input:
+  type: object
+  properties:
+    lines:
+      type: array
+      maxItems: 60
+      items:
+        type: object
+        properties:
+          what: { type: string }
+          sum: { type: string, format: decimal, currency: EUR }
+          fits: { type: boolean }
+          why: { type: string }
+        required: [what, sum, fits, why]
+    total: { type: string, format: decimal, currency: EUR, title: What the bill asks for }
+    own_share: { type: string, format: decimal, currency: EUR, title: What the customer pays }
+  required: [lines, total, own_share]
+output:
+  type: object
+  properties:
+    adds_up: { type: boolean }
+    pays: { type: string, format: decimal, currency: EUR }
+    dear: { type: string }
+  required: [adds_up, pays, dear]
+expressions:
+  adds_up: "sum(${input.lines}, \"sum\") == decimal(${input.total})"
+  pays: max(decimal(${input.total}) - decimal(${input.own_share}), 0)
+  dear: "join(pick(where(${input.lines}, \"fits\", \"==\", false), \"what\"), \", \")"
+state: approved
+source: { kind: document, ref: documents/how-we-check-bills.md, place: What a contract pays }
+owner: role:claims-lead
+valid: { from: 2026-01-01, until: null }

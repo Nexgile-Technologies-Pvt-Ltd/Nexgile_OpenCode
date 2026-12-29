@@ -1,0 +1,17 @@
+id: all-together-add0f4ef2c
+title: "all-together: found [{\"number\":\"something else\",\"words\":\"so…, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: all-together
+made_from:
+  entry: rule:all-together
+  digest: sha256:c829700413861a5b76a63131c2d13e5498616b6c932acf78ccdf24b27fda524c
+  test: sha256:bfe42ff4c475bcd73fcef74a58e7c08fecf5ea02b4ed84625dc684033de9a8eb
+at: 2025-12-31T12:00:00Z
+input:
+  found:
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+expect: { state: failed }

@@ -1,0 +1,13 @@
+id: hours-c492ad6c5b
+title: "hours: part_of_day afternoon"
+description: The row "afternoon" decides.
+rule: hours
+made_from:
+  entry: rule:hours
+  digest: sha256:fdfee13a29e7e9d1bbbcccb6dd9ce3187ca20b750c3d6f863927386af9998f1b
+  test: sha256:4e3d7146ab42ab174e16cb01fe3810d4b97ed834958a1ac459d46305decac3b6
+at: 2026-01-15T12:00:00Z
+input: { part_of_day: afternoon }
+expect:
+  state: done
+  output: ["${output.first_hour} == 12", "${output.last_hour} == 23"]

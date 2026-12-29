@@ -1,0 +1,18 @@
+id: what-is-missing-2249c34763
+title: "what-is-missing: signed true, has [\"something else\"], income_months 11, first something else, second something else, months 11"
+rule: what-is-missing
+made_from:
+  entry: rule:what-is-missing
+  digest: sha256:61bd012a294669d6ae58614eb4713717c4e0056212d063dd127e6b765127d613
+  test: sha256:1411f50f0c3516c605ac6c8fe6b6d64d9dec936a8ccd6aedb08250e1e112c6d6
+at: 2026-01-15T12:00:00Z
+input:
+  signed: true
+  has: [something else]
+  income_months: 11
+  first: something else
+  second: something else
+  months: 11
+expect:
+  state: done
+  output: ["${output.first} == false", "${output.second} == false", "${output.complete} == true"]

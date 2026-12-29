@@ -1,0 +1,13 @@
+id: promised
+title: The customer has said that they pay on Friday
+workflow: reminder
+start: { ledgerly: { customers: [{ id: cus-5 }], invoices: [{ id: inv-4, customerId: cus-5, total: "310.00", status: open, description: Chair }] } }
+input:
+  lookId: inv-4-a
+  invoiceId: inv-4
+  today: 2026-11-24
+  due: 2026-11-01
+  sent: 1
+  language: English
+  messages: [{ day: 2026-11-23, text: "Sorry! I pay on Friday, the 27th of November." }]
+expect: { result: later, output: ["not is_missing(${output.why}) and ${output.why} == 'The customer has said until when they pay.'"] }

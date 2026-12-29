@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: order-parts
+version: "1.0.0"
+title: Order parts before they run out
+description: Each morning the stock of the parts comes in, together with what the suppliers wrote. An agent reads who is late, code works out for each part how long it lasts and when it has to be ordered, and puts the orders together for each supplier. A buyer agrees to large orders, and hears at once when a part runs out before it can come.
+owner: role:purchasing-lead

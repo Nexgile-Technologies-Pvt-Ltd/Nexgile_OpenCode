@@ -1,0 +1,41 @@
+id: open-order
+title: Open an order
+object: order
+connection: desk
+call:
+  table: incident
+  change: create
+  values:
+    short_description: ${input.title}
+    description: ${input.text}
+    impact: 2
+    urgency: ${input.urgency}
+    correlation_display: ${input.about}
+input:
+  type: object
+  properties:
+    about: { type: string, minLength: 1, maxLength: 100 }
+    title: { type: string, minLength: 1, maxLength: 160 }
+    text: { type: string, minLength: 1, maxLength: 1000 }
+    urgency: { type: string, enum: ["1", "2", "3"] }
+  required: [about, title, text, urgency]
+output:
+  type: object
+  properties:
+    number: { type: string }
+  required: [number]
+effect: final
+undo: null
+key: ["${input.about}"]
+key_sent_as: none
+check: { read: orders-of-place, with: { about: "${input.about}" }, expect: "len(${output}) > 0", times: "len(${output})" }
+limit: { count_of: actions, max: 200, per: day, for: area }
+approval: { when: never, reason: "It costs nothing by itself, and a person of the workshop looks at every order." }
+state: approved
+source:
+  kind: document
+  ref: documents/damage-in-the-street.md
+  place: One order for one place
+  quote: There is one order for one kind of damage at one place in a month
+owner: role:workshop-lead
+valid: { from: 2026-01-01, until: null }

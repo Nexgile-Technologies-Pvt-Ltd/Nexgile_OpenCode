@@ -1,0 +1,18 @@
+id: who-decides-88f8b9aa7a
+title: "who-decides: contract_pays true, adds_up true, dear something else, odd [\"something else\"], pays 1500.00"
+description: The row "odd-lines" decides.
+rule: who-decides
+made_from:
+  entry: rule:who-decides
+  digest: sha256:9d7605d1b10c14c815c38e19efccbef5da1cce78a75cbacf54366c2af4d861bd
+  test: sha256:c6171e7ded4c60abb14a76466346008e097d4c754626414f1ac69bf2044b4755
+at: 2026-01-15T12:00:00Z
+input:
+  contract_pays: true
+  adds_up: true
+  dear: something else
+  odd: [something else]
+  pays: "1500.00"
+expect:
+  state: done
+  output: ["${output.way} == 'clerk'", "${output.why} == 'Not every line belongs to the damage.'"]

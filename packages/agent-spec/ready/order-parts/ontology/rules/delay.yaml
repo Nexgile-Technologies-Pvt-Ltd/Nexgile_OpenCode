@@ -1,0 +1,33 @@
+id: delay
+title: How much later does it come?
+input:
+  type: object
+  properties:
+    news:
+      type: array
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          supplier: { type: string }
+          part: { type: string }
+          more_days: { type: integer }
+        required: [supplier, part, more_days]
+    supplier: { type: string }
+    part: { type: string }
+  required: [news, supplier, part]
+output:
+  type: object
+  properties:
+    days: { type: integer }
+  required: [days]
+expressions:
+  days: "sum(where(where(${input.news}, \"supplier\", \"==\", ${input.supplier}), \"part\", \"==\", ${input.part}), \"more_days\") + sum(where(where(${input.news}, \"supplier\", \"==\", ${input.supplier}), \"part\", \"==\", \"all\"), \"more_days\")"
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-order-parts.md
+  place: When
+  quote: When a supplier says that they are late, their delay counts too.
+owner: role:purchasing-lead
+valid: { from: 2026-01-01, until: null }

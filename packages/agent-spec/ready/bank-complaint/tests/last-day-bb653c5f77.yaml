@@ -1,0 +1,11 @@
+id: last-day-bb653c5f77
+title: "last-day: arrived missing, days 10"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"last-day\", at \"arrived\". The field \"arrived\" is missing. arrived: missing."
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:4a13e1493060bfbf95248fa463bda7fb5d95f9d372a9c5e1237a4216eed391e6
+  test: sha256:2374c3c7edbf692ff3c2f90a3f4a74bcc459d79101dbc932ef98737ec4f61ab3
+at: 2026-01-15T12:00:00Z
+input: { days: 10 }
+expect: { state: failed }

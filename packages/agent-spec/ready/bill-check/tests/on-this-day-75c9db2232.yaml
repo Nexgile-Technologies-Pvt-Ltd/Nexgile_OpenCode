@@ -1,0 +1,11 @@
+id: on-this-day-75c9db2232
+title: "on-this-day: lines missing, code something else, day 2026-01-15"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"on-this-day\", at \"lines\". The field \"lines\" is missing. lines: missing."
+rule: on-this-day
+made_from:
+  entry: rule:on-this-day
+  digest: sha256:3fbee765dbf40af111fa9391381b8e14d450f753f307954f9a02754be996015e
+  test: sha256:b24a988594e973111e995128c83535d54d9d5869599615c82058a2b0ea68593d
+at: 2026-01-15T12:00:00Z
+input: { code: something else, day: 2026-01-15 }
+expect: { state: failed }

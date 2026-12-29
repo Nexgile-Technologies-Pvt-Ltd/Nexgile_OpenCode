@@ -1,0 +1,21 @@
+id: possible-times-572442a841
+title: "possible-times: free [{\"day\":\"2026-01-15\",\"hour\":1,\"for\":\"ch…, for something else, from 2026-01-15, days 10, first_hour 10, last_hour 10"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"possible-times\", at \"for\". This is not one of the possible values: \"check-up\", \"talk\", \"treatment\". for: not one of the choices."
+rule: possible-times
+made_from:
+  entry: rule:possible-times
+  digest: sha256:527d192e3a2202c3115a3c75eb0a8a0d08d172cff20666eb2654face145c2e06
+  test: sha256:8f4ea8cfea5f4849325e7b5d500cca788cb77e8bafa8a8b740183030907bc3d7
+at: 2026-01-15T12:00:00Z
+input:
+  free:
+    - day: 2026-01-15
+      hour: 1
+      for: check-up
+      words: something else
+  for: something else
+  from: 2026-01-15
+  days: 10
+  first_hour: 10
+  last_hour: 10
+expect: { state: failed }

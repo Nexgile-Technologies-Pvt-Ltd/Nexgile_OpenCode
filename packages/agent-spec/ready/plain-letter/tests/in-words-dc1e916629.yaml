@@ -1,0 +1,19 @@
+id: in-words-dc1e916629
+title: "in-words: lost [\"something else\"], changed [\"something else\"], added [\"something else\"], on the first day"
+description: This is the first day on which the rule holds.
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:58621a40089d2d907557de4c998f55dbbb831212654f15ddf9f6f93962f3cbd1
+  test: sha256:e6a59e3248f7e46f8272791a27aa8c87070cd14d2bbb17198491b86818021c11
+at: 2026-01-01T12:00:00Z
+input:
+  lost: [something else]
+  changed: [something else]
+  added: [something else]
+expect:
+  state: done
+  output:
+    - ${output.lost} == 'something else'
+    - ${output.changed} == 'something else'
+    - ${output.added} == 'something else'

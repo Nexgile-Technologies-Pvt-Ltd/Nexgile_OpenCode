@@ -1,0 +1,25 @@
+id: letter-fits
+title: Does the letter say the number and the day?
+input:
+  type: object
+  properties:
+    letter: { type: string }
+    number: { type: string }
+    english: { type: string }
+    german: { type: string }
+  required: [letter, number, english, german]
+output:
+  type: object
+  properties:
+    fits: { type: boolean }
+  required: [fits]
+expressions:
+  fits: contains(${input.letter}, ${input.number}) and (contains(${input.letter}, ${input.english}) or contains(${input.letter}, ${input.german}))
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-answer-complaints.md
+  place: The first letter
+  quote: The customer hears on the same day that we have the complaint, its number, and until when we answer.
+owner: role:complaints-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,24 @@
+id: who-answers
+title: Who answers it?
+input:
+  type: object
+  properties:
+    amount: { type: string, format: decimal, currency: EUR }
+    authority: { type: boolean }
+  required: [amount, authority]
+output:
+  type: object
+  properties:
+    who: { type: string, enum: [team, head] }
+    why: { type: string }
+  required: [who, why]
+table:
+  fits: first
+  rows:
+    - { id: authority, when: { authority: true }, then: { who: head, why: "The customer speaks of a lawyer, a court or the supervisory authority." } }
+    - { id: large, when: { amount: { more: "5000.00" } }, then: { who: head, why: It is about more than 5000 euros. } }
+  otherwise: { who: team, why: The team answers it. }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-complaints.md, place: Large ones, quote: A complaint about more than 5000 euros }
+owner: role:complaints-lead
+valid: { from: 2026-01-01, until: null }

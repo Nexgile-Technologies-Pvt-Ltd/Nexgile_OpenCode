@@ -1,0 +1,20 @@
+id: contract-holds-f7da07e069
+title: "contract-holds: covers [\"water\"], from 2025-12-16, until 2025-12-16, paid true, kind water, knows_day false, day 2025-12-16"
+description: The row "no-day" decides.
+rule: contract-holds
+made_from:
+  entry: rule:contract-holds
+  digest: sha256:c28b85d66f1b4630ba2c38835723c4e87a97a7806700c2a5c924ca475c88e1f1
+  test: sha256:2fb622d13d6d29e17d699a21c8baf567f8d8ab7d7d1090a6f81ced3b3c3a0601
+at: 2026-01-15T12:00:00Z
+input:
+  covers: [water]
+  from: 2025-12-16
+  until: 2025-12-16
+  paid: true
+  kind: water
+  knows_day: false
+  day: 2025-12-16
+expect:
+  state: done
+  output: ["${output.holds} == false", "${output.why} == 'Nobody said when it happened.'"]

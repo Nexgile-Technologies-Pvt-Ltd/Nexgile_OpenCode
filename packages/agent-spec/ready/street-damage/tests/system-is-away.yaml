@@ -1,0 +1,10 @@
+id: system-is-away
+title: The system of the workshop refuses the order, and the message says that a person has to look
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-11
+  day: 2026-11-10
+  message: The railing of the bridge at Seeweg 30 is loose, but it still holds.
+faults: [{ connection: desk, fault: error_500, times: 40 }]
+expect: { result: no-order }

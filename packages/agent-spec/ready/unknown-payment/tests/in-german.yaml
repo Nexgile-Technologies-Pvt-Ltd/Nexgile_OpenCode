@@ -1,0 +1,10 @@
+id: in-german
+title: A customer writes in German and gets a German answer
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-411
+  today: 2026-11-10
+  message: Auf meinem Konto fehlen 64,20 Euro. Ein Geschäft mit dem Namen Blumenfeld kenne ich nicht.
+  payments: [{ id: p-31, day: 2026-10-02, amount: "64.20", shop: BLUMENFELD ONLINE, how: online }]
+expect: { result: looked-into, actions: [{ action: open-case, times: 1 }] }

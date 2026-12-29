@@ -1,0 +1,13 @@
+id: amount-0ff881521f
+title: "amount: price 1.00, part 1.00, on the first day"
+description: This is the first day on which the rule holds.
+rule: amount
+made_from:
+  entry: rule:amount
+  digest: sha256:1106f6a908dd51ddcedd971f3e4540fe16455e7c6eb5ba3806fd6a16c9f5b8ba
+  test: sha256:c48e2c9d10c9fc8e3310494e2cc26feaf27c2bffb75b4b38c4da7a12304bd3fd
+at: 2026-01-01T12:00:00Z
+input: { price: "1.00", part: "1.00" }
+expect:
+  state: done
+  output: ["${output.amount} == 1.00"]

@@ -1,0 +1,42 @@
+id: how-much-back
+title: How much goes back?
+input:
+  type: object
+  properties:
+    status: { type: string, enum: [open, paid, cancelled] }
+    currency: { type: string, enum: [EUR, USD, GBP] }
+    refunded: { type: string, format: decimal, currency_field: currency }
+    same: { type: boolean, title: Did this customer pay the invoice? }
+    wants: { type: string, enum: [money, exchange, repair] }
+    found: { type: string, enum: [like-new, used, broken, wrong-item, empty], title: What the warehouse has found }
+    days: { type: integer, title: Days since the delivery }
+  required: [status, currency, refunded, same, wants, found, days]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [pay, person] }
+    part: { type: string, format: decimal, currency: EUR, title: Which part of the price goes back }
+    why: { type: string }
+  required: [way, part, why]
+table:
+  fits: first
+  rows:
+    - { id: not-theirs, when: { same: false }, then: { way: person, part: "0.00", why: Somebody else has paid this invoice. } }
+    - { id: not-paid, when: { status: [open, cancelled] }, then: { way: person, part: "0.00", why: The invoice is not paid. } }
+    - { id: other-money, when: { currency: [USD, GBP] }, then: { way: person, part: "0.00", why: The invoice is not in euros. } }
+    - id: before
+      when: { refunded: { expr: "decimal(${input.refunded}) > 0" } }
+      then: { way: person, part: "0.00", why: Money went back for this invoice before. }
+    - { id: empty, when: { found: empty }, then: { way: person, part: "0.00", why: The box was empty. } }
+    - { id: no-money, when: { wants: [exchange, repair] }, then: { way: person, part: "0.00", why: The customer does not want money. } }
+    - id: our-mistake
+      when: { found: [broken, wrong-item], days: { at_most: 730 } }
+      then: { way: pay, part: "1.00", why: It came broken or it was the wrong article. }
+    - { id: too-late, when: { days: { more: 30 } }, then: { way: person, part: "0.00", why: It came back after more than 30 days. } }
+    - { id: used, when: { found: used }, then: { way: pay, part: "0.50", why: It was used. So half of the price goes back. } }
+    - { id: like-new, when: { found: like-new }, then: { way: pay, part: "1.00", why: It is like new. } }
+  otherwise: { way: person, part: "0.00", why: No rule fits. }
+state: approved
+source: { kind: document, ref: documents/how-we-take-back.md, place: How much, quote: For goods that were used we pay back half of it. }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

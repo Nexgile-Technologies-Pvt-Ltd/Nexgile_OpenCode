@@ -1,0 +1,10 @@
+id: number-made-up
+title: An agent that names a payment that is not in the list opens no case
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-410
+  today: 2026-11-10
+  message: Please look at payment p-99 of last week, I do not know it.
+  payments: [{ id: p-1, day: 2026-11-04, amount: "12.00", shop: Museum, how: shop }]
+expect: { result: which-one, actions: [{ action: open-case, times: 0 }] }

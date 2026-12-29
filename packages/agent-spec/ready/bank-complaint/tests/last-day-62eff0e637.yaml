@@ -1,0 +1,16 @@
+id: last-day-62eff0e637
+title: "last-day: arrived 2026-01-15, days -1"
+description: "days: one step below 0."
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:4a13e1493060bfbf95248fa463bda7fb5d95f9d372a9c5e1237a4216eed391e6
+  test: sha256:5a389a51bbac5af80e5f0ee77f294f516040f99b0e262dbe7b5cd6192cf66c45
+at: 2026-01-15T12:00:00Z
+input: { arrived: 2026-01-15, days: -1 }
+expect:
+  state: done
+  output:
+    - ${output.last_day} == 2026-01-14
+    - ${output.english} == '14 January 2026'
+    - ${output.german} == '14. Januar 2026'

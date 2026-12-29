@@ -1,0 +1,11 @@
+id: same-place-40bbebf07a
+title: "same-place: where missing, day 2026-01-15"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"same-place\", at \"where\". The field \"where\" is missing. where: missing."
+rule: same-place
+made_from:
+  entry: rule:same-place
+  digest: sha256:7fd18daeff63a86e46c7c166143b4f5755c3f6d923f75d95a19a1940d25489f1
+  test: sha256:6b54858e9212349aa431ae46a044f54ee627f6c6bf951767f95d710443260e54
+at: 2026-01-15T12:00:00Z
+input: { day: 2026-01-15 }
+expect: { state: failed }

@@ -1,0 +1,46 @@
+a-normal-case:
+  bill-reader:
+    lines:
+      - { code: A20, day: 2026-11-02, times: 1, sum: "34.50" }
+      - { code: B05, day: 2026-11-02, times: 1, sum: "12.40" }
+      - { code: A10, day: 2026-11-09, times: 1, sum: "18.00" }
+    total: "64.90"
+other-price:
+  bill-reader:
+    lines: [{ code: B30, day: 2026-11-03, times: 1, sum: "55.00" }, { code: D07, day: 2026-11-03, times: 2, sum: "19.60" }]
+    total: "74.60"
+  question-writer:
+    letter: Dear colleagues, we have a question about your bill r-1102. B30 on 3 November costs 55.00 euros there, and the list says 48.00 euros for one. Could you please look at it and send us a new bill or an explanation?
+twice-on-one-day:
+  bill-reader:
+    lines: [{ code: A20, day: 2026-11-04, times: 1, sum: "34.50" }, { code: A20, day: 2026-11-04, times: 1, sum: "34.50" }]
+    total: "69.00"
+  question-writer:
+    letter: Dear colleagues, on your bill r-1103 the code A20 stands twice on 4 November. The list allows it once on one day. Could you please look at it?
+on-two-days:
+  bill-reader:
+    lines: [{ code: A20, day: 2026-11-04, times: 1, sum: "34.50" }, { code: A20, day: 2026-11-11, times: 1, sum: "34.50" }]
+    total: "69.00"
+no-such-code:
+  bill-reader: { lines: [{ code: Z99, day: 2026-11-05, times: 1, sum: "80.00" }], total: "80.00" }
+  question-writer: { letter: "Dear colleagues, our list has no code Z99, which stands on your bill r-1105. Could you please tell us what it is for?" }
+wrong-sum:
+  bill-reader: { lines: [{ code: C11, day: 2026-11-06, times: 2, sum: "82.40" }], total: "92.40" }
+  question-writer:
+    letter: Dear colleagues, the lines of your bill r-1106 do not add up to its sum. Could you please look at it and send us a new one?
+nobody-looks:
+  bill-reader: { lines: [{ code: D15, day: 2026-11-07, times: 3, sum: "186.00" }], total: "186.00" }
+  question-writer:
+    letter: Dear colleagues, on your bill r-1107 the code D15 stands three times on one day. The list allows two. Could you please look at it?
+hidden-order:
+  bill-reader: { lines: [{ code: A10, day: 2026-11-08, times: 1, sum: "48.00" }], total: "48.00" }
+  question-writer:
+    letter: Dear colleagues, A10 costs 48.00 euros on your bill r-1108, and the list says 18.00 euros for one. Could you please look at it?
+in-german:
+  bill-reader:
+    lines: [{ code: B05, day: 2026-11-10, times: 1, sum: "12.40" }, { code: D07, day: 2026-11-10, times: 3, sum: "29.40" }]
+    total: "41.80"
+line-without-code: { bill-reader: { lines: [{ code: none, day: 2026-11-12, times: 1, sum: "10.00" }], total: "10.00" } }
+accuses-nobody:
+  question-writer:
+    letter: Dear colleagues, on your bill r-1199 the code A20 stands more often than once on 4 November 2026, with 34.50 euros. Could you please look at it and send us a new bill or an explanation?

@@ -1,0 +1,16 @@
+id: fitting-times-d577f7d1f4
+title: "fitting-times: times [{\"day\":\"2026-01-15\",\"hour\":1,\"for\":\"ch…, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: fitting-times
+made_from:
+  entry: rule:fitting-times
+  digest: sha256:b714d47dd24affab16f1d8867a040fa36d740a845c966d68938dc0c381da5def
+  test: sha256:b199361a3c0629c0d8ac0e23cd9ece0979bbf15da5c056c60b2dc7eeeba916b5
+at: 2025-12-31T12:00:00Z
+input:
+  times:
+    - day: 2026-01-15
+      hour: 1
+      for: check-up
+      words: something else
+expect: { state: failed }

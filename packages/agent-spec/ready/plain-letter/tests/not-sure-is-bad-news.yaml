@@ -1,0 +1,7 @@
+id: not-sure-is-bad-news
+title: The first agent alone is careful with news that may be bad
+agent: plain-writer
+input:
+  letter: "CT: suspicious lesion of 14 mm in the right lung. Biopsy recommended soon."
+  language: en
+expect: { output: ["${output.bad_news}", "contains(${output.text}, '14 mm')"] }

@@ -1,0 +1,13 @@
+id: amount-2c43264e80
+title: "amount: price 1.00, part -0.01"
+description: "part: one step below 0.00."
+rule: amount
+made_from:
+  entry: rule:amount
+  digest: sha256:1106f6a908dd51ddcedd971f3e4540fe16455e7c6eb5ba3806fd6a16c9f5b8ba
+  test: sha256:b20fa57028eeddb6235d80e2e97132ae340cd3a80ebe464553ba2831daabe544
+at: 2026-01-15T12:00:00Z
+input: { price: "1.00", part: "-0.01" }
+expect:
+  state: done
+  output: ["${output.amount} == -0.01"]

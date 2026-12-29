@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: shift-handover
+version: "1.0.0"
+title: Hand over the shift
+description: At the end of a shift everybody has written down something. An agent sorts it into what is open, what is done and what is dangerous, and the shift lead clears up what nobody can understand. The next shift gets one page and says that it has read it. What is dangerous is on top, and it is not handed over before somebody has confirmed it.
+owner: role:production-lead

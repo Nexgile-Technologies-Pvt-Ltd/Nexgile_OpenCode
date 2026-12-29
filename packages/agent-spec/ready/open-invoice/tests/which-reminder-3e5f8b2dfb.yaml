@@ -1,0 +1,22 @@
+id: which-reminder-3e5f8b2dfb
+title: "which-reminder: complains true, in_trouble true, promised 2025-12-16, today 2025-11-11, due 2025-11-11, sent 13"
+description: The row "complaint" decides.
+rule: which-reminder
+made_from:
+  entry: rule:which-reminder
+  digest: sha256:b89c71ca58d4c410f142026da5116083424f8a24e50a6770d7d4445491df28cf
+  test: sha256:11aa13049e83ac160eebb40aa9cf2ea5badb04a4c77945ce1c1fd3f610ea4ca4
+at: 2026-01-15T12:00:00Z
+input:
+  complains: true
+  in_trouble: true
+  promised: 2025-12-16
+  today: 2025-11-11
+  due: 2025-11-11
+  sent: 13
+expect:
+  state: done
+  output:
+    - ${output.way} == 'call'
+    - ${output.tone} == 'friendly'
+    - ${output.why} == 'The customer has a complaint.'

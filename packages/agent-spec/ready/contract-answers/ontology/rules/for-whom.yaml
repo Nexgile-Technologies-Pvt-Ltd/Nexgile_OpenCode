@@ -1,0 +1,22 @@
+id: for-whom
+title: Who answers it?
+input:
+  type: object
+  properties:
+    about: { type: string, enum: [contract, damage, cancel] }
+  required: [about]
+output:
+  type: object
+  properties:
+    hint: { type: string }
+  required: [hint]
+table:
+  fits: one
+  rows:
+    - { id: damage, when: { about: damage }, then: { hint: Please open a claim for it. } }
+    - { id: cancel, when: { about: cancel }, then: { hint: Please confirm the last day of the contract. } }
+    - { id: contract, when: { about: contract }, then: { hint: Please answer the question. } }
+state: approved
+source: { kind: document, ref: documents/how-we-answer.md, place: What a person answers }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

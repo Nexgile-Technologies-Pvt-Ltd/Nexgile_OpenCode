@@ -1,0 +1,31 @@
+id: next-step
+title: Who decides about the name?
+input:
+  type: object
+  properties:
+    found: { type: string, enum: [same, similar, none], title: Is the name in a list? }
+    note: { type: string, title: What the first agent found odd }
+  required: [found, note]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [open, compliance] }
+    why: { type: string }
+  required: [way, why]
+table:
+  fits: first
+  rows:
+    - { id: same, when: { found: same }, then: { way: compliance, why: A list has this name. } }
+    - { id: similar, when: { found: similar }, then: { way: compliance, why: A list has a similar name. } }
+    - id: something-odd
+      when: { note: { expr: "${input.note} != 'none'" } }
+      then: { way: compliance, why: Something in the papers needs a look. }
+  otherwise: { way: open, why: No list has the name. }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-open-accounts.md
+  place: Names
+  quote: When a list has the same name or a similar one, a person of the compliance team decides.
+owner: role:accounts-lead
+valid: { from: 2026-01-01, until: null }

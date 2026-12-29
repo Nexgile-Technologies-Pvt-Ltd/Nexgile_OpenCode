@@ -1,0 +1,20 @@
+id: the-payment-8c6a41bfc7
+title: "the-payment: payments [], payment something else"
+description: "payments: no item."
+rule: the-payment
+made_from:
+  entry: rule:the-payment
+  digest: sha256:b5fb96145948e5a2acea0d0cb6bd50f4565db89ea90dd9ae59c27760541467bc
+  test: sha256:1b3884508cf733d7f34edb7d9ecd4dd6235670bc273d0ffe6d7602364c9a3f3e
+at: 2026-01-15T12:00:00Z
+input:
+  payments: []
+  payment: something else
+expect:
+  state: done
+  output:
+    - ${output.found} == false
+    - ${output.amount} == 0
+    - ${output.day} == ''
+    - ${output.shop} == ''
+    - ${output.how} == ''

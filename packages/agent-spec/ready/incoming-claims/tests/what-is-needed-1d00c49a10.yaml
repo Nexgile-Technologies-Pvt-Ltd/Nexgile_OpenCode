@@ -1,0 +1,15 @@
+id: what-is-needed-1d00c49a10
+title: "what-is-needed: kind water, papers []"
+description: "The row \"nothing-there\" decides. papers: no item."
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:e4072b0f3d3ff403fcc3c391b4f33cf225e8b8faae0c590d0fc40d73e95cdbc7
+  test: sha256:ac09c11fb10e1ec61445d6690c38fa3cf39c4da3897829b8773a252658446b62
+at: 2026-01-15T12:00:00Z
+input:
+  kind: water
+  papers: []
+expect:
+  state: done
+  output: ["${output.missing} == 'photos of the damage and a bill or an offer for the repair'"]

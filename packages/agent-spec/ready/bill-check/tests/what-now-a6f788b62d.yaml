@@ -1,0 +1,11 @@
+id: what-now-a6f788b62d
+title: "what-now: adds_up true, open 100.00, wrong something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:0c43b9b2eab7276f3d69751ea955dec9b0a5cce551c99f00007bb2dfcf7dd7d5
+  test: sha256:fd47834886f3ec6c8b8237d495b31c48e225d769757fffe61538590096b27540
+at: 2025-12-31T12:00:00Z
+input: { adds_up: true, open: "100.00", wrong: something else }
+expect: { state: failed }

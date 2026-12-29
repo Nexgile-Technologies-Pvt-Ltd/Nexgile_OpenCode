@@ -1,0 +1,12 @@
+id: how-many-9d5f4ff631
+title: "how-many: left 11, per_week 11, percent 11, pack 11, price 0.2499, days 10"
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:bf3b8a021e882376f10322643589df5b8933456a76d70ad5860db4ecd930938d
+  test: sha256:2893338633b362f13c1f74d8e4d3cc8c15413d68c89b13be47736b0acd4c0750
+at: 2026-01-15T12:00:00Z
+input: { left: 11, per_week: 11, percent: 11, pack: 11, price: "0.2499", days: 10 }
+expect:
+  state: done
+  output: ["${output.packs} == 4", "${output.costs} == 0.9996", "${output.lasts_days} == 6"]

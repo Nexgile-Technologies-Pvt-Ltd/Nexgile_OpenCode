@@ -27,10 +27,11 @@ const callerOf = (ctx: RequestContext): Caller => ({ ...actorOf(ctx), approves: 
 
 export function studioStoreHandlers(deps: AppDeps): Handlers<typeof STUDIO_STORE_ROUTES> {
   const env = studioEnv(deps)
+  const withIndustries = (ctx: RequestContext): boolean => deps.flags.isEnabled('studio.gaps.lib', { orgId: orgScope(ctx).orgId, userId: callerOf(ctx).userId })
   return {
     'studio.store.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listStore(orgScope(ctx).tx, callerOf(ctx)) },
     'studio.store.putIn': { authz: CREATE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => putIn(env, orgScope(ctx).tx, callerOf(ctx), body) },
-    'studio.store.use': { authz: CREATE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => useFromStore(env, orgScope(ctx).tx, callerOf(ctx), body) },
+    'studio.store.use': { authz: CREATE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => useFromStore(env, orgScope(ctx).tx, callerOf(ctx), withIndustries(ctx), body) },
     'studio.store.delete': {
       authz: APPROVE, rateLimit: CHANGES, audit: OWN_ROWS,
       async handle(ctx, { params }) {

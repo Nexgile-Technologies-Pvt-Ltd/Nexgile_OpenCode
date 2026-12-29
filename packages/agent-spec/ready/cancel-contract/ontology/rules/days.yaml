@@ -1,0 +1,25 @@
+id: days
+title: Which days are possible?
+description: A letter on the last day of the time for it still counts.
+input:
+  type: object
+  properties:
+    arrived: { type: string, format: date, title: The day on which the letter came in }
+    ends: { type: string, format: date, title: The last day of the contract now }
+    notice_months: { type: integer, minimum: 0, maximum: 12, title: Period of notice in months }
+  required: [arrived, ends, notice_months]
+output:
+  type: object
+  properties:
+    in_time: { type: boolean }
+    a_month_later: { type: string, format: date }
+    a_year_later: { type: string, format: date }
+  required: [in_time, a_month_later, a_year_later]
+expressions:
+  in_time: "${input.arrived} <= date_add(${input.ends}, 0 - ${input.notice_months}, \"months\")"
+  a_month_later: "min(date_add(${input.arrived}, 1, \"months\"), ${input.ends})"
+  a_year_later: "date_add(${input.ends}, 1, \"years\")"
+state: approved
+source: { kind: document, ref: documents/how-we-end-contracts.md, place: The usual way }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

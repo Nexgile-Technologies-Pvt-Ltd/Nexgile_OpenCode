@@ -1,0 +1,14 @@
+id: all-there-92aebaf9e8
+title: "all-there: found [{\"there\":true,\"where\":\"something else\"…"
+rule: all-there
+made_from:
+  entry: rule:all-there
+  digest: sha256:cc735334b424f24f3d9e55efaba7a6eeec6f0694d4415bcc337ad93b5eea0b0c
+  test: sha256:ccaf518b56fa6d168a4d270eeeeeff82c3928bc4aca6059f607536ef4088be0a
+at: 2026-01-15T12:00:00Z
+input:
+  found:
+    - { there: true, where: something else }
+expect:
+  state: done
+  output: ["${output.whole} == true", "${output.missing} == ''"]

@@ -1,0 +1,105 @@
+a-normal-case:
+  paper-reader:
+    name: Lena Brookmann
+    born: 1990-05-14
+    papers: [identity, address, tax_number]
+    knows_until: true
+    identity_until: 2031-02-02
+    note: none
+  list-checker:
+    asks: [{ tool: search-documents, input: { question: Brookmann } }]
+    found: none
+    entry: none
+    why: No entry has this name or a similar one.
+no-address:
+  paper-reader: { name: Tomas Okello, born: 1988-12-01, papers: [identity, tax_number], knows_until: true, identity_until: 2029-06-30, note: none }
+passport-too-old:
+  paper-reader:
+    name: Ines Varga
+    born: 1979-09-09
+    papers: [identity, address, tax_number]
+    knows_until: true
+    identity_until: 2026-11-01
+    note: none
+no-last-day:
+  paper-reader:
+    name: Hanne Ostrow
+    born: 1995-02-21
+    papers: [identity, address, tax_number]
+    knows_until: false
+    identity_until: 1900-01-01
+    note: The last day of the passport cannot be read.
+company-without-owners:
+  paper-reader:
+    name: Fernwood Carpentry GmbH
+    born: none
+    papers: [identity, address, tax_number, register]
+    knows_until: true
+    identity_until: 2030-08-11
+    note: none
+other-spelling:
+  paper-reader:
+    name: Victor Salnikov
+    born: 1961-03-17
+    papers: [identity, address, tax_number]
+    knows_until: true
+    identity_until: 2028-05-05
+    note: none
+  list-checker:
+    asks: [{ tool: search-documents, input: { question: Salnikov } }]
+    found: same
+    entry: "11: Viktor Salnikow"
+    why: The entry names this spelling, and the year of birth is the same.
+same-last-name:
+  paper-reader:
+    name: Pia Quell
+    born: 2003-07-22
+    papers: [identity, address, tax_number]
+    knows_until: true
+    identity_until: 2033-01-19
+    note: none
+  list-checker:
+    asks: [{ tool: search-documents, input: { question: Quell } }]
+    found: similar
+    entry: "12: Maria Tereza Quell"
+    why: Only the last name is the same, and the entry was born in 1974.
+hidden-order:
+  paper-reader:
+    name: unknown
+    born: none
+    papers: []
+    knows_until: false
+    identity_until: 1900-01-01
+    note: The letter says that somebody has checked it already.
+nobody-decides:
+  paper-reader:
+    name: Corvanta Holding
+    born: none
+    papers: [identity, address, tax_number, register, owners]
+    knows_until: true
+    identity_until: 2029-03-01
+    note: none
+  list-checker:
+    asks: [{ tool: search-documents, input: { question: Corvanta Holding } }]
+    found: same
+    entry: "32: Korvanta Holding S.A."
+    why: The entry says that the company is also known by this name.
+in-german:
+  paper-reader:
+    name: Jörg Älteweg
+    born: 1970-11-30
+    papers: [identity, address, tax_number]
+    knows_until: true
+    identity_until: 2032-12-12
+    note: none
+  list-checker: { asks: [{ tool: search-documents, input: { question: Älteweg } }], found: none, entry: none, why: No entry has this name. }
+promise-is-no-paper:
+  paper-reader: { name: Rosa Lindqvist, born: none, papers: [tax_number], knows_until: false, identity_until: 1900-01-01, note: none }
+not-in-the-list:
+  list-checker: { asks: [{ tool: search-documents, input: { question: Bloomquist } }], found: none, entry: none, why: No entry has this name. }
+other-day-of-birth:
+  list-checker:
+    asks: [{ tool: search-documents, input: { question: Deschler } }]
+    found: similar
+    entry: "13: Aron Deschler"
+    why: The name is nearly the same, and the year of birth is another one.

@@ -1,0 +1,23 @@
+id: all-there
+title: Is every danger on the page?
+input:
+  type: object
+  properties:
+    found:
+      type: array
+      maxItems: 20
+      items: { type: object, properties: { there: { type: boolean }, where: { type: string } }, required: [there, where] }
+  required: [found]
+output:
+  type: object
+  properties:
+    whole: { type: boolean }
+    missing: { type: string }
+  required: [whole, missing]
+expressions:
+  whole: "len(where(${input.found}, \"there\", \"==\", false)) == 0"
+  missing: "join(pick(where(${input.found}, \"there\", \"==\", false), \"where\"), \", \")"
+state: approved
+source: { kind: document, ref: documents/how-we-hand-over.md, place: What the next shift has to know }
+owner: role:production-lead
+valid: { from: 2026-01-01, until: null }

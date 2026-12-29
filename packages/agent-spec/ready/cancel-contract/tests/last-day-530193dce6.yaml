@@ -1,0 +1,16 @@
+id: last-day-530193dce6
+title: "last-day: special true, special_why missing, in_time true, ends 2026-01-15, a_month_later 2026-01-15, a_year_later 2026-01-15"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"last-day\", at \"special_why\". The field \"special_why\" is missing. special_why: missing."
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:87d01b5b6cac62b1090e59aecb2d69d7adf39fed30c57cba7ec46ecbdfbf5eca
+  test: sha256:d659fe1a984b2e46b32eb998c233b5e6dd2b773d659d95187a4f8a820201cc8d
+at: 2026-01-15T12:00:00Z
+input:
+  special: true
+  in_time: true
+  ends: 2026-01-15
+  a_month_later: 2026-01-15
+  a_year_later: 2026-01-15
+expect: { state: failed }

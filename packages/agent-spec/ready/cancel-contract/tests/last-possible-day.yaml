@@ -1,0 +1,12 @@
+id: last-possible-day
+title: The letter comes on the last day that counts
+workflow: cancel
+input:
+  letterId: k-802
+  arrived: 2026-09-30
+  contract: H-4411
+  ends: 2026-12-31
+  notice_months: 3
+  shown: false
+  letter: Please end my contract H-4411 as of 31 December.
+expect: { result: confirmed, output: ["not is_missing(${output.last_day}) and ${output.last_day} == 2026-12-31"] }

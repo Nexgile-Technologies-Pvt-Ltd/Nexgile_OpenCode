@@ -1,0 +1,27 @@
+id: orders-in-words
+title: All orders in one text
+input:
+  type: object
+  properties:
+    orders:
+      type: array
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          supplier: { type: string }
+          words: { type: string }
+          sum: { type: string, format: decimal, currency: EUR }
+        required: [supplier, words, sum]
+  required: [orders]
+output:
+  type: object
+  properties:
+    words: { type: string }
+  required: [words]
+expressions:
+  words: join(pick(${input.orders}, 'words'), '; ')
+state: approved
+source: { kind: document, ref: documents/how-we-order-parts.md, place: How much }
+owner: role:purchasing-lead
+valid: { from: 2026-01-01, until: null }

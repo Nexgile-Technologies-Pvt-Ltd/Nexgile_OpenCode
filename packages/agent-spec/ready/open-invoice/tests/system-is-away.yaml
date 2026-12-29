@@ -1,0 +1,13 @@
+id: system-is-away
+title: The finance system does not answer, and nothing goes out
+workflow: reminder
+start: { ledgerly: { customers: [{ id: cus-1 }], invoices: [] } }
+input:
+  lookId: inv-77-a
+  invoiceId: inv-77
+  today: 2026-11-12
+  due: 2026-11-02
+  sent: 0
+  language: English
+  messages: []
+expect: { result: no-invoice }

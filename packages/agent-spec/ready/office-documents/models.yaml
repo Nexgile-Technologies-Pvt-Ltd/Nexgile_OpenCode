@@ -1,0 +1,1 @@
+models: { main: { description: Reads letters and lists of documents and compares them carefully. A model that is good at reading long texts. } }

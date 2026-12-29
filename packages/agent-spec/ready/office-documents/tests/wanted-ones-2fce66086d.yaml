@@ -1,0 +1,14 @@
+id: wanted-ones-2fce66086d
+title: "wanted-ones: wanted [\"something else\"], on the first day"
+description: This is the first day on which the rule holds.
+rule: wanted-ones
+made_from:
+  entry: rule:wanted-ones
+  digest: sha256:e25dddd2872a58f48ce77ebc3176e4617b9fa6262b4ece92654f35082414ef81
+  test: sha256:dcf154123a8f122c94831efa506ff750187b23704d6d6f0b42221ff96a2381f1
+at: 2026-01-01T12:00:00Z
+input:
+  wanted: [something else]
+expect:
+  state: done
+  output: ["${output.count} == 1"]

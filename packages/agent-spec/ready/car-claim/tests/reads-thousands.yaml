@@ -1,0 +1,6 @@
+id: reads-thousands
+title: The first agent alone reads a number with a point for the thousands
+agent: bill-reader
+input:
+  bill: "Rechnung 7. Motorhaube, 1 Stück: 1.120,00. Lackierung, 3 Stunden zu 175,00: 525,00. Summe netto: 1.645,00 Euro."
+expect: { output: ["decimal(${output.total}) == 1645", "len(${output.lines}) == 2"] }

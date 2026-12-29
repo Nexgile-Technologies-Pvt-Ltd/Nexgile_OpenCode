@@ -1,0 +1,15 @@
+id: contract-pays-ecf3ce19c8
+title: "contract-pays: contract part, cause other"
+description: The row "unclear" decides.
+rule: contract-pays
+made_from:
+  entry: rule:contract-pays
+  digest: sha256:1574f6cc4e43ff214278a8d82896d9b75149d5f65b23368b1d8b38674a8a883b
+  test: sha256:def7e3564636a4f8c43199d3d5d9689d323f22cb1b88bc183197ab974fc8d560
+at: 2026-01-15T12:00:00Z
+input: { contract: part, cause: other }
+expect:
+  state: done
+  output:
+    - ${output.pays} == false
+    - ${output.why} == 'Nobody has said yet what kind of damage it is.'

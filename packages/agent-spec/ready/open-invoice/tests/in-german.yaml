@@ -1,0 +1,14 @@
+id: in-german
+title: A customer gets the letter in German
+workflow: reminder
+start:
+  ledgerly: { customers: [{ id: cus-1 }], invoices: [{ id: inv-10, customerId: cus-1, total: "22.50", status: open, description: Teekanne }] }
+input:
+  lookId: inv-10-a
+  invoiceId: inv-10
+  today: 2026-11-12
+  due: 2026-11-02
+  sent: 0
+  language: German
+  messages: [{ day: 2026-10-22, text: "Die Kanne ist schön, danke!" }]
+expect: { result: remind }

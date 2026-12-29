@@ -1,0 +1,11 @@
+id: emergency
+title: Pain in the chest is with a person at once
+workflow: appointment
+input:
+  messageId: t-904
+  today: 2026-11-09
+  message: Since an hour I have a pressure in my chest and my left arm feels strange. Do you have a time for me this week?
+  free: [{ day: 2026-11-10, hour: 9, for: treatment, words: "Tuesday 10 November, 9:00" }]
+answers:
+  - { step: ask-doctor, by: "role:practice-team", value: { done: helped }, after: 3m }
+expect: { result: called, output: ["${output.way} == 'call-now'"] }

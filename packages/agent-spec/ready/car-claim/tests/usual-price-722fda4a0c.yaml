@@ -1,0 +1,13 @@
+id: usual-price-722fda4a0c
+title: "usual-price: kind paint, each 160.01, sum 30.00"
+description: "No row fits, so the output for all other cases is given. each: one step above 160.00."
+rule: usual-price
+made_from:
+  entry: rule:usual-price
+  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
+  test: sha256:7866781e47ff4f42ea926b5ab675cac10c867925a3e3973371fd4a6e449f927c
+at: 2026-01-15T12:00:00Z
+input: { kind: paint, each: "160.01", sum: "30.00" }
+expect:
+  state: done
+  output: ["${output.fits} == true", "${output.why} == 'It fits.'"]

@@ -1,0 +1,34 @@
+id: in-words-ca63bb5e05
+title: "in-words: not_in_facts [\"something else\",\"something else\",\"som…, against_facts [\"something else\"]"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"in-words\", at \"not_in_facts\". This list has 21 items. At most 20 are possible. not_in_facts: 21 items."
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:365984c15f008e0ac33c2d64fe37dadc5fe721d183eb335c868142673670e357
+  test: sha256:9360338bbcf89109d2af7efaddf378d0450868bf8cac7ccfbabbbbe6b8e0c379
+at: 2026-01-15T12:00:00Z
+input:
+  not_in_facts:
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+  against_facts: [something else]
+expect: { state: failed }

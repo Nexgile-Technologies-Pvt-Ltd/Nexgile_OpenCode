@@ -1,0 +1,15 @@
+id: many-pages
+title: Many pages never cost more than 50 euros
+workflow: documents
+input:
+  requestId: d-3
+  arrived: 2026-11-10
+  request: I want the whole report about the river, with all tables.
+  list: [{ number: C-7, title: Report about the river, about: Water and fish, pages: 900 }]
+  texts: [{ number: C-7, text: The river has become cleaner since 2020. }]
+answers:
+  - step: ask-archive
+    by: role:records-team
+    value: { decision: own, letter: "The report has 900 pages. You can read it here for nothing, or we copy it for 50 euros." }
+    after: 2d
+expect: { result: letter, output: ["not is_missing(${output.costs}) and decimal(${output.costs}) == 50"] }

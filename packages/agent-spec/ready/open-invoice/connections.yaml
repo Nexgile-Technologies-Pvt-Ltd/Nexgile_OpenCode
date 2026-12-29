@@ -1,0 +1,2 @@
+# Names only. Where a system is, and with which account it is called, stands in the settings of the Runtime.
+connections: { ledgerly: { kind: http, title: "Ledgerly, the made-up finance system", access: itself } }

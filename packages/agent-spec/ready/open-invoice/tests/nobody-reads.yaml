@@ -1,0 +1,15 @@
+id: nobody-reads
+title: Nobody reads the last letter, and it stays here
+workflow: reminder
+start: { ledgerly: { customers: [{ id: cus-6 }], invoices: [{ id: inv-7, customerId: cus-6, total: "99.00", status: open, description: Mirror }] } }
+input:
+  lookId: inv-7-a
+  invoiceId: inv-7
+  today: 2026-12-11
+  due: 2026-11-02
+  sent: 2
+  language: English
+  messages: []
+answers:
+  - { step: ask-last, answer: none }
+expect: { result: open }

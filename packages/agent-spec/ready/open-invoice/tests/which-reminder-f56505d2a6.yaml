@@ -1,0 +1,22 @@
+id: which-reminder-f56505d2a6
+title: "which-reminder: complains false, in_trouble true, promised 2054-01-22, today 2026-01-01, due 2026-01-01, sent 0"
+description: "The row \"trouble\" decides. sent: exactly 0."
+rule: which-reminder
+made_from:
+  entry: rule:which-reminder
+  digest: sha256:b89c71ca58d4c410f142026da5116083424f8a24e50a6770d7d4445491df28cf
+  test: sha256:9565ae541a2919c4fca57f6632aa99d352e6b16cf35df8201be1b459d586dd19
+at: 2026-01-15T12:00:00Z
+input:
+  complains: false
+  in_trouble: true
+  promised: 2054-01-22
+  today: 2026-01-01
+  due: 2026-01-01
+  sent: 0
+expect:
+  state: done
+  output:
+    - ${output.way} == 'call'
+    - ${output.tone} == 'friendly'
+    - ${output.why} == 'The customer is in trouble.'

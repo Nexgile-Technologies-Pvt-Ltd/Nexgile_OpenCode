@@ -1,0 +1,29 @@
+id: what-is-needed
+title: Which papers are missing?
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [water, fire, theft, glass, storm, to-others, other] }
+    papers: { type: array, maxItems: 3, items: { type: string, enum: [photos, bill, police] } }
+  required: [kind, papers]
+output:
+  type: object
+  properties:
+    missing: { type: string }
+  required: [missing]
+table:
+  fits: first
+  rows:
+    - id: no-police
+      when: { kind: theft, papers: { expr: "not contains(${input.papers}, 'police')" } }
+      then: { missing: the report of the police and a list of what was stolen }
+    - id: nothing-there
+      when: { papers: { expr: "not contains(${input.papers}, 'photos') and not contains(${input.papers}, 'bill')" } }
+      then: { missing: photos of the damage and a bill or an offer for the repair }
+    - { id: no-photos, when: { papers: { expr: "not contains(${input.papers}, 'photos')" } }, then: { missing: photos of the damage } }
+    - { id: no-bill, when: { papers: { expr: "not contains(${input.papers}, 'bill')" } }, then: { missing: a bill or an offer for the repair } }
+  otherwise: { missing: nothing }
+state: approved
+source: { kind: document, ref: documents/how-we-sort-claims.md, place: What we need, quote: After a theft we need the report of the police. }
+owner: role:claims-lead
+valid: { from: 2026-01-01, until: null }

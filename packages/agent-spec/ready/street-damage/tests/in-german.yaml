@@ -1,0 +1,9 @@
+id: in-german
+title: A message in German gets a German answer
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-10
+  day: 2026-11-10
+  message: Die Ampel an der Kreuzung Lindenweg und Hauptstraße bleibt immer rot.
+expect: { result: planned, actions: [{ action: open-order, times: 1, with: { urgency: "2" } }] }

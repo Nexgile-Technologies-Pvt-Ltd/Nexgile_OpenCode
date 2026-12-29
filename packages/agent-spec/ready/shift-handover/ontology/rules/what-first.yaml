@@ -1,0 +1,40 @@
+id: what-first
+title: What has to be done before the page goes on?
+input:
+  type: object
+  properties:
+    danger:
+      type: array
+      maxItems: 20
+      items: { type: object, properties: { what: { type: string }, where: { type: string } }, required: [what, where] }
+    open:
+      type: array
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          what: { type: string }
+          where: { type: string }
+          until: { type: string }
+        required: [what, where, until]
+    unclear: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+  required: [danger, open, unclear]
+output:
+  type: object
+  properties:
+    clear_up: { type: boolean }
+    dangerous: { type: boolean }
+    questions: { type: string }
+  required: [clear_up, dangerous, questions]
+expressions:
+  clear_up: len(${input.unclear}) > 0
+  dangerous: len(${input.danger}) > 0
+  questions: "join(${input.unclear}, \"; \")"
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-hand-over.md
+  place: When a note is not clear
+  quote: The lead of the shift that ends clears it up before they go home.
+owner: role:production-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,13 @@
+id: one-order-676002998d
+title: "one-order: what road, place none, month something else, message something else"
+description: The row "not-known" decides.
+rule: one-order
+made_from:
+  entry: rule:one-order
+  digest: sha256:ef4ae04195bad16a92a087af3c756c88c0defed143fde56ea4cd06421e354c1d
+  test: sha256:b7f73b6138d5cbac9bbea457f77a9c432ee0fe5c1e0aab263448e8f281c4843e
+at: 2026-01-15T12:00:00Z
+input: { what: road, place: none, month: something else, message: something else }
+expect:
+  state: done
+  output: ["${output.about} == 'road, place not known, message something else'"]

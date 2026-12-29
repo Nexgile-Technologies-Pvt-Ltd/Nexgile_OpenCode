@@ -1,0 +1,72 @@
+id: question
+title: Answer a question
+time_zone: Europe/Berlin
+case:
+  key: ${input.questionId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-website, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    questionId: { type: string, minLength: 1, maxLength: 80, title: Number of the question }
+    question: { type: string, minLength: 1, maxLength: 3000, title: Question }
+  required: [questionId, question]
+steps:
+  - id: find
+    title: Look for the answer
+    kind: agent
+    agent: answer-finder
+    with: { question: "${input.question}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - { id: places, title: Where does it stand?, kind: rule, rule: how-many, with: { places: "${steps.find.output.places}" } }
+  - id: who
+    title: Who answers?
+    kind: rule
+    rule: who-answers
+    with: { found: "${steps.find.output.found}", own_case: "${steps.find.output.own_case}", places: "${steps.places.output.count}" }
+  - id: clear
+    title: Is it clear?
+    kind: choose
+    branches:
+      - id: at-once
+        title: The answer goes out
+        when: ${steps.who.output.way} == 'at-once'
+        steps:
+          - id: answered
+            title: The answer goes out
+            kind: end
+            result: answered
+            message: ${steps.find.output.answer} (${steps.places.output.words})
+    otherwise: { steps: [] }
+  - id: ask-official
+    title: An official answers
+    kind: ask
+    to: role:official
+    question: "${steps.who.output.why} The question: ${input.question} What the assistant has found: ${steps.find.output.answer} (${steps.places.output.words})"
+    form:
+      - { id: answer, label: Your answer, kind: text, required: true, max_length: 3000 }
+    deadline: 1d
+    stand_in: role:office-lead
+    give_up: 3d
+    on_failure:
+      steps:
+        - id: ask-official-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: We have your question. An official answers it. Please call us when it is urgent.
+      then: stop
+  - id: answered-by-official
+    title: An official has answered
+    kind: end
+    result: answered-by-official
+    message: ${steps.ask-official.output.answer}
+output:
+  found: ${steps.find.output.found}
+  way: ${steps.who.output.way}
+  places: ${steps.find.output.places}
+deadline: 5d
+budget:
+  money: { amount: "0.10", currency: EUR }

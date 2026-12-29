@@ -1,0 +1,10 @@
+id: not-clear
+title: The lead clears up a note before going home
+workflow: handover
+input:
+  shiftId: s-1604
+  notes: [{ by: Line 2, at: "11:00", text: The thing at line 2 again. }]
+answers:
+  - { step: ask-lead, by: "role:shift-lead", value: { words: The label printer jams. Turn it off and on. }, after: 5m }
+  - { step: ask-read, by: "role:next-shift-lead", value: { read: "yes", note: "" }, after: 5m }
+expect: { result: handed-over, output: ["contains(${output.page}, 'label printer')"] }

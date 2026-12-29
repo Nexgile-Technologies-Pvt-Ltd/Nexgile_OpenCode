@@ -1,0 +1,13 @@
+id: next-step-4a46fe401b
+title: "next-step: found none, note none"
+description: No row fits, so the output for all other cases is given.
+rule: next-step
+made_from:
+  entry: rule:next-step
+  digest: sha256:58e8423b0398ae437c4095d4d0687d436b2387f7d74f4f96e15597e616e05501
+  test: sha256:b131acd8a3b88141771801447f9ba20ddee65c91a3d27f2a3291d20cb377eecc
+at: 2026-01-15T12:00:00Z
+input: { found: none, note: none }
+expect:
+  state: done
+  output: ["${output.way} == 'open'", "${output.why} == 'No list has the name.'"]

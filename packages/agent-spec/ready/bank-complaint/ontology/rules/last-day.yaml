@@ -1,0 +1,24 @@
+id: last-day
+title: The last day for the answer
+description: Saturdays and Sundays do not count.
+input:
+  type: object
+  properties:
+    arrived: { type: string, format: date }
+    days: { type: integer }
+  required: [arrived, days]
+output:
+  type: object
+  properties:
+    last_day: { type: string, format: date }
+    english: { type: string }
+    german: { type: string }
+  required: [last_day, english, german]
+expressions:
+  last_day: "date_add(${input.arrived}, ${input.days}, \"working_days\")"
+  english: "format_date(date_add(${input.arrived}, ${input.days}, \"working_days\"), \"d MMMM yyyy\", \"en\")"
+  german: "format_date(date_add(${input.arrived}, ${input.days}, \"working_days\"), \"d. MMMM yyyy\", \"de\")"
+state: approved
+source: { kind: document, ref: documents/how-we-answer-complaints.md, place: How long we have }
+owner: role:complaints-lead
+valid: { from: 2026-01-01, until: null }

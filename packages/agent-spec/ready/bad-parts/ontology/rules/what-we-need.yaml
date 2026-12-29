@@ -1,0 +1,25 @@
+id: what-we-need
+title: What do we have to ask for?
+input:
+  type: object
+  properties:
+    part: { type: string }
+    lot: { type: string }
+    looked_at: { type: integer }
+  required: [part, lot, looked_at]
+output:
+  type: object
+  properties:
+    need: { type: string }
+  required: [need]
+table:
+  fits: first
+  rows:
+    - { id: no-part, when: { part: none }, then: { need: "the number of the part, the number of the delivery and photos" } }
+    - { id: no-lot, when: { lot: none }, then: { need: the number of the delivery and photos } }
+    - { id: no-count, when: { looked_at: 0 }, then: { need: how many parts you looked at and photos } }
+  otherwise: { need: three of the bad parts for our laboratory }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-quality.md, place: The first answer }
+owner: role:quality-lead
+valid: { from: 2026-01-01, until: null }

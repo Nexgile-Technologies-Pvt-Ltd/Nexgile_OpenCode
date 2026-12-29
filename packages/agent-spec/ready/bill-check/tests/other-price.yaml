@@ -1,0 +1,9 @@
+id: other-price
+title: The price is not the one of the list, and the practice is asked
+workflow: check
+input:
+  billId: r-1102
+  bill: "Clinic North. 3 November 2026: B30 once 55.00. D07 twice 19.60. Total 74.60 euros."
+answers:
+  - { step: ask-billing, by: "role:billing-team", value: { decision: ask }, after: 1d }
+expect: { result: asked, output: ["decimal(${output.open}) == 55", "contains(${output.wrong}, 'The list says 48.00 euros for one')"] }

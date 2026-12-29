@@ -1,0 +1,12 @@
+id: pressure
+title: Pressure falls, and only a mechanic goes there
+workflow: stop
+input:
+  stopId: h-1303
+  machine: P-20
+  again: 0
+  seen: There is oil on the floor.
+  log: "07:02:33 E47 / 07:02:33 stop / 07:02:40 E31"
+answers:
+  - { step: ask-mechanic, by: "role:mechanic", value: { result: part, note: A hose has a crack. The new one comes tomorrow. }, after: 12m }
+expect: { result: stands-longer, output: ["${output.who} == 'mechanic'", "${output.message} == 'E47'"] }

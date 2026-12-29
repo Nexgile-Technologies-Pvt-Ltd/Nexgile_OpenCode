@@ -1,0 +1,30 @@
+id: fee-of
+title: The fee list
+description: One row for each code. A new price is a new number here.
+input:
+  type: object
+  properties:
+    code: { type: string }
+  required: [code]
+output:
+  type: object
+  properties:
+    known: { type: boolean }
+    price: { type: string, format: decimal, currency: EUR }
+    most: { type: integer, title: The most on one day }
+  required: [known, price, most]
+table:
+  fits: first
+  rows:
+    - { id: a10, when: { code: A10 }, then: { known: true, price: "18.00", most: 2 } }
+    - { id: a20, when: { code: A20 }, then: { known: true, price: "34.50", most: 1 } }
+    - { id: b05, when: { code: B05 }, then: { known: true, price: "12.40", most: 1 } }
+    - { id: b30, when: { code: B30 }, then: { known: true, price: "48.00", most: 2 } }
+    - { id: c11, when: { code: C11 }, then: { known: true, price: "41.20", most: 4 } }
+    - { id: d07, when: { code: D07 }, then: { known: true, price: "9.80", most: 5 } }
+    - { id: d15, when: { code: D15 }, then: { known: true, price: "62.00", most: 2 } }
+  otherwise: { known: false, price: "0.00", most: 0 }
+state: approved
+source: { kind: document, ref: documents/fee-list.md, place: Prices }
+owner: role:billing-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,19 @@
+id: how-many-d84f600119
+title: "how-many: places [\"something else\",\"something else\",\"som…"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"how-many\", at \"places\". This list has 7 items. At most 6 are possible. places: 7 items."
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:4e7ce30b8f3ba94c9e653405b0dbce87c3d49fbd1f0e5ed9b96aa2f2a705bc30
+  test: sha256:9163a40e0e1b6a4838846b6432ea8ad1a2f5ae5d3f328b2495fcb2b4683b9eba
+at: 2026-01-15T12:00:00Z
+input:
+  places:
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+expect: { state: failed }

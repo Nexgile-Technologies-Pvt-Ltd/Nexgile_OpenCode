@@ -1,0 +1,7 @@
+id: uses-the-name-of-the-list
+title: The agent alone writes the name as the list has it
+agent: note-reader
+input:
+  note: We will need many more of the small gloves, about twice as many.
+  items: [Gloves size S, Gloves size M]
+expect: { output: ["len(where(${output.more}, 'item', '==', 'Gloves size S')) == 1", "len(${output.more}) == 1"] }

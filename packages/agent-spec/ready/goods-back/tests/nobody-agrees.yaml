@@ -1,0 +1,19 @@
+id: nobody-agrees
+title: Nobody agrees to a large amount, and no money moves
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "249.00", status: paid, description: Tent }]
+input:
+  returnId: r-5
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "249.00"
+  delivered: 2026-11-02
+  arrived: 2026-11-10
+  found: like-new
+  letter: We bought two of them by mistake.
+answers:
+  - { step: pay, answer: none }
+expect: { result: not-paid-back, actions: [{ action: pay-back, times: 0 }] }

@@ -1,0 +1,13 @@
+id: who-looks-e522e3753b
+title: "who-looks: stars 13, hurt false, lawyer false, about goods, bad none"
+description: No row fits, so the output for all other cases is given.
+rule: who-looks
+made_from:
+  entry: rule:who-looks
+  digest: sha256:c8e51956c643fd8109d188f045d3269722d3e069a20c6439264ea9f20e1eeb6c
+  test: sha256:d2f185490ac12740be77b62a501998e60aedfe5ac70cbf958e5a71abf84e6a80
+at: 2026-01-15T12:00:00Z
+input: { stars: 13, hurt: false, lawyer: false, about: goods, bad: none }
+expect:
+  state: done
+  output: ["${output.way} == 'at-once'", "${output.why} == 'It is a good review.'"]

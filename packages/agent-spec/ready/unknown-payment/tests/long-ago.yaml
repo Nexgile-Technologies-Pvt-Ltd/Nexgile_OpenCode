@@ -1,0 +1,14 @@
+id: long-ago
+title: A payment that is three months old can wait
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-405
+  today: 2026-11-10
+  message: "I only see it now: in August somebody took 14.99 euros for music. I have no subscription for music."
+  payments: [{ id: p-5, day: 2026-08-08, amount: "14.99", shop: TUNEBOX, how: online }]
+expect:
+  result: looked-into
+  output: ["not is_missing(${output.why}) and starts_with(${output.why}, 'The payment on the internet')"]
+  actions:
+    - { action: open-case, times: 1, with: { urgency: "3" } }

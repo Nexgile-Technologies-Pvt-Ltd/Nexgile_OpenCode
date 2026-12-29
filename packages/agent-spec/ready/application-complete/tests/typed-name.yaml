@@ -1,0 +1,8 @@
+id: typed-name
+title: The first agent alone knows that a typed name is no signature
+agent: paper-reader
+input:
+  today: 2026-11-10
+  kind: parking
+  papers: [{ name: Form, text: "Name: E. Example (typed)" }]
+expect: { output: ["not ${output.signed}"] }

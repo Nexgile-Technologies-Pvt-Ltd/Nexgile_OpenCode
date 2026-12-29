@@ -1,0 +1,167 @@
+id: unknown-payment
+title: Look into a payment
+time_zone: Europe/Berlin
+case:
+  key: ${input.messageId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-app, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    messageId: { type: string, minLength: 1, maxLength: 80, title: Number of the message }
+    today: { type: string, format: date, title: The day on which it came in }
+    message: { type: string, minLength: 1, maxLength: 5000, title: What the customer writes }
+    payments:
+      type: array
+      title: The payments of the last months
+      minItems: 1
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          id: { type: string, minLength: 1, maxLength: 40, title: Number }
+          day: { type: string, format: date, title: Day }
+          amount: { type: string, format: decimal, currency: EUR, minimum: "0.01", title: Amount }
+          shop: { type: string, maxLength: 200, title: To whom }
+          how: { type: string, enum: [online, shop, cash-machine, transfer], title: How it was paid }
+        required: [id, day, amount, shop, how]
+  required: [messageId, today, message, payments]
+steps:
+  - id: read
+    title: Which payment is it?
+    kind: agent
+    agent: message-reader
+    with: { message: "${input.message}", payments: "${input.payments}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: known
+    title: Is it clear which one it is?
+    kind: choose
+    branches:
+      - id: not-clear
+        title: No payment fits
+        when: ${steps.read.output.payment} == 'none'
+        steps:
+          - id: which-one
+            title: Ask which one it is
+            kind: end
+            result: which-one
+            message: Thank you for your message. We cannot see yet which payment you mean. Please tell us its day and its amount. If your card is lost, please call us at once.
+    otherwise: { steps: [] }
+  - id: payment
+    title: Look at the payment
+    kind: rule
+    rule: the-payment
+    with: { payments: "${input.payments}", payment: "${steps.read.output.payment}" }
+  - id: in-list
+    title: Is it in the list?
+    kind: choose
+    branches:
+      - id: not-there
+        title: The list does not have it
+        when: not ${steps.payment.output.found}
+        steps:
+          - id: which-one-again
+            title: Ask which one it is
+            kind: end
+            result: which-one
+            message: Thank you for your message. We cannot see yet which payment you mean. Please tell us its day and its amount. If your card is lost, please call us at once.
+    otherwise: { steps: [] }
+  - id: fast
+    title: How fast does somebody have to act?
+    kind: rule
+    rule: how-fast
+    with:
+      card_away: ${steps.read.output.card_away}
+      gave_away: ${steps.read.output.gave_away}
+      how: ${steps.payment.output.how}
+      day: ${steps.payment.output.day}
+      today: ${input.today}
+  - id: case
+    title: Open a case
+    kind: action
+    action: open-case
+    with:
+      about: payment ${steps.read.output.payment}
+      title: Unknown payment of ${steps.payment.output.amount} euros
+      text: ${steps.read.output.summary} ${steps.fast.output.why}
+      urgency: ${steps.fast.output.urgency}
+    on_failure:
+      steps:
+        - id: no-case
+          title: The case was not opened
+          kind: end
+          result: no-case
+          message: The case for the message ${input.messageId} could not be opened. A person of the card team has to look at it now.
+      then: stop
+  - id: answer
+    title: Write to the customer
+    kind: agent
+    agent: answer-writer
+    with:
+      message: ${input.message}
+      day: ${steps.payment.output.day}
+      amount: ${steps.payment.output.amount}
+      block: ${steps.fast.output.block}
+      may_know: ${steps.read.output.may_know}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: now
+    title: Does the card have to be blocked?
+    kind: choose
+    branches:
+      - id: at-once
+        title: At once
+        when: ${steps.fast.output.block}
+        steps:
+          - id: ask-block
+            title: Block the card
+            kind: ask
+            to: role:card-service
+            question: ${steps.fast.output.why} ${steps.read.output.summary} Payment of ${steps.payment.output.amount} euros to ${steps.payment.output.shop}. Block the card now, and say here that it is done.
+            form:
+              - id: done
+                label: What did you do?
+                kind: choice
+                required: true
+                options:
+                  - { value: blocked, label: The card is blocked }
+                  - { value: spoke, label: I called the customer. The card stays open }
+            deadline: 15m
+            stand_in: role:fraud-lead
+            give_up: 2h
+            on_failure:
+              steps:
+                - id: ask-block-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has blocked the card for the message ${input.messageId} in two hours. The case is open.
+              then: stop
+          - id: is-blocked
+            title: What was done?
+            kind: choose
+            branches:
+              - id: blocked-now
+                title: The card is blocked
+                when: ${steps.ask-block.output.done} == 'blocked'
+                steps:
+                  - { id: blocked, title: The card is blocked, kind: end, result: blocked, message: "${steps.answer.output.answer}" }
+            otherwise:
+              title: The card stays open
+              steps:
+                - id: stays-open
+                  title: Somebody called the customer
+                  kind: end
+                  result: stays-open
+                  message: We spoke with you on the phone about the payment, and your card stays open. We look into the payment.
+    otherwise: { steps: [] }
+  - { id: looked-into, title: The team looks into it, kind: end, result: looked-into, message: "${steps.answer.output.answer}" }
+output:
+  payment: ${steps.read.output.payment}
+  block: ${steps.fast.output.block}
+  why: ${steps.fast.output.why}
+  answer: ${steps.answer.output.answer}
+deadline: 2d
+budget:
+  money: { amount: "0.20", currency: EUR }

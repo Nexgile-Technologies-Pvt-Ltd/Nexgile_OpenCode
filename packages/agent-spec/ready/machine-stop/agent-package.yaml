@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: machine-stop
+version: "1.0.0"
+title: Find the reason of a stop
+description: A machine stands still. An agent reads its log, looks into the manual and the notes of earlier stops, and proposes what to do, with the place in the manual. A table decides who does it. What is dangerous is only for a mechanic, and nobody is told to open a machine that is not switched off.
+owner: role:maintenance-lead

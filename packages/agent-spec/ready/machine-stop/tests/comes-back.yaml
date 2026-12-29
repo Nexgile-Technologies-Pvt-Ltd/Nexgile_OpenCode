@@ -1,0 +1,12 @@
+id: comes-back
+title: The same harmless message for the fourth time in a week
+workflow: stop
+input:
+  stopId: h-1304
+  machine: P-20
+  again: 4
+  seen: It is always at half past eight.
+  log: "08:31:00 E12 / 08:31:00 stop"
+answers:
+  - { step: ask-mechanic, by: "role:mechanic", value: { result: repaired, note: A shade in front of the window helps. }, after: 10m }
+expect: { result: repaired, output: ["${output.who} == 'mechanic'"] }

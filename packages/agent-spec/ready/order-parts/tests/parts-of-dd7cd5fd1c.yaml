@@ -1,0 +1,21 @@
+id: parts-of-dd7cd5fd1c
+title: "parts-of: stock [{\"part\":\"something else\",\"supplier\":\"s…, supplier supplier"
+rule: parts-of
+made_from:
+  entry: rule:parts-of
+  digest: sha256:bb2d1da6d39d3823ff4943afe09e8525d8a2b05e73eda167b87f63692d672426
+  test: sha256:e618c8a6f7f836c0ed23b29c5fe9af9129ae407628ff60a873f6730110505429
+at: 2026-01-15T12:00:00Z
+input:
+  stock:
+    - part: something else
+      supplier: something else
+      left: 1
+      per_day: 1
+      smallest: 1
+      price: "100.00"
+      days: 1
+  supplier: supplier
+expect:
+  state: done
+  output: ["len(${output.parts}) == 0"]

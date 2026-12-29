@@ -1,0 +1,10 @@
+id: work-on-the-way
+title: The second agent alone knows that taking a bumper off belongs to the dent behind it
+agent: damage-matcher
+input:
+  damage: Somebody drove into the back of my car. There is a dent behind the bumper.
+  lines:
+    - { what: Taking the bumper off, kind: work, count: "0.50", each: "120.00", sum: "60.00" }
+    - { what: Pressing out the dent, kind: work, count: "2.00", each: "120.00", sum: "240.00" }
+    - { what: Putting the bumper on, kind: work, count: "0.50", each: "120.00", sum: "60.00" }
+expect: { output: ["len(${output.odd}) == 0"] }

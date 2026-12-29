@@ -1,0 +1,13 @@
+id: paid-meanwhile
+title: It was paid in the meantime
+workflow: reminder
+start: { ledgerly: { customers: [{ id: cus-1 }], invoices: [{ id: inv-2, customerId: cus-1, total: "120.00", status: paid, description: Table }] } }
+input:
+  lookId: inv-2-a
+  invoiceId: inv-2
+  today: 2026-11-30
+  due: 2026-11-02
+  sent: 1
+  language: English
+  messages: []
+expect: { result: nothing-open }

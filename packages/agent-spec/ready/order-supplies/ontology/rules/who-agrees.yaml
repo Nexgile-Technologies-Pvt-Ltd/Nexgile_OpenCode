@@ -1,0 +1,23 @@
+id: who-agrees
+title: Does somebody have to agree?
+input:
+  type: object
+  properties:
+    sum: { type: string, format: decimal, currency: EUR }
+    words: { type: string }
+  required: [sum, words]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [nothing, order, ask] }
+  required: [way]
+table:
+  fits: first
+  rows:
+    - { id: nothing, when: { words: { expr: "${input.words} == ''" } }, then: { way: nothing } }
+    - { id: large, when: { sum: { more: "500.00" } }, then: { way: ask } }
+  otherwise: { way: order }
+state: approved
+source: { kind: document, ref: documents/how-we-order.md, place: Who agrees, quote: An order of more than 500 euros needs the yes }
+owner: role:supplies-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,17 @@
+id: what-is-missing-404ee3af85
+title: "what-is-missing: signed true, has [\"something else\"], income_months 11, first something else, second something else, months 11, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: what-is-missing
+made_from:
+  entry: rule:what-is-missing
+  digest: sha256:61bd012a294669d6ae58614eb4713717c4e0056212d063dd127e6b765127d613
+  test: sha256:e64a4ca5a151a4d7b697cda8fe597f61b56622432080a3ddd8b435a43cf87023
+at: 2025-12-31T12:00:00Z
+input:
+  signed: true
+  has: [something else]
+  income_months: 11
+  first: something else
+  second: something else
+  months: 11
+expect: { state: failed }

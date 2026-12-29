@@ -1,0 +1,17 @@
+id: many-bad
+title: A tenth of the parts has the wrong size
+workflow: bad-parts
+input:
+  complaintId: Q-1402
+  delivery: Lot 88131, 1000 bushings.
+  email: We measured 50 bushings B-12 from lot 88131. 5 of them are 0.2 mm too large and do not fit.
+answers:
+  - step: ask-quality
+    by: role:quality-team
+    value: { send: own, text: Thank you for your message Q-1402. A colleague comes to you tomorrow and measures the parts with you. }
+    after: 1h
+expect:
+  result: answered
+  output:
+    - not is_missing(${output.level}) and ${output.level} == 'serious'
+    - not is_missing(${output.until}) and ${output.until} == 'within 24 hours'

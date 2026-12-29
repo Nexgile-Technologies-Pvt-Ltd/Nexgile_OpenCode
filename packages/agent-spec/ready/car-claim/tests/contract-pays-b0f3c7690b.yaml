@@ -1,0 +1,15 @@
+id: contract-pays-b0f3c7690b
+title: "contract-pays: contract liability, cause accident, on the first day"
+description: The row "liability" decides. This is the first day on which the rule holds.
+rule: contract-pays
+made_from:
+  entry: rule:contract-pays
+  digest: sha256:1574f6cc4e43ff214278a8d82896d9b75149d5f65b23368b1d8b38674a8a883b
+  test: sha256:596cb97127c43825e4e963cfedc24627b2e307eb72fdaecaa47ad051a803a5e1
+at: 2026-01-01T12:00:00Z
+input: { contract: liability, cause: accident }
+expect:
+  state: done
+  output:
+    - ${output.pays} == false
+    - ${output.why} == 'The liability cover pays nothing for the own car.'

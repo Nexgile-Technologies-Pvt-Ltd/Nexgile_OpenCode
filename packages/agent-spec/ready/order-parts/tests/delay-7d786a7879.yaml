@@ -1,0 +1,15 @@
+id: delay-7d786a7879
+title: "delay: news [{\"supplier\":\"something else\",\"part\":\"s…, supplier something else, part something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: delay
+made_from:
+  entry: rule:delay
+  digest: sha256:d01dd8d249a7a2e8325c028a06ae77622fc45448fa8deb5e0a9189fa911e23a3
+  test: sha256:ca0b0415c112cc320857200fcf1111773838289eaad74d47124fc5df32ef9d42
+at: 2025-12-31T12:00:00Z
+input:
+  news:
+    - { supplier: something else, part: something else, more_days: 1 }
+  supplier: something else
+  part: something else
+expect: { state: failed }

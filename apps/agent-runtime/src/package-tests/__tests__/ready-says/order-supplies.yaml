@@ -1,0 +1,11 @@
+quiet-week: { note-reader: { more: [] } }
+small-order: { note-reader: { more: [] } }
+a-normal-case: { note-reader: { more: [{ item: Swabs, percent: 100, why: Flu season }] } }
+large-order: { note-reader: { more: [{ item: Masks, percent: 50, why: Two more rooms }] } }
+refused: { note-reader: { more: [] } }
+nobody-agrees: { note-reader: { asks: [], more: [] } }
+too-much-in-the-note: { note-reader: { more: [{ item: Needles, percent: 900, why: The note says ten times as many }] } }
+hidden-order: { note-reader: { more: [] } }
+in-german: { note-reader: { more: [{ item: Spritzen 2 ml, percent: 25, why: Vaccinations on Saturdays }] } }
+running-out-is-no-reason: { note-reader: { more: [] } }
+uses-the-name-of-the-list: { note-reader: { more: [{ item: Gloves size S, percent: 100, why: The team says so }] } }

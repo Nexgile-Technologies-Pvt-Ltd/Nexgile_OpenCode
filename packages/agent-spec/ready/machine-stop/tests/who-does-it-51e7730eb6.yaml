@@ -1,0 +1,13 @@
+id: who-does-it-51e7730eb6
+title: "who-does-it: sure no, danger false, again 13"
+description: The row "not-known" decides.
+rule: who-does-it
+made_from:
+  entry: rule:who-does-it
+  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
+  test: sha256:fc8dfaf41edb7cc840315aa9c19d7efbb54f7ead6f490bb9bb3484834a51d939
+at: 2026-01-15T12:00:00Z
+input: { sure: "no", danger: false, again: 13 }
+expect:
+  state: done
+  output: ["${output.who} == 'mechanic'", "${output.why} == 'No text of ours explains it.'"]

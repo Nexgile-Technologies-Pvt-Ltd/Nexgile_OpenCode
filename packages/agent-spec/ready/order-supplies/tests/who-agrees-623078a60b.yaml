@@ -1,0 +1,13 @@
+id: who-agrees-623078a60b
+title: "who-agrees: sum 250.00, words something else, on the first day"
+description: No row fits, so the output for all other cases is given. This is the first day on which the rule holds.
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:5f035d0a465a21b89061589fb554762a1c38169b9253e57b992181bfa99a3c96
+  test: sha256:9898006dc8b9ba68d5853751a1f0ae660d984a4909b4b9c4a69a49f08e97ec09
+at: 2026-01-01T12:00:00Z
+input: { sum: "250.00", words: something else }
+expect:
+  state: done
+  output: ["${output.way} == 'order'"]

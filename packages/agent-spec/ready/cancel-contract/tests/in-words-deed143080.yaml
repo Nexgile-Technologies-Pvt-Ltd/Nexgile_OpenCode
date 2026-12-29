@@ -1,0 +1,11 @@
+id: in-words-deed143080
+title: "in-words: day 2026-01-15, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:ff5169973f9b1290d7a3a7f6f15de285fd758ecef3c1c0a53bc459d612f13a6a
+  test: sha256:3fd0f76b41ac25f687cba5474edbac735a3b7fe33909f8fc1666994819b8fab1
+at: 2025-12-31T12:00:00Z
+input: { day: 2026-01-15 }
+expect: { state: failed }

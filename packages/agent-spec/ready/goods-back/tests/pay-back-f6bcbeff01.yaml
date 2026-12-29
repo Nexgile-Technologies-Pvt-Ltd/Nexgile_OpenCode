@@ -1,0 +1,25 @@
+id: pay-back-f6bcbeff01
+title: "pay-back: invoiceId inv-1, amount 59.00, reason broken"
+description: Nobody has to say yes.
+action: pay-back
+made_from:
+  entry: action:pay-back
+  digest: sha256:1d2e2cc5321a7cedbaaabf9595a60d13856ab208668652bf8bce646ec7077fa0
+  test: sha256:679410093391e8ad0bac873621089e1ec2cf6cc0b36d2751f18f8556cdd6a6ee
+at: 2026-01-15T12:00:00Z
+start:
+  ledgerly:
+    customers:
+      - { id: cus-1 }
+      - { id: cus-2 }
+    invoices:
+      - id: inv-1
+        customerId: cus-1
+        total: "59.00"
+        status: paid
+        description: Pullover
+input: { invoiceId: inv-1, amount: "59.00", reason: broken }
+expect:
+  state: done
+  actions:
+    - { action: pay-back, times: 1 }

@@ -1,0 +1,15 @@
+id: may-we-answer-63c91d8ea1
+title: "may-we-answer: about damage, known true, quote something else, contract something else"
+description: The row "damage" decides.
+rule: may-we-answer
+made_from:
+  entry: rule:may-we-answer
+  digest: sha256:ae9d52529ca2330e8f084561f987c41ecac22ff323fd54f08e6e6b4a17564076
+  test: sha256:36d29e3456dd8f16c4abe9e398b050a7f9bdab359e6403e21774d5ac9b8c2c54
+at: 2026-01-15T12:00:00Z
+input: { about: damage, known: true, quote: something else, contract: something else }
+expect:
+  state: done
+  output:
+    - ${output.may} == false
+    - ${output.why} == 'Something has happened already. A person says whether we pay.'

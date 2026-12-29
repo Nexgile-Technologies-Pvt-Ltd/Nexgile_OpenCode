@@ -1,0 +1,11 @@
+id: hurt
+title: Somebody was hurt, and a person calls within the hour
+workflow: claim
+input:
+  claimId: s-604
+  today: 2026-11-10
+  report: Our dog jumped at the postman this morning. He fell and is in hospital with a broken arm.
+  contract: { covers: [to-others], from: 2025-07-01, until: 2027-06-30, paid: true }
+answers:
+  - { step: ask-call, by: "role:claims-clerk", value: { note: We agreed that the customer sends the address of the postman tomorrow. }, after: 20m }
+expect: { result: called }

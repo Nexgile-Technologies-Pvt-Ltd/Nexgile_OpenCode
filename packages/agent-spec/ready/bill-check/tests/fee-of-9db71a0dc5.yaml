@@ -1,0 +1,11 @@
+id: fee-of-9db71a0dc5
+title: "fee-of: code something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: fee-of
+made_from:
+  entry: rule:fee-of
+  digest: sha256:648375ff807614322bb4e8b9d6b0ba1f0d6526760c04bdf0c152ecf5fdae64d3
+  test: sha256:6d0d3d714ad4f4ce768a05f006a210fc044da842716d6814f2582330da6dc02c
+at: 2025-12-31T12:00:00Z
+input: { code: something else }
+expect: { state: failed }

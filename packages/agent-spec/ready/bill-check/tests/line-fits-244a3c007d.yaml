@@ -1,0 +1,13 @@
+id: line-fits-244a3c007d
+title: "line-fits: known true, price 50.00, most 11, times 11, on_day 11, sum 50.00"
+description: The row "other-price" decides.
+rule: line-fits
+made_from:
+  entry: rule:line-fits
+  digest: sha256:7d46469b6dcabef5800996e61f59acc24f8c3fb2c3ecec21e2f06494c7789e7e
+  test: sha256:892366af8a8c834b8d279b9e95f70e3ee56c17441829bf8aca2dc8703112c880
+at: 2026-01-15T12:00:00Z
+input: { known: true, price: "50.00", most: 11, times: 11, on_day: 11, sum: "50.00" }
+expect:
+  state: done
+  output: ["${output.fits} == false", "${output.why} == 'The list says 50.00 euros for one'"]

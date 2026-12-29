@@ -1,0 +1,9 @@
+id: shift-waits
+title: The next shift does not start before the cover is back
+workflow: handover
+input:
+  shiftId: s-1603
+  notes: [{ by: Line 1, at: "21:30", text: "The cover of press 2 is off, the screws are missing. It ran without it for the last hour." }]
+answers:
+  - { step: ask-danger, by: "role:next-shift-lead", value: { read: stop }, after: 4m }
+expect: { result: waits }

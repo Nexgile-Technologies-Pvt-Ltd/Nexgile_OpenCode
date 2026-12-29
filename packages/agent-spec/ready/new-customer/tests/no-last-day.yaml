@@ -1,0 +1,12 @@
+id: no-last-day
+title: Nobody can read until when the passport is valid
+workflow: new-account
+input:
+  caseId: a-231
+  kind: person
+  today: 2026-11-03
+  letter: Good evening, here are my papers for an account. The photo of the passport is a little dark.
+  papers: "PASSPORT Name: Hanne Ostrow. Born: 21.02.1995. Valid until: (not readable). --- Bill for gas, Hanne Ostrow, Mill Lane 4. --- Tax number 61 330 298 104."
+expect:
+  result: papers-missing
+  output: ["${output.missing} == 'a copy of your passport or identity card on which we can read until when it is valid'"]

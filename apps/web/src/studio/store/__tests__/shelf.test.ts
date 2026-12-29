@@ -1,9 +1,9 @@
 /** What the page of the app store shows, and to whom (#1775). */
 import { describe, expect, test } from 'bun:test'
-import { READY, summariesOfReady } from '@nexgile/agent-spec/app-store'
+import { INDUSTRIES, INDUSTRY_READY_IDS, READY, searchWords, summariesOfReady } from '@nexgile/agent-spec/app-store'
 import type { StudioStoreEntry, StudioStoreVersion } from '@nexgile/platform-client'
 import { matchStudioRoute } from '../../paths'
-import { findIn, ownShelves, pathOf, readyOnShelf, versionOnShelf, wantedOf, wantedPath } from '../shelf'
+import { findBest, findIn, isWanted, NOTHING_WANTED, ownShelves, pathOf, readyOnShelf, versionOnShelf, wantedOf, wantedPath, type OnShelf, type Wanted } from '../shelf'
 import { refusalOf, storeProblem } from '../store-words'
 
 const ID = '0190a000-0000-7000-8000-000000000001'
@@ -33,7 +33,7 @@ describe('the shelves', () => {
     const one = entry({ newest: version(1, 'approved'), open: version(2, 'waiting') })
     expect(pathOf('acme', versionOnShelf(one, one.newest!))).toBe(`/o/acme/studio/store/${ID}`)
     expect(pathOf('acme', versionOnShelf(one, one.open!))).toBe(`/o/acme/studio/store/${ID}?version=2`)
-    for (const ready of readyOnShelf(null)) {
+    for (const ready of readyOnShelf(null, true)) {
       const path = pathOf('acme', ready)
       expect(matchStudioRoute(path.slice('/o/acme/studio/'.length))).toEqual({ page: 'ready', readyId: ready.key })
     }
@@ -42,9 +42,9 @@ describe('the shelves', () => {
 
 describe('the search', () => {
   test('finds by title, description, area and system, and with the filters', async () => {
-    const shelf = readyOnShelf(await summariesOfReady())
+    const shelf = readyOnShelf(await summariesOfReady(), false)
     const found = (wanted: object) => findIn(shelf, { search: '', area: null, alone: false, ...wanted }, area).map(({ key }) => key)
-    expect(found({})).toHaveLength(READY.length)
+    expect(found({})).toHaveLength(14)
     expect(found({ search: 'law' })).toEqual(['contract-check', 'data-request'])
     expect(found({ search: 'service DESK' })).toContain('it-tickets')
     expect(found({ area: 'finance' })).toEqual(['fixed-flow', 'side-by-side', 'maker-reviewer', 'expenses'])
@@ -52,14 +52,60 @@ describe('the search', () => {
     expect(found({ search: 'nothing like it' })).toEqual([])
   })
   test('nothing works alone while nobody knows what it needs', () => {
-    expect(findIn(readyOnShelf(null), { search: '', area: null, alone: true }, area)).toEqual([])
+    expect(findIn(readyOnShelf(null, true), { search: '', area: null, alone: true }, area)).toEqual([])
   })
   test('stands in the address and comes back from it; what is none is left out', () => {
-    const wanted = { search: 'größe & more', area: 'it', alone: true } as const
+    const wanted: Wanted = { search: 'größe & more', area: 'it', industry: 'public-office', alone: true, whose: 'own' }
     const path = wantedPath('acme', wanted)
     expect(wantedOf(path.slice(path.indexOf('?')))).toEqual(wanted)
-    expect(wantedPath('acme', { search: '  ', area: null, alone: false })).toBe('/o/acme/studio/store')
-    expect(wantedOf(`?area=cooking&needs=money&search=${'x'.repeat(999)}`)).toEqual({ search: 'x'.repeat(200), area: null, alone: false })
+    expect(wantedPath('acme', { ...NOTHING_WANTED, search: '  ' })).toBe('/o/acme/studio/store')
+    expect(wantedOf(`?area=cooking&needs=money&industry=toString&from=somebody&search=${'x'.repeat(999)}`)).toEqual({ ...NOTHING_WANTED, search: 'x'.repeat(200) })
+  })
+  test('each filter counts as one, and spaces do not', () => {
+    expect(isWanted({ ...NOTHING_WANTED, search: '  ' })).toBe(false)
+    for (const one of [{ search: 'a' }, { area: 'it' }, { industry: 'bank' }, { alone: true }, { whose: 'nexgile' }] as const) expect(isWanted({ ...NOTHING_WANTED, ...one })).toBe(true)
+  })
+})
+
+describe('every project in one list', () => {
+  const ours = versionOnShelf(entry({ newest: version(1, 'approved') }), version(1, 'approved', { title: 'Claims of our drivers', description: 'Reads what a driver says after an accident.' }))
+  const find = async (wanted: Partial<Wanted>, more: OnShelf[] = [ours]) => {
+    const [summaries, words] = await Promise.all([summariesOfReady(), searchWords()])
+    const { list, isNear } = findBest([...more, ...readyOnShelf(summaries, true)], { ...NOTHING_WANTED, ...wanted }, ({ key }) => (words as Record<string, string>)[key] ?? '')
+    return { keys: list.map(({ key }) => key), isNear }
+  }
+  test('without a word everything is there, the projects of the organisation first', async () => {
+    const { keys } = await find({})
+    expect(keys).toEqual([ID, ...READY.map(({ id }) => id)])
+  })
+  test('without the switch nothing for one industry is there', () => {
+    const without = readyOnShelf(null, false).map(({ key }) => key)
+    expect(without).toHaveLength(READY.length - INDUSTRY_READY_IDS.length)
+    for (const id of INDUSTRY_READY_IDS) expect(without).not.toContain(id)
+  })
+  test('each industry has its four, and none of another', async () => {
+    const seen = new Set<string>()
+    for (const industry of INDUSTRIES) {
+      const { keys } = await find({ industry })
+      expect(keys).toHaveLength(4)
+      for (const key of keys) seen.add(key)
+    }
+    expect(seen.size).toBe(24)
+  })
+  test('the filters go together with the words', async () => {
+    expect((await find({ search: 'claims', industry: 'insurance' })).keys).toContain('incoming-claims')
+    expect((await find({ search: 'claims', industry: 'insurance' })).keys).not.toContain(ID)
+    expect((await find({ search: 'claims', whose: 'own' })).keys).toEqual([ID])
+    expect((await find({ whose: 'nexgile' })).keys).toEqual(READY.map(({ id }) => id))
+    expect((await find({ whose: 'own' }, [])).keys).toEqual([])
+    const alone = (await find({ alone: true, whose: 'nexgile' })).keys
+    const summaries = await summariesOfReady()
+    expect(alone).toEqual(READY.filter(({ id }) => summaries[id].needs.connections.length === 0).map(({ id }) => id))
+  })
+  test('a system is found by its name', async () => {
+    const summaries = await summariesOfReady()
+    const { keys } = await find({ search: 'service desk' })
+    expect(keys.some((key) => (summaries as Record<string, { needs: { connections: Array<{ title: string }> } }>)[key]?.needs.connections.some(({ title }) => /service desk/i.test(title)))).toBe(true)
   })
 })
 

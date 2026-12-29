@@ -1,0 +1,16 @@
+id: how-bad-8512ea2d0d
+title: "how-bad: could_hurt false, line_stands false, bad 52, looked_at 52"
+description: The row "many" decides.
+rule: how-bad
+made_from:
+  entry: rule:how-bad
+  digest: sha256:b71294e6d4356a6469e065942e20cdc9294855b8a85e4fc267e400e6fa139359
+  test: sha256:e816f1d90d0153115aac9bdaec62e4767fd2ab4171a23b19f2fb5d0136da622f
+at: 2026-01-15T12:00:00Z
+input: { could_hurt: false, line_stands: false, bad: 52, looked_at: 52 }
+expect:
+  state: done
+  output:
+    - ${output.level} == 'serious'
+    - ${output.until} == 'within 24 hours'
+    - ${output.why} == 'More than 5 of 100 parts are bad.'

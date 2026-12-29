@@ -1,0 +1,13 @@
+id: who-agrees-c59abfa2bb
+title: "who-agrees: count 0, sum 1000.00, late something else"
+description: "The row \"nothing\" decides. count: exactly 0."
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:38da65ceb9644850c3fb91a5b5e73556714ffc6845010d97767e9f60cd1a9b23
+  test: sha256:a5be91932a150ac5458ea0c08dc2e725a1995b051a9bb2b6f1313c5a004e4c4a
+at: 2026-01-15T12:00:00Z
+input: { count: 0, sum: "1000.00", late: something else }
+expect:
+  state: done
+  output: ["${output.way} == 'nothing'", "${output.why} == 'Everything lasts long enough.'"]

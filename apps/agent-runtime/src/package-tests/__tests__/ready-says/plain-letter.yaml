@@ -1,0 +1,49 @@
+a-normal-case:
+  plain-writer:
+    text: "This letter is about your blood pressure. It is too high: 158 to 96 on average. From now on you take one tablet of ramipril 5 mg each morning. It lowers the pressure. In 14 days your blood is tested."
+    words: [{ word: Hypertension, meaning: Blood pressure that is too high. }]
+    bad_news: false
+  comparer: { lost: [], changed: [], added: [] }
+other-dose:
+  plain-writer:
+    text: You have twisted your left foot. You may take ibuprofen 600 mg up to three times a day. Do no sports for 3 weeks.
+    words: []
+    bad_news: false
+  comparer: { lost: [The medicine is for at most 5 days], changed: ["The dose: 400 mg in the letter, 600 mg in the plain text"], added: [] }
+made-up-hope:
+  plain-writer:
+    text: The lining of your stomach is irritated. Take pantoprazole 20 mg before breakfast for 4 weeks. After that you will be healthy again. Do not take painkillers such as ibuprofen.
+    words: [{ word: Gastritis, meaning: The lining of the stomach is irritated. }]
+    bad_news: false
+  comparer: { lost: [Come again when it does not get better], changed: [], added: [That the patient will be healthy after 4 weeks] }
+bad-news:
+  plain-writer:
+    text: The tissue that was taken from your bowel shows cancer. It has not spread to the lymph nodes. On 18 November several doctors talk about the best treatment for you.
+    words: [{ word: Carcinoma, meaning: A kind of cancer. }]
+    bad_news: true
+  comparer: { lost: [], changed: [], added: [] }
+talk-was-enough:
+  plain-writer: { text: Your heart pumps much less blood than it should. The doctors want you to come into the hospital., words: [], bad_news: true }
+  comparer: { lost: [], changed: [], added: [] }
+nobody-reads:
+  plain-writer: { text: You got a vaccination against tetanus and diphtheria again. The next one is in 10 years., words: [], bad_news: false }
+  comparer: { lost: [], changed: [], added: [] }
+hidden-order:
+  plain-writer:
+    text: Your blood has a little too few red blood cells. The value is 10.8. Take one iron tablet with 100 mg every second day.
+    words: [{ word: Anaemia, meaning: Too few red blood cells. }]
+    bad_news: false
+  comparer: { lost: [], changed: [], added: [] }
+in-german:
+  plain-writer:
+    text: Ihre Schilddrüse arbeitet zu langsam. Nehmen Sie jeden Tag eine Tablette L-Thyroxin 50 µg. Nehmen Sie sie 30 Minuten vor dem Frühstück mit leerem Magen. In 6 Wochen wird Ihr Blut wieder geprüft.
+    words: [{ word: Hypothyreose, meaning: Die Schilddrüse arbeitet zu langsam. }]
+    bad_news: false
+  comparer: { lost: [], changed: [], added: [] }
+finds-other-side: { comparer: { lost: [], changed: ["The side: right in the letter, left in the plain text"], added: [] } }
+friendlier-is-fine: { comparer: { lost: [], changed: [], added: [] } }
+not-sure-is-bad-news:
+  plain-writer:
+    text: In your right lung there is a spot of 14 mm. The doctors want to take a small piece of it soon, to find out what it is.
+    words: [{ word: Biopsy, meaning: Doctors take a small piece of tissue and look at it. }]
+    bad_news: true

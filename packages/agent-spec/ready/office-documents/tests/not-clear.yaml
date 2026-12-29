@@ -1,0 +1,14 @@
+id: not-clear
+title: Nobody understands which paper is meant
+workflow: documents
+input:
+  requestId: d-5
+  arrived: 2026-11-12
+  request: I want the paper from last time.
+  list:
+    - { number: E-1, title: Minutes of the council in May, about: Council, pages: 6 }
+    - { number: E-2, title: Minutes of the council in June, about: Council, pages: 7 }
+  texts: [{ number: E-1, text: Minutes. }, { number: E-2, text: Minutes. }]
+answers:
+  - { step: ask-archive, by: "role:records-team", value: { decision: "yes" }, after: 1d }
+expect: { result: letter, output: ["len(${output.documents}) == 0"] }

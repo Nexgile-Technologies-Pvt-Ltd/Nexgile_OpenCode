@@ -1,0 +1,19 @@
+id: one-document-51392ad548
+title: "one-document: list [{\"number\":\"something else\",\"title\":\"so…, texts [{\"number\":\"something else\",\"text\":\"som…, number something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: one-document
+made_from:
+  entry: rule:one-document
+  digest: sha256:881e4da1218f0baaf8f860218c8cf126441301bc70d4202204ef4d62d6e0d554
+  test: sha256:c4fc0e726d51172155fcdc3498420e342e52ec0974a19f18fc35ba0a2ae8d339
+at: 2025-12-31T12:00:00Z
+input:
+  list:
+    - number: something else
+      title: something else
+      about: something else
+      pages: 1
+  texts:
+    - { number: something else, text: something else }
+  number: something else
+expect: { state: failed }

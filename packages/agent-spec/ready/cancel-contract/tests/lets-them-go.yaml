@@ -1,0 +1,12 @@
+id: lets-them-go
+title: The second agent alone does not try to keep the customer
+agent: confirmation-writer
+input:
+  contract: H-1
+  english_day: "31 March 2027"
+  german_day: "31. März 2027"
+  why: This is the usual day.
+  language: en
+expect:
+  output: ["contains(${output.letter}, '31 March 2027')"]
+  judge: [Does the letter say goodbye without an offer and without a question why they leave?]

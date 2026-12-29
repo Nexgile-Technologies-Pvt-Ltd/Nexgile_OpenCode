@@ -1,0 +1,13 @@
+id: place-is-there-a44ca159d2
+title: "place-is-there: page something else, where something else, on the first day"
+description: This is the first day on which the rule holds.
+rule: place-is-there
+made_from:
+  entry: rule:place-is-there
+  digest: sha256:46b3851344b70be6a3ce47a24ce1e2854b9fe93f4530d161f228fed5d26cc5f6
+  test: sha256:f7f7b3bcaa696ca7cfdb2936316dd01582e601055bafb5648e47220b8e6eaafa
+at: 2026-01-01T12:00:00Z
+input: { page: something else, where: something else }
+expect:
+  state: done
+  output: ["${output.there} == true"]

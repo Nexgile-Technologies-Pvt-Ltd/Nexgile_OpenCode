@@ -1,0 +1,16 @@
+id: car-sold
+title: The car was sold, and the paper is there
+workflow: cancel
+input:
+  letterId: k-804
+  arrived: 2026-11-10
+  contract: C-120
+  ends: 2027-06-30
+  notice_months: 1
+  shown: true
+  letter: I sold my car last week. The contract with the buyer is attached. Please end C-120.
+expect:
+  result: confirmed
+  output:
+    - not is_missing(${output.last_day}) and ${output.last_day} == 2026-12-10
+    - not is_missing(${output.why}) and starts_with(${output.why}, 'You sold')

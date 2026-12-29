@@ -1,0 +1,20 @@
+id: parts-of-fef556cc69
+title: "parts-of: stock [{\"part\":\"something else\",\"supplier\":\"s…, supplier something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: parts-of
+made_from:
+  entry: rule:parts-of
+  digest: sha256:bb2d1da6d39d3823ff4943afe09e8525d8a2b05e73eda167b87f63692d672426
+  test: sha256:0cc11f7d7b260c931e5056f20933b92a00a0c4f9aef91d0d76e1bf6899eb85a3
+at: 2025-12-31T12:00:00Z
+input:
+  stock:
+    - part: something else
+      supplier: something else
+      left: 1
+      per_day: 1
+      smallest: 1
+      price: "100.00"
+      days: 1
+  supplier: something else
+expect: { state: failed }

@@ -1,0 +1,11 @@
+id: hours-5bb9b0cb67
+title: "hours: part_of_day missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"hours\", at \"part_of_day\". The field \"part_of_day\" is missing. part_of_day: missing."
+rule: hours
+made_from:
+  entry: rule:hours
+  digest: sha256:fdfee13a29e7e9d1bbbcccb6dd9ce3187ca20b750c3d6f863927386af9998f1b
+  test: sha256:f2b5d8819fd230bba8bd7d373edef0291846943e61afca5c455ed46a7d0be0f9
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

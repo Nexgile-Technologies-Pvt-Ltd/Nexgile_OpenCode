@@ -1,0 +1,14 @@
+id: two-months-of-income
+title: Proof of the income of two months is not enough
+workflow: application
+input:
+  applicationId: a-103
+  kind: housing
+  today: 2026-11-16
+  papers:
+    - { name: Form, text: Support for housing. Signed by hand. }
+    - { name: Contract, text: "Contract for a flat with two rooms, pages 1 to 6 of 6." }
+    - { name: Pay, text: "Pay for September 2026: 1,420 euros. Pay for October 2026: 1,420 euros." }
+answers:
+  - { step: ask-official, by: "role:official", value: { decision: "yes" }, after: 1d }
+expect: { result: letter, output: ["contains(${output.missing}, 'income')", "not ${output.complete}"] }

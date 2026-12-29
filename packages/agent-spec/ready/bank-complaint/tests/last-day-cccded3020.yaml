@@ -1,0 +1,15 @@
+id: last-day-cccded3020
+title: "last-day: arrived 2026-01-15, days 10"
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:4a13e1493060bfbf95248fa463bda7fb5d95f9d372a9c5e1237a4216eed391e6
+  test: sha256:5eccacd293ae1730c62578e7a14dff2b779fc313f18d35ebbb76582732ca0df3
+at: 2026-01-15T12:00:00Z
+input: { arrived: 2026-01-15, days: 10 }
+expect:
+  state: done
+  output:
+    - ${output.last_day} == 2026-01-29
+    - ${output.english} == '29 January 2026'
+    - ${output.german} == '29. Januar 2026'

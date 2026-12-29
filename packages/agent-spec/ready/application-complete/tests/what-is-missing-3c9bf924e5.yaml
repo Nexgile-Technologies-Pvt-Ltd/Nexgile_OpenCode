@@ -1,0 +1,19 @@
+id: what-is-missing-3c9bf924e5
+title: "what-is-missing: signed true, has [\"something else\"], income_months 11, first something else, second something else, months 11, on the first day"
+description: This is the first day on which the rule holds.
+rule: what-is-missing
+made_from:
+  entry: rule:what-is-missing
+  digest: sha256:61bd012a294669d6ae58614eb4713717c4e0056212d063dd127e6b765127d613
+  test: sha256:19bc583c3fe30041b52b81cae2b1034c313ccca91c01c8cd8bc7bc313567ad2b
+at: 2026-01-01T12:00:00Z
+input:
+  signed: true
+  has: [something else]
+  income_months: 11
+  first: something else
+  second: something else
+  months: 11
+expect:
+  state: done
+  output: ["${output.first} == false", "${output.second} == false", "${output.complete} == true"]

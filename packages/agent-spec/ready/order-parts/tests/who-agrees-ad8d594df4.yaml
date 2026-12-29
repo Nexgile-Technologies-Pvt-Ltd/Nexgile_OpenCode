@@ -1,0 +1,11 @@
+id: who-agrees-ad8d594df4
+title: "who-agrees: count 10, sum 1000.00, late something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:38da65ceb9644850c3fb91a5b5e73556714ffc6845010d97767e9f60cd1a9b23
+  test: sha256:b5d228ae0aa40c303aaf3cdc4e1d4fe399ff875f55799a967361f87b78cb0ca0
+at: 2025-12-31T12:00:00Z
+input: { count: 10, sum: "1000.00", late: something else }
+expect: { state: failed }

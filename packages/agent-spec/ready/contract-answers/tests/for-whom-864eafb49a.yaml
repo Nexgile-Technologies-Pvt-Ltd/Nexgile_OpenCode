@@ -1,0 +1,13 @@
+id: for-whom-864eafb49a
+title: "for-whom: about contract"
+description: The row "contract" decides.
+rule: for-whom
+made_from:
+  entry: rule:for-whom
+  digest: sha256:e043205ca48fac43e3000d25392269081a2894845415f9ed7614b53d4f8c3c31
+  test: sha256:110bc59dc3e9c0efbbf1b141c06974e32d81fddb292ad6f1042791687cef3b6c
+at: 2026-01-15T12:00:00Z
+input: { about: contract }
+expect:
+  state: done
+  output: ["${output.hint} == 'Please answer the question.'"]

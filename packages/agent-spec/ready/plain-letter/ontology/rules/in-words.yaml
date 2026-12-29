@@ -1,0 +1,24 @@
+id: in-words
+title: The findings in words
+input:
+  type: object
+  properties:
+    lost: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+    changed: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+    added: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+  required: [lost, changed, added]
+output:
+  type: object
+  properties:
+    lost: { type: string }
+    changed: { type: string }
+    added: { type: string }
+  required: [lost, changed, added]
+expressions:
+  lost: "join(${input.lost}, \"; \")"
+  changed: "join(${input.changed}, \"; \")"
+  added: "join(${input.added}, \"; \")"
+state: approved
+source: { kind: document, ref: documents/how-we-explain-letters.md, place: Nothing more and nothing less }
+owner: role:medical-lead
+valid: { from: 2026-01-01, until: null }

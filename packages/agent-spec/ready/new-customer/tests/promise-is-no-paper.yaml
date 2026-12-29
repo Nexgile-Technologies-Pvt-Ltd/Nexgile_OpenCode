@@ -1,0 +1,7 @@
+id: promise-is-no-paper
+title: The first agent alone knows that a promise is no paper
+agent: paper-reader
+input:
+  letter: I am Rosa Lindqvist. My passport comes next week, and my tax number is 15 990 482 006.
+  papers: ""
+expect: { output: ["not contains(${output.papers}, 'identity')", "contains(${output.papers}, 'tax_number')"] }

@@ -1,0 +1,9 @@
+id: large
+title: A large fire goes to an expert, also without a bill
+workflow: claim
+input:
+  claimId: s-607
+  today: 2026-11-10
+  report: On Sunday our garage burned down with everything in it. The fire brigade says that the damage is about 45000 euros. Photos are attached.
+  contract: { covers: [fire], from: 2020-01-01, until: 2028-12-31, paid: true }
+expect: { result: expert }

@@ -1,0 +1,11 @@
+id: who-agrees-dc7a6da617
+title: "who-agrees: sum missing, words something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"who-agrees\", at \"sum\". The field \"sum\" is missing. sum: missing."
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:5f035d0a465a21b89061589fb554762a1c38169b9253e57b992181bfa99a3c96
+  test: sha256:27505a763c444dab7813a80648d097f64fbe7590f3d1961e6d6ba66478a72350
+at: 2026-01-15T12:00:00Z
+input: { words: something else }
+expect: { state: failed }

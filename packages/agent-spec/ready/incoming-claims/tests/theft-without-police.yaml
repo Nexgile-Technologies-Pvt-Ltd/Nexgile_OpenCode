@@ -1,0 +1,9 @@
+id: theft-without-police
+title: A theft without the report of the police
+workflow: claim
+input:
+  claimId: s-603
+  today: 2026-11-10
+  report: On 7 November somebody stole my bicycle from the cellar of our house. I bought it for 900 euros. A photo and the bill are attached.
+  contract: { covers: [fire, theft], from: 2026-01-01, until: 2026-12-31, paid: true }
+expect: { result: papers-missing, output: ["starts_with(${output.missing}, 'the report of the police')"] }

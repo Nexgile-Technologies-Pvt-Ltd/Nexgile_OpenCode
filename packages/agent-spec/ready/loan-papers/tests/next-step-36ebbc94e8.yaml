@@ -1,0 +1,11 @@
+id: next-step-36ebbc94e8
+title: "next-step: amount 25000.00, left 50.00, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: next-step
+made_from:
+  entry: rule:next-step
+  digest: sha256:779ef7eaf7711928a7ebba2ca3a18aa92a14c48074f152bf63c1a692b1ebec53
+  test: sha256:896978ea4bc0b413d87cff29ede9d688bcfd219e83820ebc14d6f11061572a7d
+at: 2025-12-31T12:00:00Z
+input: { amount: "25000.00", left: "50.00" }
+expect: { state: failed }

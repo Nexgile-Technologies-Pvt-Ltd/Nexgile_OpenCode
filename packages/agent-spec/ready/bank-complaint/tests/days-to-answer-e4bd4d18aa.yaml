@@ -1,0 +1,11 @@
+id: days-to-answer-e4bd4d18aa
+title: "days-to-answer: topic payment, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: days-to-answer
+made_from:
+  entry: rule:days-to-answer
+  digest: sha256:372dcedcc2022b1407c98102eb048f77e0c293765c6b7f10532ef898d2170409
+  test: sha256:58d4c593b10b2dd1e6c25cd456720cf51b797429cae5150b702e4ed3f960a75a
+at: 2025-12-31T12:00:00Z
+input: { topic: payment }
+expect: { state: failed }

@@ -1,0 +1,17 @@
+id: one-document-718f0c2c1d
+title: "one-document: list [{\"number\":\"something else\",\"title\":\"so…, texts missing, number something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"one-document\", at \"texts\". The field \"texts\" is missing. texts: missing."
+rule: one-document
+made_from:
+  entry: rule:one-document
+  digest: sha256:881e4da1218f0baaf8f860218c8cf126441301bc70d4202204ef4d62d6e0d554
+  test: sha256:d17f6f524e80a60c2a42926c8a1355afea8be285a69710c684915ed56c240dcb
+at: 2026-01-15T12:00:00Z
+input:
+  list:
+    - number: something else
+      title: something else
+      about: something else
+      pages: 1
+  number: something else
+expect: { state: failed }

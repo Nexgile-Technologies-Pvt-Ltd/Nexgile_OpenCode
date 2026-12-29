@@ -1,0 +1,37 @@
+id: missing-in-words
+title: What is missing, in words
+input:
+  type: object
+  properties:
+    signed: { type: boolean }
+    first: { type: boolean }
+    first_words: { type: string }
+    second: { type: boolean }
+    second_words: { type: string }
+  required: [signed, first, first_words, second, second_words]
+output:
+  type: object
+  properties:
+    words: { type: string }
+  required: [words]
+table:
+  fits: first
+  rows:
+    - id: all-three
+      when: { signed: false, first: true, second: true }
+      then: { words: "your signature, ${input.first_words} and ${input.second_words}" }
+    - { id: sign-first, when: { signed: false, first: true }, then: { words: "your signature and ${input.first_words}" } }
+    - { id: sign-second, when: { signed: false, second: true }, then: { words: "your signature and ${input.second_words}" } }
+    - { id: sign, when: { signed: false }, then: { words: your signature } }
+    - { id: both, when: { first: true, second: true }, then: { words: "${input.first_words} and ${input.second_words}" } }
+    - { id: only-first, when: { first: true }, then: { words: "${input.first_words}" } }
+    - { id: only-second, when: { second: true }, then: { words: "${input.second_words}" } }
+  otherwise: { words: nothing }
+state: approved
+source:
+  kind: document
+  ref: documents/what-applications-need.md
+  place: When something is missing
+  quote: We write what is missing and give 4 weeks.
+owner: role:office-lead
+valid: { from: 2026-01-01, until: null }

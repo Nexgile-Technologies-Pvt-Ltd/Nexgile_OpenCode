@@ -1,0 +1,13 @@
+id: hours-36786e3727
+title: "hours: part_of_day any"
+description: The row "any" decides.
+rule: hours
+made_from:
+  entry: rule:hours
+  digest: sha256:fdfee13a29e7e9d1bbbcccb6dd9ce3187ca20b750c3d6f863927386af9998f1b
+  test: sha256:f2de6772cf5730697b1a7c5102e7844729c8e1ecdb25ca4161296f4f5b2ed67f
+at: 2026-01-15T12:00:00Z
+input: { part_of_day: any }
+expect:
+  state: done
+  output: ["${output.first_hour} == 0", "${output.last_hour} == 23"]

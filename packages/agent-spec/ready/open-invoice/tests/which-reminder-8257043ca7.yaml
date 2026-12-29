@@ -1,0 +1,22 @@
+id: which-reminder-8257043ca7
+title: "which-reminder: complains false, in_trouble false, promised 2026-01-15, today 2026-01-29, due 2025-11-11, sent 2"
+description: "The row \"third\" decides. promised: exactly 2026-01-15. sent: one step above 1."
+rule: which-reminder
+made_from:
+  entry: rule:which-reminder
+  digest: sha256:b89c71ca58d4c410f142026da5116083424f8a24e50a6770d7d4445491df28cf
+  test: sha256:fa6eb4e4b28ab9f864b9ed01f0c07627c9e83494c889406de04ef7fd12d391e5
+at: 2026-01-15T12:00:00Z
+input:
+  complains: false
+  in_trouble: false
+  promised: 2026-01-15
+  today: 2026-01-29
+  due: 2025-11-11
+  sent: 2
+expect:
+  state: done
+  output:
+    - ${output.way} == 'write'
+    - ${output.tone} == 'last'
+    - ${output.why} == 'It is open for 35 days or more.'

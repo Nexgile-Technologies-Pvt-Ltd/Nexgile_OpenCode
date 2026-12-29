@@ -1,0 +1,15 @@
+id: who-answers-338d942b54
+title: "who-answers: amount 2500.00, authority true, on the first day"
+description: The row "authority" decides. This is the first day on which the rule holds.
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:49cbc944f8d650a8a5720b62eafe3f590fc7e4bee9aea1a1272c00026d1e3559
+  test: sha256:a52ccfca2c08d0dcec3eaabf2c97992122c1a705cb65e13f1787ab86667c6098
+at: 2026-01-01T12:00:00Z
+input: { amount: "2500.00", authority: true }
+expect:
+  state: done
+  output:
+    - ${output.who} == 'head'
+    - ${output.why} == 'The customer speaks of a lawyer, a court or the supervisory authority.'

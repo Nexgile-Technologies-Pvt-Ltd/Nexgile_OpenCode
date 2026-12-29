@@ -1,0 +1,11 @@
+id: nobody-has-a-time
+title: No time is free, and nobody looks for one
+workflow: appointment
+input:
+  messageId: t-907
+  today: 2026-11-09
+  message: I would like to talk about the results of my blood test, in the afternoon if possible.
+  free: [{ day: 2026-11-12, hour: 9, for: talk, words: "Thursday 12 November, 9:30" }]
+answers:
+  - { step: ask-desk, answer: none }
+expect: { result: open }

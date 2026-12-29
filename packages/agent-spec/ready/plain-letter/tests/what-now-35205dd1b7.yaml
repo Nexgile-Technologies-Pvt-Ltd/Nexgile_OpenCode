@@ -1,0 +1,19 @@
+id: what-now-35205dd1b7
+title: "what-now: bad_news false, lost [], changed [], added [\"something else\"]"
+description: "The row \"added\" decides. lost: no item. changed: no item."
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:447380c1bf2adb1765bb1800ea8756e57184704680db0b45a86114b5d1fe2851
+  test: sha256:931c543ef1b140a95f0832acd03dbeedbc5a237ded2535fdb07d3d2b0f091e36
+at: 2026-01-15T12:00:00Z
+input:
+  bad_news: false
+  lost: []
+  changed: []
+  added: [something else]
+expect:
+  state: done
+  output:
+    - ${output.way} == 'look-closely'
+    - ${output.hint} == 'The plain text says more than the letter.'

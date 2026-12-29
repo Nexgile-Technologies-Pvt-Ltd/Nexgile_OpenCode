@@ -1,0 +1,15 @@
+id: what-is-needed-01813254cc
+title: "what-is-needed: kind fire, papers [\"photos\"]"
+description: The row "no-bill" decides.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:e4072b0f3d3ff403fcc3c391b4f33cf225e8b8faae0c590d0fc40d73e95cdbc7
+  test: sha256:287a84dd230cb6c6046ffa38e184b8708356abbf82d59bf4d2dae03606a4083d
+at: 2026-01-15T12:00:00Z
+input:
+  kind: fire
+  papers: [photos]
+expect:
+  state: done
+  output: ["${output.missing} == 'a bill or an offer for the repair'"]

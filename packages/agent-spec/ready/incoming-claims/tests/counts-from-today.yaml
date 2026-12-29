@@ -1,0 +1,7 @@
+id: counts-from-today
+title: The first agent alone knows which day last Friday was
+agent: claim-reader
+input:
+  today: 2026-11-10
+  report: Last Friday hail broke the roof of our greenhouse. Photos follow.
+expect: { output: ["${output.day} == 2026-11-06", "len(${output.papers}) == 0"] }

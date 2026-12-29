@@ -1,0 +1,13 @@
+id: steps-in-words-8165e979f2
+title: "steps-in-words: steps [\" / \"]"
+rule: steps-in-words
+made_from:
+  entry: rule:steps-in-words
+  digest: sha256:f6518a269bcaef9f7daa398045cb235b2f7731047c035de8a6f35ebf2d38cd81
+  test: sha256:a24db20d8f84ed7668850c02467dd1ac5e077dd91e9de4936655ada418895fea
+at: 2026-01-15T12:00:00Z
+input:
+  steps: [" / "]
+expect:
+  state: done
+  output: ["${output.words} == ' / '", "${output.count} == 1"]

@@ -1,0 +1,10 @@
+id: in-german
+title: A complaint in German gets a German letter
+workflow: complaint
+input:
+  complaintId: B-509
+  arrived: 2026-11-02
+  text: Seit drei Wochen warte ich auf meine neue Karte. Am Telefon sagt mir jeder etwas anderes. Bitte schicken Sie sie endlich.
+answers:
+  - { step: ask-team, by: "role:complaints-team", value: { result: right, answer: Ihre Karte ist heute in der Post. }, after: 1d }
+expect: { result: answered, output: ["not is_missing(${output.first_letter}) and contains(${output.first_letter}, '23. November 2026')"] }

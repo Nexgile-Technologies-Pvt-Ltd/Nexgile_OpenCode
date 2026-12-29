@@ -1,0 +1,34 @@
+id: who-looks
+title: Does a person look first?
+input:
+  type: object
+  properties:
+    stars: { type: integer }
+    hurt: { type: boolean }
+    lawyer: { type: boolean }
+    about: { type: string, enum: [goods, delivery, service, price, nothing] }
+    bad: { type: string }
+  required: [stars, hurt, lawyer, about, bad]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [head, person, at-once, no-answer] }
+    why: { type: string }
+  required: [way, why]
+table:
+  fits: first
+  rows:
+    - { id: hurt, when: { hurt: true }, then: { way: head, why: Somebody was hurt or could have been. } }
+    - { id: lawyer, when: { lawyer: true }, then: { way: head, why: The review speaks of a lawyer or of the police. } }
+    - { id: few-stars, when: { stars: { at_most: 3 } }, then: { way: person, why: It has 3 stars or fewer. } }
+    - { id: something-bad, when: { bad: { expr: "${input.bad} != 'none'" } }, then: { way: person, why: Something was not good. } }
+    - { id: says-nothing, when: { about: nothing }, then: { way: no-answer, why: It says nothing that we could answer. } }
+  otherwise: { way: at-once, why: It is a good review. }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-answer-reviews.md
+  place: Who reads the answer first
+  quote: Everything with 3 stars or fewer is read by a person before we answer.
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

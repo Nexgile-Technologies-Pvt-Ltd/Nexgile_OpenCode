@@ -1,0 +1,9 @@
+id: move-it
+title: Somebody wants to move an appointment
+workflow: appointment
+input:
+  messageId: t-906
+  today: 2026-11-09
+  message: I cannot come on Friday at 10. Can we find another day?
+  free: []
+expect: { result: front-desk }

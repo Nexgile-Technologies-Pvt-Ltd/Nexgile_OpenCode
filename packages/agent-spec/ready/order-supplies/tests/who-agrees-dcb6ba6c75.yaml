@@ -1,0 +1,11 @@
+id: who-agrees-dcb6ba6c75
+title: "who-agrees: sum 250.00, words something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:5f035d0a465a21b89061589fb554762a1c38169b9253e57b992181bfa99a3c96
+  test: sha256:7c2a832345d0c457bc93a32fda82091e9ef2f89b832b9c516febae8cf942feae
+at: 2025-12-31T12:00:00Z
+input: { sum: "250.00", words: something else }
+expect: { state: failed }

@@ -1,0 +1,13 @@
+id: letter-is-right-0df2074c09
+title: "letter-is-right: letter something else, invoice something else, amount something else, on the first day"
+description: This is the first day on which the rule holds.
+rule: letter-is-right
+made_from:
+  entry: rule:letter-is-right
+  digest: sha256:6ca9be703711e8d765f10386a6b04166e09b05f531b1b5eabfe291bc57f5967d
+  test: sha256:cf4d0b1c048a2f250c748d9beeee99772b14fcc9d0fc5a75578c016072bc3ed4
+at: 2026-01-01T12:00:00Z
+input: { letter: something else, invoice: something else, amount: something else }
+expect:
+  state: done
+  output: ["${output.right} == true"]

@@ -1,0 +1,23 @@
+id: how-much-back-b667631926
+title: "how-much-back: status paid, currency EUR, refunded -0.01, same true, wants exchange, found wrong-item, days -1"
+description: "The row \"no-money\" decides. refunded: one step below 0.00. days: one step below 0."
+rule: how-much-back
+made_from:
+  entry: rule:how-much-back
+  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  test: sha256:715cb15104b1ac12f7e18e5b66138d12120fdee20b0b28f9fae3095675071f1e
+at: 2026-01-15T12:00:00Z
+input:
+  status: paid
+  currency: EUR
+  refunded: "-0.01"
+  same: true
+  wants: exchange
+  found: wrong-item
+  days: -1
+expect:
+  state: done
+  output:
+    - ${output.way} == 'person'
+    - ${output.part} == 0.00
+    - ${output.why} == 'The customer does not want money.'

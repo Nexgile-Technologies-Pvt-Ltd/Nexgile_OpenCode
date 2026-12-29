@@ -1,0 +1,15 @@
+id: may-we-answer-c5e7c4fdc9
+title: "may-we-answer: about contract, known true, quote xxxxxxxxx, contract something else"
+description: "The row \"no-such-sentence\" decides. quote: 9 characters."
+rule: may-we-answer
+made_from:
+  entry: rule:may-we-answer
+  digest: sha256:ae9d52529ca2330e8f084561f987c41ecac22ff323fd54f08e6e6b4a17564076
+  test: sha256:ca46b7b06e571fc3964d3fa38c98cccc04aa2823f2fb1da9780bec3d424d4e57
+at: 2026-01-15T12:00:00Z
+input: { about: contract, known: true, quote: xxxxxxxxx, contract: something else }
+expect:
+  state: done
+  output:
+    - ${output.may} == false
+    - ${output.why} == 'The sentence that was quoted does not stand in the contract.'

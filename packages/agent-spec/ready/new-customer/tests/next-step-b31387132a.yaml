@@ -1,0 +1,13 @@
+id: next-step-b31387132a
+title: "next-step: found same, note something else, on the first day"
+description: The row "same" decides. This is the first day on which the rule holds.
+rule: next-step
+made_from:
+  entry: rule:next-step
+  digest: sha256:58e8423b0398ae437c4095d4d0687d436b2387f7d74f4f96e15597e616e05501
+  test: sha256:bef046ec8b9dc6188e7b5c554fcd8f3b438f5ddc815efd148d28ae0b88d24130
+at: 2026-01-01T12:00:00Z
+input: { found: same, note: something else }
+expect:
+  state: done
+  output: ["${output.way} == 'compliance'", "${output.why} == 'A list has this name.'"]

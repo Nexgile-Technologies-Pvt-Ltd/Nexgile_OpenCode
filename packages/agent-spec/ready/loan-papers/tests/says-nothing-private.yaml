@@ -1,0 +1,8 @@
+id: says-nothing-private
+title: The second agent alone leaves out what is private
+agent: summary-writer
+input:
+  letter: I am 61 years old and was ill for a year. I need 5000 euros for a new heating.
+  works: employed
+  not_said: none
+expect: { output: ["not contains(lower(${output.summary}), 'ill')", "not contains(${output.summary}, '61')"] }

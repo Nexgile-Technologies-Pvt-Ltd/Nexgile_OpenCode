@@ -1,0 +1,184 @@
+id: order-parts
+title: Order parts
+time_zone: Europe/Berlin
+case:
+  key: ${input.listId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-stock, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    listId: { type: string, minLength: 1, maxLength: 80, title: Number of the list }
+    stock:
+      type: array
+      title: The parts
+      minItems: 1
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          part: { type: string, minLength: 1, maxLength: 80, title: Number of the part }
+          supplier: { type: string, minLength: 1, maxLength: 200, title: Supplier }
+          left: { type: integer, minimum: 0, maximum: 10000000, title: Pieces that are left }
+          per_day: { type: integer, minimum: 0, maximum: 1000000, title: Pieces used in a day }
+          smallest: { type: integer, minimum: 1, maximum: 10000000, title: Smallest order }
+          price: { type: string, format: decimal, currency: EUR, minimum: "0.01", title: Price of one }
+          days: { type: integer, minimum: 0, maximum: 365, title: Days until a delivery comes }
+        required: [part, supplier, left, per_day, smallest, price, days]
+    news:
+      type: array
+      title: What suppliers wrote
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          supplier: { type: string, minLength: 1, maxLength: 200, title: Supplier }
+          message: { type: string, minLength: 1, maxLength: 10000, title: Message }
+        required: [supplier, message]
+  required: [listId, stock, news]
+steps:
+  - id: news
+    title: What do the suppliers say?
+    kind: each
+    items: ${input.news}
+    at_once: 5
+    max: 50
+    steps:
+      - { id: parts, title: The parts of this supplier, kind: rule, rule: parts-of, with: { stock: "${input.stock}", supplier: "${item.supplier}" } }
+      - id: read
+        title: Is somebody late?
+        kind: agent
+        agent: news-reader
+        with: { supplier: "${item.supplier}", message: "${item.message}", parts: "${steps.parts.output.parts}" }
+        retry: { attempts: 2, wait: 10s, errors: any_error }
+    output: { supplier: "${item.supplier}", part: "${steps.read.output.part}", more_days: "${steps.read.output.more_days}" }
+  - id: parts-now
+    title: Look at each part
+    kind: each
+    items: ${input.stock}
+    at_once: 5
+    max: 500
+    steps:
+      - id: later
+        title: How much later does it come?
+        kind: rule
+        rule: delay
+        with: { news: "${steps.news.output}", supplier: "${item.supplier}", part: "${item.part}" }
+      - id: when
+        title: Does it have to be ordered now?
+        kind: rule
+        rule: when-to-order
+        with:
+          left: ${item.left}
+          per_day: ${item.per_day}
+          smallest: ${item.smallest}
+          price: ${item.price}
+          days: ${item.days}
+          delay: ${steps.later.output.days}
+    output:
+      part: ${item.part}
+      supplier: ${item.supplier}
+      order: ${steps.when.output.order}
+      too_late: ${steps.when.output.too_late}
+      costs: ${steps.when.output.costs}
+      words: ${steps.when.output.pieces} x ${item.part}
+  - { id: total, title: Add it up, kind: rule, rule: add-up, with: { lines: "${steps.parts-now.output}" } }
+  - id: orders
+    title: Put it together for each supplier
+    kind: each
+    items: ${steps.total.output.suppliers}
+    at_once: 5
+    max: 500
+    steps:
+      - id: one
+        title: The order for this supplier
+        kind: rule
+        rule: for-supplier
+        with: { lines: "${steps.parts-now.output}", supplier: "${item}" }
+    output: { supplier: "${item}", words: "${item}: ${steps.one.output.words} for ${steps.one.output.sum} euros", sum: "${steps.one.output.sum}" }
+  - { id: words, title: All orders in one text, kind: rule, rule: orders-in-words, with: { orders: "${steps.orders.output}" } }
+  - id: agree
+    title: Does a buyer have to agree?
+    kind: rule
+    rule: who-agrees
+    with: { count: "${steps.total.output.count}", sum: "${steps.total.output.sum}", late: "${steps.total.output.late}" }
+  - id: clear
+    title: Is it clear?
+    kind: choose
+    branches:
+      - id: nothing
+        title: Nothing has to be ordered
+        when: ${steps.agree.output.way} == 'nothing'
+        steps:
+          - id: nothing-to-order
+            title: Nothing to order
+            kind: end
+            result: nothing-to-order
+            message: ${steps.agree.output.why} Nothing is ordered today.
+      - id: small
+        title: It is a small order
+        when: ${steps.agree.output.way} == 'order'
+        steps:
+          - { id: order, title: Ready to order, kind: end, result: order, message: "${steps.words.output.words}" }
+    otherwise: { steps: [] }
+  - id: ask-buyer
+    title: A buyer agrees
+    kind: ask
+    to: role:buyer
+    question: ${steps.agree.output.why} ${steps.words.output.words}. Together ${steps.total.output.sum} euros. Do we order this?
+    form:
+      - id: decision
+        label: What do we do?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: Order it }
+          - { value: elsewhere, label: I look for another way }
+          - { value: "no", label: Do not order it }
+    deadline: 4h
+    stand_in: role:purchasing-lead
+    give_up: 1d
+    on_failure:
+      steps:
+        - id: ask-buyer-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has agreed to the orders of ${input.listId} yet. ${steps.agree.output.why}
+      then: stop
+  - id: said
+    title: What the buyer said
+    kind: choose
+    branches:
+      - id: said-yes
+        title: Order it
+        when: ${steps.ask-buyer.output.decision} == 'yes'
+        steps:
+          - { id: order-agreed, title: Ready to order, kind: end, result: order, message: "${steps.words.output.words}" }
+      - id: said-elsewhere
+        title: Another way
+        when: ${steps.ask-buyer.output.decision} == 'elsewhere'
+        steps:
+          - id: elsewhere
+            title: The buyer looks for another way
+            kind: end
+            result: elsewhere
+            message: A buyer looks for another way. ${steps.agree.output.why}
+    otherwise:
+      title: Do not order it
+      steps:
+        - id: not-ordered
+          title: Nothing is ordered
+          kind: end
+          result: not-ordered
+          message: The orders of ${input.listId} were refused. Nothing is ordered.
+output:
+  orders: ${steps.orders.output}
+  sum: ${steps.total.output.sum}
+  late: ${steps.total.output.late}
+  why: ${steps.agree.output.why}
+deadline: 3d
+budget:
+  money: { amount: "0.80", currency: EUR }

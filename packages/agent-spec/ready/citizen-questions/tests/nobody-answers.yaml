@@ -1,0 +1,9 @@
+id: nobody-answers
+title: No official answers in time
+workflow: question
+input:
+  questionId: q-7
+  question: I got a letter from you with a fine. I was in hospital and missed the day. What now?
+answers:
+  - { step: ask-official, answer: none }
+expect: { result: open }

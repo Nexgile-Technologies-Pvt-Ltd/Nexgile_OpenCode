@@ -1,0 +1,11 @@
+id: missing-cover
+title: A cover in the ground is missing, and somebody goes there now
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-3
+  day: 2026-11-10
+  message: The cover of the drain in the Eschenweg 3 is gone! Children play there.
+answers:
+  - { step: ask-workshop, by: "role:workshop-team", value: { done: closed }, after: 15m }
+expect: { result: safe, actions: [{ action: open-order, times: 1, with: { urgency: "1" } }] }

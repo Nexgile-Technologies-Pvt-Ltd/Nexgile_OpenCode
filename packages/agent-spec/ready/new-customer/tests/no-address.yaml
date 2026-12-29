@@ -1,0 +1,10 @@
+id: no-address
+title: The paper with the address is missing
+workflow: new-account
+input:
+  caseId: a-202
+  kind: person
+  today: 2026-11-03
+  letter: Please open an account for me. I will send the paper with my address when I find it.
+  papers: "IDENTITY CARD Name: Tomas Okello. Born: 01.12.1988. Valid until: 30.06.2029. Tax number 77 120 334 902."
+expect: { result: papers-missing, output: ["${output.missing} == 'a paper that shows your address, such as a bill for water or electricity'"] }

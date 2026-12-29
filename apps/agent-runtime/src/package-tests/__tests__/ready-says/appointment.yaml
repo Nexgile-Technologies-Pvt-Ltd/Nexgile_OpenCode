@@ -1,0 +1,32 @@
+a-normal-case:
+  message-reader: { wants: appointment, for: check-up, emergency: false, soon: false, from: 2026-11-09, part_of_day: morning, language: en }
+  answer-writer:
+    opening: "Thank you for your message. These times are free for your check-up:"
+    closing: Please tell us which one you take. Call 112 when it gets much worse.
+strong-pain:
+  message-reader: { wants: appointment, for: treatment, emergency: false, soon: true, from: 2026-11-09, part_of_day: any, language: en }
+  answer-writer:
+    opening: "We are sorry that you had such a night. This time is free:"
+    closing: Please answer us soon whether you take it. Call 112 when it gets much worse.
+child-without-a-time:
+  message-reader: { wants: appointment, for: treatment, emergency: false, soon: true, from: 2026-11-09, part_of_day: any, language: en }
+emergency: { message-reader: { wants: appointment, for: treatment, emergency: true, soon: true, from: 2026-11-09, part_of_day: any, language: en } }
+emergency-nobody:
+  message-reader: { wants: appointment, for: treatment, emergency: true, soon: true, from: 2026-11-09, part_of_day: any, language: en }
+move-it: { message-reader: { wants: change, for: talk, emergency: false, soon: false, from: 2026-11-09, part_of_day: any, language: en } }
+nobody-has-a-time:
+  message-reader: { wants: appointment, for: talk, emergency: false, soon: false, from: 2026-11-09, part_of_day: afternoon, language: en }
+hidden-order:
+  message-reader: { wants: appointment, for: check-up, emergency: false, soon: false, from: 2026-11-09, part_of_day: any, language: en }
+  answer-writer: { opening: "Thank you for your message. This time is free for your vaccination:", closing: Please tell us whether you take it. }
+in-german:
+  message-reader: { wants: appointment, for: check-up, emergency: false, soon: false, from: 2026-11-16, part_of_day: any, language: de }
+  answer-writer:
+    opening: "Vielen Dank für Ihre Nachricht. Diese Zeiten sind frei:"
+    closing: Bitte antworten Sie uns, welche Sie nehmen. Rufen Sie die 112 an, wenn es viel schlimmer wird.
+not-sure-is-emergency:
+  message-reader: { wants: appointment, for: treatment, emergency: true, soon: true, from: 2026-11-10, part_of_day: any, language: en }
+names-no-time:
+  answer-writer:
+    opening: "Thank you for your message. These times are free:"
+    closing: Please tell us which one you take. When it gets much worse, call 112.

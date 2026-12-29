@@ -1,0 +1,13 @@
+id: in-german
+title: Somebody writes in German and gets a German letter
+workflow: application
+input:
+  applicationId: a-109
+  kind: parking
+  today: 2026-11-10
+  papers:
+    - { name: Antrag, text: "Antrag auf einen Parkausweis, eigenhändig unterschrieben." }
+    - { name: Fahrzeugschein, text: Fahrzeugschein für XX-EF 77. }
+answers:
+  - { step: ask-official, by: "role:official", value: { decision: "yes" }, after: 5h }
+expect: { result: letter, output: ["${output.missing} == 'a paper that shows where you live'"] }

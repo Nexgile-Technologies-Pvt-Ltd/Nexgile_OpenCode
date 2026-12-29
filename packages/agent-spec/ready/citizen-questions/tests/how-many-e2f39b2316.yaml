@@ -1,0 +1,13 @@
+id: how-many-e2f39b2316
+title: "how-many: places [\"; \"]"
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:4e7ce30b8f3ba94c9e653405b0dbce87c3d49fbd1f0e5ed9b96aa2f2a705bc30
+  test: sha256:c52c4bb72a72ec2b9639a38fa1b5828adb31ed2613953eca01d2732af4bb8174
+at: 2026-01-15T12:00:00Z
+input:
+  places: ["; "]
+expect:
+  state: done
+  output: ["${output.count} == 1", "${output.words} == '; '"]

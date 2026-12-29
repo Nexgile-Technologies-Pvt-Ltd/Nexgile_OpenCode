@@ -1,0 +1,8 @@
+id: lock-first
+title: The agent alone begins with switching off when a cover has to be opened
+agent: reason-finder
+input:
+  machine: P-20
+  log: "12:00:00 E60 / 12:00:00 stop"
+  seen: The sensor is clean and the sheet is right. I think it is the cable behind the cover.
+expect: { output: ["${output.danger}"], judge: [Is the first step to switch the machine off?] }

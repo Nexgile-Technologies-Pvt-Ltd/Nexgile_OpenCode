@@ -1,0 +1,29 @@
+id: one-order
+title: What the order is about
+description: Two messages with the same words here get one order.
+input:
+  type: object
+  properties:
+    what: { type: string, enum: [road, lamp, traffic-light, tree, cover, rubbish, furniture, other] }
+    place: { type: string }
+    month: { type: string }
+    message: { type: string }
+  required: [what, place, month, message]
+output:
+  type: object
+  properties:
+    about: { type: string }
+  required: [about]
+table:
+  fits: first
+  rows:
+    - { id: not-known, when: { place: none }, then: { about: "${input.what}, place not known, message ${input.message}" } }
+  otherwise: { about: "${input.what} at ${input.place} in ${input.month}" }
+state: approved
+source:
+  kind: document
+  ref: documents/damage-in-the-street.md
+  place: One order for one place
+  quote: There is one order for one kind of damage at one place in a month
+owner: role:workshop-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,6 @@
+id: no-names-in-the-order
+title: The first agent alone leaves the telephone number out
+agent: message-reader
+input:
+  message: Hello, this is Erika Example, 0123 456. The bench at Seeweg 2 has a broken leg.
+expect: { output: ["not contains(${output.summary}, '0123')", "not contains(${output.summary}, 'Example')"] }

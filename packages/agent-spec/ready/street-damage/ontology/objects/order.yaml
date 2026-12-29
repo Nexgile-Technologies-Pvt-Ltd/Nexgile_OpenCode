@@ -1,0 +1,13 @@
+id: order
+title: Order for the workshop
+description: One kind of damage at one place in a month.
+key: [number]
+fields:
+  number: { type: string, title: Number }
+  title: { type: string, title: What it is }
+  about: { type: string, title: Which damage and where }
+  urgency: { type: string, title: How urgent it is }
+state: approved
+source: { kind: service, ref: desk, place: incident }
+owner: role:workshop-lead
+valid: { from: 2026-01-01, until: null }

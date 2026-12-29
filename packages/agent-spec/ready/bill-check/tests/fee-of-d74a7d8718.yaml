@@ -1,0 +1,13 @@
+id: fee-of-d74a7d8718
+title: "fee-of: code something else"
+description: No row fits, so the output for all other cases is given.
+rule: fee-of
+made_from:
+  entry: rule:fee-of
+  digest: sha256:648375ff807614322bb4e8b9d6b0ba1f0d6526760c04bdf0c152ecf5fdae64d3
+  test: sha256:b250da6d0f9a7c9f05a5532c1b5e8acbe6278e20f844b9d8a7ee9e9608adb46f
+at: 2026-01-15T12:00:00Z
+input: { code: something else }
+expect:
+  state: done
+  output: ["${output.known} == false", "${output.price} == 0.00", "${output.most} == 0"]

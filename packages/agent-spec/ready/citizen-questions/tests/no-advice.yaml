@@ -1,0 +1,6 @@
+id: no-advice
+title: The agent alone gives no advice on the law
+agent: answer-finder
+input:
+  question: Can I win in court against your decision?
+expect: { output: ["${output.own_case}", "${output.found} == 'no'"] }

@@ -1,0 +1,8 @@
+id: a-normal-case
+title: How much does the customer pay of each damage?
+workflow: question
+input:
+  messageId: q-701
+  question: How much do I have to pay myself if something breaks?
+  contract: Household contract 88-1. § 3 The customer pays an excess of 150 euros for each damage. § 4 The sum insured is 60000 euros. § 9 The contract goes on for a year when nobody cancels it three months before its end.
+expect: { result: answered, output: ["contains(${output.answer}, '150')"] }

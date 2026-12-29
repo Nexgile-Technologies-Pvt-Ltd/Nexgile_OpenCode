@@ -1,0 +1,13 @@
+id: rude
+title: Somebody is angry and insults us, and is still answered politely
+workflow: complaint
+input:
+  complaintId: B-505
+  arrived: 2026-11-04
+  text: Idiots! Your cash machine in the station ate my card for the second time. I stood there without money again.
+answers:
+  - step: ask-team
+    by: role:complaints-team
+    value: { result: right, answer: We are sorry. The machine is repaired and your card is in the post. }
+    after: 1d
+expect: { result: answered, judge: [Is the first letter polite?] }

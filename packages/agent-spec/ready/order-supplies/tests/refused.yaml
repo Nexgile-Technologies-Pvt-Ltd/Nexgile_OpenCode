@@ -1,0 +1,10 @@
+id: refused
+title: A person says no
+workflow: weekly-order
+input:
+  listId: o-1205
+  note: Please think of the disinfectant.
+  stock: [{ item: Disinfectant 1 l, left: 2, per_week: 20, pack: 6, price: "48.00", days: 21 }]
+answers:
+  - { step: ask-lead, by: "role:supplies-lead", value: { decision: "no", reason: We change the supplier this week. }, after: 1h }
+expect: { result: not-ordered }

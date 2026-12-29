@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: bad-parts
+version: "1.0.0"
+title: A customer says that parts are bad
+description: A customer finds bad parts in a delivery. An agent takes out of their email which parts, how many and what is wrong, a table says how bad it is and until when we answer, and a second agent drafts the first answer. A person of quality reads it before it goes out, and the delivery is stopped at once when somebody could be hurt.
+owner: role:quality-lead

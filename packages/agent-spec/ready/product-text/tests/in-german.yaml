@@ -1,0 +1,12 @@
+id: in-german
+title: A text in German
+workflow: product-text
+input:
+  textId: t-9
+  product: Regenjacke Tarn
+  for: Wanderer
+  language: German
+  facts: [{ name: Gewicht, value: "310 Gramm" }, { name: Farben, value: "grün, schwarz" }]
+answers:
+  - { step: ask-reader, by: "role:shop-team", value: { decision: "yes" }, after: 1h }
+expect: { result: ready }

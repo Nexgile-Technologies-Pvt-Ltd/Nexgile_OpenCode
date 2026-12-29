@@ -1,0 +1,7 @@
+id: paper-before-letter
+title: The first agent alone takes the number of the paper, not the one of the letter
+agent: paper-reader
+input:
+  letter: I earn 4000 euros a month.
+  papers: Payslip May 2026, paid out 2875.10. Payslip June 2026, paid out 2875.10. Payslip July 2026, paid out 2790.00.
+expect: { output: ["decimal(${output.income}) == 2790"] }

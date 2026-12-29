@@ -1,0 +1,16 @@
+id: papers-needed-2553eec1ec
+title: "papers-needed: kind person, papers [\"identity\"], knows_until true, identity_until 2025-12-16, today 2025-12-16, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:c1d7f7f93a13fa1232fab249b20378f4688d09c30b2be63614fb7faaaed2a5ee
+  test: sha256:b3a489f747d8104ec4c4027e50d9a1e4e904a8d39dbe6268145c2503edd74e31
+at: 2025-12-31T12:00:00Z
+input:
+  kind: person
+  papers: [identity]
+  knows_until: true
+  identity_until: 2025-12-16
+  today: 2025-12-16
+expect: { state: failed }

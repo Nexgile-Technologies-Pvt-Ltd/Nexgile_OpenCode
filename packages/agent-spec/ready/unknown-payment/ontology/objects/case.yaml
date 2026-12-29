@@ -1,0 +1,13 @@
+id: case
+title: Case
+description: What somebody of the card team looks into.
+key: [number]
+fields:
+  number: { type: string, title: Number }
+  title: { type: string, title: Title }
+  about: { type: string, title: The payment that it is about }
+  urgency: { type: string, title: "Urgency, 1 is the highest" }
+state: approved
+source: { kind: service, ref: desk, place: incident }
+owner: role:fraud-lead
+valid: { from: 2026-01-01, until: null }

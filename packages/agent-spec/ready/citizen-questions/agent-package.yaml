@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: citizen-questions
+version: "1.0.0"
+title: Answer questions of citizens
+description: Somebody asks your office something. An agent looks for the answer in the texts of the office and answers in simple words, with the place where it stands. When the texts say nothing, or when it is about one person's own case, an official answers. The project never gives advice on the law and never says whether somebody gets something.
+owner: role:office-lead

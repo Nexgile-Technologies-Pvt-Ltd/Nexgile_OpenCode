@@ -1,0 +1,13 @@
+id: who-looks-fe9ed3e44c
+title: "who-looks: stars 13, hurt true, lawyer true, about goods, bad something else"
+description: The row "hurt" decides.
+rule: who-looks
+made_from:
+  entry: rule:who-looks
+  digest: sha256:c8e51956c643fd8109d188f045d3269722d3e069a20c6439264ea9f20e1eeb6c
+  test: sha256:d87830e1333b2a2c58f33d0b66f15fc10f8d6b6242a815ee32302e547e948a4a
+at: 2026-01-15T12:00:00Z
+input: { stars: 13, hurt: true, lawyer: true, about: goods, bad: something else }
+expect:
+  state: done
+  output: ["${output.way} == 'head'", "${output.why} == 'Somebody was hurt or could have been.'"]

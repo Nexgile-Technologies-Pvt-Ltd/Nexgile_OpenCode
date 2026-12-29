@@ -1,0 +1,167 @@
+id: bad-parts
+title: Bad parts
+time_zone: Europe/Berlin
+case:
+  key: ${input.complaintId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-mailbox, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    complaintId: { type: string, minLength: 1, maxLength: 80, title: Number of the complaint }
+    email: { type: string, minLength: 1, maxLength: 20000, title: What the customer writes }
+    delivery: { type: string, maxLength: 2000, title: What we know about the delivery }
+  required: [complaintId, email, delivery]
+steps:
+  - id: read
+    title: What is wrong?
+    kind: agent
+    agent: complaint-reader
+    with: { email: "${input.email}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: real
+    title: Is it about bad parts?
+    kind: choose
+    branches:
+      - id: something-else
+        title: It is something else
+        when: not ${steps.read.output.is_complaint}
+        steps:
+          - id: no-complaint
+            title: The sales team answers it
+            kind: end
+            result: no-complaint
+            message: ${input.complaintId} is not about bad parts. ${steps.read.output.summary}
+    otherwise: { steps: [] }
+  - id: bad
+    title: How bad is it?
+    kind: rule
+    rule: how-bad
+    with:
+      could_hurt: ${steps.read.output.could_hurt}
+      line_stands: ${steps.read.output.line_stands}
+      bad: ${steps.read.output.bad}
+      looked_at: ${steps.read.output.looked_at}
+  - id: need
+    title: What do we have to ask for?
+    kind: rule
+    rule: what-we-need
+    with: { part: "${steps.read.output.part}", lot: "${steps.read.output.lot}", looked_at: "${steps.read.output.looked_at}" }
+  - id: draft
+    title: Draft the first answer
+    kind: agent
+    agent: first-answer
+    with:
+      number: ${input.complaintId}
+      email: ${input.email}
+      part: ${steps.read.output.part}
+      lot: ${steps.read.output.lot}
+      need: ${steps.need.output.need}
+      until: ${steps.bad.output.until}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: danger
+    title: Has the head of quality to act now?
+    kind: choose
+    branches:
+      - id: at-once
+        title: At once
+        when: ${steps.bad.output.level} == 'danger'
+        steps:
+          - id: ask-head
+            title: Stop the lot and answer
+            kind: ask
+            to: role:quality-lead
+            question: "${steps.bad.output.why} Part ${steps.read.output.part}, lot ${steps.read.output.lot}. ${steps.read.output.summary} What we know: ${input.delivery} Please stop the lot, and read this answer: ${steps.draft.output.answer}"
+            form:
+              - id: lot
+                label: What happens with the lot?
+                kind: choice
+                required: true
+                options:
+                  - { value: stopped, label: The lot is stopped }
+                  - { value: goes, label: The lot may go on }
+              - id: send
+                label: And the answer?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: Send the answer }
+                  - { value: call, label: I call the customer instead }
+            deadline: 1h
+            stand_in: role:plant-lead
+            give_up: 4h
+            on_failure:
+              steps:
+                - id: ask-head-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has looked at ${input.complaintId}, and somebody could be hurt or a line stands still. The lot ${steps.read.output.lot} is not stopped yet.
+              then: stop
+          - id: head-said
+            title: What the head of quality said
+            kind: choose
+            branches:
+              - id: head-calls
+                title: A call
+                when: ${steps.ask-head.output.send} == 'call'
+                steps:
+                  - id: called
+                    title: The head calls the customer
+                    kind: end
+                    result: called
+                    message: The head of quality calls the customer of ${input.complaintId}.
+            otherwise:
+              title: The answer goes out
+              steps:
+                - { id: sent-by-head, title: The first answer goes out, kind: end, result: answered, message: "${steps.draft.output.answer}" }
+    otherwise: { steps: [] }
+  - id: ask-quality
+    title: A person reads the answer
+    kind: ask
+    to: role:quality-team
+    question: "${steps.bad.output.why} ${steps.read.output.summary} What we know: ${input.delivery} May this answer go out? ${steps.draft.output.answer}"
+    form:
+      - id: send
+        label: Is the answer right?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: Send it }
+          - { value: own, label: Send my text instead }
+      - { id: text, label: Your text, kind: text, max_length: 3000 }
+    deadline: 8h
+    stand_in: role:quality-lead
+    give_up: 1d
+    on_failure:
+      steps:
+        - id: ask-quality-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: The first answer to ${input.complaintId} has not gone out yet. The customer should hear from us ${steps.bad.output.until}.
+      then: stop
+  - id: said
+    title: Which text goes out?
+    kind: choose
+    branches:
+      - id: own
+        title: The text of the person
+        when: ${steps.ask-quality.output.send} == 'own' and not is_missing(${steps.ask-quality.output.text})
+        steps:
+          - { id: own-text, title: The text of the person goes out, kind: end, result: answered, message: "${steps.ask-quality.output.text}" }
+    otherwise:
+      title: The draft
+      steps:
+        - { id: answered, title: The first answer goes out, kind: end, result: answered, message: "${steps.draft.output.answer}" }
+output:
+  part: ${steps.read.output.part}
+  lot: ${steps.read.output.lot}
+  level: ${steps.bad.output.level}
+  until: ${steps.bad.output.until}
+  answer: ${steps.draft.output.answer}
+deadline: 5d
+budget:
+  money: { amount: "0.20", currency: EUR }

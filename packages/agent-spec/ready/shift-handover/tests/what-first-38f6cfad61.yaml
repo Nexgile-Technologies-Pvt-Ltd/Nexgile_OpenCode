@@ -1,0 +1,20 @@
+id: what-first-38f6cfad61
+title: "what-first: danger [], open [{\"what\":\"something else\",\"where\":\"some…, unclear []"
+description: "danger: no item. unclear: no item."
+rule: what-first
+made_from:
+  entry: rule:what-first
+  digest: sha256:485e197063773bd3b00171a89f0bc08b4daf83a41119f6319179fd0fac771f0a
+  test: sha256:4dcf2c7857640efca68fef36e31f99ff103737e6b5c2627bc42f0b6c0359e8fc
+at: 2026-01-15T12:00:00Z
+input:
+  danger: []
+  open:
+    - { what: something else, where: something else, until: something else }
+  unclear: []
+expect:
+  state: done
+  output:
+    - ${output.clear_up} == false
+    - ${output.dangerous} == false
+    - ${output.questions} == ''

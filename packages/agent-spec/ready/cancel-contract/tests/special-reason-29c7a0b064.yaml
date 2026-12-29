@@ -1,0 +1,11 @@
+id: special-reason-29c7a0b064
+title: "special-reason: reason sold, shown true, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: special-reason
+made_from:
+  entry: rule:special-reason
+  digest: sha256:0804e1d587040b6f48082d985c43166cacba750c18acaa4e4b6e340997758db6
+  test: sha256:b069fbbf08464988e65915102d9302445a4be630ef4787fe2b8946ff1e2993a2
+at: 2025-12-31T12:00:00Z
+input: { reason: sold, shown: true }
+expect: { state: failed }

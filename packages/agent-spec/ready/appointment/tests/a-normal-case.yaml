@@ -1,0 +1,15 @@
+id: a-normal-case
+title: A check-up on a morning
+workflow: appointment
+input:
+  messageId: t-901
+  today: 2026-11-09
+  message: Good morning, I would like to have my yearly check-up. I can only come in the morning.
+  free:
+    - { day: 2026-11-12, hour: 9, for: check-up, words: "Thursday 12 November, 9:30" }
+    - { day: 2026-11-10, hour: 14, for: check-up, words: "Tuesday 10 November, 14:00" }
+    - { day: 2026-11-17, hour: 8, for: check-up, words: "Tuesday 17 November, 8:15" }
+    - { day: 2026-11-11, hour: 10, for: treatment, words: "Wednesday 11 November, 10:00" }
+expect:
+  result: offered
+  output: ["not is_missing(${output.times}) and ${output.times} == 'Thursday 12 November, 9:30; Tuesday 17 November, 8:15'"]

@@ -1,0 +1,11 @@
+id: lawyer
+title: Somebody speaks of a lawyer, and nobody answers in time
+workflow: review
+input:
+  reviewId: w-6
+  stars: 1
+  order: "7006"
+  review: Never again. My lawyer will write to you.
+answers:
+  - { step: ask-head, answer: none }
+expect: { result: open }

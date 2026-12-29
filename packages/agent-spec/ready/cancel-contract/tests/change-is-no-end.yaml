@@ -1,0 +1,6 @@
+id: change-is-no-end
+title: The first agent alone knows that a cheaper contract is a change
+agent: letter-reader
+input:
+  letter: I moved into a smaller flat. Can you make my contract smaller and cheaper?
+expect: { output: ["${output.wants} == 'change'"] }

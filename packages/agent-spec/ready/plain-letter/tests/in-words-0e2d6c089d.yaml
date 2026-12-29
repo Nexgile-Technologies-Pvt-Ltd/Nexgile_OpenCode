@@ -1,0 +1,35 @@
+id: in-words-0e2d6c089d
+title: "in-words: lost [\"something else\"], changed [\"something else\"], added [\"something else\",\"something else\",\"som…"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"in-words\", at \"added\". This list has 21 items. At most 20 are possible. added: 21 items."
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:58621a40089d2d907557de4c998f55dbbb831212654f15ddf9f6f93962f3cbd1
+  test: sha256:6d40f18e7ab501366ae7fc0a6908412114a0db056d14f8573368ce01dd0ccdeb
+at: 2026-01-15T12:00:00Z
+input:
+  lost: [something else]
+  changed: [something else]
+  added:
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+expect: { state: failed }

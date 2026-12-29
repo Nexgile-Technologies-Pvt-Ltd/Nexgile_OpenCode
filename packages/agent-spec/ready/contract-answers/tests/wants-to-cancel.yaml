@@ -1,0 +1,10 @@
+id: wants-to-cancel
+title: Somebody asks how to get out of the contract
+workflow: question
+input:
+  messageId: q-706
+  question: I want to stop this contract. What do I have to do?
+  contract: Household contract 88-6. § 9 The contract can be cancelled three months before its end.
+answers:
+  - { step: ask-service, by: "role:service-team", value: { answer: Your contract ends on 31 March 2027. We confirm it by post. }, after: 4h }
+expect: { result: answered-by-person }

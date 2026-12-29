@@ -1,0 +1,17 @@
+id: letter-fits-a632396671
+title: "letter-fits: letter something else, number something else, english something else, german something else, on the first day"
+description: This is the first day on which the rule holds.
+rule: letter-fits
+made_from:
+  entry: rule:letter-fits
+  digest: sha256:1609226cf0bea7cc6536298bf4224f3deb0e80bdd94fdc3d14f1a9b088328990
+  test: sha256:901ebf741237ae1f4b7895a76c92a4e121c7d3d722a52e5426cdd356e9f5d495
+at: 2026-01-01T12:00:00Z
+input:
+  letter: something else
+  number: something else
+  english: something else
+  german: something else
+expect:
+  state: done
+  output: ["${output.fits} == true"]

@@ -1,0 +1,13 @@
+id: what-we-need-a5727edf24
+title: "what-we-need: part something else, lot something else, looked_at 10, on the first day"
+description: No row fits, so the output for all other cases is given. This is the first day on which the rule holds.
+rule: what-we-need
+made_from:
+  entry: rule:what-we-need
+  digest: sha256:122d6a62ca8b294e0e1f8955769d44eb2139cdc92fd0d18b7b7eecf46a595d4a
+  test: sha256:98e7820d0bc093a43185fefb75fb502c137b47aae4f182203ffe83fe7f7b5e7c
+at: 2026-01-01T12:00:00Z
+input: { part: something else, lot: something else, looked_at: 10 }
+expect:
+  state: done
+  output: ["${output.need} == 'three of the bad parts for our laboratory'"]

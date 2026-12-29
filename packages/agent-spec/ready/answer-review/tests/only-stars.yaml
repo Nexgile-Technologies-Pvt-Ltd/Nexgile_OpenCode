@@ -1,0 +1,9 @@
+id: only-stars
+title: Five stars without a word get no answer
+workflow: review
+input:
+  reviewId: w-2
+  stars: 5
+  order: ""
+  review: ""
+expect: { result: no-answer }

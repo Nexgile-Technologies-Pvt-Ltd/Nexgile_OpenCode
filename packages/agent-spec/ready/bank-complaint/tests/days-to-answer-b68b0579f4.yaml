@@ -1,0 +1,13 @@
+id: days-to-answer-b68b0579f4
+title: "days-to-answer: topic loan"
+description: The row "later" decides.
+rule: days-to-answer
+made_from:
+  entry: rule:days-to-answer
+  digest: sha256:372dcedcc2022b1407c98102eb048f77e0c293765c6b7f10532ef898d2170409
+  test: sha256:055aa931add6af8f19765004406dcd7a2942e575cab8bb3b031be136f1eb4ce6
+at: 2026-01-15T12:00:00Z
+input: { topic: loan }
+expect:
+  state: done
+  output: ["${output.days} == 25"]

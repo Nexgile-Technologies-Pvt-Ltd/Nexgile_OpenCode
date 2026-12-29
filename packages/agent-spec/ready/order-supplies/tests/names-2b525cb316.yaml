@@ -1,0 +1,11 @@
+id: names-2b525cb316
+title: "names: stock missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"names\", at \"stock\". The field \"stock\" is missing. stock: missing."
+rule: names
+made_from:
+  entry: rule:names
+  digest: sha256:61bc25d04d657682aaf136320137beebd4212d46f8ff66c04b0c6b2fb98ae76a
+  test: sha256:9ada3a051f9c5a78861fb73d150358e959a9b431da3507c6606baade0a9db154
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

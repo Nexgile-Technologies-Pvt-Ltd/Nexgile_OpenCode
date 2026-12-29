@@ -1,0 +1,33 @@
+id: what-speaks-against
+title: What speaks against giving it out?
+input:
+  type: object
+  properties:
+    person: { type: boolean }
+    company: { type: boolean }
+    court: { type: boolean }
+    draft: { type: boolean }
+  required: [person, company, court, draft]
+output:
+  type: object
+  properties:
+    lawyer: { type: boolean }
+    others_first: { type: boolean }
+    why: { type: string }
+  required: [lawyer, others_first, why]
+table:
+  fits: first
+  rows:
+    - { id: court, when: { court: true }, then: { lawyer: true, others_first: false, why: It is about a case in court that is still open. } }
+    - { id: draft, when: { draft: true }, then: { lawyer: true, others_first: false, why: It is a draft. } }
+    - { id: person, when: { person: true }, then: { lawyer: true, others_first: true, why: It has data about another person. } }
+    - { id: company, when: { company: true }, then: { lawyer: true, others_first: true, why: It has secrets of a company. } }
+  otherwise: { lawyer: false, others_first: false, why: Nothing speaks against it. }
+state: approved
+source:
+  kind: document
+  ref: documents/right-to-documents.md
+  place: What speaks against it
+  quote: Drafts are not given out as long as nothing was decided.
+owner: role:records-lead
+valid: { from: 2026-01-01, until: null }

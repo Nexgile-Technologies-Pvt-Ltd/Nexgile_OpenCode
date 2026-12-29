@@ -1,0 +1,15 @@
+id: orders-in-words-d3ebab458b
+title: "orders-in-words: orders [{\"supplier\":\"something else\",\"words\":\"…, on the first day"
+description: This is the first day on which the rule holds.
+rule: orders-in-words
+made_from:
+  entry: rule:orders-in-words
+  digest: sha256:a6effc1f33b08e9588be97e2c285f4ded7275cee311e9d115b4698a5e24eccc7
+  test: sha256:1ed2773ea2bad47ec955cc4614a49fd004c5e3d7e2d75d81d0304b7e992aa534
+at: 2026-01-01T12:00:00Z
+input:
+  orders:
+    - { supplier: something else, words: something else, sum: "100.00" }
+expect:
+  state: done
+  output: ["${output.words} == 'something else'"]

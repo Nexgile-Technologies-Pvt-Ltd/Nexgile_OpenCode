@@ -1,0 +1,13 @@
+id: special-reason-562bb043ac
+title: "special-reason: reason sold, shown true"
+description: The row "sold" decides.
+rule: special-reason
+made_from:
+  entry: rule:special-reason
+  digest: sha256:0804e1d587040b6f48082d985c43166cacba750c18acaa4e4b6e340997758db6
+  test: sha256:b78f8539baf35f14dd3390aa88fb197dac93920e1edc75b57bee396eb096b775
+at: 2026-01-15T12:00:00Z
+input: { reason: sold, shown: true }
+expect:
+  state: done
+  output: ["${output.special} == true", "${output.why} == 'You sold what was insured.'"]

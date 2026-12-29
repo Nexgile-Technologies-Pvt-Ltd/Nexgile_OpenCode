@@ -1,0 +1,16 @@
+id: days-a675fbd5b6
+title: "days: arrived 2025-12-16, ends 2025-12-16, notice_months 6, on the first day"
+description: This is the first day on which the rule holds.
+rule: days
+made_from:
+  entry: rule:days
+  digest: sha256:09ae4e653725400d9101f18c997b1f4ca8b9cbef84a9929bd7724e4b12652775
+  test: sha256:46a1a2de382fdb52846c6e5f315a046bddea8b529ead92da1eac8d7574e92db6
+at: 2026-01-01T12:00:00Z
+input: { arrived: 2025-12-16, ends: 2025-12-16, notice_months: 6 }
+expect:
+  state: done
+  output:
+    - ${output.in_time} == false
+    - ${output.a_month_later} == 2025-12-16
+    - ${output.a_year_later} == 2026-12-16

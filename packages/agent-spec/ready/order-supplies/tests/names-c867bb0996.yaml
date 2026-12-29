@@ -1,0 +1,18 @@
+id: names-c867bb0996
+title: "names: stock [{\"item\":\"something else\",\"left\":1,\"per…, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: names
+made_from:
+  entry: rule:names
+  digest: sha256:61bc25d04d657682aaf136320137beebd4212d46f8ff66c04b0c6b2fb98ae76a
+  test: sha256:d6cc2a77b595707ed9bdf5fe80ef8ed11875c7e5630242febeebe42e44cb04ce
+at: 2025-12-31T12:00:00Z
+input:
+  stock:
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+expect: { state: failed }

@@ -1,0 +1,13 @@
+id: how-urgent-bf44226a0b
+title: "how-urgent: wants appointment, emergency false, soon false"
+description: No row fits, so the output for all other cases is given.
+rule: how-urgent
+made_from:
+  entry: rule:how-urgent
+  digest: sha256:c144d230d2bddc73b0fb66b2c9219b11e6e33577effc9f0ef81d9d8175a1c4b1
+  test: sha256:c53229d0e7ad93466d380b2a998438dd7475dcc0cfe012b5f8d6da9285fb21ac
+at: 2026-01-15T12:00:00Z
+input: { wants: appointment, emergency: false, soon: false }
+expect:
+  state: done
+  output: ["${output.way} == 'normal'", "${output.days} == 42"]

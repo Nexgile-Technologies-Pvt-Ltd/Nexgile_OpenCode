@@ -1,0 +1,15 @@
+id: text-is-right-ec26ae3c7b
+title: "text-is-right: text cheapest, not_in_facts \"\", against_facts \"\""
+description: The row "words" decides.
+rule: text-is-right
+made_from:
+  entry: rule:text-is-right
+  digest: sha256:c16ad66613a80c5f397dfa921a9d32a3123bf6cf54118c7c0561c2b3f2fd460b
+  test: sha256:2353c7beda734be80f1b4b5cd6b4a616078cbe1e04cd521fa7ea911414b2f196
+at: 2026-01-15T12:00:00Z
+input: { text: cheapest, not_in_facts: "", against_facts: "" }
+expect:
+  state: done
+  output:
+    - ${output.right} == false
+    - ${output.wrong} == 'It says that it is the best or the cheapest or healthy or good for the climate.'

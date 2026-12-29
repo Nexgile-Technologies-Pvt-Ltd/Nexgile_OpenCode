@@ -1,0 +1,13 @@
+id: nobody-reads
+title: Nobody reads the letter, and it does not go out
+workflow: application
+input:
+  applicationId: a-107
+  kind: parking
+  today: 2026-11-10
+  papers:
+    - { name: Form, text: "Parking permit for the Eschenweg, signed by hand. The papers of the car come later." }
+    - { name: Registration, text: Lives in the Eschenweg 2. }
+answers:
+  - { step: ask-official, answer: none }
+expect: { result: open }

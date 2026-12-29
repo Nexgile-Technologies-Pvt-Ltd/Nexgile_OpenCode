@@ -1,0 +1,16 @@
+id: how-fast-a96319d2d2
+title: "how-fast: what cover, could_hurt false"
+description: The row "cover" decides.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:ffc354c38025db62babab5f4d5b85e691c63a6389b735abcb535c8cd27af87c4
+  test: sha256:16c8475e5b31d0e1a949c1037c492dee5d283195fa45896fd9888cef725b05a9
+at: 2026-01-15T12:00:00Z
+input: { what: cover, could_hurt: false }
+expect:
+  state: done
+  output:
+    - ${output.urgency} == '1'
+    - ${output.how_fast} == 'today within 2 hours'
+    - ${output.call} == true

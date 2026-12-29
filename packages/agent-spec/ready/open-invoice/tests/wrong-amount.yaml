@@ -1,0 +1,16 @@
+id: wrong-amount
+title: The agent writes a wrong amount, and a person sees it before it goes out
+workflow: reminder
+start:
+  ledgerly: { customers: [{ id: cus-1 }], invoices: [{ id: inv-8, customerId: cus-1, total: "48.90", status: open, description: Two lamps }] }
+input:
+  lookId: inv-8-a
+  invoiceId: inv-8
+  today: 2026-11-11
+  due: 2026-11-02
+  sent: 0
+  language: English
+  messages: []
+answers:
+  - { step: ask-last, by: "role:finance-team", value: { send: "no", note: The amount is wrong. }, after: 1h }
+expect: { result: not-sent }

@@ -1,0 +1,9 @@
+id: danger-is-missing
+title: The page forgets a danger, and code notices it
+workflow: handover
+input:
+  shiftId: s-1606
+  notes: [{ by: Line 4, at: "05:10", text: "The light barrier at robot 7 is switched off, somebody has to repair it." }]
+answers:
+  - { step: ask-missing, by: "role:next-shift-lead", value: { read: "yes" }, after: 6m }
+expect: { result: handed-over, output: ["${output.dangerous}"] }

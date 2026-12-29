@@ -1,0 +1,33 @@
+id: for-supplier
+title: The order for one supplier
+input:
+  type: object
+  properties:
+    lines:
+      type: array
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          part: { type: string }
+          supplier: { type: string }
+          order: { type: boolean }
+          too_late: { type: boolean }
+          costs: { type: string, format: decimal, currency: EUR }
+          words: { type: string }
+        required: [part, supplier, order, too_late, costs, words]
+    supplier: { type: string }
+  required: [lines, supplier]
+output:
+  type: object
+  properties:
+    words: { type: string }
+    sum: { type: string, format: decimal, currency: EUR }
+  required: [words, sum]
+expressions:
+  words: "join(pick(where(where(${input.lines}, \"order\", \"==\", true), \"supplier\", \"==\", ${input.supplier}), \"words\"), \", \")"
+  sum: "sum(where(where(${input.lines}, \"order\", \"==\", true), \"supplier\", \"==\", ${input.supplier}), \"costs\")"
+state: approved
+source: { kind: document, ref: documents/how-we-order-parts.md, place: How much }
+owner: role:purchasing-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,7 @@
+id: a-normal-case
+title: Every line fits the list
+workflow: check
+input:
+  billId: r-1101
+  bill: "Practice at the Mill. 2 November 2026: A20 once 34.50. B05 once 12.40. 9 November 2026: A10 once 18.00. Total 64.90 euros."
+expect: { result: pay, output: ["decimal(${output.right}) == 64.90", "${output.wrong} == ''"] }

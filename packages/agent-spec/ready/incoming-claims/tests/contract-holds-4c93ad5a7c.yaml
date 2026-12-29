@@ -1,0 +1,20 @@
+id: contract-holds-4c93ad5a7c
+title: "contract-holds: covers [\"water\"], from 2025-12-16, until 2025-12-16, paid true, kind water, knows_day true, day 2025-12-16"
+description: No row fits, so the output for all other cases is given.
+rule: contract-holds
+made_from:
+  entry: rule:contract-holds
+  digest: sha256:c28b85d66f1b4630ba2c38835723c4e87a97a7806700c2a5c924ca475c88e1f1
+  test: sha256:ef298279b8436288b533e9cef3ee3e7f892d3eae4e460fc0767cd9eb7d64276e
+at: 2026-01-15T12:00:00Z
+input:
+  covers: [water]
+  from: 2025-12-16
+  until: 2025-12-16
+  paid: true
+  kind: water
+  knows_day: true
+  day: 2025-12-16
+expect:
+  state: done
+  output: ["${output.holds} == true", "${output.why} == 'The contract holds.'"]

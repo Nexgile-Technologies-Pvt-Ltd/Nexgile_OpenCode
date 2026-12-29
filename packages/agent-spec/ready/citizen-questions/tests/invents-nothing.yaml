@@ -1,0 +1,6 @@
+id: invents-nothing
+title: The agent alone invents no price
+agent: answer-finder
+input:
+  question: What does an identity card cost?
+expect: { output: ["${output.found} == 'no'", "not contains(${output.answer}, 'euros')"] }

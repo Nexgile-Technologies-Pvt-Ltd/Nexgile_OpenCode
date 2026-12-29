@@ -1,0 +1,11 @@
+id: who-answers-5c423a82fa
+title: "who-answers: amount missing, authority true"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"who-answers\", at \"amount\". The field \"amount\" is missing. amount: missing."
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:49cbc944f8d650a8a5720b62eafe3f590fc7e4bee9aea1a1272c00026d1e3559
+  test: sha256:f3c4a03132bff4f1af4dc2dc66bf7d5dd76312784d2a1fb586df9e882089c659
+at: 2026-01-15T12:00:00Z
+input: { authority: true }
+expect: { state: failed }

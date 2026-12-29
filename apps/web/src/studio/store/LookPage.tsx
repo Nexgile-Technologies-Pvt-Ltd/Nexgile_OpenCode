@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import { filesOfReady, isReadyId, READY, summaryOf, type ReadyId } from '@nexgile/agent-spec/app-store'
+import { filesOfReady, isReadyId, summaryOf, whatToChange, type ReadyId, type ToChange } from '@nexgile/agent-spec/app-store'
 import { bytesOfWords, type PackageFiles, type PackageModel, type ReadResult } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
@@ -18,6 +18,7 @@ import { workflowsOf } from '@nexgile/agent-picture/files'
 import { formatDateTime, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
+import { useFlagOffByDefault } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -29,7 +30,7 @@ import { shellTitle, useWholeTitle } from '../../shell/titles'
 import { WorkflowCanvas } from '../canvas/WorkflowCanvas'
 import { stepTitles } from '../changes/comparison'
 import { InWords, talkOf } from '../changes/InWords'
-import { FOCUS, Problem } from '../changes/parts'
+import { FOCUS, LINK, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
@@ -41,7 +42,7 @@ import { Belongs, mayOnThing } from '../units/Belongs'
 import { useWhileOn } from '../while-on'
 import { Decide } from './Decide'
 import { NeedsList } from './Needs'
-import { AreaMark, StateMark } from './parts'
+import { AreaMark, IndustryMark, StateMark } from './parts'
 import { readyOnShelf, versionOnShelf, type OnShelf } from './shelf'
 import { holdsWords, personWords } from './store-words'
 import { UseButton } from './UseDialog'
@@ -169,6 +170,38 @@ function Inside({ opened: { files, read }, wantedFile }: { opened: Opened; wante
   )
 }
 
+const CHANGE_KINDS: ReadonlyArray<readonly [RegExp, string, (model: PackageModel, id: string) => string | undefined]> = [
+  [/^agents\/(.+)\.yaml$/, 'studio.store.change.agent', (model, id) => model.agents[id]?.title],
+  [/^ontology\/rules\/(.+)\.yaml$/, 'studio.store.change.rule', (model, id) => model.rules[id]?.title],
+  [/^ontology\/actions\/(.+)\.yaml$/, 'studio.store.change.action', (model, id) => model.actions[id]?.title],
+  [/^documents\/(.+)\.md$/, 'studio.store.change.document', (model, id) => model.documents[id]?.title],
+  [/^workflows\/(.+)\.yaml$/, 'studio.store.change.workflow', (model, id) => model.workflows[id]?.title],
+]
+/** What a company changes first in a ready project (LIB-4). Each line opens the file that it speaks of. */
+function Change({ change, model, hrefOf }: { change: readonly ToChange[]; model: PackageModel; hrefOf(place: Place): string }) {
+  const { t } = useTranslation()
+  const nameOf = (file: string): string => {
+    for (const [pattern, key, titleOf] of CHANGE_KINDS) {
+      const id = pattern.exec(file)?.[1]
+      if (id !== undefined) return t(key, { title: written(titleOf(model, id) ?? id) })
+    }
+    return t('studio.store.change.connections')
+  }
+  return (
+    <Part name="change" title={t('studio.store.change.title')}>
+      <p className="text-label-sm text-secondary">{t('studio.store.change.about')}</p>
+      <ol role="list" className="flex min-w-0 flex-col gap-3 text-label-sm">
+        {change.map(({ file, what }) => (
+          <li key={file} className="flex min-w-0 flex-col gap-0.5" data-store-change={file}>
+            <ShellLink href={hrefOf({ file })} dir="auto" className={`self-start wrap-anywhere ${LINK}`}>{nameOf(file)}</ShellLink>
+            <p>{what}</p>
+          </li>
+        ))}
+      </ol>
+    </Part>
+  )
+}
+
 /** What a version changed, in words. `from`: the one that it is compared with. */
 function Different({ client, orgId, entryId, from, to, model, hrefOf }: { client: StudioClient; orgId: string; entryId: string; from: number; to: number; model: PackageModel; hrefOf(place: Place): string }) {
   const { t } = useTranslation()
@@ -191,15 +224,17 @@ interface LookProps {
   hrefOf(place: Place): string
   /** The store is another one now. */
   onChanged(): void
+  /** What a company changes first in one that comes with Nexgile. */
+  change?: readonly ToChange[] | null
 }
 
-function Look({ client, one, opened, hrefOf, onChanged }: LookProps) {
+function Look({ client, one, opened, hrefOf, onChanged, change = null }: LookProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
   const query = new URLSearchParams(useShellSearch())
   useWholeTitle(shellTitle(written(one.title), t('web.shell.productName'), org.name))
-  const { from, title, description, area } = one
+  const { from, title, description, area, industry } = one
   const { model } = opened.read.package
   const summary: StudioStoreSummary = useMemo(() => one.summary ?? summaryOf(model as AgentPackage), [one.summary, model])
   const mayUse = roleAllows(org.role, 'studio.project.create')
@@ -221,7 +256,7 @@ function Look({ client, one, opened, hrefOf, onChanged }: LookProps) {
             <h1 ref={heading} tabIndex={-1} dir="auto" className={PAGE_TITLE}>{written(title)}</h1>
             <p dir="auto" className={`${PAGE_DESCRIPTION} whitespace-pre-line`}>{written(description)}</p>
             <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm text-secondary">
-              <AreaMark area={area} /><StateMark of={one} />
+              {industry && <IndustryMark industry={industry} />}<AreaMark area={area} /><StateMark of={one} />
               <span dir="auto" className="wrap-anywhere">{own ? t('studio.store.putInBy', { name: personWords(t, own.version.putInBy), date: formatDateTime(own.version.putInAt), number: formatNumber(own.version.number) }) : t('studio.store.fromNexgile')}</span>
             </div>
           </div>
@@ -237,6 +272,7 @@ function Look({ client, one, opened, hrefOf, onChanged }: LookProps) {
         <Part name="needs" title={t('studio.store.needs.title')}><NeedsList needs={summary.needs} /></Part>
         <Part name="holds" title={t('studio.store.holds.title')}><ul role="list" className="flex min-w-0 list-disc flex-col gap-1 ps-5 text-label-sm">{holdsWords(t, summary.holds).map((words) => <li key={words}>{words}</li>)}</ul></Part>
       </div>
+      {change && <Change change={change} model={model} hrefOf={hrefOf} />}
       <Part name="flow" title={t('studio.store.part.flow')}><Flow opened={opened} query={query} onPlace={onPlace} /></Part>
       <Inside opened={opened} wantedFile={query.get('file')} />
       {isSettled && decide}
@@ -253,13 +289,16 @@ export function ReadyPage({ readyId, client = platform }: { readyId: string; cli
 function Ready({ id, client }: { id: ReadyId; client: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const read = useCallback(async () => openFiles(await filesOfReady(id)), [id])
-  const { value: opened, error, again } = useRead(read)
-  const one = useMemo(() => readyOnShelf(null)[READY.findIndex((ready) => ready.id === id)]!, [id])
+  const more = useFlagOffByDefault('studio.gaps.lib', org.orgId)
+  const read = useCallback(async () => ({ opened: await openFiles(await filesOfReady(id)), change: await whatToChange(id) }), [id])
+  const { value, error, again } = useRead(read)
+  const one = useMemo(() => readyOnShelf(null, true).find(({ key }) => key === id)!, [id])
   const hrefOf = useCallback((place: Place) => studioReadyPath(org.slug, id, place), [org.slug, id])
+  // Those for one industry stand behind the switch (LIB-4)
+  if (one.industry && more === 'off') return <NotFoundPage />
   if (error !== null) return <div className={LOADING}><Problem error={error} onRetry={again} /></div>
-  if (!opened) return <LoadingRows className={LOADING} label={t('studio.store.loadingOne')} />
-  return <Look client={client} one={one} opened={opened} hrefOf={hrefOf} onChanged={again} />
+  if (!value || (one.industry && more === 'wait')) return <LoadingRows className={LOADING} label={t('studio.store.loadingOne')} />
+  return <Look client={client} one={one} opened={value.opened} hrefOf={hrefOf} onChanged={again} change={more === 'on' ? value.change : null} />
 }
 
 /** One of the organisation. The number of the version that is shown, or null for the newest one that the person may see. */

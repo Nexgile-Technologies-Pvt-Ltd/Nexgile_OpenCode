@@ -1,0 +1,13 @@
+id: who-answers-f5644046b4
+title: "who-answers: found yes, own_case false, places 0"
+description: "The row \"no-place\" decides. places: exactly 0."
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:89e5a8d9bfc59dd67be38fba405c30f123dc5e464c4051338aacc57e7625d247
+  test: sha256:99497761bca3d31a95eedb317bda18cd51f0ba6a79f5f94a75c9ba6f999d10cb
+at: 2026-01-15T12:00:00Z
+input: { found: "yes", own_case: false, places: 0 }
+expect:
+  state: done
+  output: ["${output.way} == 'official'", "${output.why} == 'The answer names no text.'"]

@@ -1,0 +1,39 @@
+id: one-document
+title: This document on the list
+input:
+  type: object
+  properties:
+    list:
+      type: array
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          number: { type: string }
+          title: { type: string }
+          about: { type: string }
+          pages: { type: integer }
+        required: [number, title, about, pages]
+    texts:
+      type: array
+      maxItems: 200
+      items: { type: object, properties: { number: { type: string }, text: { type: string } }, required: [number, text] }
+    number: { type: string }
+  required: [list, texts, number]
+output:
+  type: object
+  properties:
+    called: { type: string }
+    about: { type: string }
+    text: { type: string }
+    pages: { type: integer }
+  required: [called, about, text, pages]
+expressions:
+  called: "join(pick(where(${input.list}, \"number\", \"==\", ${input.number}), \"title\"), \"; \")"
+  about: "join(pick(where(${input.list}, \"number\", \"==\", ${input.number}), \"about\"), \"; \")"
+  text: "join(pick(where(${input.texts}, \"number\", \"==\", ${input.number}), \"text\"), \" \")"
+  pages: "sum(where(${input.list}, \"number\", \"==\", ${input.number}), \"pages\")"
+state: approved
+source: { kind: document, ref: documents/right-to-documents.md, place: Who may ask }
+owner: role:records-lead
+valid: { from: 2026-01-01, until: null }

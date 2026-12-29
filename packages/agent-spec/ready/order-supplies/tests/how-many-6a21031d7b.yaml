@@ -1,0 +1,11 @@
+id: how-many-6a21031d7b
+title: "how-many: left 11, per_week 11, percent 11, pack 11, price 0.2499, days 10, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:bf3b8a021e882376f10322643589df5b8933456a76d70ad5860db4ecd930938d
+  test: sha256:fe10d0bbf873fee7c366f7e7ac6070714ec5f3f961d35f804fc94f26a8a0b50a
+at: 2025-12-31T12:00:00Z
+input: { left: 11, per_week: 11, percent: 11, pack: 11, price: "0.2499", days: 10 }
+expect: { state: failed }

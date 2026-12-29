@@ -1,0 +1,13 @@
+id: who-agrees-530ee03c5f
+title: "who-agrees: sum 250.00, words something else"
+description: No row fits, so the output for all other cases is given.
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:5f035d0a465a21b89061589fb554762a1c38169b9253e57b992181bfa99a3c96
+  test: sha256:259a1967b357eabd17801fb5919422cd6ce0f2f823b6afdad779fe7942d643d0
+at: 2026-01-15T12:00:00Z
+input: { sum: "250.00", words: something else }
+expect:
+  state: done
+  output: ["${output.way} == 'order'"]

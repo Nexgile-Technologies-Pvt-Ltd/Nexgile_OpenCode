@@ -1,0 +1,14 @@
+id: pay-back-145b82032d
+title: "pay-back: invoiceId inv-1, amount 59.00, reason broken, a day too early"
+description: The action does not hold yet.
+action: pay-back
+made_from:
+  entry: action:pay-back
+  digest: sha256:1d2e2cc5321a7cedbaaabf9595a60d13856ab208668652bf8bce646ec7077fa0
+  test: sha256:da862b0017147a1453800b02cab3b1cf1efc7cdb7b0793db10dcf70301a80104
+at: 2025-12-31T12:00:00Z
+input: { invoiceId: inv-1, amount: "59.00", reason: broken }
+expect:
+  state: failed
+  actions:
+    - { action: pay-back, times: 0 }

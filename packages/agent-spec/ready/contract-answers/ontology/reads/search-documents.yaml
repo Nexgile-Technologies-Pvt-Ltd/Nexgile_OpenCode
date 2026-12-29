@@ -1,0 +1,28 @@
+id: search-documents
+title: Search the documents
+description: "Searches the texts of the company by words and gives the best parts, each with its document and place. It finds words, not meanings: when nothing comes back, ask once more with other words for the same thing."
+connection: documents
+call: { search: "${input.question}", limit: 5 }
+use: explain
+input:
+  type: object
+  properties:
+    question: { type: string, description: "The words to search for, such as those of the question." }
+  required: [question]
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties:
+      title: { type: string }
+      address: { type: string }
+      version: { type: string }
+      changed_at: { type: string, nullable: true }
+      place: { type: string }
+      text: { type: string }
+    required: [title, address, version, place, text]
+state: approved
+source: { kind: document, ref: documents/ }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

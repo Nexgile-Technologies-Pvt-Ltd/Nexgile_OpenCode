@@ -1,0 +1,139 @@
+id: stop
+title: A machine stands still
+time_zone: Europe/Berlin
+case:
+  key: ${input.stopId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-machine, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    stopId: { type: string, minLength: 1, maxLength: 80, title: Number of the stop }
+    machine: { type: string, minLength: 1, maxLength: 80, title: Machine }
+    log: { type: string, minLength: 1, maxLength: 20000, title: The last lines of its log }
+    seen: { type: string, maxLength: 2000, title: What the operator sees and hears }
+    again: { type: integer, minimum: 0, maximum: 1000, title: How often the same message came in the last seven days }
+  required: [stopId, machine, log, seen, again]
+steps:
+  - id: find
+    title: Look for the reason
+    kind: agent
+    agent: reason-finder
+    with: { machine: "${input.machine}", log: "${input.log}", seen: "${input.seen}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: who
+    title: Who does it?
+    kind: rule
+    rule: who-does-it
+    with: { sure: "${steps.find.output.sure}", danger: "${steps.find.output.danger}", again: "${input.again}" }
+  - id: steps
+    title: What has to be done
+    kind: rule
+    rule: steps-in-words
+    with:
+      steps: ${steps.find.output.steps}
+  - id: alone
+    title: Can the operator do it alone?
+    kind: choose
+    branches:
+      - id: operator
+        title: The operator does it
+        when: ${steps.who.output.who} == 'operator'
+        steps:
+          - id: ask-operator
+            title: Try it
+            kind: ask
+            to: role:operator
+            question: "${steps.find.output.reason} Please do this: ${steps.steps.output.words}. (${steps.find.output.place})"
+            form:
+              - id: runs
+                label: Does the machine run again?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: It runs again }
+                  - { value: "no", label: It still stands }
+            deadline: 30m
+            stand_in: role:shift-lead
+            give_up: 2h
+            on_failure:
+              steps:
+                - id: ask-operator-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has said whether ${input.machine} runs again.
+              then: stop
+          - id: runs
+            title: Does it run again?
+            kind: choose
+            branches:
+              - id: runs-again
+                title: It runs
+                when: ${steps.ask-operator.output.runs} == 'yes'
+                steps:
+                  - id: runs-again
+                    title: It runs again
+                    kind: end
+                    result: runs-again
+                    message: ${input.machine} runs again. ${steps.find.output.reason}
+            otherwise: { steps: [] }
+    otherwise: { steps: [] }
+  - id: ask-mechanic
+    title: A mechanic looks at it
+    kind: ask
+    to: role:mechanic
+    question: "${input.machine} stands still, ${steps.find.output.message}. ${steps.who.output.why} ${steps.find.output.reason} What the texts say: ${steps.steps.output.words}. (${steps.find.output.place}) The operator says: ${input.seen}"
+    form:
+      - id: result
+        label: What came out?
+        kind: choice
+        required: true
+        options:
+          - { value: repaired, label: It is repaired }
+          - { value: part, label: It waits for a part }
+          - { value: service, label: The maker has to come }
+      - { id: note, label: What was the reason? The next one finds it here, kind: text, required: true, max_length: 1000 }
+    deadline: 15m
+    stand_in: role:maintenance-lead
+    give_up: 1d
+    on_failure:
+      steps:
+        - id: ask-mechanic-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody of the maintenance team has looked at ${input.machine} yet.
+      then: stop
+  - id: result
+    title: What came out
+    kind: choose
+    branches:
+      - id: repaired
+        title: It is repaired
+        when: ${steps.ask-mechanic.output.result} == 'repaired'
+        steps:
+          - id: repaired
+            title: A mechanic has repaired it
+            kind: end
+            result: repaired
+            message: ${input.machine} runs again. ${steps.ask-mechanic.output.note}
+    otherwise:
+      title: It stands longer
+      steps:
+        - id: stands-longer
+          title: It stands longer
+          kind: end
+          result: stands-longer
+          message: ${input.machine} stands longer. ${steps.ask-mechanic.output.note}
+output:
+  message: ${steps.find.output.message}
+  reason: ${steps.find.output.reason}
+  steps: ${steps.find.output.steps}
+  place: ${steps.find.output.place}
+  who: ${steps.who.output.who}
+deadline: 3d
+budget:
+  money: { amount: "0.15", currency: EUR }

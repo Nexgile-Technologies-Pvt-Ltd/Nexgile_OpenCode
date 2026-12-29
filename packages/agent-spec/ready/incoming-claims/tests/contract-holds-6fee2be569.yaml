@@ -1,0 +1,18 @@
+id: contract-holds-6fee2be569
+title: "contract-holds: covers [\"water\"], from 2025-12-16, until 2025-12-16, paid true, kind water, knows_day true, day 2025-12-16, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: contract-holds
+made_from:
+  entry: rule:contract-holds
+  digest: sha256:c28b85d66f1b4630ba2c38835723c4e87a97a7806700c2a5c924ca475c88e1f1
+  test: sha256:01f5c8c66b207c4f8ebd83831a3b6ad87bd8e8d39d9d04e92a012c44a923735c
+at: 2025-12-31T12:00:00Z
+input:
+  covers: [water]
+  from: 2025-12-16
+  until: 2025-12-16
+  paid: true
+  kind: water
+  knows_day: true
+  day: 2025-12-16
+expect: { state: failed }

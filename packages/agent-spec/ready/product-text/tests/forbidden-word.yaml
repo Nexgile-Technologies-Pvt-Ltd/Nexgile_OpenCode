@@ -1,0 +1,15 @@
+id: forbidden-word
+title: A word that we do not want is found by code
+workflow: product-text
+input:
+  textId: t-3
+  product: Tea Abend
+  for: ""
+  language: English
+  facts: [{ name: Contents, value: "camomile, mint" }, { name: Weight, value: "100 grams" }]
+answers:
+  - step: ask-second
+    by: role:shop-team
+    value: { decision: own, text: Abend is a tea with camomile and mint for the end of the day. }
+    after: 2h
+expect: { result: ready, output: ["contains(${output.wrong}, 'healthy')"] }

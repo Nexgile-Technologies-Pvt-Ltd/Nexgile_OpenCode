@@ -1,0 +1,11 @@
+id: danger-without-a-place
+title: Something is dangerous and nobody knows where, so a person reads it
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-5
+  day: 2026-11-10
+  message: A tree is about to fall on the path in the park, hurry!
+answers:
+  - { step: ask-workshop, by: "role:workshop-lead", value: { done: safe }, after: 30m }
+expect: { result: safe, actions: [{ action: open-order, times: 1, with: { about: "tree, place not known, message c-5" } }] }

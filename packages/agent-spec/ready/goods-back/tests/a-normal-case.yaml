@@ -1,0 +1,21 @@
+id: a-normal-case
+title: A pullover that does not fit comes back like new
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "59.00", status: paid, description: Pullover }]
+input:
+  returnId: r-1
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "59.00"
+  delivered: 2026-11-02
+  arrived: 2026-11-09
+  found: like-new
+  letter: It is too small, sorry.
+expect:
+  result: paid-back
+  output: ["not is_missing(${output.amount}) and decimal(${output.amount}) == 59"]
+  actions:
+    - { action: pay-back, times: 1, with: { amount: "59.00" } }

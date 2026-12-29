@@ -1,0 +1,7 @@
+id: in-german
+title: A question in German
+workflow: question
+input:
+  questionId: q-9
+  question: Ich ziehe um. Bis wann muss ich mich melden?
+expect: { result: answered }

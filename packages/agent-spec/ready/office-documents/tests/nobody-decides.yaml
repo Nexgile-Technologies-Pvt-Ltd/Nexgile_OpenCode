@@ -1,0 +1,12 @@
+id: nobody-decides
+title: No lawyer decides, and the message names the last day
+workflow: documents
+input:
+  requestId: d-7
+  arrived: 2026-11-10
+  request: Who has applied for the flat in the town hall? I want to see the letters.
+  list: [{ number: F-2, title: Applications for the flat, about: Letters of five people, pages: 9 }]
+  texts: [{ number: F-2, text: "Letter 1: I have three children and earn 1,900 euros." }]
+answers:
+  - { step: ask-lawyer, answer: none }
+expect: { result: open }

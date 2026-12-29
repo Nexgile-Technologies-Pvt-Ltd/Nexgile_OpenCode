@@ -1,0 +1,21 @@
+id: letter-fits
+title: Does the letter say the contract and the day?
+input:
+  type: object
+  properties:
+    letter: { type: string }
+    contract: { type: string }
+    english: { type: string }
+    german: { type: string }
+  required: [letter, contract, english, german]
+output:
+  type: object
+  properties:
+    fits: { type: boolean }
+  required: [fits]
+expressions:
+  fits: contains(${input.letter}, ${input.contract}) and (contains(${input.letter}, ${input.english}) or contains(${input.letter}, ${input.german}))
+state: approved
+source: { kind: document, ref: documents/how-we-end-contracts.md, place: Calls, quote: We confirm every letter. }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

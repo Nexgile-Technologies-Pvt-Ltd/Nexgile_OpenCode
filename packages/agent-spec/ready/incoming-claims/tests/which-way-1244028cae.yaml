@@ -1,0 +1,11 @@
+id: which-way-1244028cae
+title: "which-way: hurt true, holds true, missing something else, amount 500.00, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: which-way
+made_from:
+  entry: rule:which-way
+  digest: sha256:72c10acef5ab32cce0148f800b03667bec74bade385cf79fea4dd41e03845da0
+  test: sha256:c7a83870e9d6a87bd744aacb01ecabbe0b0cf050dcec8f7ddcdd80ba3465a0e8
+at: 2025-12-31T12:00:00Z
+input: { hurt: true, holds: true, missing: something else, amount: "500.00" }
+expect: { state: failed }

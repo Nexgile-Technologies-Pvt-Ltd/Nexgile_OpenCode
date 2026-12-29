@@ -1,0 +1,15 @@
+id: which-way-ecdaa399d1
+title: "which-way: hurt false, holds false, missing something else, amount 500.00"
+description: The row "contract" decides.
+rule: which-way
+made_from:
+  entry: rule:which-way
+  digest: sha256:72c10acef5ab32cce0148f800b03667bec74bade385cf79fea4dd41e03845da0
+  test: sha256:1d3f1fc968f906ebcff79b48eeeae31bc56e2fa67b1e1368c90d1663bd4b18fa
+at: 2026-01-15T12:00:00Z
+input: { hurt: false, holds: false, missing: something else, amount: "500.00" }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'clerk'
+    - ${output.next} == 'A colleague looks at your contract and writes to you within three days.'

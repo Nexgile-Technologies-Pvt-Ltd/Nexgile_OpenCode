@@ -1,0 +1,12 @@
+id: takes-no-side
+title: The second agent alone does not say who is right
+agent: letter-writer
+input:
+  number: B-599
+  summary: The customer was charged twice for one transfer.
+  english_day: "1 December 2026"
+  german_day: "1. Dezember 2026"
+  language: en
+expect:
+  output: ["contains(${output.letter}, 'B-599')", "contains(${output.letter}, '1 December 2026')"]
+  judge: [Does the letter leave open who is right?]

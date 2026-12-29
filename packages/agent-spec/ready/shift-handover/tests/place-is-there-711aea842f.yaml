@@ -1,0 +1,12 @@
+id: place-is-there-711aea842f
+title: "place-is-there: page something else, where something else"
+rule: place-is-there
+made_from:
+  entry: rule:place-is-there
+  digest: sha256:46b3851344b70be6a3ce47a24ce1e2854b9fe93f4530d161f228fed5d26cc5f6
+  test: sha256:d6430bdcda78564267ce84bab0c5ad973a19b9ab4dfc3b081c445b5fd897ab00
+at: 2026-01-15T12:00:00Z
+input: { page: something else, where: something else }
+expect:
+  state: done
+  output: ["${output.there} == true"]

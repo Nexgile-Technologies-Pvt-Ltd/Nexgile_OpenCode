@@ -1,0 +1,11 @@
+id: letter-is-right-1ef6be1f98
+title: "letter-is-right: letter something else, invoice something else, amount missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"letter-is-right\", at \"amount\". The field \"amount\" is missing. amount: missing."
+rule: letter-is-right
+made_from:
+  entry: rule:letter-is-right
+  digest: sha256:6ca9be703711e8d765f10386a6b04166e09b05f531b1b5eabfe291bc57f5967d
+  test: sha256:0df626e48a71c343f86463183b08b2fa0252c8f353f8fa92576377f5d55f16b4
+at: 2026-01-15T12:00:00Z
+input: { letter: something else, invoice: something else }
+expect: { state: failed }

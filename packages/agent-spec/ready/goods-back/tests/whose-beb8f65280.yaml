@@ -1,0 +1,15 @@
+id: whose-beb8f65280
+title: "whose: customer something else, paid_by something else, delivered 2026-01-15, arrived 2026-01-15, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: whose
+made_from:
+  entry: rule:whose
+  digest: sha256:28ea2c7ab7d8ccf68be3eace95bfa1ea2610b69f8c805876581547c8bb1ea126
+  test: sha256:9371409ac7bc209458adf95699c7ac72d6fff137def6ca07c18eb4eb297fbff2
+at: 2025-12-31T12:00:00Z
+input:
+  customer: something else
+  paid_by: something else
+  delivered: 2026-01-15
+  arrived: 2026-01-15
+expect: { state: failed }

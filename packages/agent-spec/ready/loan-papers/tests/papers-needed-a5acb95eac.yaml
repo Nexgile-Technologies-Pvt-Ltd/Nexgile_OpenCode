@@ -1,0 +1,14 @@
+id: papers-needed-a5acb95eac
+title: "papers-needed: kind car, works employed, payslips 0, tax_years 6, offer true"
+description: "The row \"no-payslips\" decides. payslips: exactly 0."
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:aa26452b43439d635701cd2d715021d2dfe23b83addd012a43a4e5c26f4691d0
+  test: sha256:fda6b1675b74c6c53fe1fe80b8f8d17cfa8270497533e46d350549bc5b3af269
+at: 2026-01-15T12:00:00Z
+input: { kind: car, works: employed, payslips: 0, tax_years: 6, offer: true }
+expect:
+  state: done
+  output:
+    - ${output.missing} == 'the payslips or the papers of your pension for the last three months'

@@ -1,0 +1,20 @@
+id: how-much-back-c731547824
+title: "how-much-back: status paid, currency EUR, refunded -0.01, same true, wants money, found like-new, days 30"
+description: "The row \"like-new\" decides. refunded: one step below 0.00. days: exactly 30."
+rule: how-much-back
+made_from:
+  entry: rule:how-much-back
+  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  test: sha256:449e7e8322e265702c9c466961f24c38f11304947c0b40b66204ce37de0b2e57
+at: 2026-01-15T12:00:00Z
+input:
+  status: paid
+  currency: EUR
+  refunded: "-0.01"
+  same: true
+  wants: money
+  found: like-new
+  days: 30
+expect:
+  state: done
+  output: ["${output.way} == 'pay'", "${output.part} == 1.00", "${output.why} == 'It is like new.'"]

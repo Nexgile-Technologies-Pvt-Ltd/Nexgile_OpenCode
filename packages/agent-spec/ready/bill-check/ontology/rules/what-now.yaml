@@ -1,0 +1,27 @@
+id: what-now
+title: Can it be paid?
+input:
+  type: object
+  properties:
+    adds_up: { type: boolean }
+    open: { type: string, format: decimal, currency: EUR }
+    wrong: { type: string }
+  required: [adds_up, open, wrong]
+output:
+  type: object
+  properties:
+    pay: { type: boolean }
+    why: { type: string }
+  required: [pay, why]
+table:
+  fits: first
+  rows:
+    - id: wrong-lines
+      when: { wrong: { expr: "${input.wrong} != ''" } }
+      then: { pay: false, why: "Lines for ${input.open} euros do not fit the list." }
+    - { id: wrong-sum, when: { adds_up: false }, then: { pay: false, why: The lines do not add up to the sum of the bill. } }
+  otherwise: { pay: true, why: Every line fits the list. }
+state: approved
+source: { kind: document, ref: documents/fee-list.md, place: How we check a bill, quote: the rest is not paid before the answer is there }
+owner: role:billing-lead
+valid: { from: 2026-01-01, until: null }

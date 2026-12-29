@@ -1,0 +1,17 @@
+id: a-normal-case
+title: A loan for a car, and the adviser says yes
+workflow: loan-request
+input:
+  requestId: l-301
+  kind: car
+  amount: "12000.00"
+  rate: "240.00"
+  letter: I would like to buy a used estate car for my way to work. The offer of the dealer is attached. My wife and I rent a flat for 900 euros.
+  papers: "Payslip August 2026, paid out 3150.00. Payslip September 2026, paid out 3150.00. Payslip October 2026, paid out 3180.00. --- Offer: estate car, 12000.00 euros."
+answers:
+  - { step: ask-adviser, by: "role:loan-adviser", value: { decision: "yes", words: We are happy to lend you the money for your car. }, after: 4h }
+expect:
+  result: agreed
+  output:
+    - not is_missing(${output.left}) and decimal(${output.left}) == 810
+    - not is_missing(${output.hint}) and ${output.hint} == 'The rate fits into what is left.'

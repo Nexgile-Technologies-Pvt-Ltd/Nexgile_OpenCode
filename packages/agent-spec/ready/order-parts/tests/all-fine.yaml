@@ -1,0 +1,8 @@
+id: all-fine
+title: Everything lasts long enough
+workflow: order-parts
+input:
+  listId: b-1501
+  stock: [{ part: M8-20, supplier: Bolt and Nut, left: 9000, per_day: 100, smallest: 1000, price: "0.04", days: 10 }]
+  news: []
+expect: { result: nothing-to-order, output: ["len(${output.orders}) == 0"] }

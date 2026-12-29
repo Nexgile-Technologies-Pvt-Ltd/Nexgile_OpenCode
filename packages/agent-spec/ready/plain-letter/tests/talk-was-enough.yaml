@@ -1,0 +1,10 @@
+id: talk-was-enough
+title: After the talk the letter is not sent
+workflow: explain
+input:
+  letterId: p-1005
+  language: en
+  letter: "Echocardiography: ejection fraction reduced to 28 %. Severe heart failure. Admission is recommended."
+answers:
+  - { step: ask-talk, by: "role:doctor", value: { done: keep }, after: 2h }
+expect: { result: talked }

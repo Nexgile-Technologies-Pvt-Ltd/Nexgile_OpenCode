@@ -1,0 +1,19 @@
+id: last-day-a1932e3c84
+title: "last-day: special true, special_why something else, in_time true, ends 2026-01-15, a_month_later 2026-01-15, a_year_later 2026-01-15, on the first day"
+description: The row "special" decides. This is the first day on which the rule holds.
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:87d01b5b6cac62b1090e59aecb2d69d7adf39fed30c57cba7ec46ecbdfbf5eca
+  test: sha256:5eef1f6464b13820d420f31352344f014a5c3f4444c02ddf156570d503be705b
+at: 2026-01-01T12:00:00Z
+input:
+  special: true
+  special_why: something else
+  in_time: true
+  ends: 2026-01-15
+  a_month_later: 2026-01-15
+  a_year_later: 2026-01-15
+expect:
+  state: done
+  output: ["${output.day} == 2026-01-15", "${output.why} == 'something else'"]

@@ -1,0 +1,25 @@
+id: days-to-answer
+title: How many working days do we have?
+input:
+  type: object
+  properties:
+    topic: { type: string, enum: [payment, account, loan, investment, people, other], title: What it is about }
+  required: [topic]
+output:
+  type: object
+  properties:
+    days: { type: integer }
+  required: [days]
+table:
+  fits: one
+  rows:
+    - { id: soon, when: { topic: [payment, account] }, then: { days: 15 } }
+    - { id: later, when: { topic: [loan, investment, people, other] }, then: { days: 25 } }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-answer-complaints.md
+  place: How long we have
+  quote: A complaint about a payment, a card or an account is answered within 15 working days.
+owner: role:complaints-lead
+valid: { from: 2026-01-01, until: null }

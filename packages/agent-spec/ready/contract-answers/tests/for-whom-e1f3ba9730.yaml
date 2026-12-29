@@ -1,0 +1,11 @@
+id: for-whom-e1f3ba9730
+title: "for-whom: about missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"for-whom\", at \"about\". The field \"about\" is missing. about: missing."
+rule: for-whom
+made_from:
+  entry: rule:for-whom
+  digest: sha256:e043205ca48fac43e3000d25392269081a2894845415f9ed7614b53d4f8c3c31
+  test: sha256:ec17a9568333693edfe83424633ccd0188989c93ac1eb7af9ef510d7bc8976b8
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

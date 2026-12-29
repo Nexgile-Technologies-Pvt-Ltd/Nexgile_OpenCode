@@ -1,0 +1,1218 @@
+id: names-c52481dffb
+title: "names: stock [{\"item\":\"something else\",\"left\":1,\"per…"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"names\", at \"stock\". This list has 201 items. At most 200 are possible. stock: 201 items."
+rule: names
+made_from:
+  entry: rule:names
+  digest: sha256:61bc25d04d657682aaf136320137beebd4212d46f8ff66c04b0c6b2fb98ae76a
+  test: sha256:cb8561af2584f377cae05c0b9d7769dec59087c4c9fea1df3c083efecdec397e
+at: 2026-01-15T12:00:00Z
+input:
+  stock:
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+expect: { state: failed }

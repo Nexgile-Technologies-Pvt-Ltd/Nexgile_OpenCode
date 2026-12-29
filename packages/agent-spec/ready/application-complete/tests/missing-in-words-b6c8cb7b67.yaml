@@ -1,0 +1,18 @@
+id: missing-in-words-b6c8cb7b67
+title: "missing-in-words: signed false, first true, first_words something else, second true, second_words something else"
+description: The row "all-three" decides.
+rule: missing-in-words
+made_from:
+  entry: rule:missing-in-words
+  digest: sha256:12d6e6d747c5ec3ab4c8cafdf54c253f1e7b199cbae38552f5e5a1f66ba0fb44
+  test: sha256:0743c2e45f646e873abf6fd217484345c95e91e9302a78b9a44535dfc3f1feeb
+at: 2026-01-15T12:00:00Z
+input:
+  signed: false
+  first: true
+  first_words: something else
+  second: true
+  second_words: something else
+expect:
+  state: done
+  output: ["${output.words} == 'your signature, something else and something else'"]

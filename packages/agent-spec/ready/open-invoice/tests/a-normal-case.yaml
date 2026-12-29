@@ -1,0 +1,18 @@
+id: a-normal-case
+title: Somebody has forgotten it, and the first letter is friendly
+workflow: reminder
+start:
+  ledgerly: { customers: [{ id: cus-1 }], invoices: [{ id: inv-1, customerId: cus-1, total: "48.90", status: open, description: Two lamps }] }
+input:
+  lookId: inv-1-a
+  invoiceId: inv-1
+  today: 2026-11-10
+  due: 2026-11-02
+  sent: 0
+  language: English
+  messages: []
+expect:
+  result: remind
+  output:
+    - not is_missing(${output.tone}) and ${output.tone} == 'friendly'
+    - not is_missing(${output.letter}) and contains(${output.letter}, '48.90')

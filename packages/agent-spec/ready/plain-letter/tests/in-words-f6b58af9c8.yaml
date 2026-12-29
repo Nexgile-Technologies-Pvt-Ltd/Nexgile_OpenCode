@@ -1,0 +1,13 @@
+id: in-words-f6b58af9c8
+title: "in-words: lost [\"something else\"], changed missing, added [\"something else\"]"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"in-words\", at \"changed\". The field \"changed\" is missing. changed: missing."
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:58621a40089d2d907557de4c998f55dbbb831212654f15ddf9f6f93962f3cbd1
+  test: sha256:56627cb4e702ee8d15e1bfa59656c8cdf6219d1c09748082509851fd98df7874
+at: 2026-01-15T12:00:00Z
+input:
+  lost: [something else]
+  added: [something else]
+expect: { state: failed }

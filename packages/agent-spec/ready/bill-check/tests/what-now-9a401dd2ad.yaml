@@ -1,0 +1,11 @@
+id: what-now-9a401dd2ad
+title: "what-now: adds_up true, open missing, wrong something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"what-now\", at \"open\". The field \"open\" is missing. open: missing."
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:0c43b9b2eab7276f3d69751ea955dec9b0a5cce551c99f00007bb2dfcf7dd7d5
+  test: sha256:2db73ef5ae7384c935e10c7b3b94b67e4a2678a82280bb14092b7d8b4c4f7f92
+at: 2026-01-15T12:00:00Z
+input: { adds_up: true, wrong: something else }
+expect: { state: failed }

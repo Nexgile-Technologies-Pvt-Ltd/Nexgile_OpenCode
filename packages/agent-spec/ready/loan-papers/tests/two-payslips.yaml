@@ -1,0 +1,11 @@
+id: two-payslips
+title: One payslip is missing
+workflow: loan-request
+input:
+  requestId: l-302
+  kind: free
+  amount: "4000.00"
+  rate: "120.00"
+  letter: Our washing machine and our fridge broke in the same week. I would like to borrow 4000 euros.
+  papers: Payslip September 2026, paid out 2210.40. Payslip October 2026, paid out 2210.40.
+expect: { result: papers-missing, output: ["${output.missing} == 'the payslips or the papers of your pension for the last three months'"] }

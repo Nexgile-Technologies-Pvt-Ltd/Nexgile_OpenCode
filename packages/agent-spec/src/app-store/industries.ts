@@ -1,0 +1,216 @@
+/**
+ * The ready projects for one industry (LIB-4): four for each. They lie in `packages/agent-spec/ready` beside those that every company can use, and `ready.ts` has them all in one list.
+ */
+import type { StoreArea } from './summary.ts'
+
+/** The industries, in the order in which a page offers them. */
+export const INDUSTRIES = ['bank', 'insurance', 'health', 'factory', 'shop', 'public-office'] as const
+export type Industry = (typeof INDUSTRIES)[number]
+
+export const INDUSTRY_READY_IDS = [
+  'new-customer', 'loan-papers', 'unknown-payment', 'bank-complaint',
+  'incoming-claims', 'car-claim', 'contract-answers', 'cancel-contract',
+  'appointment', 'plain-letter', 'bill-check', 'order-supplies',
+  'machine-stop', 'bad-parts', 'order-parts', 'shift-handover',
+  'open-invoice', 'goods-back', 'product-text', 'answer-review',
+  'application-complete', 'citizen-questions', 'street-damage', 'office-documents',
+] as const
+export type IndustryReadyId = (typeof INDUSTRY_READY_IDS)[number]
+
+export const INDUSTRY_READY: ReadonlyArray<{ id: IndustryReadyId; industry: Industry; area: StoreArea; title: string; description: string }> = [
+  {
+    id: 'new-customer',
+    industry: 'bank',
+    area: 'customer-service',
+    title: 'Welcome a new customer',
+    description: 'Somebody wants to open an account. An agent reads what they sent, a rule says which papers are missing, and a second agent looks for the name in your lists. When everything is there and no list has the name, the account can be opened. In every other case a person decides, or the customer gets a list of what is missing.',
+  },
+  {
+    id: 'loan-papers',
+    industry: 'bank',
+    area: 'finance',
+    title: 'Check the papers of a loan request',
+    description: 'Somebody wants a loan and sends their papers. An agent takes the numbers out of them, code works out what is left each month, and a table says what happens next. The customer hears at once what is missing. An adviser decides, with all numbers on one page.',
+  },
+  {
+    id: 'unknown-payment',
+    industry: 'bank',
+    area: 'customer-service',
+    title: 'A payment that somebody does not know',
+    description: 'A customer sees a payment that they did not make. An agent finds out which one they mean, a table says how fast somebody has to act, and the case is opened at once. When the card may be in the wrong hands, a person blocks it within minutes. The customer hears what happens next.',
+  },
+  {
+    id: 'bank-complaint',
+    industry: 'bank',
+    area: 'customer-service',
+    title: 'Sort a complaint and keep its deadline',
+    description: 'A complaint comes in by email, by letter or in a branch. An agent finds out what it is about, a rule works out the last day for the answer, and the customer hears at once that you have it and until when you answer. The right team gets it with the day, and the head of the team hears of it before it is late.',
+  },
+  {
+    id: 'incoming-claims',
+    industry: 'insurance',
+    area: 'customer-service',
+    title: 'Sort incoming claims',
+    description: 'Somebody reports damage. An agent reads what has happened, rules look whether the contract holds and which papers are missing, and a table sends the claim to the right place. A small clear claim goes the fast way, an injury is with a person within an hour, and the customer hears at once what to send.',
+  },
+  {
+    id: 'car-claim',
+    industry: 'insurance',
+    area: 'finance',
+    title: 'Check a claim for a car',
+    description: 'The bill of a garage comes in. One agent reads its lines, a second one looks whether they belong to the damage, and code holds each line against the usual prices and the contract. What fits is ready to be paid. A person decides about everything else, and only a person says no.',
+  },
+  {
+    id: 'contract-answers',
+    industry: 'insurance',
+    area: 'customer-service',
+    title: 'Answer about a contract',
+    description: 'A customer asks what their contract says. An agent answers from the contract of this customer only, and quotes the sentence that it rests on. Code looks whether the sentence really stands there. When the contract does not say it, a person answers.',
+  },
+  {
+    id: 'cancel-contract',
+    industry: 'insurance',
+    area: 'customer-service',
+    title: 'Somebody wants to cancel',
+    description: 'A customer writes that they want to end their contract. An agent reads why and for when, rules work out the last day of the contract, and the customer gets a clear confirmation with this day. A colleague calls only when the customer is unhappy with something that we can repair, and nobody is talked out of it.',
+  },
+  {
+    id: 'appointment',
+    industry: 'health',
+    area: 'customer-service',
+    title: 'Find an appointment',
+    description: 'A patient writes that they need an appointment. An agent reads for what and when they have time, code looks for the free times that fit, and the patient gets up to three of them. Signs of an emergency go to a person at once, and nobody gets advice about their health from a program.',
+  },
+  {
+    id: 'plain-letter',
+    industry: 'health',
+    area: 'customer-service',
+    title: 'Explain a letter in plain words',
+    description: 'A letter from a hospital is hard to understand. One agent writes it again in plain words, and a second one compares the two, so that nothing is lost, changed or made up. A doctor reads both and says yes before the patient gets it. A letter with bad news is never sent, because a doctor talks with the patient.',
+  },
+  {
+    id: 'bill-check',
+    industry: 'health',
+    area: 'finance',
+    title: 'Check a bill against the fee list',
+    description: 'A practice or a clinic sends a bill with codes. An agent reads its lines, and code looks up each code in the fee list, multiplies, adds up and finds what stands there twice. What is right can be paid. For everything else, a person sees the lines that are wrong and why, with a draft of the question to the practice.',
+  },
+  {
+    id: 'order-supplies',
+    industry: 'health',
+    area: 'operations',
+    title: 'Order again what runs out',
+    description: 'Once a week the stock of a practice or a ward comes in, with a note of the people who work there. An agent reads from the note what will be needed more, code works out for each thing how long it lasts and how many packs to order, and a person agrees when the order is large.',
+  },
+  {
+    id: 'machine-stop',
+    industry: 'factory',
+    area: 'operations',
+    title: 'Find the reason of a stop',
+    description: 'A machine stands still. An agent reads its log, looks into the manual and the notes of earlier stops, and proposes what to do, with the place in the manual. A table decides who does it. What is dangerous is only for a mechanic, and nobody is told to open a machine that is not switched off.',
+  },
+  {
+    id: 'bad-parts',
+    industry: 'factory',
+    area: 'customer-service',
+    title: 'A customer says that parts are bad',
+    description: 'A customer finds bad parts in a delivery. An agent takes out of their email which parts, how many and what is wrong, a table says how bad it is and until when we answer, and a second agent drafts the first answer. A person of quality reads it before it goes out, and the delivery is stopped at once when somebody could be hurt.',
+  },
+  {
+    id: 'order-parts',
+    industry: 'factory',
+    area: 'operations',
+    title: 'Order parts before they run out',
+    description: 'Each morning the stock of the parts comes in, together with what the suppliers wrote. An agent reads who is late, code works out for each part how long it lasts and when it has to be ordered, and puts the orders together for each supplier. A buyer agrees to large orders, and hears at once when a part runs out before it can come.',
+  },
+  {
+    id: 'shift-handover',
+    industry: 'factory',
+    area: 'operations',
+    title: 'Hand over the shift',
+    description: 'At the end of a shift everybody has written down something. An agent sorts it into what is open, what is done and what is dangerous, and the shift lead clears up what nobody can understand. The next shift gets one page and says that it has read it. What is dangerous is on top, and it is not handed over before somebody has confirmed it.',
+  },
+  {
+    id: 'open-invoice',
+    industry: 'shop',
+    area: 'finance',
+    title: 'Remind of an open invoice',
+    description: 'An invoice was not paid. The project looks whether it is still open, reads what the customer wrote in the last weeks, and sends one of three reminders, the first two of them friendly. A customer who has complained about the goods gets no reminder but a call, and nobody gets the last one before a person has said yes.',
+  },
+  {
+    id: 'goods-back',
+    industry: 'shop',
+    area: 'customer-service',
+    title: 'Goods come back',
+    description: 'A customer sends something back. An agent reads why, a table compares it with what the warehouse has found, and says how much money goes back. Small amounts are paid back at once and once only, above 200 euros a person says yes first, and the customer gets an answer that names the amount.',
+  },
+  {
+    id: 'product-text',
+    industry: 'shop',
+    area: 'sales',
+    title: 'Write a text for a product',
+    description: 'The facts of a product go in, and a text for the shop comes out. One agent writes, a second one looks for everything that the facts do not say, and code checks the length and the words that you do not want. What is wrong is written again once, and a person reads each text before it is in the shop.',
+  },
+  {
+    id: 'answer-review',
+    industry: 'shop',
+    area: 'customer-service',
+    title: 'Answer a review',
+    description: 'Somebody has written a review of your shop. An agent finds out what it is about, a table says whether a person has to look first, and a second agent drafts the answer. Good reviews are thanked at once. Nobody gets blamed in public, no order is named, and a review that says that somebody was hurt goes to a person at once.',
+  },
+  {
+    id: 'application-complete',
+    industry: 'public-office',
+    area: 'operations',
+    title: 'Is an application complete?',
+    description: 'Somebody applies for something at your office. An agent looks which papers came and which page is missing, a table compares them with what the law asks for, and a second agent writes a letter in simple words that says exactly what is missing and until when. A person of the office reads each letter. The project never says yes or no to an application.',
+  },
+  {
+    id: 'citizen-questions',
+    industry: 'public-office',
+    area: 'customer-service',
+    title: 'Answer questions of citizens',
+    description: 'Somebody asks your office something. An agent looks for the answer in the texts of the office and answers in simple words, with the place where it stands. When the texts say nothing, or when it is about one person\'s own case, an official answers. The project never gives advice on the law and never says whether somebody gets something.',
+  },
+  {
+    id: 'street-damage',
+    industry: 'public-office',
+    area: 'operations',
+    title: 'A citizen reports damage in the street',
+    description: 'Somebody writes that there is a hole in the road or that a lamp is dark. An agent finds out what it is and where, a table says how fast somebody has to go there, and the project opens one order for the workshop, also when five neighbours report the same thing. When somebody could be hurt, a person is called at once.',
+  },
+  {
+    id: 'office-documents',
+    industry: 'public-office',
+    area: 'operations',
+    title: 'Somebody asks for documents of the office',
+    description: 'The law gives people the right to see documents of an office. An agent finds out what somebody wants, compares it with your list of documents, and says for each one what speaks against giving it out. A table works out the day until which the office has to answer, a lawyer decides about each case with something in it that has to be kept secret, and nothing is given out by the project itself.',
+  },
+]
+
+export const INDUSTRY_FILES: Readonly<Record<IndustryReadyId, () => Promise<{ default: Readonly<Record<string, string>> }>>> = {
+  'new-customer': () => import('./files/new-customer.ts'),
+  'loan-papers': () => import('./files/loan-papers.ts'),
+  'unknown-payment': () => import('./files/unknown-payment.ts'),
+  'bank-complaint': () => import('./files/bank-complaint.ts'),
+  'incoming-claims': () => import('./files/incoming-claims.ts'),
+  'car-claim': () => import('./files/car-claim.ts'),
+  'contract-answers': () => import('./files/contract-answers.ts'),
+  'cancel-contract': () => import('./files/cancel-contract.ts'),
+  appointment: () => import('./files/appointment.ts'),
+  'plain-letter': () => import('./files/plain-letter.ts'),
+  'bill-check': () => import('./files/bill-check.ts'),
+  'order-supplies': () => import('./files/order-supplies.ts'),
+  'machine-stop': () => import('./files/machine-stop.ts'),
+  'bad-parts': () => import('./files/bad-parts.ts'),
+  'order-parts': () => import('./files/order-parts.ts'),
+  'shift-handover': () => import('./files/shift-handover.ts'),
+  'open-invoice': () => import('./files/open-invoice.ts'),
+  'goods-back': () => import('./files/goods-back.ts'),
+  'product-text': () => import('./files/product-text.ts'),
+  'answer-review': () => import('./files/answer-review.ts'),
+  'application-complete': () => import('./files/application-complete.ts'),
+  'citizen-questions': () => import('./files/citizen-questions.ts'),
+  'street-damage': () => import('./files/street-damage.ts'),
+  'office-documents': () => import('./files/office-documents.ts'),
+}

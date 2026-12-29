@@ -1,0 +1,9 @@
+id: no-place
+title: Nobody can find the place, and the answer asks for it
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-6
+  day: 2026-11-10
+  message: The bench is broken.
+expect: { result: where-is-it, actions: [{ action: open-order, times: 0 }] }

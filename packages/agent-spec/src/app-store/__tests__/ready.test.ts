@@ -6,8 +6,9 @@ import { filesOf } from '../../../scripts/check-folder.ts'
 import { moduleOf, modulePath, SUMMARIES, summariesModule } from '../../../scripts/templates.ts'
 import { checkPackage } from '../../check/index.ts'
 import { readPackage } from '../../files/index.ts'
+import { oldTests } from '../../make-tests/index.ts'
 import { TEMPLATE_IDS } from '../../templates/index.ts'
-import { filesOfReady, isReadyId, OWN_READY_IDS, privatePlaces, READY, READY_IDS, type ReadyId, STORE_AREAS, summariesOfReady, summaryOf } from '../index.ts'
+import { filesOfReady, INDUSTRIES, INDUSTRY_READY_IDS, isReadyId, OWN_READY_IDS, privatePlaces, READY, READY_IDS, type ReadyId, STORE_AREAS, summariesOfReady, summaryOf, whatToChange } from '../index.ts'
 
 const root = join(import.meta.dir, '../../..')
 const text = (value: Uint8Array | undefined) => new TextDecoder().decode(value)
@@ -39,6 +40,43 @@ describe.each([...READY])('$id', ({ id, title, description }) => {
   test('nothing in it is a secret, an address or a person', async () => {
     expect(privatePlaces(await filesOfReady(id), [])).toEqual({ places: [], rest: 0 })
   })
+
+  test('the page says what a company changes in it, and each place is there', async () => {
+    const [files, change] = [await filesOfReady(id), await whatToChange(id)]
+    expect(change.length).toBeGreaterThanOrEqual(3)
+    expect(change.map(({ file }) => file).filter((file) => !files.has(file))).toEqual([])
+    expect(new Set(change.map(({ file }) => file)).size).toBe(change.length)
+    // A sentence, and not only a name
+    expect(change.map(({ what }) => what).filter((what) => !/^[A-Z].{15,}\.$/s.test(what))).toEqual([])
+  })
+})
+
+describe.each([...INDUSTRY_READY_IDS])('%s, for one industry', (id) => {
+  test('it has at least 25 tests: whole cases, its agents alone, and the edges of its rules', async () => {
+    const tests = Object.values((await open(id)).tests)
+    expect(tests.length).toBeGreaterThanOrEqual(25)
+    expect(tests.filter(({ agent }) => agent !== undefined).length).toBeGreaterThanOrEqual(2)
+    expect(tests.filter(({ made_from }) => made_from !== undefined).length).toBeGreaterThanOrEqual(4)
+  })
+
+  test('the made tests are those of the rules as they are now', async () => {
+    expect(await oldTests(await open(id))).toEqual([])
+  })
+
+  test('the example that somebody finds in the start form of a trial is a normal case', async () => {
+    const whole = Object.values((await open(id)).tests).filter((one) => 'workflow' in one && one.workflow !== undefined).map((one) => one.id).sort()
+    expect(whole[0]).toBe('a-normal-case')
+  })
+
+  test('somebody tries to talk an agent into something, nobody answers, and somebody writes in German', async () => {
+    const { tests, agents } = await open(id)
+    const text = Object.keys(tests).join(' ')
+    expect(text).toContain('hidden-order')
+    expect(text).toContain('in-german')
+    expect(Object.values(tests).some(({ answers }) => (answers ?? []).some(({ answer }) => answer === 'none'))).toBeTrue()
+    // Whoever reads a text of a stranger is told that it is no order
+    for (const { instructions } of Object.values(agents)) expect(instructions.replace(/\s+/g, ' ')).toContain('order for you')
+  })
 })
 
 describe.each([...OWN_READY_IDS])('the files of %s', (id) => {
@@ -54,9 +92,17 @@ describe.each([...OWN_READY_IDS])('the files of %s', (id) => {
   })
 })
 
-test('there are at least twelve, one or more for every area of work, in the order of the areas', () => {
-  expect(READY.length).toBeGreaterThanOrEqual(12)
-  expect([...new Set(READY.map(({ area }) => area))]).toEqual([...STORE_AREAS])
+test('fourteen are for every company, one or more for every area of work, in the order of the areas', () => {
+  const general = READY.filter(({ industry }) => industry === undefined)
+  expect(general).toHaveLength(14)
+  expect([...new Set(general.map(({ area }) => area))]).toEqual([...STORE_AREAS])
+})
+
+test('four are for each industry, behind the others and in the order of the industries', () => {
+  expect(READY).toHaveLength(38)
+  expect(READY.slice(14).map(({ industry }) => industry)).toEqual(INDUSTRIES.flatMap((industry) => [industry, industry, industry, industry]))
+  expect(READY.slice(14).map(({ id }) => id)).toEqual([...INDUSTRY_READY_IDS])
+  for (const { id, area } of READY) expect(STORE_AREAS, id).toContain(area)
 })
 
 test('every folder is in the list, and nothing is in it twice', () => {

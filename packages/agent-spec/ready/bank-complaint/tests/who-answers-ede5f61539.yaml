@@ -1,0 +1,13 @@
+id: who-answers-ede5f61539
+title: "who-answers: amount 5000.01, authority false"
+description: "The row \"large\" decides. amount: one step above 5000.00."
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:49cbc944f8d650a8a5720b62eafe3f590fc7e4bee9aea1a1272c00026d1e3559
+  test: sha256:b201115319169d3549b8ad7db409b108f5585ba94b0ecf8606b5ebe60e0537bf
+at: 2026-01-15T12:00:00Z
+input: { amount: "5000.01", authority: false }
+expect:
+  state: done
+  output: ["${output.who} == 'head'", "${output.why} == 'It is about more than 5000 euros.'"]

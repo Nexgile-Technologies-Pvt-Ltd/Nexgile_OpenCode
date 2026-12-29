@@ -1,0 +1,16 @@
+id: days-5eba744976
+title: "days: arrived 2025-12-16, ends 2026-06-16, notice_months 6"
+description: "ends: the first value after the decision changes."
+rule: days
+made_from:
+  entry: rule:days
+  digest: sha256:09ae4e653725400d9101f18c997b1f4ca8b9cbef84a9929bd7724e4b12652775
+  test: sha256:632cefb83ee1112243da5154ef1c028814dfdf585032b5022c6b287430fc9b27
+at: 2026-01-15T12:00:00Z
+input: { arrived: 2025-12-16, ends: 2026-06-16, notice_months: 6 }
+expect:
+  state: done
+  output:
+    - ${output.in_time} == true
+    - ${output.a_month_later} == 2026-01-16
+    - ${output.a_year_later} == 2027-06-16

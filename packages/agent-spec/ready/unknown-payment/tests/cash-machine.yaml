@@ -1,0 +1,12 @@
+id: cash-machine
+title: Money from a cash machine, and the customer remembers it on the phone
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-404
+  today: 2026-11-10
+  message: There are 200 euros from a cash machine in my list. I do not think that this was me.
+  payments: [{ id: p-9, day: 2026-11-07, amount: "200.00", shop: Cash machine Market Square, how: cash-machine }]
+answers:
+  - { step: ask-block, by: "role:card-service", value: { done: spoke }, after: 10m }
+expect: { result: stays-open, actions: [{ action: open-case, times: 1 }] }

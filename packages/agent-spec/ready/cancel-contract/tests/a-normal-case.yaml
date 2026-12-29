@@ -1,0 +1,12 @@
+id: a-normal-case
+title: The letter comes in time
+workflow: cancel
+input:
+  letterId: k-801
+  arrived: 2026-09-14
+  contract: H-4410
+  ends: 2026-12-31
+  notice_months: 3
+  shown: false
+  letter: I cancel my household contract H-4410 at the next possible day. Please confirm it.
+expect: { result: confirmed, output: ["not is_missing(${output.last_day}) and ${output.last_day} == 2026-12-31"] }

@@ -1,0 +1,18 @@
+id: papers-needed-79ba1d1750
+title: "papers-needed: kind person, papers [], knows_until true, identity_until 2025-12-16, today 2025-12-16"
+description: "The row \"no-identity\" decides. papers: no item."
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:c1d7f7f93a13fa1232fab249b20378f4688d09c30b2be63614fb7faaaed2a5ee
+  test: sha256:cd08788fb831e04ca57e2ef43193843079950d4ecac777f047fd20d23fb63a94
+at: 2026-01-15T12:00:00Z
+input:
+  kind: person
+  papers: []
+  knows_until: true
+  identity_until: 2025-12-16
+  today: 2025-12-16
+expect:
+  state: done
+  output: ["${output.missing} == 'a copy of your passport or identity card'"]

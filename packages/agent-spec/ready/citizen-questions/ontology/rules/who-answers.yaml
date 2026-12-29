@@ -1,0 +1,27 @@
+id: who-answers
+title: Who answers?
+input:
+  type: object
+  properties:
+    found: { type: string, enum: ["yes", partly, "no"] }
+    own_case: { type: boolean }
+    places: { type: integer }
+  required: [found, own_case, places]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [at-once, official] }
+    why: { type: string }
+  required: [way, why]
+table:
+  fits: first
+  rows:
+    - { id: own-case, when: { own_case: true }, then: { way: official, why: It is about the own case of a person. } }
+    - { id: not-found, when: { found: "no" }, then: { way: official, why: Our texts say nothing about it. } }
+    - { id: partly, when: { found: partly }, then: { way: official, why: Our texts answer only a part of it. } }
+    - { id: no-place, when: { places: 0 }, then: { way: official, why: The answer names no text. } }
+  otherwise: { way: at-once, why: It stands in our texts. }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-citizens.md, place: What an official answers, quote: Everything that our texts do not say. }
+owner: role:office-lead
+valid: { from: 2026-01-01, until: null }

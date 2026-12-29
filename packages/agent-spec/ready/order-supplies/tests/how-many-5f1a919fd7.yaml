@@ -1,0 +1,11 @@
+id: how-many-5f1a919fd7
+title: "how-many: left 11, per_week 11, percent missing, pack 11, price 0.2499, days 10"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"how-many\", at \"percent\". The field \"percent\" is missing. percent: missing."
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:bf3b8a021e882376f10322643589df5b8933456a76d70ad5860db4ecd930938d
+  test: sha256:e2b147dd05b1446e934f69154ffa4274f79c8a8bab75e103d1bc84289ba03f9b
+at: 2026-01-15T12:00:00Z
+input: { left: 11, per_week: 11, pack: 11, price: "0.2499", days: 10 }
+expect: { state: failed }

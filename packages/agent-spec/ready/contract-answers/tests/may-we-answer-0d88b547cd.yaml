@@ -1,0 +1,13 @@
+id: may-we-answer-0d88b547cd
+title: "may-we-answer: about contract, known true, quote something else, contract something else"
+description: No row fits, so the output for all other cases is given.
+rule: may-we-answer
+made_from:
+  entry: rule:may-we-answer
+  digest: sha256:ae9d52529ca2330e8f084561f987c41ecac22ff323fd54f08e6e6b4a17564076
+  test: sha256:92e1cadca307ac6ce62aedc2ec5245df1c590e3589666b731962bab3aa4faa58
+at: 2026-01-15T12:00:00Z
+input: { about: contract, known: true, quote: something else, contract: something else }
+expect:
+  state: done
+  output: ["${output.may} == true", "${output.why} == 'The contract says it.'"]

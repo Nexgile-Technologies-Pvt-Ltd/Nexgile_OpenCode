@@ -1,0 +1,9 @@
+id: nobody-looks
+title: Nobody decides, and nothing is paid
+workflow: check
+input:
+  billId: r-1107
+  bill: "Clinic North. 7 November 2026: D15 three times 186.00. Total 186.00 euros."
+answers:
+  - { step: ask-billing, answer: none }
+expect: { result: open }

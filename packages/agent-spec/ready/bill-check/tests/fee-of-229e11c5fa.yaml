@@ -1,0 +1,13 @@
+id: fee-of-229e11c5fa
+title: "fee-of: code B05"
+description: The row "b05" decides.
+rule: fee-of
+made_from:
+  entry: rule:fee-of
+  digest: sha256:648375ff807614322bb4e8b9d6b0ba1f0d6526760c04bdf0c152ecf5fdae64d3
+  test: sha256:fbf70971953cc78bbada8c8fc73aa9e03a01fb66149ca95f8f30dfc2fd9e7704
+at: 2026-01-15T12:00:00Z
+input: { code: B05 }
+expect:
+  state: done
+  output: ["${output.known} == true", "${output.price} == 12.40", "${output.most} == 1"]

@@ -1,0 +1,11 @@
+id: nobody-calls
+title: Nobody calls within four hours
+workflow: claim
+input:
+  claimId: s-605
+  today: 2026-11-10
+  report: A shelf of ours fell on a visitor. She had to see a doctor because of her foot.
+  contract: { covers: [to-others], from: 2025-07-01, until: 2027-06-30, paid: true }
+answers:
+  - { step: ask-call, answer: none }
+expect: { result: open }

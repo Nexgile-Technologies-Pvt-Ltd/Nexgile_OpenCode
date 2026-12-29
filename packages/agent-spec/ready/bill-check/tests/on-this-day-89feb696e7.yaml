@@ -1,0 +1,19 @@
+id: on-this-day-89feb696e7
+title: "on-this-day: lines [{\"code\":\"something else\",\"day\":\"2026-0…, code code, day 2026-01-15"
+rule: on-this-day
+made_from:
+  entry: rule:on-this-day
+  digest: sha256:3fbee765dbf40af111fa9391381b8e14d450f753f307954f9a02754be996015e
+  test: sha256:c99a1fa2ce33aef98fe375af9a57e3fdfdb85858e33724c156175a35b3897670
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+  code: code
+  day: 2026-01-15
+expect:
+  state: done
+  output: ["${output.times} == 0"]

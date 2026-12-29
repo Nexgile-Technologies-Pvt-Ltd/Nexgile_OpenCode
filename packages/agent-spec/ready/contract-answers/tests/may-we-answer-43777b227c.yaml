@@ -1,0 +1,13 @@
+id: may-we-answer-43777b227c
+title: "may-we-answer: about cancel, known true, quote something else, contract something else"
+description: The row "cancel" decides.
+rule: may-we-answer
+made_from:
+  entry: rule:may-we-answer
+  digest: sha256:ae9d52529ca2330e8f084561f987c41ecac22ff323fd54f08e6e6b4a17564076
+  test: sha256:563baca71ad1c2345de7c9e1cbc30f9f646d119aefdd7ea0e864e862026e06b5
+at: 2026-01-15T12:00:00Z
+input: { about: cancel, known: true, quote: something else, contract: something else }
+expect:
+  state: done
+  output: ["${output.may} == false", "${output.why} == 'The customer wants to end the contract.'"]

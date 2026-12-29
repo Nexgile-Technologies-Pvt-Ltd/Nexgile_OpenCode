@@ -1,0 +1,43 @@
+id: all-together
+title: All documents together
+input:
+  type: object
+  properties:
+    found:
+      type: array
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          number: { type: string }
+          words: { type: string }
+          lawyer: { type: boolean }
+          others_first: { type: boolean }
+          pages: { type: integer }
+        required: [number, words, lawyer, others_first, pages]
+  required: [found]
+output:
+  type: object
+  properties:
+    lawyer: { type: boolean }
+    others_first: { type: boolean }
+    months: { type: integer }
+    pages: { type: integer }
+    costs: { type: string, format: decimal, currency: EUR }
+    words: { type: string }
+  required: [lawyer, others_first, months, pages, costs, words]
+expressions:
+  lawyer: "len(where(${input.found}, \"lawyer\", \"==\", true)) > 0"
+  others_first: "len(where(${input.found}, \"others_first\", \"==\", true)) > 0"
+  months: "1 + min(1, len(where(${input.found}, \"others_first\", \"==\", true)))"
+  pages: "sum(${input.found}, \"pages\")"
+  costs: "min(50, max(0, sum(${input.found}, \"pages\") - 10) * 0.10)"
+  words: "join(pick(${input.found}, \"words\"), \" / \")"
+state: approved
+source:
+  kind: document
+  ref: documents/right-to-documents.md
+  place: Costs
+  quote: After that a page costs 0.10 euros, and never more than 50 euros together.
+owner: role:records-lead
+valid: { from: 2026-01-01, until: null }

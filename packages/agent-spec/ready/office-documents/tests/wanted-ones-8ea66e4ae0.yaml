@@ -1,0 +1,12 @@
+id: wanted-ones-8ea66e4ae0
+title: "wanted-ones: wanted [\"something else\"], a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: wanted-ones
+made_from:
+  entry: rule:wanted-ones
+  digest: sha256:e25dddd2872a58f48ce77ebc3176e4617b9fa6262b4ece92654f35082414ef81
+  test: sha256:4cd1ee6ca8e313a7f3a2300d0eaebc31722eb62c503d3f1075000b6d2521fe43
+at: 2025-12-31T12:00:00Z
+input:
+  wanted: [something else]
+expect: { state: failed }

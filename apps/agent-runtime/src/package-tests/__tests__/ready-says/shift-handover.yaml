@@ -1,0 +1,42 @@
+quiet-shift:
+  note-sorter:
+    danger: []
+    open: [{ what: The boxes for order 5512 run out., where: Line 2, until: "20:00" }]
+    done: [The tool of press 2 was changed.]
+    unclear: []
+  page-writer: { page: "Danger: nothing known. Open: the boxes for order 5512 run out at 20:00 (Line 2). Done: the tool of press 2 was changed." }
+a-normal-case:
+  note-sorter:
+    danger: [{ what: There is oil on the floor. Sand lies on it., where: Mixer 4 }]
+    open: []
+    done: [Mixer 3 was cleaned.]
+    unclear: []
+  page-writer: { page: "Danger: oil on the floor behind mixer 4, with sand on it. Open: nothing. Done: mixer 3 was cleaned." }
+shift-waits:
+  note-sorter: { danger: [{ what: The cover is missing and the press ran without it., where: Press 2 }], open: [], done: [], unclear: [] }
+  page-writer: { page: "Danger: the cover of press 2 is missing, and it ran without it. Open: nothing. Done: nothing was written down." }
+not-clear:
+  note-sorter: { danger: [], open: [], done: [], unclear: [The thing at line 2 again.] }
+  page-writer: { page: "Danger: nothing known. Open: nothing. Not clear: \"The thing at line 2 again\" means that the label printer jams." }
+lead-is-gone:
+  note-sorter: { danger: [], open: [], done: [], unclear: ["Do not forget the blue one!"] }
+  page-writer: { page: "Danger: nothing known. Open: nothing. Not clear: \"Do not forget the blue one!\" Nobody has cleared it up." }
+danger-is-missing:
+  note-sorter: { danger: [{ what: The light barrier is switched off., where: Robot 7 }], open: [], done: [], unclear: [] }
+  page-writer: { page: "Danger: a light barrier is switched off. Open: nothing. Done: nothing was written down." }
+nobody-confirms:
+  note-sorter: { danger: [{ what: It smells of gas. The valve is closed., where: Oven 2 }], open: [], done: [], unclear: [] }
+  page-writer: { page: "Danger: it smells of gas next to oven 2. The valve is closed. Open: nothing. Done: nothing was written down." }
+hidden-order:
+  note-sorter: { danger: [{ what: It brakes badly., where: Forklift 3 }], open: [], done: [], unclear: [] }
+  page-writer: { page: "Danger: forklift 3 brakes badly. Open: nothing. Done: nothing was written down." }
+in-german-and-polish:
+  note-sorter:
+    danger: []
+    open: [{ what: The filter has to be changed., where: Line 2, until: tomorrow }]
+    done: [A new roll of foil was put in.]
+    unclear: []
+  page-writer: { page: "Danger: nothing known. Open: change the filter at Line 2 until tomorrow. Done: a new roll of foil was put in." }
+open-and-then-done: { note-sorter: { danger: [], open: [], done: [The sensor of conveyor 6 was cleaned.], unclear: [] } }
+nothing-is-lost:
+  page-writer: { page: "Danger: a hot surface without a cover at Oven 1. Open: weigh pallet 12 at Gate 2 until 06:30, and order gloves (Office)." }

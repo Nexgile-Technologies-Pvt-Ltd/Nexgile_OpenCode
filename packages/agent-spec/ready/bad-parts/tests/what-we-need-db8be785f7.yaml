@@ -1,0 +1,13 @@
+id: what-we-need-db8be785f7
+title: "what-we-need: part something else, lot something else, looked_at 0"
+description: "The row \"no-count\" decides. looked_at: exactly 0."
+rule: what-we-need
+made_from:
+  entry: rule:what-we-need
+  digest: sha256:122d6a62ca8b294e0e1f8955769d44eb2139cdc92fd0d18b7b7eecf46a595d4a
+  test: sha256:b4031585a14f22acd39bc6bd51bff9a32a2bede20c995dab184a92dc7f0e5721
+at: 2026-01-15T12:00:00Z
+input: { part: something else, lot: something else, looked_at: 0 }
+expect:
+  state: done
+  output: ["${output.need} == 'how many parts you looked at and photos'"]

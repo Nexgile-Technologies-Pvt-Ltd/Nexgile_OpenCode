@@ -29,6 +29,42 @@ There are two kinds:
 
 Five of them are also the [templates](templates.md), which show how agents can work together.
 
+### For one industry
+
+Four more are made for each of six industries. They stand behind the [switch](new-parts.md) `studio.gaps.lib`.
+
+| Industry | Project | What it does | It needs |
+| --- | --- | --- | --- |
+| Bank | Welcome a new customer | Reads the papers of somebody who wants an account, says what is missing, and looks for the name in your lists. A person decides about every similar name | |
+| Bank | Check the papers of a loan request | Takes the numbers out of the papers, and code works out what is left each month. An adviser decides | |
+| Bank | A payment that somebody does not know | Finds the payment, opens a case, and a person blocks a card that is in the wrong hands | A case desk |
+| Bank | Sort a complaint and keep its deadline | Works out the last day for the answer, tells the customer, and the head of the team hears of it before it is late | |
+| Insurance | Sort incoming claims | Looks whether the contract holds and what is missing. Small and clear claims go the fast way, an injury is with a person within an hour | |
+| Insurance | Check a claim for a car | Holds each line of a bill against the damage, the usual prices and the contract. Only a person says no | |
+| Insurance | Answer about a contract | Answers from the contract of this customer only, with the sentence. Code looks whether the sentence really stands there | |
+| Insurance | Somebody wants to cancel | Works out the last day of the contract and confirms it | |
+| Health | Find an appointment | Finds up to three free times that fit. Signs of an emergency go to a person at once | |
+| Health | Explain a letter in plain words | One agent writes, a second one compares, and a doctor says yes before the patient gets it | |
+| Health | Check a bill against the fee list | Code looks up each line, adds up and finds what stands there twice. A person decides about what does not fit | |
+| Health | Order again what runs out | Works out how long each thing lasts and how much to order. A person agrees to large orders | |
+| Factory | Find the reason of a stop | Reads the log of a machine and the manual, and proposes what to do. What is dangerous is only for a mechanic | |
+| Factory | A customer says that parts are bad | Says how bad it is and until when to answer, and drafts the first answer for a person of quality | |
+| Factory | Order parts before they run out | Reads which supplier is late, works out when each part has to be ordered, and puts one order together for each supplier | |
+| Factory | Hand over the shift | Makes one page out of all notes. What is dangerous is on top, and somebody has to confirm it | |
+| Shop | Remind of an open invoice | Three reminders. Whoever has a complaint gets a call and no reminder | A finance system |
+| Shop | Goods come back | Says how much money goes back and pays it once. A person agrees above 200 euros | A finance system |
+| Shop | Write a text for a product | One agent writes, a second one looks for what the facts do not say, and code checks length and words | |
+| Shop | Answer a review | Thanks for good ones at once. A person reads every other answer first | |
+| Public office | Is an application complete? | Says in simple words what is missing. It never says yes or no to an application | |
+| Public office | Answer questions of citizens | Answers from the texts of the office with the place. An official answers everything else | |
+| Public office | A citizen reports damage in the street | Opens one order for the workshop, also when five neighbours report the same | The orders of the workshop |
+| Public office | Somebody asks for documents of the office | Says for each document what speaks against giving it out, and works out the last day. A lawyer decides | |
+
+Each of these has at least 25 tests of its own: some for the whole way, some for one agent alone, and the rest made from its rules. The first one is a normal case, and the start form of
+a trial has it filled in. All prices, deadlines, limits and names in them are made up, also where they look like a law. **What to change** says which of them a company replaces first.
+
+### What all of them have
+
 Each of them passes the check of the package without an error, and has at least eight tests of its own. How each one did in its tests with a real
 model stands in the [test scenarios of Studio](../test-scenarios/studio/README.md), under `STO`.
 
@@ -38,6 +74,13 @@ Nothing in them names a real company or a real person. The finance system and th
 
 On Studio's first page, press **App store**. Search for a word, or choose an area of work. **Works without a business system** leaves only what needs nothing but a model.
 The page of a project shows its flow, agents, rules, texts, tests and files, before you decide.
+
+While `studio.gaps.lib` is on, all projects stand in one list, and each card has **Use it** and **Look inside**:
+
+- **What should be done?** takes your own words, such as "a customer has not paid the invoice". The project that fits best is first. When no project has all of your words, the nearest ones are there,
+  and the page says so. The search knows other words for the same thing. It does not ask a model, and nothing that you type leaves the page.
+- Choose an **industry**, an **area of work**, and whether a project is **from Nexgile** or **from your organisation**. All of it stands in the address, so a link shows the same list.
+- The page of a ready project begins with **What to change**: the rules, limits, texts and systems that a company looks at first, each with a link to its file.
 
 Press **Use it** and give it a name. You need the right to make projects. A viewer looks at everything in the store, and cannot use it.
 
@@ -112,7 +155,8 @@ people, into a unit above or into the whole organisation, needs `manage` on the 
 
 ## For developers
 
-- The ready projects are in `packages/agent-spec/ready` and `packages/agent-spec/templates`. After a change, run `bun run docs` in
+- The ready projects are in `packages/agent-spec/ready` and `packages/agent-spec/templates`. Those for one industry are listed in `src/app-store/industries.ts`, what to change in
+  `src/app-store/what-to-change.ts`, and the words for the search (`findProjects`) in `src/app-store/search-words.ts`. After a change, run `bun run docs` in
   `packages/agent-spec`. `@nexgile/agent-spec/app-store` has the list (`READY`), the files (`filesOfReady`), what a page says about a package
   (`summaryOf`) and the search for what is private (`privatePlaces`).
 - The routes are in `packages/platform-client/src/schemas/studio-store.ts`, and the service in `apps/platform-api/src/studio/store`.

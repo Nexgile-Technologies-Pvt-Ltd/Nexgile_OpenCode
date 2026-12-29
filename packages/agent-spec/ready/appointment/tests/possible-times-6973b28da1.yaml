@@ -1,0 +1,22 @@
+id: possible-times-6973b28da1
+title: "possible-times: free [{\"day\":\"2026-01-15\",\"hour\":1,\"for\":\"ch…, for check-up, from 2026-01-15, days 10, first_hour 10, last_hour 10"
+rule: possible-times
+made_from:
+  entry: rule:possible-times
+  digest: sha256:527d192e3a2202c3115a3c75eb0a8a0d08d172cff20666eb2654face145c2e06
+  test: sha256:fa3191d056e21b454e8db99620980823f75f8509060c6ea96df3797b332a0ec2
+at: 2026-01-15T12:00:00Z
+input:
+  free:
+    - day: 2026-01-15
+      hour: 1
+      for: check-up
+      words: something else
+  for: check-up
+  from: 2026-01-15
+  days: 10
+  first_hour: 10
+  last_hour: 10
+expect:
+  state: done
+  output: ["len(${output.times}) == 0"]

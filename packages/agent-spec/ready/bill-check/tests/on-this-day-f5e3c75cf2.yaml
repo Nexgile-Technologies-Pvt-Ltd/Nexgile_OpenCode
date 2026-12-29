@@ -1,0 +1,17 @@
+id: on-this-day-f5e3c75cf2
+title: "on-this-day: lines [{\"code\":\"something else\",\"day\":\"2026-0…, code something else, day missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"on-this-day\", at \"day\". The field \"day\" is missing. day: missing."
+rule: on-this-day
+made_from:
+  entry: rule:on-this-day
+  digest: sha256:3fbee765dbf40af111fa9391381b8e14d450f753f307954f9a02754be996015e
+  test: sha256:fda623b79a94bfecfc8e8b2342a1885c0407d8dfef60605c0d0b993146759a75
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+  code: something else
+expect: { state: failed }

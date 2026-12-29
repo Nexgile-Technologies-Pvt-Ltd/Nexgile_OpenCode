@@ -1,0 +1,17 @@
+id: broken-after-months
+title: A kettle breaks after five months, and the whole price goes back
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "39.90", status: paid, description: Kettle }]
+input:
+  returnId: r-3
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "39.90"
+  delivered: 2026-06-01
+  arrived: 2026-11-03
+  found: broken
+  letter: It does not get warm any more.
+expect: { result: paid-back, actions: [{ action: pay-back, times: 1, with: { amount: "39.90", reason: broken } }] }

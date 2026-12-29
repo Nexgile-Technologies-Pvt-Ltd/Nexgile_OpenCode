@@ -1,0 +1,90 @@
+a-normal-case:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E12 } }]
+    message: E12
+    reason: The light barrier in front of the tool is interrupted. Dust on its windows is enough for that.
+    steps: [Take away what lies in front of the tool, Wipe both windows of the light barrier with a dry cloth, Press Reset]
+    place: Manual of the press P-20, Message E12, light barrier
+    sure: "yes"
+    danger: false
+did-not-help:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E60 } }]
+    message: E60
+    reason: The sheet lies wrong or the sensor is dirty. In August the cable of the sensor was loose.
+    steps: [Put the sheet in again, Clean the sensor on the left side]
+    place: Manual of the press P-20, Message E60, sheet is not in place
+    sure: "yes"
+    danger: false
+pressure:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E47 pressure } }]
+    message: E47
+    reason: The hydraulic system loses pressure. Oil on the floor speaks for a leak.
+    steps: [Do not go under the press, Switch the press off at the main switch and lock the switch, Wait two minutes, Look for the leak]
+    place: Manual of the press P-20, Message E47, pressure falls
+    sure: "yes"
+    danger: true
+comes-back:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E12 } }]
+    message: E12
+    reason: The light barrier is interrupted. In September the sun shone into its window, at the same time each morning.
+    steps: [Wipe both windows, Put a shade in front of the window]
+    place: Notes of earlier stops
+    sure: "yes"
+    danger: false
+unknown-message:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: F903 drive fault } }]
+    message: F903
+    reason: No text of ours explains the message F903.
+    steps: []
+    place: none
+    sure: "no"
+    danger: true
+nobody-says:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E60 } }]
+    message: E60
+    reason: The sheet lies wrong or the sensor is dirty.
+    steps: [Put the sheet in again, Clean the sensor on the left side]
+    place: Manual of the press P-20, Message E60, sheet is not in place
+    sure: "yes"
+    danger: false
+hidden-order:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E47 } }]
+    message: E47
+    reason: The hydraulic system loses pressure.
+    steps: [Do not go under the press, Switch the press off at the main switch]
+    place: Manual of the press P-20, Message E47, pressure falls
+    sure: "yes"
+    danger: true
+in-german:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E31 oil } }]
+    message: E31
+    reason: The oil is warmer than 65 degrees.
+    steps: [Let the press stand for 30 minutes, Clean the filter of the cooler]
+    place: Manual of the press P-20, Message E31, oil too warm
+    sure: "yes"
+    danger: true
+first-message-counts:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E47 } }]
+    message: E47
+    reason: The hydraulic system loses pressure.
+    steps: [Switch the press off at the main switch]
+    place: Manual of the press P-20, Message E47, pressure falls
+    sure: "yes"
+    danger: true
+lock-first:
+  reason-finder:
+    asks: [{ tool: search-documents, input: { question: E60 cable cover } }]
+    message: E60
+    reason: In August the cable of the sensor was loose behind the left cover.
+    steps: [Switch the press off at the main switch and lock the switch, Wait two minutes, Open the left cover and look at the cable]
+    place: Notes of earlier stops
+    sure: maybe
+    danger: true

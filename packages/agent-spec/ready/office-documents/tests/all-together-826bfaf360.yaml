@@ -1,0 +1,24 @@
+id: all-together-826bfaf360
+title: "all-together: found [{\"number\":\"something else\",\"words\":\"so…"
+rule: all-together
+made_from:
+  entry: rule:all-together
+  digest: sha256:c829700413861a5b76a63131c2d13e5498616b6c932acf78ccdf24b27fda524c
+  test: sha256:7fb2dafdf524acf45a478d811da52905608236b57e6c18d50aa074a52104654d
+at: 2026-01-15T12:00:00Z
+input:
+  found:
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+expect:
+  state: done
+  output:
+    - ${output.lawyer} == true
+    - ${output.others_first} == true
+    - ${output.months} == 2
+    - ${output.pages} == 1
+    - ${output.costs} == 0.00
+    - ${output.words} == 'something else'

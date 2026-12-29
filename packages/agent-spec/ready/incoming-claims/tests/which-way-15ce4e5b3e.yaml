@@ -1,0 +1,15 @@
+id: which-way-15ce4e5b3e
+title: "which-way: hurt true, holds true, missing something else, amount 500.00"
+description: The row "hurt" decides.
+rule: which-way
+made_from:
+  entry: rule:which-way
+  digest: sha256:72c10acef5ab32cce0148f800b03667bec74bade385cf79fea4dd41e03845da0
+  test: sha256:516d74d136c33dc6895a61ab8aa5c023f1a586f4b20677c8376b035c28f239e6
+at: 2026-01-15T12:00:00Z
+input: { hurt: true, holds: true, missing: something else, amount: "500.00" }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'call'
+    - ${output.next} == 'A colleague calls you within the next hour.'

@@ -1,0 +1,12 @@
+id: parking-complete
+title: Everything for a parking permit is there
+workflow: application
+input:
+  applicationId: a-101
+  kind: parking
+  today: 2026-11-10
+  papers:
+    - { name: Form, text: "Application for a parking permit. Signed by hand: E. Example" }
+    - { name: Registration, text: Lives at Lindenweg 4 since 2023. Issued on 3 March 2026. }
+    - { name: Car, text: "Papers of the car XX-AB 123, valid until 2028." }
+expect: { result: complete, output: ["${output.complete}", "${output.missing} == 'nothing'"] }

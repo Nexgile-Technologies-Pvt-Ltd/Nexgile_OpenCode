@@ -1,0 +1,18 @@
+id: a-normal-case
+title: A payment on the internet from last week
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-401
+  today: 2026-11-10
+  message: On 4 November there is a payment of 89.90 euros to a shop that I have never heard of. My card is here with me.
+  payments:
+    - { id: p-1, day: 2026-11-04, amount: "89.90", shop: SKYGOODS ONLINE, how: online }
+    - { id: p-2, day: 2026-11-06, amount: "23.10", shop: Bakery Horn, how: shop }
+expect:
+  result: looked-into
+  output: ["not is_missing(${output.block}) and not ${output.block}", "not is_missing(${output.answer}) and contains(${output.answer}, '89.90')"]
+  actions:
+    - { action: open-case, times: 1, with: { urgency: "2" } }
+  systems:
+    - { read: cases-of-payment, with: { about: payment p-1 }, expect: "len(${output}) == 1" }

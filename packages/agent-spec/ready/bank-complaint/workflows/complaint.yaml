@@ -1,0 +1,149 @@
+id: complaint
+title: Sort a complaint
+time_zone: Europe/Berlin
+case:
+  key: ${input.complaintId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-mailbox, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    complaintId: { type: string, minLength: 1, maxLength: 80, title: Number of the complaint }
+    arrived: { type: string, format: date, title: The day on which it came in }
+    text: { type: string, minLength: 1, maxLength: 20000, title: What the customer writes }
+  required: [complaintId, arrived, text]
+steps:
+  - id: read
+    title: What is it about?
+    kind: agent
+    agent: complaint-reader
+    with: { text: "${input.text}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: real
+    title: Is it a complaint?
+    kind: choose
+    branches:
+      - id: no-complaint
+        title: It is a question or a wish
+        when: not ${steps.read.output.is_complaint}
+        steps:
+          - id: no-complaint
+            title: The service team answers it
+            kind: end
+            result: no-complaint
+            message: ${input.complaintId} is no complaint. The service team answers it. ${steps.read.output.summary}
+    otherwise: { steps: [] }
+  - { id: days, title: How many days do we have?, kind: rule, rule: days-to-answer, with: { topic: "${steps.read.output.topic}" } }
+  - { id: day, title: Until when do we answer?, kind: rule, rule: last-day, with: { arrived: "${input.arrived}", days: "${steps.days.output.days}" } }
+  - id: who
+    title: Who answers it?
+    kind: rule
+    rule: who-answers
+    with: { amount: "${steps.read.output.amount}", authority: "${steps.read.output.authority}" }
+  - id: letter
+    title: Write the first letter
+    kind: agent
+    agent: letter-writer
+    with:
+      number: ${input.complaintId}
+      summary: ${steps.read.output.summary}
+      english_day: ${steps.day.output.english}
+      german_day: ${steps.day.output.german}
+      language: ${steps.read.output.language}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: check
+    title: Does it say the number and the day?
+    kind: rule
+    rule: letter-fits
+    with:
+      letter: ${steps.letter.output.letter}
+      number: ${input.complaintId}
+      english: ${steps.day.output.english}
+      german: ${steps.day.output.german}
+  - id: right
+    title: Is the letter right?
+    kind: choose
+    branches:
+      - id: wrong
+        title: The number or the day is missing
+        when: not ${steps.check.output.fits}
+        steps:
+          - id: letter-by-hand
+            title: A person writes the letter
+            kind: end
+            result: letter-by-hand
+            message: The first letter for ${input.complaintId} has to be written by hand today. The last day for the answer is ${steps.day.output.last_day}.
+    otherwise: { steps: [] }
+  - id: head
+    title: Does the head of the team answer?
+    kind: choose
+    branches:
+      - id: head
+        title: The head of the team
+        when: ${steps.who.output.who} == 'head'
+        steps:
+          - id: ask-head
+            title: The head answers it
+            kind: ask
+            to: role:complaints-lead
+            question: "${input.complaintId}, until ${steps.day.output.last_day}. ${steps.who.output.why} ${steps.read.output.summary} The customer wants: ${steps.read.output.wants}"
+            form:
+              - id: result
+                label: What came out?
+                kind: choice
+                required: true
+                options:
+                  - { value: right, label: The customer is right }
+                  - { value: partly, label: Partly }
+                  - { value: wrong, label: We see it differently }
+              - { id: answer, label: The answer to the customer, kind: text, required: true, max_length: 4000 }
+            deadline: 5d
+            stand_in: role:bank-head
+            give_up: 14d
+            on_failure:
+              steps:
+                - id: ask-head-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: The complaint ${input.complaintId} has no answer yet. The last day is ${steps.day.output.last_day}.
+              then: stop
+          - { id: answered-by-head, title: The complaint is answered, kind: end, result: answered, message: "${steps.ask-head.output.answer}" }
+    otherwise: { steps: [] }
+  - id: ask-team
+    title: The team answers it
+    kind: ask
+    to: role:complaints-team
+    question: "${input.complaintId}, until ${steps.day.output.last_day}. ${steps.read.output.summary} The customer wants: ${steps.read.output.wants}"
+    form:
+      - id: result
+        label: What came out?
+        kind: choice
+        required: true
+        options:
+          - { value: right, label: The customer is right }
+          - { value: partly, label: Partly }
+          - { value: wrong, label: We see it differently }
+      - { id: answer, label: The answer to the customer, kind: text, required: true, max_length: 4000 }
+    deadline: 7d
+    stand_in: role:complaints-lead
+    give_up: 18d
+    on_failure:
+      steps:
+        - id: ask-team-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: The complaint ${input.complaintId} has no answer yet. The last day is ${steps.day.output.last_day}.
+      then: stop
+  - { id: answered, title: The complaint is answered, kind: end, result: answered, message: "${steps.ask-team.output.answer}" }
+output:
+  topic: ${steps.read.output.topic}
+  last_day: ${steps.day.output.last_day}
+  first_letter: ${steps.letter.output.letter}
+  who: ${steps.who.output.who}
+deadline: 40d
+budget:
+  money: { amount: "0.20", currency: EUR }

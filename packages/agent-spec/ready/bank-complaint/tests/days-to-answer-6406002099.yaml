@@ -1,0 +1,13 @@
+id: days-to-answer-6406002099
+title: "days-to-answer: topic payment, on the first day"
+description: The row "soon" decides. This is the first day on which the rule holds.
+rule: days-to-answer
+made_from:
+  entry: rule:days-to-answer
+  digest: sha256:372dcedcc2022b1407c98102eb048f77e0c293765c6b7f10532ef898d2170409
+  test: sha256:131ff06ff0d70469c9f5f99bf809b6d885cf125f340b0e7e59ea0217fab18a82
+at: 2026-01-01T12:00:00Z
+input: { topic: payment }
+expect:
+  state: done
+  output: ["${output.days} == 15"]

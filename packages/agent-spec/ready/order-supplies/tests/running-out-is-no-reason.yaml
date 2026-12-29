@@ -1,0 +1,7 @@
+id: running-out-is-no-reason
+title: The agent alone knows that running out is no reason
+agent: note-reader
+input:
+  note: The plasters are nearly gone again.
+  items: [Plasters, Gloves size M]
+expect: { output: ["len(${output.more}) == 0"] }

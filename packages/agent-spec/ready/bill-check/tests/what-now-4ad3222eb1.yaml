@@ -1,0 +1,15 @@
+id: what-now-4ad3222eb1
+title: "what-now: adds_up true, open 100.00, wrong something else, on the first day"
+description: The row "wrong-lines" decides. This is the first day on which the rule holds.
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:0c43b9b2eab7276f3d69751ea955dec9b0a5cce551c99f00007bb2dfcf7dd7d5
+  test: sha256:6864ba2786e70b9e8e526365ad8aae64936d43370172af35b2b9f0d2b3af61cc
+at: 2026-01-01T12:00:00Z
+input: { adds_up: true, open: "100.00", wrong: something else }
+expect:
+  state: done
+  output:
+    - ${output.pay} == false
+    - ${output.why} == 'Lines for 100.00 euros do not fit the list.'

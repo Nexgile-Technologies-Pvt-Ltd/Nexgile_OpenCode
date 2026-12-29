@@ -1,0 +1,8 @@
+id: quiet-week
+title: Everything lasts long enough
+workflow: weekly-order
+input:
+  listId: o-1201
+  note: Nothing special this week.
+  stock: [{ item: Gloves size M, left: 2000, per_week: 300, pack: 100, price: "6.50", days: 7 }]
+expect: { result: nothing-to-order, output: ["${output.order} == ''"] }

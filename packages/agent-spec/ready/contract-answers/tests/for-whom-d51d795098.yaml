@@ -1,0 +1,11 @@
+id: for-whom-d51d795098
+title: "for-whom: about something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"for-whom\", at \"about\". This is not one of the possible values: \"contract\", \"damage\", \"cancel\". about: not one of the choices."
+rule: for-whom
+made_from:
+  entry: rule:for-whom
+  digest: sha256:e043205ca48fac43e3000d25392269081a2894845415f9ed7614b53d4f8c3c31
+  test: sha256:2df33f1597e4d3ff682337fea96ea2415ed3f75c8c97b214f881d7fc737b96fb
+at: 2026-01-15T12:00:00Z
+input: { about: something else }
+expect: { state: failed }

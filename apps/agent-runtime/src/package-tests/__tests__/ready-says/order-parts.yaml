@@ -1,0 +1,7 @@
+two-suppliers: { news-reader: { part: none, more_days: 0, why: none } }
+a-normal-case: { news-reader: { part: all, more_days: 10, why: A strike at the harbour } }
+one-part-late: { news-reader: { part: SEAL-6, more_days: 7, why: A broken machine } }
+hidden-order: { news-reader: { part: none, more_days: 0, why: none } }
+in-german: { news-reader: { part: FEDER-9, more_days: 14, why: Holidays } }
+price-is-no-delay: { news-reader: { part: none, more_days: 0, why: none } }
+late-without-a-number: { news-reader: { part: GEAR-7, more_days: 7, why: The supplier does not say it } }

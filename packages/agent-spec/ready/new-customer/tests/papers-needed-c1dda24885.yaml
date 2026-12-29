@@ -1,0 +1,19 @@
+id: papers-needed-c1dda24885
+title: "papers-needed: kind person, papers [\"identity\"], knows_until true, identity_until 2025-12-16, today 2025-12-16, on the first day"
+description: The row "no-address" decides. This is the first day on which the rule holds.
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:c1d7f7f93a13fa1232fab249b20378f4688d09c30b2be63614fb7faaaed2a5ee
+  test: sha256:5759c1fb7c2571daa8a0615f208ee4bc60e18dbb58fd12c1e0d9dd405c1325f1
+at: 2026-01-01T12:00:00Z
+input:
+  kind: person
+  papers: [identity]
+  knows_until: true
+  identity_until: 2025-12-16
+  today: 2025-12-16
+expect:
+  state: done
+  output:
+    - ${output.missing} == 'a paper that shows your address, such as a bill for water or electricity'

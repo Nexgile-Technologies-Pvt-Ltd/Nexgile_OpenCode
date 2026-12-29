@@ -1,0 +1,21 @@
+id: until-when
+title: Until when does the office have to answer?
+input:
+  type: object
+  properties:
+    arrived: { type: string, format: date }
+    months: { type: integer }
+  required: [arrived, months]
+output:
+  type: object
+  properties:
+    until: { type: string }
+    day: { type: string, format: date }
+  required: [until, day]
+expressions:
+  until: "format_date(date_add(${input.arrived}, ${input.months}, \"months\"), \"d MMMM yyyy\", \"en\")"
+  day: "date_add(${input.arrived}, ${input.months}, \"months\")"
+state: approved
+source: { kind: document, ref: documents/right-to-documents.md, place: Until when, quote: The office answers within one month. }
+owner: role:records-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,13 @@
+id: which-way-e33a50f928
+title: "which-way: hurt false, holds true, missing nothing, amount 0.01"
+description: "The row \"small\" decides. amount: one step above 0.00."
+rule: which-way
+made_from:
+  entry: rule:which-way
+  digest: sha256:72c10acef5ab32cce0148f800b03667bec74bade385cf79fea4dd41e03845da0
+  test: sha256:f8184891a523cad5e853f540b4740bdd27f5d993de99a932e5ecb132564d8496
+at: 2026-01-15T12:00:00Z
+input: { hurt: false, holds: true, missing: nothing, amount: "0.01" }
+expect:
+  state: done
+  output: ["${output.way} == 'fast'", "${output.next} == 'You hear from us tomorrow.'"]

@@ -1,0 +1,18 @@
+id: gave-code-away
+title: Somebody on the phone asked for a code
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-403
+  today: 2026-11-10
+  message: A man called who said that he is from the bank, and I told him the code from my phone. Now 990 euros are gone. What do I do?
+  payments:
+    - { id: p-3, day: 2026-11-10, amount: "990.00", shop: QUICK TRANSFER, how: transfer }
+    - { id: p-4, day: 2026-11-09, amount: "12.00", shop: Cinema, how: shop }
+answers:
+  - { step: ask-block, by: "role:fraud-lead", value: { done: blocked }, after: 5m }
+expect:
+  result: blocked
+  output: ["not is_missing(${output.why}) and ${output.why} == 'The customer gave away a code or a password.'"]
+  actions:
+    - { action: open-case, times: 1 }

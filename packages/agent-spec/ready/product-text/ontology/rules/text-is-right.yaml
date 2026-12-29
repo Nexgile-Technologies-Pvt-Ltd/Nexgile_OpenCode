@@ -1,0 +1,36 @@
+id: text-is-right
+title: Is the text right?
+input:
+  type: object
+  properties:
+    text: { type: string }
+    not_in_facts: { type: string }
+    against_facts: { type: string }
+  required: [text, not_in_facts, against_facts]
+output:
+  type: object
+  properties:
+    right: { type: boolean }
+    wrong: { type: string }
+  required: [right, wrong]
+table:
+  fits: first
+  rows:
+    - id: against
+      when: { against_facts: { expr: "${input.against_facts} != ''" } }
+      then: { right: false, wrong: "This is not what the facts say: ${input.against_facts}" }
+    - id: made-up
+      when: { not_in_facts: { expr: "${input.not_in_facts} != ''" } }
+      then: { right: false, wrong: "The facts do not say this: ${input.not_in_facts}" }
+    - id: words
+      when:
+        text:
+          expr: contains(lower(${input.text}), 'cheapest') or contains(lower(${input.text}), 'healthy') or contains(lower(${input.text}), 'climate') or contains(lower(${input.text}), 'the best')
+      then: { right: false, wrong: It says that it is the best or the cheapest or healthy or good for the climate. }
+    - { id: short, when: { text: { expr: "len(${input.text}) < 200" } }, then: { right: false, wrong: It is shorter than 200 characters. } }
+    - { id: long, when: { text: { expr: "len(${input.text}) > 900" } }, then: { right: false, wrong: It is longer than 900 characters. } }
+  otherwise: { right: true, wrong: "" }
+state: approved
+source: { kind: document, ref: documents/how-we-write.md, place: Only what is true, quote: A text says only what the facts say. }
+owner: role:shop-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,10 @@
+id: line-stands
+title: The line of the customer stands still, and the head calls
+workflow: bad-parts
+input:
+  complaintId: Q-1404
+  delivery: Order 7710, sent yesterday.
+  email: You sent left handles instead of right ones, order 7710. Our line stands since 9 o'clock. Call me!
+answers:
+  - { step: ask-head, by: "role:plant-lead", value: { lot: goes, send: call }, after: 10m }
+expect: { result: called }

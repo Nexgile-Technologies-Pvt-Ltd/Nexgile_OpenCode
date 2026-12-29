@@ -1,0 +1,11 @@
+id: three-stars
+title: Three stars, and a person reads the draft
+workflow: review
+input:
+  reviewId: w-3
+  stars: 3
+  order: "7003"
+  review: Nice shoes, but they came a week late and nobody told me.
+answers:
+  - { step: ask-team, by: "role:service-team", value: { decision: "yes" }, after: 2h }
+expect: { result: answered, output: ["${output.way} == 'person'"] }

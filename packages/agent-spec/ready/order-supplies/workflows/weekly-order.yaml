@@ -1,0 +1,142 @@
+id: weekly-order
+title: Order what runs out
+time_zone: Europe/Berlin
+case:
+  key: ${input.listId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-stock, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    listId: { type: string, minLength: 1, maxLength: 80, title: Number of the list }
+    note: { type: string, maxLength: 5000, title: Note of the team }
+    stock:
+      type: array
+      title: What is there
+      minItems: 1
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          item: { type: string, minLength: 1, maxLength: 100, title: Thing }
+          left: { type: integer, minimum: 0, maximum: 1000000, title: Pieces that are left }
+          per_week: { type: integer, minimum: 0, maximum: 100000, title: Pieces used in a week }
+          pack: { type: integer, minimum: 1, maximum: 100000, title: Pieces in a pack }
+          price: { type: string, format: decimal, currency: EUR, minimum: "0.01", title: Price of a pack }
+          days: { type: integer, minimum: 0, maximum: 120, title: Days until a delivery comes }
+        required: [item, left, per_week, pack, price, days]
+  required: [listId, note, stock]
+steps:
+  - { id: names, title: The names on the list, kind: rule, rule: names, with: { stock: "${input.stock}" } }
+  - id: note
+    title: What does the team know?
+    kind: agent
+    agent: note-reader
+    with: { note: "${input.note}", items: "${steps.names.output.items}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: things
+    title: Look at each thing
+    kind: each
+    items: ${input.stock}
+    at_once: 5
+    max: 200
+    steps:
+      - { id: more, title: Is more needed?, kind: rule, rule: more-of-it, with: { more: "${steps.note.output.more}", item: "${item.item}" } }
+      - id: packs
+        title: How many packs?
+        kind: rule
+        rule: how-many
+        with:
+          left: ${item.left}
+          per_week: ${item.per_week}
+          percent: ${steps.more.output.percent}
+          pack: ${item.pack}
+          price: ${item.price}
+          days: ${item.days}
+    output:
+      packs: ${steps.packs.output.packs}
+      costs: ${steps.packs.output.costs}
+      words: ${steps.packs.output.packs} x ${item.item} (lasts ${steps.packs.output.lasts_days} days)
+  - { id: total, title: Add up the order, kind: rule, rule: add-up, with: { lines: "${steps.things.output}" } }
+  - id: agree
+    title: Does somebody have to agree?
+    kind: rule
+    rule: who-agrees
+    with: { sum: "${steps.total.output.sum}", words: "${steps.total.output.words}" }
+  - id: clear
+    title: Is it clear?
+    kind: choose
+    branches:
+      - id: nothing
+        title: Everything lasts long enough
+        when: ${steps.agree.output.way} == 'nothing'
+        steps:
+          - id: nothing-to-order
+            title: Nothing to order
+            kind: end
+            result: nothing-to-order
+            message: Everything on the list ${input.listId} lasts long enough. Nothing is ordered.
+      - id: small
+        title: It is a small order
+        when: ${steps.agree.output.way} == 'order'
+        steps:
+          - id: order
+            title: Ready to order
+            kind: end
+            result: order
+            message: "Order for ${steps.total.output.sum} euros: ${steps.total.output.words}."
+    otherwise: { steps: [] }
+  - id: ask-lead
+    title: The supplies lead agrees
+    kind: ask
+    to: role:supplies-lead
+    question: "The order ${input.listId} costs ${steps.total.output.sum} euros: ${steps.total.output.words}. Note of the team: ${input.note}"
+    form:
+      - id: decision
+        label: Do we order this?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: Order it }
+          - { value: "no", label: Do not order it }
+      - { id: reason, label: Why?, kind: text, max_length: 500 }
+    deadline: 1d
+    stand_in: role:practice-lead
+    give_up: 3d
+    on_failure:
+      steps:
+        - id: ask-lead-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has agreed to the order ${input.listId} yet. Nothing is ordered.
+      then: stop
+  - id: said
+    title: What was said
+    kind: choose
+    branches:
+      - id: said-yes
+        title: Order it
+        when: ${steps.ask-lead.output.decision} == 'yes'
+        steps:
+          - id: order-agreed
+            title: Ready to order
+            kind: end
+            result: order
+            message: "Order for ${steps.total.output.sum} euros: ${steps.total.output.words}."
+    otherwise:
+      title: Do not order it
+      steps:
+        - id: not-ordered
+          title: Nothing is ordered
+          kind: end
+          result: not-ordered
+          message: The order ${input.listId} was refused. Nothing is ordered.
+output:
+  sum: ${steps.total.output.sum}
+  order: ${steps.total.output.words}
+deadline: 5d
+budget:
+  money: { amount: "0.10", currency: EUR }

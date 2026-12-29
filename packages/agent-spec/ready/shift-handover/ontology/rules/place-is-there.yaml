@@ -1,0 +1,19 @@
+id: place-is-there
+title: Is this place on the page?
+input:
+  type: object
+  properties:
+    page: { type: string }
+    where: { type: string }
+  required: [page, where]
+output:
+  type: object
+  properties:
+    there: { type: boolean }
+  required: [there]
+expressions:
+  there: contains(lower(${input.page}), lower(${input.where}))
+state: approved
+source: { kind: document, ref: documents/how-we-hand-over.md, place: What the next shift has to know }
+owner: role:production-lead
+valid: { from: 2026-01-01, until: null }

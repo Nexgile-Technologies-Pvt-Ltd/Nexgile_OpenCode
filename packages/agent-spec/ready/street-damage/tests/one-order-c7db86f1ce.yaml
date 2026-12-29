@@ -1,0 +1,11 @@
+id: one-order-c7db86f1ce
+title: "one-order: what missing, place something else, month something else, message something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"one-order\", at \"what\". The field \"what\" is missing. what: missing."
+rule: one-order
+made_from:
+  entry: rule:one-order
+  digest: sha256:ef4ae04195bad16a92a087af3c756c88c0defed143fde56ea4cd06421e354c1d
+  test: sha256:ab4a58055634840f1e86300cf4c525e012f2dbb0aefbcd6364b8202388cd2c68
+at: 2026-01-15T12:00:00Z
+input: { place: something else, month: something else, message: something else }
+expect: { state: failed }

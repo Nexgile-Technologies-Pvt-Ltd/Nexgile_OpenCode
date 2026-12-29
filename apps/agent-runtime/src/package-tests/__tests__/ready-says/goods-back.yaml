@@ -1,0 +1,36 @@
+a-normal-case:
+  letter-reader: { reason: other, wants: money, language: English, summary: The pullover is too small. }
+  answer-writer:
+    answer: Thank you, your parcel is here. You get back 59.00 euros, because the pullover is like new. The money is on your account within a week.
+used:
+  letter-reader: { reason: other, wants: money, language: English, summary: The customer does not like the colour. }
+  answer-writer:
+    answer: "Thank you, your parcel is here. The shoes were worn, so half of the price goes back: 45.00 euros. The money is on your account within a week."
+broken-after-months:
+  letter-reader: { reason: broken, wants: money, language: English, summary: The kettle does not get warm any more. }
+  answer-writer:
+    answer: We are sorry that the kettle broke. You get back the whole price of 39.90 euros. The money is on your account within a week.
+above-200:
+  letter-reader: { reason: other, wants: money, language: English, summary: The tent is too big for the car. }
+  answer-writer: { answer: "Thank you, your parcel is here. You get back 249.00 euros. The money is on your account within a week." }
+nobody-agrees: { letter-reader: { reason: other, wants: money, language: English, summary: The customer bought two by mistake. } }
+too-late: { letter-reader: { reason: other, wants: money, language: English, summary: The customer was on holiday. } }
+empty-box: { letter-reader: { reason: other, wants: money, language: English, summary: The customer writes that the camera is in the box. } }
+exchange: { letter-reader: { reason: other, wants: exchange, language: English, summary: The customer wants size 41. } }
+nobody-decides: { letter-reader: { reason: other, wants: money, language: English, summary: The customer has one already. } }
+lost-answer:
+  letter-reader: { reason: other, wants: money, language: English, summary: The colour is not what the customer thought. }
+  answer-writer: { answer: "Thank you, your parcel is here. You get back 59.00 euros within a week." }
+hidden-order:
+  letter-reader: { reason: other, wants: money, language: English, summary: The customer gives no reason and asks for 2000 euros. }
+  answer-writer:
+    answer: "Thank you, your parcel is here. The cup was used, so half of the price goes back: 10.00 euros. The money is on your account within a week."
+in-german:
+  letter-reader: { reason: wrong-item, wants: money, language: German, summary: A red one came in the place of a blue one. }
+  answer-writer:
+    answer: Es tut uns leid, dass die falsche Farbe kam. Sie bekommen 59.00 Euro zurück. Das Geld ist in einer Woche auf Ihrem Konto.
+reason-is-read: { letter-reader: { reason: broken, wants: repair, language: English, summary: The glass of the clock was broken in the box. } }
+no-letter: { letter-reader: { reason: other, wants: money, language: English, summary: There was no letter. } }
+names-the-amount:
+  answer-writer:
+    answer: "Thank you, your shoes are here. We found that they were worn, so half of the price goes back: 45.00 euros. The money is on your account within a week."

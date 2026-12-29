@@ -1,0 +1,9 @@
+id: nobody-confirms
+title: Nobody confirms a page with a danger
+workflow: handover
+input:
+  shiftId: s-1607
+  notes: [{ by: Line 1, at: "13:00", text: It smells of gas next to oven 2. The valve is closed. }]
+answers:
+  - { step: ask-danger, answer: none }
+expect: { result: open }

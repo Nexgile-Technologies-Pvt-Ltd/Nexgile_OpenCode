@@ -1,0 +1,11 @@
+id: everything-is-missing
+title: Only an empty form came for a street party
+workflow: application
+input:
+  applicationId: a-105
+  kind: street-party
+  today: 2026-11-20
+  papers: [{ name: Form, text: "We want to have a party in the Rosenweg on 12 June. Regards, the neighbours" }]
+answers:
+  - { step: ask-official, by: "role:office-lead", value: { decision: "yes" }, after: 60h }
+expect: { result: letter, output: ["${output.missing} == 'your signature, a plan of the street and proof of an insurance'"] }

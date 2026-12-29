@@ -1,0 +1,197 @@
+id: reminder
+title: Remind of an invoice
+time_zone: Europe/Berlin
+case:
+  key: ${input.lookId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-shop, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    lookId: { type: string, minLength: 1, maxLength: 80, title: "Number of this look, such as the invoice and the day" }
+    invoiceId: { type: string, minLength: 1, maxLength: 80, title: Number of the invoice }
+    today: { type: string, format: date, title: Today }
+    due: { type: string, format: date, title: Until when it had to be paid }
+    sent: { type: integer, minimum: 0, maximum: 10, title: How many reminders went out already }
+    language: { type: string, minLength: 1, maxLength: 40, title: Language of the customer }
+    messages:
+      type: array
+      title: What the customer wrote
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          day: { type: string, format: date, title: Day }
+          text: { type: string, minLength: 1, maxLength: 5000, title: Message }
+        required: [day, text]
+  required: [lookId, invoiceId, today, due, sent, language, messages]
+steps:
+  - id: invoice
+    title: Look at the invoice
+    kind: read
+    read: get-invoice
+    with: { invoiceId: "${input.invoiceId}" }
+    retry: { attempts: 6, wait: 10s, errors: any_error }
+    on_failure:
+      steps:
+        - id: no-invoice
+          title: Nobody could read the invoice
+          kind: end
+          result: no-invoice
+          message: The invoice ${input.invoiceId} could not be read. Nothing was sent.
+      then: stop
+  - id: open
+    title: Is it still open?
+    kind: choose
+    branches:
+      - id: not-open
+        title: Nothing is open
+        when: ${steps.invoice.output.status} != 'open'
+        steps:
+          - id: nothing-open
+            title: Nothing is open
+            kind: end
+            result: nothing-open
+            message: The invoice ${input.invoiceId} is ${steps.invoice.output.status}. Nothing was sent.
+    otherwise: { steps: [] }
+  - id: read
+    title: What did the customer write?
+    kind: agent
+    agent: message-reader
+    with: { today: "${input.today}", messages: "${input.messages}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: which
+    title: Which reminder goes out?
+    kind: rule
+    rule: which-reminder
+    with:
+      complains: ${steps.read.output.complains}
+      in_trouble: ${steps.read.output.in_trouble}
+      promised: ${steps.read.output.will_pay_on}
+      today: ${input.today}
+      due: ${input.due}
+      sent: ${input.sent}
+  - id: way
+    title: What happens now?
+    kind: choose
+    branches:
+      - id: wait
+        title: It can wait
+        when: ${steps.which.output.way} == 'wait'
+        steps:
+          - id: later
+            title: No reminder today
+            kind: end
+            result: later
+            message: ${steps.which.output.why} Nothing was sent for ${input.invoiceId}.
+      - id: call
+        title: A person goes on
+        when: ${steps.which.output.way} == 'call' or ${steps.which.output.way} == 'person'
+        steps:
+          - id: ask-call
+            title: Speak with the customer
+            kind: ask
+            to: role:finance-team
+            question: Please call the customer ${steps.invoice.output.customerId} about the invoice ${input.invoiceId} over ${steps.invoice.output.total} ${steps.invoice.output.currency}. ${steps.which.output.why} ${steps.read.output.summary}
+            form:
+              - id: result
+                label: What did you agree on?
+                kind: choice
+                required: true
+                options:
+                  - { value: pays, label: They pay now }
+                  - { value: later, label: We agreed on another day }
+                  - { value: less, label: They pay less or nothing }
+              - { id: note, label: What did they say?, kind: text, required: true, max_length: 1000 }
+            deadline: 1d
+            stand_in: role:finance-lead
+            give_up: 3d
+            on_failure:
+              steps:
+                - id: ask-call-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has called the customer about ${input.invoiceId} yet. No reminder goes out before that.
+              then: stop
+          - id: spoken
+            title: A person spoke with the customer
+            kind: end
+            result: spoken
+            message: A person spoke with the customer about ${input.invoiceId}. ${steps.ask-call.output.note}
+    otherwise: { steps: [] }
+  - id: write
+    title: Write the reminder
+    kind: agent
+    agent: reminder-writer
+    with:
+      invoice: ${input.invoiceId}
+      amount: ${steps.invoice.output.total} ${steps.invoice.output.currency}
+      bought: ${steps.invoice.output.description}
+      tone: ${steps.which.output.tone}
+      language: ${input.language}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: right
+    title: Is the letter right?
+    kind: rule
+    rule: letter-is-right
+    with: { letter: "${steps.write.output.letter}", invoice: "${input.invoiceId}", amount: "${steps.invoice.output.total}" }
+  - id: person
+    title: Has a person to read it?
+    kind: choose
+    branches:
+      - id: read-it
+        title: A person reads it
+        when: ${steps.which.output.tone} == 'last' or not ${steps.right.output.right}
+        steps:
+          - id: ask-last
+            title: May this letter go out?
+            kind: ask
+            to: role:finance-team
+            question: May this letter go to the customer? ${steps.which.output.why} ${steps.read.output.summary} ${steps.write.output.letter}
+            form:
+              - id: send
+                label: Is it right?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: Send it }
+                  - { value: "no", label: Do not send it }
+              - { id: note, label: Why not?, kind: text, max_length: 500 }
+            deadline: 1d
+            stand_in: role:finance-lead
+            give_up: 3d
+            on_failure:
+              steps:
+                - id: ask-last-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has read the reminder for ${input.invoiceId}. It did not go out.
+              then: stop
+          - id: sending
+            title: Does it go out?
+            kind: choose
+            branches:
+              - id: said-no
+                title: It does not go out
+                when: ${steps.ask-last.output.send} == 'no'
+                steps:
+                  - id: not-sent
+                    title: The letter does not go out
+                    kind: end
+                    result: not-sent
+                    message: The reminder for ${input.invoiceId} did not go out.
+            otherwise: { steps: [] }
+    otherwise: { steps: [] }
+  - { id: remind, title: The reminder goes out, kind: end, result: remind, message: "${steps.write.output.letter}" }
+output:
+  way: ${steps.which.output.way}
+  tone: ${steps.which.output.tone}
+  why: ${steps.which.output.why}
+  letter: ${steps.write.output.letter}
+deadline: 7d
+budget:
+  money: { amount: "0.12", currency: EUR }

@@ -1,0 +1,13 @@
+id: supervisory-authority
+title: Somebody speaks of the supervisory authority
+workflow: complaint
+input:
+  complaintId: B-502
+  arrived: 2026-11-06
+  text: My transfer of 380 euros was lost three weeks ago. If I do not hear from you, I write to the supervisory authority.
+answers:
+  - step: ask-head
+    by: role:complaints-lead
+    value: { result: right, answer: "We found your transfer. It arrives tomorrow, and we are sorry that it took so long." }
+    after: 1d
+expect: { result: answered, output: ["not is_missing(${output.who}) and ${output.who} == 'head'"] }

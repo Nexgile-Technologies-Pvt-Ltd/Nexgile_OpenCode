@@ -1,0 +1,150 @@
+id: appointment
+title: Find a time
+time_zone: Europe/Berlin
+case:
+  key: ${input.messageId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-website, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    messageId: { type: string, minLength: 1, maxLength: 80, title: Number of the message }
+    today: { type: string, format: date, title: The day on which it came in }
+    message: { type: string, minLength: 1, maxLength: 5000, title: What the patient writes }
+    free:
+      type: array
+      title: The free times
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          day: { type: string, format: date, title: Day }
+          hour: { type: integer, minimum: 0, maximum: 23, title: Hour in which it begins }
+          for: { type: string, enum: [check-up, talk, treatment], title: For what }
+          words: { type: string, minLength: 1, maxLength: 80, title: As the patient reads it }
+        required: [day, hour, for, words]
+  required: [messageId, today, message, free]
+steps:
+  - id: read
+    title: What does the patient need?
+    kind: agent
+    agent: message-reader
+    with: { today: "${input.today}", message: "${input.message}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: urgent
+    title: How urgent is it?
+    kind: rule
+    rule: how-urgent
+    with: { wants: "${steps.read.output.wants}", emergency: "${steps.read.output.emergency}", soon: "${steps.read.output.soon}" }
+  - id: now
+    title: Does a person have to act?
+    kind: choose
+    branches:
+      - id: emergency
+        title: It may be an emergency
+        when: ${steps.urgent.output.way} == 'call-now'
+        steps:
+          - id: ask-doctor
+            title: Call the patient now
+            kind: ask
+            to: role:practice-team
+            question: "This may be an emergency. Please call the patient now. They were told to call 112. Message ${input.messageId}: ${input.message}"
+            form:
+              - id: done
+                label: What came out?
+                kind: choice
+                required: true
+                options:
+                  - { value: helped, label: I spoke with them and help is there }
+                  - { value: appointment, label: It is no emergency. They come today }
+            deadline: 10m
+            stand_in: role:doctor-on-duty
+            give_up: 1h
+            on_failure:
+              steps:
+                - id: ask-doctor-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Please call 112 at once if you are in danger. Nobody of the practice has reached you yet.
+              then: stop
+          - id: called
+            title: A person spoke with the patient
+            kind: end
+            result: called
+            message: We spoke with you on the phone. Please call 112 at once when it gets worse.
+      - id: front-desk
+        title: It is something else
+        when: ${steps.urgent.output.way} == 'front-desk'
+        steps:
+          - id: front-desk
+            title: The front desk answers it
+            kind: end
+            result: front-desk
+            message: Thank you for your message. Somebody of the front desk answers you today.
+    otherwise: { steps: [] }
+  - { id: hours, title: Which hours are possible?, kind: rule, rule: hours, with: { part_of_day: "${steps.read.output.part_of_day}" } }
+  - id: possible
+    title: Which times are possible?
+    kind: rule
+    rule: possible-times
+    with:
+      free: ${input.free}
+      for: ${steps.read.output.for}
+      from: ${steps.read.output.from}
+      days: ${steps.urgent.output.days}
+      first_hour: ${steps.hours.output.first_hour}
+      last_hour: ${steps.hours.output.last_hour}
+  - { id: best, title: Take the three earliest, kind: rule, rule: fitting-times, with: { times: "${steps.possible.output.times}" } }
+  - id: some
+    title: Is there a time?
+    kind: choose
+    branches:
+      - id: none
+        title: No time fits
+        when: ${steps.best.output.count} == 0
+        steps:
+          - id: ask-desk
+            title: The front desk looks for a time
+            kind: ask
+            to: role:practice-team
+            question: "No free time fits for ${input.messageId}. For: ${steps.read.output.for}, from ${steps.read.output.from}, ${steps.read.output.part_of_day}. Soon: ${steps.read.output.soon}. Which time can we offer?"
+            form:
+              - { id: time, label: Which time do we offer?, kind: text, required: true, max_length: 200 }
+            deadline: 2h
+            stand_in: role:practice-lead
+            give_up: 1d
+            on_failure:
+              steps:
+                - id: ask-desk-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: We have no free time for you yet. Please call us, and we look for one together.
+              then: stop
+          - id: offered-by-person
+            title: A person found a time
+            kind: end
+            result: offered-by-person
+            message: "We can offer you this time: ${steps.ask-desk.output.time}. Please tell us whether you take it."
+    otherwise: { steps: [] }
+  - id: write
+    title: Write to the patient
+    kind: agent
+    agent: answer-writer
+    with: { message: "${input.message}", count: "${steps.best.output.count}", language: "${steps.read.output.language}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: offered
+    title: The patient chooses
+    kind: end
+    result: offered
+    message: ${steps.write.output.opening} ${steps.best.output.words}. ${steps.write.output.closing}
+output:
+  way: ${steps.urgent.output.way}
+  for: ${steps.read.output.for}
+  times: ${steps.best.output.words}
+deadline: 2d
+budget:
+  money: { amount: "0.10", currency: EUR }

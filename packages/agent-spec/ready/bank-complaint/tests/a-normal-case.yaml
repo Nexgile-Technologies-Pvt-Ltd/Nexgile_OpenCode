@@ -1,0 +1,17 @@
+id: a-normal-case
+title: A fee that nobody announced
+workflow: complaint
+input:
+  complaintId: B-501
+  arrived: 2026-11-02
+  text: Since October you take 4.90 euros each month for my account. Nobody told me. I want the 9.80 euros back and an account without a fee.
+answers:
+  - step: ask-team
+    by: role:complaints-team
+    value: { result: right, answer: "You are right, and we are sorry. We pay back 9.80 euros." }
+    after: 2d
+expect:
+  result: answered
+  output:
+    - not is_missing(${output.last_day}) and ${output.last_day} == 2026-11-23
+    - not is_missing(${output.first_letter}) and contains(${output.first_letter}, 'B-501')

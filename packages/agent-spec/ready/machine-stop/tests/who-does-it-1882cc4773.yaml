@@ -1,0 +1,15 @@
+id: who-does-it-1882cc4773
+title: "who-does-it: sure yes, danger false, again 3"
+description: "The row \"comes-back\" decides. again: exactly 3."
+rule: who-does-it
+made_from:
+  entry: rule:who-does-it
+  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
+  test: sha256:699802f9ee691b27d554d732cd8d637aab17459500dfd5fc432ebc851a7e8513
+at: 2026-01-15T12:00:00Z
+input: { sure: "yes", danger: false, again: 3 }
+expect:
+  state: done
+  output:
+    - ${output.who} == 'mechanic'
+    - ${output.why} == 'It came back three times in a week. So there is another reason behind it.'

@@ -1,0 +1,11 @@
+id: who-answers-06be568f5f
+title: "who-answers: found yes, own_case true, places 10, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:89e5a8d9bfc59dd67be38fba405c30f123dc5e464c4051338aacc57e7625d247
+  test: sha256:b9734a5ddaf545a97fc6ef976ef61417ef93838f1ae36d13fcfb468ca2e18ee3
+at: 2025-12-31T12:00:00Z
+input: { found: "yes", own_case: true, places: 10 }
+expect: { state: failed }

@@ -1,0 +1,1 @@
+models: { main: { description: Reads a letter and writes a short confirmation in the language of the customer. } }

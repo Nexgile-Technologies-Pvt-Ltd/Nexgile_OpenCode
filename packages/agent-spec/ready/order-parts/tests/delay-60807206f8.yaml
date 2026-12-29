@@ -1,0 +1,65 @@
+id: delay-60807206f8
+title: "delay: news [{\"supplier\":\"something else\",\"part\":\"s…, supplier something else, part something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"delay\", at \"news\". This list has 51 items. At most 50 are possible. news: 51 items."
+rule: delay
+made_from:
+  entry: rule:delay
+  digest: sha256:d01dd8d249a7a2e8325c028a06ae77622fc45448fa8deb5e0a9189fa911e23a3
+  test: sha256:48f56459f2320c79e72f46cb6cb02c48497fb1cb0a858ac41673f0d3dd2b8391
+at: 2026-01-15T12:00:00Z
+input:
+  news:
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+    - { supplier: something else, part: something else, more_days: 1 }
+  supplier: something else
+  part: something else
+expect: { state: failed }

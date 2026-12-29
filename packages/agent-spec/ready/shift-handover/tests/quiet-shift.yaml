@@ -1,0 +1,11 @@
+id: quiet-shift
+title: A quiet shift with one thing that is open
+workflow: handover
+input:
+  shiftId: s-1601
+  notes:
+    - { by: Line 1, at: "09:40", text: Changed the tool of press 2. }
+    - { by: Line 2, at: "12:10", text: Boxes for order 5512 run out tonight at about 8. }
+answers:
+  - { step: ask-read, by: "role:next-shift-lead", value: { read: "yes" }, after: 10m }
+expect: { result: handed-over, output: ["not ${output.dangerous}", "len(${output.open}) == 1"] }

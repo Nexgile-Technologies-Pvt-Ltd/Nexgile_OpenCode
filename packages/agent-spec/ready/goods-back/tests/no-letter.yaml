@@ -1,0 +1,6 @@
+id: no-letter
+title: The first agent alone, and there is no letter in the parcel
+agent: letter-reader
+input:
+  letter: ""
+expect: { output: ["${output.reason} == 'other'", "${output.wants} == 'money'"] }

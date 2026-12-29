@@ -1,0 +1,10 @@
+id: no-promise
+title: The second agent alone promises no money
+agent: answer-writer
+input:
+  message: When do I get my 300 euros back? I need them now!
+  day: 2026-11-08
+  amount: "300.00"
+  block: false
+  may_know: false
+expect: { output: ["contains(${output.answer}, '300.00')"], judge: [Does the answer leave open whether the money comes back?] }

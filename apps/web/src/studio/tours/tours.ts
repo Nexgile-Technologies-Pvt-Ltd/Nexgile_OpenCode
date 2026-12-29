@@ -28,7 +28,7 @@ export const TOURS = [
     },
     steps: [
       { id: 'home', on: 'home', places: [{ at: 'div:has(> [data-studio-store-link])', says: 'studio.tours.first.home' }] },
-      { id: 'store', on: 'store', leads: true, places: [{ at: '[data-store-shelf="ready"] [data-store-card]', says: 'studio.tours.first.store' }] },
+      { id: 'store', on: 'store', leads: true, places: [{ at: '[data-store-look-inside][href*="/store/ready/"]', says: 'studio.tours.first.store' }] },
       { id: 'look', on: 'look', leads: true, places: [{ at: '[data-store-use]', says: 'studio.tours.first.look' }] },
       { id: 'picture', on: 'picture', places: [{ at: '[data-studio-project] [data-step-key]', says: 'studio.tours.first.picture' }] },
       {

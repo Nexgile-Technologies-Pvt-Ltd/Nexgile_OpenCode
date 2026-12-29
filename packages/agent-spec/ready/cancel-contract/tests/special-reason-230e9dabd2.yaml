@@ -1,0 +1,13 @@
+id: special-reason-230e9dabd2
+title: "special-reason: reason price, shown true"
+description: The row "price" decides.
+rule: special-reason
+made_from:
+  entry: rule:special-reason
+  digest: sha256:0804e1d587040b6f48082d985c43166cacba750c18acaa4e4b6e340997758db6
+  test: sha256:177952fc07ac08955cc232c67c0189ac3901aa70986880dd822b4a65016e8cc8
+at: 2026-01-15T12:00:00Z
+input: { reason: price, shown: true }
+expect:
+  state: done
+  output: ["${output.special} == true", "${output.why} == 'The price went up.'"]

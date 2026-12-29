@@ -1,0 +1,21 @@
+id: how-fast-9178816d73
+title: "how-fast: card_away false, gave_away false, how something else, day something else, today 2025-10-21"
+description: No row fits, so the output for all other cases is given.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:dfbdd188b970ecad4e9a33b00df98767fa81495844dbd7305fcba33691d260c9
+  test: sha256:cd45022f3bc3e857681aa4ac587cd4bddf8cced83ef05dd368c5ed4cdb50ae04
+at: 2026-01-15T12:00:00Z
+input:
+  card_away: false
+  gave_away: false
+  how: something else
+  day: something else
+  today: 2025-10-21
+expect:
+  state: done
+  output:
+    - ${output.block} == false
+    - ${output.urgency} == '2'
+    - ${output.why} == 'Somebody looks at it today.'

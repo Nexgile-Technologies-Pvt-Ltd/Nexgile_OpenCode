@@ -1,0 +1,2 @@
+# Names only. Where a system is, and with which account it is called, stands in the settings of the Runtime.
+connections: { desk: { kind: servicenow, title: The orders of the workshop, access: itself } }

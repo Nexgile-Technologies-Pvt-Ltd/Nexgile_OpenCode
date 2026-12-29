@@ -1,0 +1,11 @@
+id: next-step-658c4a1820
+title: "next-step: found same, note something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: next-step
+made_from:
+  entry: rule:next-step
+  digest: sha256:58e8423b0398ae437c4095d4d0687d436b2387f7d74f4f96e15597e616e05501
+  test: sha256:d0bb70ae8f6e8df0bf2c5ea2bb0c64636c278f03ee82c31a7e3bdc110128f1c7
+at: 2025-12-31T12:00:00Z
+input: { found: same, note: something else }
+expect: { state: failed }

@@ -1,0 +1,12 @@
+id: no-payment-fits
+title: No payment in the list fits
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-406
+  today: 2026-11-10
+  message: Something is wrong with my account. There is a payment that I did not make.
+  payments:
+    - { id: p-1, day: 2026-11-04, amount: "31.00", shop: Bookshop, how: shop }
+    - { id: p-2, day: 2026-11-05, amount: "8.50", shop: Kiosk, how: shop }
+expect: { result: which-one, actions: [{ action: open-case, times: 0 }] }

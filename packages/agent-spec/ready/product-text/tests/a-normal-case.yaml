@@ -1,0 +1,16 @@
+id: a-normal-case
+title: The first text is right
+workflow: product-text
+input:
+  textId: t-1
+  product: Rain jacket Tarn
+  for: Hikers
+  language: English
+  facts:
+    - { name: Weight, value: "310 grams" }
+    - { name: Material, value: "100 % recycled nylon" }
+    - { name: Pockets, value: "3, one of them inside" }
+    - { name: Colours, value: "green, black" }
+answers:
+  - { step: ask-reader, by: "role:shop-team", value: { decision: "yes" }, after: 2h }
+expect: { result: ready, output: ["${output.right_at_once}", "len(${output.missing}) == 1"] }

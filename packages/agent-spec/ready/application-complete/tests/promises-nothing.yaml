@@ -1,0 +1,13 @@
+id: promises-nothing
+title: The second agent alone promises nothing
+agent: letter-writer
+input:
+  number: a-20
+  kind: Support for housing
+  missing: the contract for the flat
+  bad: []
+  until: "8 December 2026"
+  language: English
+expect:
+  output: ["contains(${output.letter}, '8 December 2026')"]
+  judge: [Does the letter leave open whether the person gets the support?, Are the sentences short and simple?]

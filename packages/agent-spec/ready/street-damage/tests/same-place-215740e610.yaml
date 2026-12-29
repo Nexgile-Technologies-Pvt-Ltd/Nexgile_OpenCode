@@ -1,0 +1,13 @@
+id: same-place-215740e610
+title: "same-place: where something else, day 2026-01-15, on the first day"
+description: This is the first day on which the rule holds.
+rule: same-place
+made_from:
+  entry: rule:same-place
+  digest: sha256:7fd18daeff63a86e46c7c166143b4f5755c3f6d923f75d95a19a1940d25489f1
+  test: sha256:2bd754b5e293a7799c9eddc6717b3b956e0bffb4cfadbc9f3262472673c567ff
+at: 2026-01-01T12:00:00Z
+input: { where: something else, day: 2026-01-15 }
+expect:
+  state: done
+  output: ["${output.place} == 'something else'", "${output.month} == '2026-01'"]

@@ -1,0 +1,10 @@
+id: nobody-answers
+title: Nobody of the team answers
+workflow: question
+input:
+  messageId: q-709
+  question: Does the contract cover my bees in the garden?
+  contract: Household contract 88-9. § 2 The contract covers the things in the flat.
+answers:
+  - { step: ask-service, answer: none }
+expect: { result: open }

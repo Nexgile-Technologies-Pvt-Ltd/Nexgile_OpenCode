@@ -1,0 +1,13 @@
+id: fee-of-1b0bea409a
+title: "fee-of: code something else, on the first day"
+description: No row fits, so the output for all other cases is given. This is the first day on which the rule holds.
+rule: fee-of
+made_from:
+  entry: rule:fee-of
+  digest: sha256:648375ff807614322bb4e8b9d6b0ba1f0d6526760c04bdf0c152ecf5fdae64d3
+  test: sha256:726a9d85134772f9b5bf4d0c2d9f88f21310ea35c5a8190105be9756658045ef
+at: 2026-01-01T12:00:00Z
+input: { code: something else }
+expect:
+  state: done
+  output: ["${output.known} == false", "${output.price} == 0.00", "${output.most} == 0"]

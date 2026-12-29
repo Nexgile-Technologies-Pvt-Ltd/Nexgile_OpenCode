@@ -1,0 +1,14 @@
+id: how-many-4ac7c2df90
+title: "how-many: places [\"something else\"], on the first day"
+description: This is the first day on which the rule holds.
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:4e7ce30b8f3ba94c9e653405b0dbce87c3d49fbd1f0e5ed9b96aa2f2a705bc30
+  test: sha256:6dce60abc52e20468d1bbd28f47f3e24a54b89d33c73a85863b60f4bee8f40d9
+at: 2026-01-01T12:00:00Z
+input:
+  places: [something else]
+expect:
+  state: done
+  output: ["${output.count} == 1", "${output.words} == 'something else'"]

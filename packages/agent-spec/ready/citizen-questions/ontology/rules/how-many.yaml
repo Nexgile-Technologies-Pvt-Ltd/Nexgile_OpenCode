@@ -1,0 +1,20 @@
+id: how-many
+title: How many places does the answer name?
+input:
+  type: object
+  properties:
+    places: { type: array, maxItems: 6, items: { type: string, maxLength: 200 } }
+  required: [places]
+output:
+  type: object
+  properties:
+    count: { type: integer }
+    words: { type: string }
+  required: [count, words]
+expressions:
+  count: len(${input.places})
+  words: join(${input.places}, '; ')
+state: approved
+source: { kind: document, ref: documents/how-we-answer-citizens.md, place: What the assistant answers, quote: It says where it stands. }
+owner: role:office-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,200 @@
+id: documents
+title: Somebody asks for documents
+time_zone: Europe/Berlin
+case:
+  key: ${input.requestId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-post, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    requestId: { type: string, minLength: 1, maxLength: 80, title: Number of the request }
+    arrived: { type: string, format: date, title: Day on which it came in }
+    request: { type: string, minLength: 1, maxLength: 10000, title: Request }
+    list:
+      type: array
+      title: The documents that could be meant
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          number: { type: string, minLength: 1, maxLength: 40, title: Number }
+          title: { type: string, minLength: 1, maxLength: 300, title: Title }
+          about: { type: string, maxLength: 1000, title: What it is about }
+          pages: { type: integer, minimum: 0, maximum: 10000, title: Pages }
+        required: [number, title, about, pages]
+    texts:
+      type: array
+      title: Their texts
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          number: { type: string, minLength: 1, maxLength: 40, title: Number }
+          text: { type: string, maxLength: 30000, title: Text }
+        required: [number, text]
+  required: [requestId, arrived, request, list, texts]
+steps:
+  - id: read
+    title: What does somebody want?
+    kind: agent
+    agent: request-reader
+    with: { request: "${input.request}", list: "${input.list}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: request
+    title: Does somebody want to see documents?
+    kind: choose
+    branches:
+      - id: something-else
+        title: It is something else
+        when: not ${steps.read.output.is_request}
+        steps:
+          - id: no-request
+            title: Another team answers it
+            kind: end
+            result: no-request
+            message: ${input.requestId} does not ask for documents. Another team answers it.
+    otherwise: { steps: [] }
+  - id: each-one
+    title: Look at each document
+    kind: each
+    items: ${steps.read.output.wanted}
+    at_once: 5
+    max: 50
+    steps:
+      - id: one
+        title: Take it out of the list
+        kind: rule
+        rule: one-document
+        with: { list: "${input.list}", texts: "${input.texts}", number: "${item}" }
+      - id: look
+        title: What speaks against it?
+        kind: agent
+        agent: document-reader
+        with: { title: "${steps.one.output.called}", about: "${steps.one.output.about}", text: "${steps.one.output.text}" }
+        retry: { attempts: 2, wait: 10s, errors: any_error }
+      - id: against
+        title: Does a lawyer have to decide?
+        kind: rule
+        rule: what-speaks-against
+        with:
+          person: ${steps.look.output.person}
+          company: ${steps.look.output.company}
+          court: ${steps.look.output.court}
+          draft: ${steps.look.output.draft}
+    output:
+      number: ${item}
+      words: "${item} (${steps.one.output.called}): ${steps.against.output.why} ${steps.look.output.why}"
+      lawyer: ${steps.against.output.lawyer}
+      others_first: ${steps.against.output.others_first}
+      pages: ${steps.one.output.pages}
+  - { id: count, title: How many are there?, kind: rule, rule: wanted-ones, with: { wanted: "${steps.read.output.wanted}" } }
+  - { id: together, title: All documents together, kind: rule, rule: all-together, with: { found: "${steps.each-one.output}" } }
+  - { id: until, title: Until when?, kind: rule, rule: until-when, with: { arrived: "${input.arrived}", months: "${steps.together.output.months}" } }
+  - id: write
+    title: Draft the first letter
+    kind: agent
+    agent: letter-writer
+    with:
+      request: ${input.request}
+      count: ${steps.count.output.count}
+      costs: ${steps.together.output.costs} euros
+      until: ${steps.until.output.until}
+      others_first: ${steps.together.output.others_first}
+      not_clear: ${steps.read.output.not_clear}
+      language: ${steps.read.output.language}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: who
+    title: Who decides?
+    kind: choose
+    branches:
+      - id: lawyer
+        title: A lawyer decides
+        when: ${steps.together.output.lawyer}
+        steps:
+          - id: ask-lawyer
+            title: What may be given out?
+            kind: ask
+            to: role:lawyer
+            question: "Until ${steps.until.output.until}: ${input.requestId} asks for these documents. ${steps.together.output.words} The request: ${input.request}"
+            form:
+              - id: decision
+                label: What may be given out?
+                kind: choice
+                required: true
+                options:
+                  - { value: all, label: All of them }
+                  - { value: parts, label: Parts of them }
+                  - { value: none, label: None of them }
+              - { id: why, label: Why? The person has the right to know it, kind: text, required: true, max_length: 3000 }
+            deadline: 5d
+            stand_in: role:records-lead
+            give_up: 14d
+            on_failure:
+              steps:
+                - id: ask-lawyer-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: No lawyer has decided about ${input.requestId}. The office has to answer until ${steps.until.output.until}.
+              then: stop
+          - id: decided
+            title: The lawyer has decided
+            kind: end
+            result: decided
+            message: The lawyer has decided about ${input.requestId}. ${steps.ask-lawyer.output.why} The archive prepares it until ${steps.until.output.until}.
+    otherwise: { steps: [] }
+  - id: ask-archive
+    title: The archive reads the letter
+    kind: ask
+    to: role:records-team
+    question: "May this letter go out? ${steps.together.output.words} Pages: ${steps.together.output.pages}. ${steps.write.output.letter}"
+    form:
+      - id: decision
+        label: Is it right?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: Send it }
+          - { value: own, label: Send my text instead }
+      - { id: letter, label: Your text, kind: text, max_length: 3000 }
+    deadline: 3d
+    stand_in: role:records-lead
+    give_up: 10d
+    on_failure:
+      steps:
+        - id: ask-archive-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has answered ${input.requestId}. The office has to answer until ${steps.until.output.until}.
+      then: stop
+  - id: said
+    title: Which letter goes out?
+    kind: choose
+    branches:
+      - id: own
+        title: The text of the archive
+        when: ${steps.ask-archive.output.decision} == 'own' and not is_missing(${steps.ask-archive.output.letter})
+        steps:
+          - { id: own-letter, title: The letter of the archive goes out, kind: end, result: letter, message: "${steps.ask-archive.output.letter}" }
+    otherwise:
+      title: The draft
+      steps:
+        - { id: letter, title: The letter goes out, kind: end, result: letter, message: "${steps.write.output.letter}" }
+output:
+  documents: ${steps.read.output.wanted}
+  lawyer: ${steps.together.output.lawyer}
+  until: ${steps.until.output.day}
+  costs: ${steps.together.output.costs}
+  letter: ${steps.write.output.letter}
+deadline: 30d
+budget:
+  money: { amount: "3.00", currency: EUR }
+decides_about:
+  person: the person who asks for documents
+  review:
+    by: role:records-lead
+    how: Write to the archive within one month. Somebody who has not decided about your request before looks at it again.

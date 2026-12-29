@@ -1,0 +1,11 @@
+id: what-is-left-620bedead2
+title: "what-is-left: income 0.50, rent 0.50, other_rates 0.50, people 0, rate 0.50"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"what-is-left\", at \"people\". This is less than 1. people: one step below 1."
+rule: what-is-left
+made_from:
+  entry: rule:what-is-left
+  digest: sha256:fb844231102c20f9d14d5d482d4472f710be0d3ae17a02b61545f7e8ea0290c1
+  test: sha256:b27b8ffb1683bb3deee8ce847c85a98aa2729eab5407b76ea95bcd49c142c103
+at: 2026-01-15T12:00:00Z
+input: { income: "0.50", rent: "0.50", other_rates: "0.50", people: 0, rate: "0.50" }
+expect: { state: failed }

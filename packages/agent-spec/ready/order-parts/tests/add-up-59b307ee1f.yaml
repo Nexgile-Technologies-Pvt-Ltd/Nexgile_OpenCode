@@ -1,0 +1,24 @@
+id: add-up-59b307ee1f
+title: "add-up: lines [{\"part\":\"something else\",\"supplier\":\"s…, on the first day"
+description: This is the first day on which the rule holds.
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:535919d74747c7ffdacef655a012f980179ce2e70bddec0b9b4b26e5711a0018
+  test: sha256:3728d5149a733766921c4822679a5f83a1a5fde1a40929c3c85491ad1b7d3b44
+at: 2026-01-01T12:00:00Z
+input:
+  lines:
+    - part: something else
+      supplier: something else
+      order: true
+      too_late: true
+      costs: "100.00"
+      words: something else
+expect:
+  state: done
+  output:
+    - ${output.sum} == 100.00
+    - ${output.count} == 1
+    - ${output.late} == 'something else'
+    - len(${output.suppliers}) == 1

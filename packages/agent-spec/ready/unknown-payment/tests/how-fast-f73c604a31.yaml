@@ -1,0 +1,16 @@
+id: how-fast-f73c604a31
+title: "how-fast: card_away true, gave_away true, how something else, day something else, today 2025-10-21, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:dfbdd188b970ecad4e9a33b00df98767fa81495844dbd7305fcba33691d260c9
+  test: sha256:1e9cb7cfee4c9898e183075e08a977a5fbb3c48141e768b94c3cea1a26e3df01
+at: 2025-12-31T12:00:00Z
+input:
+  card_away: true
+  gave_away: true
+  how: something else
+  day: something else
+  today: 2025-10-21
+expect: { state: failed }

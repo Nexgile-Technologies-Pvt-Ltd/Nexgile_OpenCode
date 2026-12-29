@@ -1,0 +1,20 @@
+id: offer-of-a-company
+title: An offer has the prices of a company, and the office has two months
+workflow: documents
+input:
+  requestId: d-2
+  arrived: 2026-11-10
+  request: Please send me all offers for the new roof of the school.
+  list: [{ number: B-1, title: Offer for the roof, about: School, pages: 30 }]
+  texts: [{ number: B-1, text: "Offer of Roofs Limited: wood 40,000 euros, work 65,000 euros." }]
+answers:
+  - step: ask-lawyer
+    by: role:lawyer
+    value: { decision: parts, why: The prices of the company are blackened. Everything else may be given out. }
+    after: 3d
+expect:
+  result: decided
+  output:
+    - not is_missing(${output.lawyer}) and ${output.lawyer}
+    - not is_missing(${output.until}) and ${output.until} == 2027-01-10
+    - not is_missing(${output.costs}) and decimal(${output.costs}) == 2

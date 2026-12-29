@@ -1,0 +1,14 @@
+id: in-words-8472365449
+title: "in-words: lost [\"something else\"], changed [\"something else\"], added [\"something else\"], a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:58621a40089d2d907557de4c998f55dbbb831212654f15ddf9f6f93962f3cbd1
+  test: sha256:0e6ac836fb21639505e6220150fa832c486a5af4e65e3cdde6e0edacaf3927f3
+at: 2025-12-31T12:00:00Z
+input:
+  lost: [something else]
+  changed: [something else]
+  added: [something else]
+expect: { state: failed }

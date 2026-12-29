@@ -7,21 +7,25 @@
  */
 import type { PackageFiles } from '../files/index.ts'
 import { isTemplateId, newPackage, TEMPLATE_IDS, templateFiles, type TemplateId } from '../templates/index.ts'
+import { INDUSTRY_FILES, INDUSTRY_READY, INDUSTRY_READY_IDS, type Industry, type IndustryReadyId } from './industries.ts'
 import type { StoreArea, StoreSummary } from './summary.ts'
+import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
-export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'leave-request', 'expenses', 'it-tickets', 'late-delivery', 'contract-check', 'data-request'] as const
+export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'leave-request', 'expenses', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
 export type ReadyId = TemplateId | (typeof OWN_READY_IDS)[number]
 
 export interface Ready {
   id: ReadyId
   area: StoreArea
+  /** The industry that it was written for. Without it, every company can use it. */
+  industry?: Industry
   /** The title and the description of its package. */
   title: string
   description: string
 }
 
-/** By area of work, in the order of `STORE_AREAS`. */
+/** Those that every company can use come first, by area of work in the order of `STORE_AREAS`, and then those for one industry. */
 export const READY: readonly Ready[] = [
   {
     id: 'help-answers',
@@ -107,10 +111,11 @@ export const READY: readonly Ready[] = [
     title: 'Somebody asks for their data',
     description: 'A person writes that they want to see, correct or delete what you know about them. An agent reads what they want, a rule looks whether the message comes from the address that you know, and the person who is responsible for privacy gets a list of what has to be done until when. Nothing is deleted or sent by itself.',
   },
+  ...INDUSTRY_READY,
 ]
 export const READY_IDS: readonly ReadyId[] = [...OWN_READY_IDS, ...TEMPLATE_IDS]
 
-const FILES: Readonly<Record<(typeof OWN_READY_IDS)[number], () => Promise<{ default: Readonly<Record<string, string>> }>>> = {
+const FILES: Readonly<Record<Exclude<(typeof OWN_READY_IDS)[number], IndustryReadyId>, () => Promise<{ default: Readonly<Record<string, string>> }>>> = {
   'help-answers': () => import('./files/help-answers.ts'),
   enquiries: () => import('./files/enquiries.ts'),
   offer: () => import('./files/offer.ts'),
@@ -122,14 +127,22 @@ const FILES: Readonly<Record<(typeof OWN_READY_IDS)[number], () => Promise<{ def
   'data-request': () => import('./files/data-request.ts'),
 }
 
+const isForIndustry = (id: string): id is IndustryReadyId => (INDUSTRY_READY_IDS as readonly string[]).includes(id)
+
 export const isReadyId = (id: string): id is ReadyId => (READY_IDS as readonly string[]).includes(id)
 
 /** The files of a ready project. `name`: what the new package is called. It has to be a name that a package can have. */
 export async function filesOfReady(id: ReadyId, name: string = id): Promise<PackageFiles> {
   if (isTemplateId(id)) return templateFiles(id, name)
-  const { default: files } = await FILES[id]()
+  const { default: files } = await (isForIndustry(id) ? INDUSTRY_FILES[id] : FILES[id])()
   return newPackage(files, id, name)
 }
 
 /** What a page says about each of them, without reading their files. */
 export const summariesOfReady = async (): Promise<Readonly<Record<ReadyId, StoreSummary>>> => (await import('./files/summaries.ts')).default as Readonly<Record<ReadyId, StoreSummary>>
+
+/** What a company changes in it before it works with it, the most important thing first. */
+export const whatToChange = async (id: ReadyId): Promise<readonly ToChange[]> => (await import('./what-to-change.ts')).default[id]
+
+/** Further words with which people look for each of them, for `findProjects`. */
+export const searchWords = async (): Promise<Readonly<Record<ReadyId, string>>> => (await import('./search-words.ts')).default

@@ -1,0 +1,8 @@
+id: finds-the-person
+title: The second agent alone finds a sickness in a document
+agent: document-reader
+input:
+  title: Minutes of the works council
+  about: Meeting in May
+  text: "Point 4: a colleague of the kitchen has been ill since March and gets a helper."
+expect: { output: ["${output.person}"] }

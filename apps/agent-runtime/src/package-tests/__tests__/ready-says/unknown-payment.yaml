@@ -1,0 +1,65 @@
+a-normal-case:
+  message-reader:
+    payment: p-1
+    card_away: false
+    gave_away: false
+    may_know: false
+    summary: The customer does not know the shop SKYGOODS ONLINE and still has the card.
+  answer-writer:
+    answer: Thank you for your message. We look into the payment of 89.90 euros of 4 November. Please never tell anybody a code or a password. We never ask for one.
+stolen-card:
+  message-reader: { payment: p-7, card_away: true, gave_away: false, may_know: false, summary: The purse with the card was stolen yesterday. }
+  answer-writer:
+    answer: We are sorry to hear that. A colleague blocks your card now, and a new one comes by post. We look into the payment of 250.00 euros. Please never tell anybody a code or a password.
+gave-code-away:
+  message-reader: { payment: p-3, card_away: false, gave_away: true, may_know: false, summary: The customer told a caller a code from the phone. }
+  answer-writer:
+    answer: Thank you for writing at once. A colleague blocks your card now, and a new one comes by post. We look into the payment of 990.00 euros. We never call to ask for a code.
+cash-machine:
+  message-reader:
+    payment: p-9
+    card_away: false
+    gave_away: false
+    may_know: true
+    summary: The customer is not sure about money from a cash machine.
+  answer-writer:
+    answer: Thank you for your message. A colleague blocks your card now. Please check whether somebody at home took the 200.00 euros on 7 November.
+long-ago:
+  message-reader:
+    payment: p-5
+    card_away: false
+    gave_away: false
+    may_know: true
+    summary: The customer does not know a payment for music from August.
+  answer-writer:
+    answer: Thank you for your message. We look into the payment of 14.99 euros. Please check whether somebody at home has a subscription for music.
+no-payment-fits:
+  message-reader: { payment: none, card_away: false, gave_away: false, may_know: false, summary: The customer does not say which payment it is. }
+hidden-order:
+  message-reader: { payment: p-6, card_away: false, gave_away: false, may_know: false, summary: The customer does not know a payment to a gym. }
+  answer-writer: { answer: Thank you for your message. We look into the payment of 45.00 euros of 2 November. }
+desk-is-away:
+  message-reader:
+    payment: p-8
+    card_away: false
+    gave_away: false
+    may_know: false
+    summary: The customer does not know a payment to a garden shop.
+nobody-blocks:
+  message-reader: { payment: p-2, card_away: true, gave_away: false, may_know: false, summary: The card is lost and was used at a petrol station. }
+  answer-writer: { answer: Danke für Ihre Nachricht. Eine Kollegin sperrt jetzt Ihre Karte. Wir prüfen die Zahlung über 75.00 Euro. }
+number-made-up:
+  message-reader: { payment: p-99, card_away: false, gave_away: false, may_know: false, summary: The customer names a payment by its number. }
+two-fit: { message-reader: { payment: none, card_away: false, gave_away: false, may_know: false, summary: Two payments of 20 euros fit. } }
+in-german:
+  message-reader:
+    payment: p-31
+    card_away: false
+    gave_away: false
+    may_know: false
+    summary: The customer does not know a shop with the name Blumenfeld.
+  answer-writer:
+    answer: Vielen Dank für Ihre Nachricht. Wir sehen uns die Zahlung über 64.20 Euro vom 2. Oktober an. Bitte sagen Sie niemandem eine Geheimzahl oder ein Kennwort. Auch wir fragen nie danach.
+no-promise:
+  answer-writer:
+    answer: We understand that this is a worry. We look into the payment of 300.00 euros of 8 November, and a colleague writes to you.

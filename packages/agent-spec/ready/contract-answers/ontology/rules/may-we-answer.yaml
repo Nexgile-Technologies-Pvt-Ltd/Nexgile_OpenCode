@@ -1,0 +1,35 @@
+id: may-we-answer
+title: May the answer go to the customer?
+description: The sentence has to stand in the contract, word for word. Blanks and line ends do not count.
+input:
+  type: object
+  properties:
+    about: { type: string, enum: [contract, damage, cancel] }
+    known: { type: boolean }
+    quote: { type: string }
+    contract: { type: string }
+  required: [about, known, quote, contract]
+output:
+  type: object
+  properties:
+    may: { type: boolean }
+    why: { type: string }
+  required: [may, why]
+table:
+  fits: first
+  rows:
+    - { id: damage, when: { about: damage }, then: { may: false, why: Something has happened already. A person says whether we pay. } }
+    - { id: cancel, when: { about: cancel }, then: { may: false, why: The customer wants to end the contract. } }
+    - { id: not-known, when: { known: false }, then: { may: false, why: The contract does not say it. } }
+    - id: no-such-sentence
+      when: { quote: { expr: "len(${input.quote}) < 10 or not contains(${input.contract}, ${input.quote})" } }
+      then: { may: false, why: The sentence that was quoted does not stand in the contract. }
+  otherwise: { may: true, why: The contract says it. }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-answer.md
+  place: Only this contract
+  quote: We answer from the contract of the customer who asks, and we name the sentence.
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

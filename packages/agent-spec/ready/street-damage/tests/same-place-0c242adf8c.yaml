@@ -1,0 +1,11 @@
+id: same-place-0c242adf8c
+title: "same-place: where something else, day 2026-01-15, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: same-place
+made_from:
+  entry: rule:same-place
+  digest: sha256:7fd18daeff63a86e46c7c166143b4f5755c3f6d923f75d95a19a1940d25489f1
+  test: sha256:069ed41f51e39559833bd1dc0bcd7a3f4fe2c924e7a130cdd7fbf13baf0e38d2
+at: 2025-12-31T12:00:00Z
+input: { where: something else, day: 2026-01-15 }
+expect: { state: failed }

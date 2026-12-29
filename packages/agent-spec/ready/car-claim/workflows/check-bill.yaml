@@ -1,0 +1,149 @@
+id: check-bill
+title: Check the bill of a garage
+time_zone: Europe/Berlin
+case:
+  key: ${input.claimId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-garage, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    claimId: { type: string, minLength: 1, maxLength: 80, title: Number of the claim }
+    contract: { type: string, enum: [liability, part, full], title: The cover of the car }
+    cause: { type: string, enum: [accident, weather, glass, theft, animal, other], title: What has happened }
+    own_share: { type: string, format: decimal, currency: EUR, minimum: "0.00", title: What the customer pays of each damage }
+    damage: { type: string, minLength: 1, maxLength: 5000, title: What the customer writes about the damage }
+    bill: { type: string, minLength: 1, maxLength: 20000, title: The bill of the garage }
+  required: [claimId, contract, cause, own_share, damage, bill]
+steps:
+  - id: read
+    title: Read the bill
+    kind: agent
+    agent: bill-reader
+    with: { bill: "${input.bill}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: lines
+    title: Hold each line against the usual prices
+    kind: each
+    items: ${steps.read.output.lines}
+    at_once: 5
+    max: 60
+    steps:
+      - id: price
+        title: Is the price usual?
+        kind: rule
+        rule: usual-price
+        with: { kind: "${item.kind}", each: "${item.each}", sum: "${item.sum}" }
+    output: { what: "${item.what}", sum: "${item.sum}", fits: "${steps.price.output.fits}", why: "${steps.price.output.why}" }
+  - id: total
+    title: Add up the bill
+    kind: rule
+    rule: add-up
+    with: { lines: "${steps.lines.output}", total: "${steps.read.output.total}", own_share: "${input.own_share}" }
+  - id: compare
+    title: Does the bill belong to the damage?
+    kind: agent
+    agent: damage-matcher
+    with: { damage: "${input.damage}", lines: "${steps.read.output.lines}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: contract
+    title: Does the contract pay for this?
+    kind: rule
+    rule: contract-pays
+    with: { contract: "${input.contract}", cause: "${input.cause}" }
+  - id: decide
+    title: Who decides about it?
+    kind: rule
+    rule: who-decides
+    with:
+      contract_pays: ${steps.contract.output.pays}
+      adds_up: ${steps.total.output.adds_up}
+      dear: ${steps.total.output.dear}
+      odd: ${steps.compare.output.odd}
+      pays: ${steps.total.output.pays}
+  - id: clear
+    title: Is it clear?
+    kind: choose
+    branches:
+      - id: fits
+        title: Everything fits
+        when: ${steps.decide.output.way} == 'pay'
+        steps:
+          - id: pay
+            title: Ready to be paid
+            kind: end
+            result: pay
+            message: We pay ${steps.total.output.pays} euros for the claim ${input.claimId}. You pay your own share of ${input.own_share} euros to the garage.
+      - id: small
+        title: It is below the own share
+        when: ${steps.decide.output.way} == 'nothing'
+        steps:
+          - id: below-own-share
+            title: The own share is higher
+            kind: end
+            result: below-own-share
+            message: The bill for the claim ${input.claimId} is not higher than your own share of ${input.own_share} euros. So there is nothing for us to pay.
+    otherwise: { steps: [] }
+  - id: ask-clerk
+    title: A clerk decides
+    kind: ask
+    to: role:claims-clerk
+    question: "Claim ${input.claimId}, ${steps.read.output.total} euros. ${steps.decide.output.why} ${steps.contract.output.why} Too dear: ${steps.total.output.dear}. ${steps.compare.output.why}"
+    form:
+      - id: decision
+        label: What do we do?
+        kind: choice
+        required: true
+        options:
+          - { value: pay, label: Pay it }
+          - { value: part, label: Pay a part }
+          - { value: expert, label: Send an expert }
+          - { value: "no", label: The contract does not pay }
+      - { id: words, label: What do we tell the customer?, kind: text, required: true, max_length: 1000 }
+    deadline: 24h
+    stand_in: role:claims-lead
+    give_up: 5d
+    on_failure:
+      steps:
+        - id: ask-clerk-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has decided about the claim ${input.claimId} yet.
+      then: stop
+  - id: said
+    title: What the clerk said
+    kind: choose
+    branches:
+      - id: said-pay
+        title: Pay it
+        when: ${steps.ask-clerk.output.decision} == 'pay'
+        steps:
+          - { id: clerk-pays, title: The clerk pays it, kind: end, result: pay, message: "${steps.ask-clerk.output.words}" }
+      - id: said-part
+        title: Pay a part
+        when: ${steps.ask-clerk.output.decision} == 'part'
+        steps:
+          - { id: pay-in-part, title: A part is paid, kind: end, result: pay-in-part, message: "${steps.ask-clerk.output.words}" }
+      - id: said-expert
+        title: Send an expert
+        when: ${steps.ask-clerk.output.decision} == 'expert'
+        steps:
+          - { id: expert, title: An expert looks at the car, kind: end, result: expert, message: "${steps.ask-clerk.output.words}" }
+    otherwise:
+      title: The contract does not pay
+      steps:
+        - { id: not-paid, title: The clerk says no, kind: end, result: not-paid, message: "${steps.ask-clerk.output.words}" }
+output:
+  pays: ${steps.total.output.pays}
+  dear: ${steps.total.output.dear}
+  odd: ${steps.compare.output.odd}
+  why: ${steps.decide.output.why}
+deadline: 10d
+budget:
+  money: { amount: "0.25", currency: EUR }
+decides_about:
+  person: the customer whose car was damaged
+  review: { by: "role:claims-lead", how: Write to the claims team within 30 days and say what you think is wrong. Another person looks at it. }

@@ -1,0 +1,12 @@
+id: sold-without-paper
+title: Nobody has shown that the car was sold
+workflow: cancel
+input:
+  letterId: k-805
+  arrived: 2026-11-10
+  contract: C-121
+  ends: 2027-06-30
+  notice_months: 1
+  shown: false
+  letter: The car is gone, I sold it to a friend. Please stop the contract C-121.
+expect: { result: confirmed, output: ["not is_missing(${output.last_day}) and ${output.last_day} == 2027-06-30"] }

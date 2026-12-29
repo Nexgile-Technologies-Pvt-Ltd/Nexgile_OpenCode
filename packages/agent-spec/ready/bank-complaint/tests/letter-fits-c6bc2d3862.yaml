@@ -1,0 +1,11 @@
+id: letter-fits-c6bc2d3862
+title: "letter-fits: letter something else, number something else, english missing, german something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"letter-fits\", at \"english\". The field \"english\" is missing. english: missing."
+rule: letter-fits
+made_from:
+  entry: rule:letter-fits
+  digest: sha256:1609226cf0bea7cc6536298bf4224f3deb0e80bdd94fdc3d14f1a9b088328990
+  test: sha256:e2215822913978b0062bd47425826e332a49702790d9d4393d31c5ce997076a4
+at: 2026-01-15T12:00:00Z
+input: { letter: something else, number: something else, german: something else }
+expect: { state: failed }

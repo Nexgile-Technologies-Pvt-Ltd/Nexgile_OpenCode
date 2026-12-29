@@ -1,0 +1,19 @@
+id: what-is-missing-f9cb083066
+title: "what-is-missing: signed true, has [\"something else\"], income_months 10, first something else, second something else, months 11"
+description: "income_months: the last value before the decision changes."
+rule: what-is-missing
+made_from:
+  entry: rule:what-is-missing
+  digest: sha256:61bd012a294669d6ae58614eb4713717c4e0056212d063dd127e6b765127d613
+  test: sha256:439547d82664978394d84986b272baf7319fd2916b427308cbf5cce1a44cc4fe
+at: 2026-01-15T12:00:00Z
+input:
+  signed: true
+  has: [something else]
+  income_months: 10
+  first: something else
+  second: something else
+  months: 11
+expect:
+  state: done
+  output: ["${output.first} == false", "${output.second} == true", "${output.complete} == false"]

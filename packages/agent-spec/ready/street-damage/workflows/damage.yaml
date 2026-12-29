@@ -1,0 +1,136 @@
+id: damage
+title: Damage in the street
+time_zone: Europe/Berlin
+case:
+  key: ${input.messageId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-website, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    messageId: { type: string, minLength: 1, maxLength: 80, title: Number of the message }
+    day: { type: string, format: date, title: Day on which it came in }
+    message: { type: string, minLength: 1, maxLength: 5000, title: What the citizen writes }
+  required: [messageId, day, message]
+steps:
+  - id: read
+    title: What is broken and where?
+    kind: agent
+    agent: message-reader
+    with: { message: "${input.message}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: clear
+    title: Is it clear?
+    kind: choose
+    branches:
+      - id: not-ours
+        title: It is not ours
+        when: not ${steps.read.output.ours}
+        steps:
+          - id: not-ours
+            title: Say that it is not ours
+            kind: end
+            result: not-ours
+            message: Thank you for your message. This place does not belong to the town, so we cannot repair anything there. Its owner has to do it.
+      - id: no-place
+        title: Nobody can find the place
+        when: ${steps.read.output.where} == 'none' and not ${steps.read.output.could_hurt}
+        steps:
+          - id: where-is-it
+            title: Ask where it is
+            kind: end
+            result: where-is-it
+            message: Thank you for your message. Please tell us the street and the number of a house nearby, so that we can find the place.
+    otherwise: { steps: [] }
+  - id: fast
+    title: How fast does somebody go there?
+    kind: rule
+    rule: how-fast
+    with: { what: "${steps.read.output.what}", could_hurt: "${steps.read.output.could_hurt}" }
+  - id: place
+    title: Write the place in the same way
+    kind: rule
+    rule: same-place
+    with: { where: "${steps.read.output.where}", day: "${input.day}" }
+  - id: about
+    title: Which order is it?
+    kind: rule
+    rule: one-order
+    with:
+      what: ${steps.read.output.what}
+      place: ${steps.place.output.place}
+      month: ${steps.place.output.month}
+      message: ${input.messageId}
+  - id: order
+    title: Open an order
+    kind: action
+    action: open-order
+    with:
+      about: ${steps.about.output.about}
+      title: ${steps.read.output.what}, ${steps.read.output.where}
+      text: ${steps.read.output.summary}
+      urgency: ${steps.fast.output.urgency}
+    on_failure:
+      steps:
+        - id: no-order
+          title: The order was not opened
+          kind: end
+          result: no-order
+          message: The order for the message ${input.messageId} could not be opened. A person of the workshop has to look at it now. ${steps.read.output.summary}
+      then: stop
+  - id: answer
+    title: Write to the citizen
+    kind: agent
+    agent: answer-writer
+    with:
+      message: ${input.message}
+      where: ${steps.read.output.where}
+      how_fast: ${steps.fast.output.how_fast}
+      language: ${steps.read.output.language}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: now
+    title: Could somebody be hurt?
+    kind: choose
+    branches:
+      - id: at-once
+        title: Somebody goes there now
+        when: ${steps.fast.output.call}
+        steps:
+          - id: ask-workshop
+            title: Go there now
+            kind: ask
+            to: role:workshop-team
+            question: "Somebody could be hurt. ${steps.read.output.summary} Place: ${steps.read.output.where}. The message: ${input.message}"
+            form:
+              - id: done
+                label: What did you do?
+                kind: choice
+                required: true
+                options:
+                  - { value: safe, label: The place is safe now }
+                  - { value: closed, label: The place is closed off }
+                  - { value: nothing, label: There was nothing }
+            deadline: 20m
+            stand_in: role:workshop-lead
+            give_up: 2h
+            on_failure:
+              steps:
+                - id: ask-workshop-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody of the workshop has gone to ${steps.read.output.where}, and somebody could be hurt. ${steps.read.output.summary}
+              then: stop
+          - { id: safe, title: Somebody was there, kind: end, result: safe, message: "${steps.answer.output.answer}" }
+    otherwise: { steps: [] }
+  - { id: planned, title: The workshop has the order, kind: end, result: planned, message: "${steps.answer.output.answer}" }
+output:
+  what: ${steps.read.output.what}
+  where: ${steps.read.output.where}
+  how_fast: ${steps.fast.output.how_fast}
+  answer: ${steps.answer.output.answer}
+deadline: 2d
+budget:
+  money: { amount: "0.10", currency: EUR }

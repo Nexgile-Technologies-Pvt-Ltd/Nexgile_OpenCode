@@ -1,0 +1,9 @@
+id: nothing-is-lost
+title: The second agent alone puts every point on the page
+agent: page-writer
+input:
+  danger: [{ what: Hot surface without a cover, where: Oven 1 }]
+  open: [{ what: Weigh pallet 12, where: Gate 2, until: "06:30" }, { what: Order gloves, where: Office, until: none }]
+  done: []
+  unclear: []
+expect: { output: ["contains(${output.page}, 'Oven 1')", "contains(${output.page}, 'pallet 12')", "contains(lower(${output.page}), 'gloves')"] }

@@ -1,0 +1,23 @@
+id: hours
+title: Which hours are possible?
+input:
+  type: object
+  properties:
+    part_of_day: { type: string, enum: [morning, afternoon, any] }
+  required: [part_of_day]
+output:
+  type: object
+  properties:
+    first_hour: { type: integer }
+    last_hour: { type: integer }
+  required: [first_hour, last_hour]
+table:
+  fits: one
+  rows:
+    - { id: morning, when: { part_of_day: morning }, then: { first_hour: 0, last_hour: 11 } }
+    - { id: afternoon, when: { part_of_day: afternoon }, then: { first_hour: 12, last_hour: 23 } }
+    - { id: any, when: { part_of_day: any }, then: { first_hour: 0, last_hour: 23 } }
+state: approved
+source: { kind: document, ref: documents/how-we-give-appointments.md, place: Everything else }
+owner: role:practice-lead
+valid: { from: 2026-01-01, until: null }

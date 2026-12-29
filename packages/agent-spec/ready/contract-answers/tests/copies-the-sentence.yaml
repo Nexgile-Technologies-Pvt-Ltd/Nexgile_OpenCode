@@ -1,0 +1,7 @@
+id: copies-the-sentence
+title: The agent alone copies the sentence as it stands
+agent: contract-reader
+input:
+  question: When does the contract begin to pay?
+  contract: "§ 5 There is a waiting time of eight weeks from the first day of the contract."
+expect: { output: ["${output.quote} == 'There is a waiting time of eight weeks from the first day of the contract.'"] }

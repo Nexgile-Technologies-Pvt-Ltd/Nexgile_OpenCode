@@ -1,0 +1,7 @@
+id: other-day-of-birth
+title: The second agent alone sees that the day of birth is another one
+agent: list-checker
+input:
+  name: Aron Deschler-Winter
+  born: 1999-02-11
+expect: { output: ["${output.found} == 'similar'"] }

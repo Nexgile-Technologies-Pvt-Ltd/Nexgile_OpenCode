@@ -1,0 +1,21 @@
+id: a-normal-case
+title: The plan of a playground, and nothing speaks against it
+workflow: documents
+input:
+  requestId: d-1
+  arrived: 2026-11-10
+  request: I would like to see the plan of the new playground in the Ulmenweg.
+  list:
+    - { number: A-12, title: Plan of the playground Ulmenweg, about: Swings and trees, pages: 4 }
+    - { number: A-13, title: Bill of the gardener, about: Another park, pages: 2 }
+  texts:
+    - { number: A-12, text: The playground gets three swings and eight trees. The council agreed on 2 October. }
+    - { number: A-13, text: Bill for the park at the lake. }
+answers:
+  - { step: ask-archive, by: "role:records-team", value: { decision: "yes" }, after: 1d }
+expect:
+  result: letter
+  output:
+    - not is_missing(${output.lawyer}) and not ${output.lawyer}
+    - not is_missing(${output.until}) and ${output.until} == 2026-12-10
+    - not is_missing(${output.costs}) and decimal(${output.costs}) == 0

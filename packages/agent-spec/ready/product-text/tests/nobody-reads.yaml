@@ -1,0 +1,12 @@
+id: nobody-reads
+title: Nobody reads the text, and it is not in the shop
+workflow: product-text
+input:
+  textId: t-7
+  product: Bag Achse
+  for: ""
+  language: English
+  facts: [{ name: Volume, value: "18 litres" }]
+answers:
+  - { step: ask-reader, answer: none }
+expect: { result: open }

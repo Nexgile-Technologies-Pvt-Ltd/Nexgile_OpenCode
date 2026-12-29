@@ -1,0 +1,11 @@
+id: a-normal-case
+title: Dents of hail, and every line fits
+workflow: check-bill
+input:
+  claimId: c-101
+  contract: part
+  cause: weather
+  own_share: "150.00"
+  damage: On 3 June hail came down on our car park. The bonnet and the roof have many small dents.
+  bill: "Garage Nordtor, bill 4411. Car HH-NX 210. Pressing out dents on the bonnet, 4 hours at 140.00: 560.00. Pressing out dents on the roof, 5 hours at 140.00: 700.00. Cleaning: 35.00. Sum before taxes: 1295.00 euros."
+expect: { result: pay, output: ["decimal(${output.pays}) == 1145", "${output.dear} == ''"] }

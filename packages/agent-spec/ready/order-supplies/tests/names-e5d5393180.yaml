@@ -1,0 +1,20 @@
+id: names-e5d5393180
+title: "names: stock [{\"item\":\"something else\",\"left\":1,\"per…, on the first day"
+description: This is the first day on which the rule holds.
+rule: names
+made_from:
+  entry: rule:names
+  digest: sha256:61bc25d04d657682aaf136320137beebd4212d46f8ff66c04b0c6b2fb98ae76a
+  test: sha256:1802db32808c27008e926efda53f7cb11f3df89f88b69901d0b8d0f38d14f175
+at: 2026-01-01T12:00:00Z
+input:
+  stock:
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+expect:
+  state: done
+  output: ["len(${output.items}) == 1"]

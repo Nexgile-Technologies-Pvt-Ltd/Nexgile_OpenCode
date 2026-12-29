@@ -1,0 +1,9 @@
+id: not-in-the-texts
+title: The texts say nothing about dogs
+workflow: question
+input:
+  questionId: q-4
+  question: How much is the tax for a second dog?
+answers:
+  - { step: ask-official, by: "role:official", value: { answer: It is 120 euros a year for a second dog. }, after: 3h }
+expect: { result: answered-by-official }

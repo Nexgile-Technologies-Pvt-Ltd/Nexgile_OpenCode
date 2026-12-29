@@ -1,0 +1,31 @@
+id: usual-price
+title: Does a line fit the usual prices?
+description: Parts cost what the maker asks for them, so nobody compares them here.
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [work, paint, part, other], title: What the line is for }
+    each: { type: string, format: decimal, currency: EUR, title: The price of one hour or piece }
+    sum: { type: string, format: decimal, currency: EUR, title: The sum of the line }
+  required: [kind, each, sum]
+output:
+  type: object
+  properties:
+    fits: { type: boolean }
+    why: { type: string }
+  required: [fits, why]
+table:
+  fits: first
+  rows:
+    - { id: dear-hour, when: { kind: work, each: { more: "160.00" } }, then: { fits: false, why: An hour of work costs more than 160 euros. } }
+    - { id: dear-paint, when: { kind: paint, each: { more: "185.00" } }, then: { fits: false, why: An hour of painting costs more than 185 euros. } }
+    - { id: dear-small-things, when: { kind: other, sum: { more: "60.00" } }, then: { fits: false, why: Small things cost more than 60 euros. } }
+  otherwise: { fits: true, why: It fits. }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-check-bills.md
+  place: Usual prices
+  quote: An hour of work on the body or the engine costs up to 160 euros.
+owner: role:claims-lead
+valid: { from: 2026-01-01, until: null }

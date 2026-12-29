@@ -1,0 +1,11 @@
+id: emergency-nobody
+title: Nobody of the practice reaches the patient
+workflow: appointment
+input:
+  messageId: t-905
+  today: 2026-11-09
+  message: I cannot breathe well since this morning, and it gets worse. Should I come by?
+  free: []
+answers:
+  - { step: ask-doctor, answer: none }
+expect: { result: open }

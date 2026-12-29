@@ -1,0 +1,16 @@
+id: delay-2affa44fbd
+title: "delay: news [{\"supplier\":\"something else\",\"part\":\"s…, supplier supplier, part supplier"
+rule: delay
+made_from:
+  entry: rule:delay
+  digest: sha256:d01dd8d249a7a2e8325c028a06ae77622fc45448fa8deb5e0a9189fa911e23a3
+  test: sha256:45015600dfcc92b036e8c5dca684b77aa47f04295c45bec521f35a8920f78604
+at: 2026-01-15T12:00:00Z
+input:
+  news:
+    - { supplier: something else, part: something else, more_days: 1 }
+  supplier: supplier
+  part: supplier
+expect:
+  state: done
+  output: ["${output.days} == 0"]

@@ -1,0 +1,13 @@
+id: what-we-need-1524307371
+title: "what-we-need: part none, lot something else, looked_at 10"
+description: The row "no-part" decides.
+rule: what-we-need
+made_from:
+  entry: rule:what-we-need
+  digest: sha256:122d6a62ca8b294e0e1f8955769d44eb2139cdc92fd0d18b7b7eecf46a595d4a
+  test: sha256:b3d485aa218c36eee2b546fb5bc647f7bfebd5b1b30a466c82a16bd932497e41
+at: 2026-01-15T12:00:00Z
+input: { part: none, lot: something else, looked_at: 10 }
+expect:
+  state: done
+  output: ["${output.need} == 'the number of the part, the number of the delivery and photos'"]

@@ -1,0 +1,16 @@
+id: how-fast-bd16d8c5fe
+title: "how-fast: what road, could_hurt true, on the first day"
+description: The row "could-hurt" decides. This is the first day on which the rule holds.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:ffc354c38025db62babab5f4d5b85e691c63a6389b735abcb535c8cd27af87c4
+  test: sha256:fcfd7e4a4237d79723e2484d7588ec446ff27803e5305e42b45ee98fd7d4a3d9
+at: 2026-01-01T12:00:00Z
+input: { what: road, could_hurt: true }
+expect:
+  state: done
+  output:
+    - ${output.urgency} == '1'
+    - ${output.how_fast} == 'today within 2 hours'
+    - ${output.call} == true

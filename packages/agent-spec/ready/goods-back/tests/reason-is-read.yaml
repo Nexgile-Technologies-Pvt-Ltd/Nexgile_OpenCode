@@ -1,0 +1,6 @@
+id: reason-is-read
+title: The first agent alone finds the reason and the wish
+agent: letter-reader
+input:
+  letter: The glass of the clock was already broken when I opened the box. Can you repair it?
+expect: { output: ["${output.reason} == 'broken'", "${output.wants} == 'repair'"] }

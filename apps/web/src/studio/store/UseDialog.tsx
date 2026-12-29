@@ -1,5 +1,5 @@
 /** Makes a project out of one of the app store (#1775): a full copy under a name of its own, and what it still needs before it works for real. */
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_PROJECT_LIMITS as L, type StudioStoreSummary } from '@nexgile/platform-client'
@@ -25,12 +25,14 @@ interface UseProps {
   summary: StudioStoreSummary
 }
 
-export function UseButton(props: UseProps) {
+/** `about`: the id of the title that says which one, where a page has many of them. */
+export function UseButton({ about, className = 'min-h-10', ...props }: UseProps & { about?: string; className?: string }) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
+  const id = useId()
   return (
     <>
-      <PrimaryButton onClick={() => setIsOpen(true)} className="min-h-10" data-store-use="">{t('studio.store.use.button')}</PrimaryButton>
+      <PrimaryButton id={id} aria-labelledby={about && `${id} ${about}`} onClick={() => setIsOpen(true)} className={className} data-store-use="">{t('studio.store.use.button')}</PrimaryButton>
       {isOpen && <UseDialog {...props} onClose={() => setIsOpen(false)} />}
     </>
   )

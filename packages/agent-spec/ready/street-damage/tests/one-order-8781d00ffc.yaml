@@ -1,0 +1,13 @@
+id: one-order-8781d00ffc
+title: "one-order: what road, place something else, month something else, message something else"
+description: No row fits, so the output for all other cases is given.
+rule: one-order
+made_from:
+  entry: rule:one-order
+  digest: sha256:ef4ae04195bad16a92a087af3c756c88c0defed143fde56ea4cd06421e354c1d
+  test: sha256:8b1ac56b09943f0f1e0014a1d5f7be34f26f9703f5b2be65f2e4f4603706ad20
+at: 2026-01-15T12:00:00Z
+input: { what: road, place: something else, month: something else, message: something else }
+expect:
+  state: done
+  output: ["${output.about} == 'road at something else in something else'"]

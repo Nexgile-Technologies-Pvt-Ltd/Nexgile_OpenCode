@@ -1,0 +1,12 @@
+id: tells-no-contents
+title: The third agent alone does not tell what is in a document
+agent: letter-writer
+input:
+  request: I want the report about the bridge.
+  count: 1
+  costs: "0.00 euros"
+  until: "10 December 2026"
+  others_first: false
+  not_clear: none
+  language: English
+expect: { output: ["contains(${output.letter}, '10 December 2026')"], judge: [Does the letter leave open whether the person gets the document?] }

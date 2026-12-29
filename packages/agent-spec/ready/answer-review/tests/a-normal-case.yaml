@@ -1,0 +1,9 @@
+id: a-normal-case
+title: Five stars get a thank you at once
+workflow: review
+input:
+  reviewId: w-1
+  stars: 5
+  order: "7001"
+  review: The lamp is beautiful and came after two days. Thank you!
+expect: { result: answered, output: ["${output.way} == 'at-once'"] }

@@ -1,0 +1,18 @@
+id: add-up-36ce06b8bf
+title: "add-up: lines [{\"part\":\"something else\",\"supplier\":\"s…, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:535919d74747c7ffdacef655a012f980179ce2e70bddec0b9b4b26e5711a0018
+  test: sha256:20338a38ee54d1b5bdddd87667d60f842d810083dd7ea60b2c20a111d9b88306
+at: 2025-12-31T12:00:00Z
+input:
+  lines:
+    - part: something else
+      supplier: something else
+      order: true
+      too_late: true
+      costs: "100.00"
+      words: something else
+expect: { state: failed }

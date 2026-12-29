@@ -1,0 +1,9 @@
+id: a-normal-case
+title: A broken window with everything that we need
+workflow: claim
+input:
+  claimId: s-601
+  today: 2026-11-10
+  report: Yesterday a ball broke the window of our kitchen. Photos and the bill of the glazier over 286.50 euros are attached.
+  contract: { covers: [water, fire, glass, storm], from: 2025-01-01, until: 2027-12-31, paid: true }
+expect: { result: fast-way, output: ["${output.missing} == 'nothing'", "contains(${output.answer}, 's-601')"] }

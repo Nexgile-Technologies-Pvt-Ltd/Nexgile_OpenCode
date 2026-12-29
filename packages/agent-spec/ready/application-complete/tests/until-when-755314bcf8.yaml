@@ -1,0 +1,11 @@
+id: until-when-755314bcf8
+title: "until-when: today missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"until-when\", at \"today\". The field \"today\" is missing. today: missing."
+rule: until-when
+made_from:
+  entry: rule:until-when
+  digest: sha256:147ac4eb32726ac61910fcdbbfb098827ff6b8656a0999077d3af64a6490380a
+  test: sha256:ebb5ae4cc75663e96f205497041ac4e6fa9ca60c519ab51433af50202da5b762
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

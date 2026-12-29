@@ -1,0 +1,15 @@
+id: more-of-it-381e21861d
+title: "more-of-it: more [{\"item\":\"something else\",\"percent\":1,\"…, item something else"
+rule: more-of-it
+made_from:
+  entry: rule:more-of-it
+  digest: sha256:a74d8e888aea2dd878847067ea96d9c62a82e6270b9c25a5cfac32ae9de16863
+  test: sha256:5aabd116a5aa278886883d6c5be6ee360f35b6723f14535cb6b953437ea1d86a
+at: 2026-01-15T12:00:00Z
+input:
+  more:
+    - { item: something else, percent: 1, why: something else }
+  item: something else
+expect:
+  state: done
+  output: ["${output.percent} == 1", "${output.why} == 'something else'"]

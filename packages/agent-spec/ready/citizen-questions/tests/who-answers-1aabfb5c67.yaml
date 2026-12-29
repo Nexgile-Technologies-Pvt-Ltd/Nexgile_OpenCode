@@ -1,0 +1,15 @@
+id: who-answers-1aabfb5c67
+title: "who-answers: found yes, own_case true, places 10, on the first day"
+description: The row "own-case" decides. This is the first day on which the rule holds.
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:89e5a8d9bfc59dd67be38fba405c30f123dc5e464c4051338aacc57e7625d247
+  test: sha256:ce53d58d627bf8af10e0d0251ba2c016a8b1ac0f17dabb6a76c4ef31b05beedf
+at: 2026-01-01T12:00:00Z
+input: { found: "yes", own_case: true, places: 10 }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'official'
+    - ${output.why} == 'It is about the own case of a person.'

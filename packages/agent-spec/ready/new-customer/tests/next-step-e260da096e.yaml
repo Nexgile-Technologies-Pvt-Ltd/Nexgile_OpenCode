@@ -1,0 +1,13 @@
+id: next-step-e260da096e
+title: "next-step: found similar, note something else"
+description: The row "similar" decides.
+rule: next-step
+made_from:
+  entry: rule:next-step
+  digest: sha256:58e8423b0398ae437c4095d4d0687d436b2387f7d74f4f96e15597e616e05501
+  test: sha256:1b31849a87b611b576982d15d3e9129fdaeca863854936340aa8d4924f270300
+at: 2026-01-15T12:00:00Z
+input: { found: similar, note: something else }
+expect:
+  state: done
+  output: ["${output.way} == 'compliance'", "${output.why} == 'A list has a similar name.'"]

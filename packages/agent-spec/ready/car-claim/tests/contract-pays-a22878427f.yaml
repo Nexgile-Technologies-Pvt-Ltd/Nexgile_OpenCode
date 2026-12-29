@@ -1,0 +1,15 @@
+id: contract-pays-a22878427f
+title: "contract-pays: contract liability, cause accident"
+description: The row "liability" decides.
+rule: contract-pays
+made_from:
+  entry: rule:contract-pays
+  digest: sha256:1574f6cc4e43ff214278a8d82896d9b75149d5f65b23368b1d8b38674a8a883b
+  test: sha256:c89fccc66cb7e23123a03c40988b8c1c2b5f6057336db28d655165958ad1a017
+at: 2026-01-15T12:00:00Z
+input: { contract: liability, cause: accident }
+expect:
+  state: done
+  output:
+    - ${output.pays} == false
+    - ${output.why} == 'The liability cover pays nothing for the own car.'

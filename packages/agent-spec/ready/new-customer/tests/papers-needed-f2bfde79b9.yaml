@@ -1,0 +1,19 @@
+id: papers-needed-f2bfde79b9
+title: "papers-needed: kind person, papers [\"identity\"], knows_until false, identity_until 2025-12-16, today 2025-12-16"
+description: The row "no-last-day" decides.
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:c1d7f7f93a13fa1232fab249b20378f4688d09c30b2be63614fb7faaaed2a5ee
+  test: sha256:1823330c0fd7b7b611ac05c8767ffdb620f20eeecf2c38f8cd1b257c9da66d40
+at: 2026-01-15T12:00:00Z
+input:
+  kind: person
+  papers: [identity]
+  knows_until: false
+  identity_until: 2025-12-16
+  today: 2025-12-16
+expect:
+  state: done
+  output:
+    - ${output.missing} == 'a copy of your passport or identity card on which we can read until when it is valid'

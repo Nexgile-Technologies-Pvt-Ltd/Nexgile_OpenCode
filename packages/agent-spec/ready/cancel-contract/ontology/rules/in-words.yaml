@@ -1,0 +1,20 @@
+id: in-words
+title: The day in words
+input:
+  type: object
+  properties:
+    day: { type: string, format: date }
+  required: [day]
+output:
+  type: object
+  properties:
+    english: { type: string }
+    german: { type: string }
+  required: [english, german]
+expressions:
+  english: format_date(${input.day}, 'd MMMM yyyy', 'en')
+  german: format_date(${input.day}, 'd. MMMM yyyy', 'de')
+state: approved
+source: { kind: document, ref: documents/how-we-end-contracts.md, place: Calls }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }
