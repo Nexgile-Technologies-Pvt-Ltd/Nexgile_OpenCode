@@ -29,6 +29,7 @@ export interface AskedModel {
 
 interface File {
   connections: Record<string, unknown>
+  /** With the other fields of a model too, such as `thinking` and `temperature`. */
   models: Array<{ connection: string; model: string; prices?: { input: string; output: string } }>
 }
 
@@ -56,8 +57,9 @@ function counted(client: ModelClient): { client: ModelClient; used: Used } {
   return { client: counting, used }
 }
 
-function clientFor(connections: File['connections'], { connection, model, prices }: File['models'][number]): ModelClient {
-  const reading = readModelSettings({ connections: { [connection]: connections[connection] }, areas: { finance: { main: { connection, model, ...(prices && { prices }) } } } })
+function clientFor(connections: File['connections'], main: File['models'][number]): ModelClient {
+  const { connection } = main
+  const reading = readModelSettings({ connections: { [connection]: connections[connection] }, areas: { finance: { main } } })
   if (!reading.ok) throw new Error(reading.problems.map((problem) => JSON.stringify(problem)).join('\n'))
   return createModelClient({
     settings: () => reading.settings, secrets: localSecrets(process.env), network: { fetch: (input, init) => fetch(input, init), secrets: [] }, reserveTested: async () => false, stops: new PlayedStops(),
