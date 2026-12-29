@@ -131,6 +131,8 @@ export interface Ledgerly {
   says: number | null
   /** The same for a refund alone. */
   refusesRefunds: boolean
+  /** The same for the refund of these invoices alone. */
+  refuses: Set<string>
   /** Every answer waits for this. */
   hold: Promise<unknown> | null
   /** How long a change takes, before it is done and again after it. */
@@ -162,7 +164,7 @@ export function startLedgerly(): Ledgerly {
       const what = pathname === '/ledgerly/refunds' ? 'refund' : request.method === 'PUT' ? 'free' : 'aside'
       books.asked.push({ what, invoiceId, amount, key })
       await Bun.sleep(books.slowMs)
-      if (books.refusesRefunds && what === 'refund') return Response.json({ error: 'made up' }, { status: 422 })
+      if ((books.refusesRefunds || books.refuses.has(invoiceId)) && what === 'refund') return Response.json({ error: 'made up' }, { status: 422 })
       if (books.says !== null) return Response.json({ error: 'made up' }, { status: books.says })
       const known = keys.get(key)
       if (known) return Response.json(known)
@@ -174,6 +176,6 @@ export function startLedgerly(): Ledgerly {
       return Response.json(answer, { status: 201 })
     },
   })
-  const books: Ledgerly = { origin: server.url.origin, asked: [], refunds: new Map(), aside: new Map(), statuses: new Map(), says: null, refusesRefunds: false, hold: null, slowMs: 0, reads: new Map(), stop: () => server.stop(true) }
+  const books: Ledgerly = { origin: server.url.origin, asked: [], refunds: new Map(), aside: new Map(), statuses: new Map(), says: null, refusesRefunds: false, refuses: new Set(), hold: null, slowMs: 0, reads: new Map(), stop: () => server.stop(true) }
   return books
 }
