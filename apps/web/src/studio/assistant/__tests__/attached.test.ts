@@ -92,11 +92,11 @@ describe('choosing files', () => {
     expect(list(CHAT).at(-1)).toEqual(['more.txt', 'ready', null])
   })
 
-  test('a name that no address can hold is made whole', async () => {
+  test('a name that no address can hold is made whole, and a long one ends before an emoji that does not fit', async () => {
     const { store, sent } = setUp()
-    store.add(null, [file(`${'x'.repeat(199)}😀.txt`)], 0)
+    store.add(null, [file(`${'x'.repeat(199)}😀.txt`), file('half \ud83d.txt')], 0)
     await settled()
-    expect(sent[0]!.name).toBe(`${'x'.repeat(199)}\uFFFD`)
+    expect(sent.map((s) => s.name)).toEqual(['x'.repeat(199), 'half \uFFFD.txt'])
   })
 })
 

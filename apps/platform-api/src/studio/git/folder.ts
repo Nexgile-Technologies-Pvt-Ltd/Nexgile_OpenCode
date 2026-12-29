@@ -2,6 +2,7 @@
  * The folder of a package in a repository (STU-11), without a database and without a host: which of its files are the package's, what
  * changed between two states of it, and texts whose lines end differently on Windows.
  */
+import { wholeText } from '@nexgile/db'
 import { pathProblem, wordsOf } from '@nexgile/agent-spec/files'
 import { PACKAGE_PARTS, partOfPath } from '@nexgile/agent-spec/schema'
 import type { GitTreeEntry } from '../../specs/repo-sync/git-host.ts'
@@ -66,5 +67,5 @@ export function textOf(path: string, bytes: Uint8Array): string | null {
 /** The first line of a commit's text, as the sentence of a version. */
 export function sentenceOf(message: string, max: number): string {
   const line = (message.trimStart().split(/\r?\n/, 1)[0] ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()
-  return line.length <= max ? line : `${line.slice(0, max - 1).toWellFormed().trimEnd()}…`
+  return line.length <= max ? line : `${wholeText(line.slice(0, max - 1)).trimEnd()}…`
 }

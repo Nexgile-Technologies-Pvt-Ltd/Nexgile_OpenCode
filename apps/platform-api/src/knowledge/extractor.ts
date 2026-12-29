@@ -27,6 +27,7 @@
  * DRD-13: `extract` takes the password of a locked file, which goes to the converter before the file's bytes
  * (password-frame.ts) and is kept nowhere.
  */
+import { wholeText } from '@nexgile/db'
 import { fileURLToPath } from 'node:url'
 import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
@@ -134,7 +135,7 @@ export type PersonalDataExamples = Partial<Record<PersonalDataKind, string[]>>
 export function parseExamples(value: unknown): PersonalDataExamples {
   const out: PersonalDataExamples = {}
   for (const [kind, list] of Object.entries((value ?? {}) as Record<string, unknown>)) {
-    if (isPersonalDataKind(kind) && Array.isArray(list)) out[kind] = list.filter((v): v is string => typeof v === 'string').slice(0, 5).map((v) => v.slice(0, 200).toWellFormed())
+    if (isPersonalDataKind(kind) && Array.isArray(list)) out[kind] = list.filter((v): v is string => typeof v === 'string').slice(0, 5).map((v) => wholeText(v.slice(0, 200)))
   }
   return out
 }

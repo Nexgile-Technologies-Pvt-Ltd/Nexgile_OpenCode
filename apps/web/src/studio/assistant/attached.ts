@@ -7,6 +7,7 @@ import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors
 import { personalDataErrorKey } from '../../specs/personal-data/model'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 import { keepUnsentDocuments, unsentDocuments } from './unsent'
+import { startOf } from '../../short-text'
 
 export type DocumentsClient = Pick<PlatformClient, 'call'>
 
@@ -140,7 +141,7 @@ export class AttachedStore {
       if (stop.signal.aborted) return
       try {
         const document = await this.client.call(
-          'studio.assistant.addDocument', { params: { orgId: this.orgId, projectId: this.projectId }, query: { name: file.name.trim().slice(0, 200).toWellFormed() } },
+          'studio.assistant.addDocument', { params: { orgId: this.orgId, projectId: this.projectId }, query: { name: startOf(file.name.trim(), 200).toWellFormed() } },
           { signal: stop.signal, rawBody: { contentType: documentTypeOf(file)!, bytes: new Uint8Array(await file.arrayBuffer()) } },
         )
         // taken out while it was read

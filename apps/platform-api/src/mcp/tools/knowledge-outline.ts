@@ -10,6 +10,7 @@
  *   of our own agents asks for the outline of such a file, the job that writes them is started; the answer does not wait for it.
  * - The same rights as `read_knowledge_file`. `feature_disabled`, and not listed, while `specs.knowledge_outline` is off.
  */
+import { wholeText } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { chaptersOf, upperOutline, type OutlineEntry } from '@nexgile/spec-model'
 import { chapterKey, chapterWords } from '../../knowledge/outline/chapters.ts'
@@ -31,7 +32,7 @@ export const knowledgeOutlineOn = (deps: McpToolDeps, ctx: McpToolContext, orgId
   deps.app.flags.isEnabled(KNOWLEDGE_OUTLINE_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
-const cut = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).toWellFormed()}…`)
+const cut = (s: string, max: number) => (s.length <= max ? s : `${wholeText(s.slice(0, max - 1))}…`)
 const thousands = (n: number) => (n < 1000 ? `${n}` : `${Math.round(n / 1000)}k`)
 
 export const knowledgeOutlineTool = defineSpecsTool('read_knowledge_outline', async (deps, input, ctx) => {

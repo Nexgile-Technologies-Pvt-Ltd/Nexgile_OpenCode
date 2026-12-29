@@ -7,7 +7,7 @@
  * there; a synchronised source or a coding agent has none, and the file or text is refused. A new organisation asks
  * about every kind. While the kill switch `specs.personal_data` is off nothing is looked for.
  */
-import type { OrgTx } from '@nexgile/db'
+import { type OrgTx, wholeText } from '@nexgile/db'
 import type { PersonalDataCount, PersonalDataPolicy, PersonalDataRule } from '@nexgile/platform-client'
 import { PERSONAL_DATA_KINDS, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
 
@@ -115,7 +115,7 @@ const kindList = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is Personal
 export function parseFindings(value: unknown): PersonalDataFinding[] {
   if (!Array.isArray(value)) return []
   const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
-  const label = (v: unknown) => (typeof v === 'string' && v !== '' ? v.slice(0, 100).toWellFormed() : null)
+  const label = (v: unknown) => (typeof v === 'string' && v !== '' ? wholeText(v.slice(0, 100)) : null)
   return value.flatMap((f: unknown) => {
     if (!isObject(f) || !KINDS.has(f.kind) || !count(f.count) || f.count < 1) return []
     const columns = (Array.isArray(f.columns) ? f.columns : []).flatMap((c: unknown) =>

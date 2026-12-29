@@ -8,6 +8,7 @@ import { documentProblem, documentTypeOf, pickProblem, type DocumentTypes } from
 import { retryAfterOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 import type { OpenedFile } from './open-files'
+import { startOf } from '../../short-text'
 
 export interface GivenDocument {
   /** Of this page: a file can be there twice. */
@@ -156,7 +157,7 @@ export class ReadingStore {
     const bytes = new Uint8Array(await file.arrayBuffer())
     for (;;) {
       try {
-        return await this.client.call('studio.documents.read', { params: this.params, query: { name: file.name.split('/').at(-1)!.trim().slice(0, 200).toWellFormed() } }, { signal, rawBody: { contentType: documentTypeOf(file, this.types)!, bytes } })
+        return await this.client.call('studio.documents.read', { params: this.params, query: { name: startOf(file.name.split('/').at(-1)!.trim(), 200).toWellFormed() } }, { signal, rawBody: { contentType: documentTypeOf(file, this.types)!, bytes } })
       } catch (error) {
         const seconds = statusOf(error) === 429 ? retryAfterOf(error) ?? LONGEST_WAIT : Infinity
         if (seconds > LONGEST_WAIT) throw error

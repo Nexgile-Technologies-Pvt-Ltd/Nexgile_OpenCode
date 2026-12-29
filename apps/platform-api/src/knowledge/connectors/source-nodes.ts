@@ -14,7 +14,7 @@
  *   list tells is not asked again while that stays the same, and `keepBelow` takes over what is below it.
  * - Two pages that are below each other (one was moved while the list was read) are cut apart where the circle closes.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import { type Db, type OrgTx, wholeText } from '@nexgile/db'
 import { pagesOfOurs } from '../../specs/publishing/store.ts'
 import { cleanWords } from '../states/words.ts'
 import { cleanOwner } from '../sync-rules.ts'
@@ -25,7 +25,7 @@ export * from './source-tree.ts'
 
 const WRITE_BATCH = 1000
 
-const cutOf = (text: string | null | undefined, max: number) => (text === null || text === undefined ? null : text.replaceAll('\0', '').slice(0, max).toWellFormed())
+const cutOf = (text: string | null | undefined, max: number) => (text === null || text === undefined ? null : wholeText(text.replaceAll('\0', '').slice(0, max)))
 
 const dateOf = (at: Date | null | undefined) => (at && Number.isFinite(at.getTime()) ? at.toISOString() : null)
 

@@ -8,6 +8,7 @@ import type { StudioKeptFile } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
 import { untilGone } from '../studio-errors'
 import { filesOfProject, type ProjectFile } from './given'
+import { startOf } from '../../short-text'
 
 export interface SentFile {
   key: string
@@ -73,7 +74,7 @@ export class KeptFiles {
 
   private async carry(file: File, signal: AbortSignal): Promise<StudioKeptFile> {
     const bytes = new Uint8Array(await file.arrayBuffer())
-    const query = { name: file.name.trim().slice(0, 300).toWellFormed() }
+    const query = { name: startOf(file.name.trim(), 300).toWellFormed() }
     return this.client.call('studio.tryFiles.add', { params: this.params, query }, { signal, rawBody: { contentType: 'application/octet-stream', bytes } })
   }
 

@@ -12,7 +12,7 @@
  * - What looks like a credential, or personal data that the policy refuses, is left out. An answer without a JSON block ends the
  *   job `no_verdict`. A file of the organisation runs in its knowledge project (KB-3).
  */
-import type { OrgTx } from '@nexgile/db'
+import { type OrgTx, wholeText } from '@nexgile/db'
 import { isFinalAgentJobStatus } from '@nexgile/platform-client'
 import { buildDescribeChaptersPrompt, DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_START_CHARS, parseDescribeChaptersReply } from '@nexgile/shared/specs/describe-chapters'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -67,7 +67,7 @@ async function startsOf(tx: OrgTx, fileId: string, chapters: readonly OutlineEnt
     join knowledge_chunks c on c.org_id = ${tx.orgId} and c.file_id = ${fileId} and c.ordinal >= r.a and c.ordinal < least(r.b, r.a + 3)
     group by r.n`
   const texts = new Map(rows.map((r) => [r.n, r.text]))
-  return chapters.map((_, i) => redactSecretsInText(unbreakTags(texts.get(i + 1) ?? '')).slice(0, 2 * DESCRIBE_CHAPTERS_START_CHARS).toWellFormed())
+  return chapters.map((_, i) => wholeText(redactSecretsInText(unbreakTags(texts.get(i + 1) ?? '')).slice(0, 2 * DESCRIBE_CHAPTERS_START_CHARS)))
 }
 
 export const describeChaptersKind: AgentJobKind = {
@@ -129,7 +129,7 @@ export const describeChaptersKind: AgentJobKind = {
             if (err instanceof ApiError) return null
             throw err
           })
-          if (words) written.push({ ...chapters[chapter - 1]!, about: words.slice(0, 300).toWellFormed() })
+          if (words) written.push({ ...chapters[chapter - 1]!, about: wholeText(words.slice(0, 300)) })
         }
         return keepChapterWords(tx, { fileId, reading, jobId: job.id, now: new Date(env.now()) }, written)
       },

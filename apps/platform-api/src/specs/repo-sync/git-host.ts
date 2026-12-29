@@ -7,6 +7,7 @@
  *
  * `InMemoryGitHostClient` (`__tests__/memory-host.ts`) keeps one repository in memory for the unit tests.
  */
+import { wholeText } from '@nexgile/db'
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitChanges, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
@@ -113,8 +114,8 @@ export const lastChange = (commitSha: unknown, date: unknown): GitLastChange | n
 const COMMIT_TEXT_CHARS = 10_000
 const COMMIT_AUTHOR_CHARS = 200
 export const commitTextOf = (message: unknown, author: unknown): GitCommitText => ({
-  message: typeof message === 'string' ? message.slice(0, COMMIT_TEXT_CHARS).toWellFormed().trimEnd() : '',
-  author: typeof author === 'string' && author.trim() !== '' ? author.trim().slice(0, COMMIT_AUTHOR_CHARS).toWellFormed() : null,
+  message: typeof message === 'string' ? wholeText(message.slice(0, COMMIT_TEXT_CHARS)).trimEnd() : '',
+  author: typeof author === 'string' && author.trim() !== '' ? wholeText(author.trim().slice(0, COMMIT_AUTHOR_CHARS)) : null,
 })
 
 /** RUL-1: a file of a commit. */

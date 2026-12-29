@@ -14,7 +14,7 @@
  *   A proposal that looks like it holds a credential, or personal data the policy refuses, is left out and counted. An
  *   answer without a JSON block ends the job `no_verdict`.
  */
-import type { OrgTx } from '@nexgile/db'
+import { type OrgTx, wholeText } from '@nexgile/db'
 import { isFinalAgentJobStatus } from '@nexgile/platform-client'
 import { buildDescribeDrawingsPrompt, DESCRIBE_DRAWINGS_AROUND_CHARS, DESCRIBE_DRAWINGS_MAX_PICTURES, parseDescribeDrawingsReply } from '@nexgile/shared/specs/describe-drawings'
 import { ApiError } from '../../http/errors.ts'
@@ -54,7 +54,7 @@ async function textAround(tx: OrgTx, fileId: string): Promise<(number: number) =
     const mark = pictureWords(number)
     const text = unbreakTags(chunks.find((c) => c.text.includes(mark))?.text ?? '')
     const at = text.indexOf(mark)
-    return text.slice(Math.max(0, at - DESCRIBE_DRAWINGS_AROUND_CHARS), at + mark.length + DESCRIBE_DRAWINGS_AROUND_CHARS).toWellFormed()
+    return wholeText(text.slice(Math.max(0, at - DESCRIBE_DRAWINGS_AROUND_CHARS), at + mark.length + DESCRIBE_DRAWINGS_AROUND_CHARS))
   }
 }
 

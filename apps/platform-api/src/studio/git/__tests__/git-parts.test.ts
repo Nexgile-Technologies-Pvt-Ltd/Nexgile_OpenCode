@@ -43,7 +43,7 @@ describe('the folder of a package', () => {
     expect(sentenceOf('\n\nFix it\r\n\r\nmore', 100)).toBe('Fix it')
     expect(sentenceOf('a\u202Eb\u0007c', 100)).toBe('a b c')
     expect(sentenceOf('', 100)).toBe('')
-    expect(sentenceOf(`${'x'.repeat(8)}😀 end`, 10)).toBe('xxxxxxxx�…'.replace('�', '\uFFFD'))
+    expect(sentenceOf(`${'x'.repeat(8)}😀 end`, 10)).toBe('xxxxxxxx…')
   })
 })
 
