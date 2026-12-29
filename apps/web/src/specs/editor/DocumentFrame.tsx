@@ -710,6 +710,9 @@ function Edge({ part, at, label, first, onWidth }: { part: FramePart; at: { widt
       className="frame-separator"
       onPointerDown={(event) => {
         if (event.button !== 0) return
+        // Safari would mark the text beside the edge, and carry that text at the next press
+        event.preventDefault()
+        event.currentTarget.focus({ preventScroll: true })
         drag.current = { x: event.clientX, width: at.width }
         event.currentTarget.setPointerCapture(event.pointerId)
       }}

@@ -442,6 +442,9 @@ function WidthEdge({ width, controls, page, onChoose }: { width: SheetWidth; con
       tabIndex={0}
       onPointerDown={(event) => {
         if (event.button !== 0) return
+        // Safari would mark the text beside the edge, and carry that text at the next press
+        event.preventDefault()
+        event.currentTarget.focus({ preventScroll: true })
         drag.current = { x: event.clientX, isMoved: false }
         event.currentTarget.setPointerCapture(event.pointerId)
       }}

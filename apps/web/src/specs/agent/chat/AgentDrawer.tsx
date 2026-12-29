@@ -248,6 +248,10 @@ function ResizeEdge({ width }: { width: number }) {
   const { t } = useTranslation()
   const drag = useRef<{ x: number; width: number } | null>(null)
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    // Safari would mark the text beside the edge, and carry that text at the next press
+    e.preventDefault()
+    e.currentTarget.focus({ preventScroll: true })
     drag.current = { x: e.clientX, width }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
