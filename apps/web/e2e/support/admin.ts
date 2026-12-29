@@ -12,21 +12,29 @@ import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { oneProgram } from './one-program.ts'
 import { REPO_ROOT } from './people.ts'
 
 const run = promisify(execFile)
 const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
 
+const ENV_FILE = '--env-file=../../infra/.env.local'
+
+// A small database pool: Bun's pool opens its connections eagerly (20 by default), and with platform-api's own
+// pools and two workers' scripts at once the stack's PostgreSQL (100 connections) answered "too many clients"
+const platformEnv = (): NodeJS.ProcessEnv => ({ ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '4' })
+
 export async function platformScript(args: string[]): Promise<string> {
-  // A small database pool: Bun's pool opens its connections eagerly (20 by default), and with platform-api's own
-  // pools and two workers' scripts at once the stack's PostgreSQL (100 connections) answered "too many clients"
-  const env = { ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '4' }
-  const { stdout } = await run('bun', ['--env-file=../../infra/.env.local', ...args], { cwd: PLATFORM_DIR, env, timeout: 60_000 })
+  const { stdout } = await run('bun', [ENV_FILE, ...args], { cwd: PLATFORM_DIR, env: platformEnv(), timeout: 60_000 })
   return stdout
 }
 
+/** One for each worker: a start of the CLI costs more than two seconds of a processor, and a test sets several flags. */
+let flags: ReturnType<typeof oneProgram> | undefined
+
 export function setFlag(key: string, ...options: string[]): Promise<string> {
-  return platformScript(['src/admin/cli.ts', 'flags', 'set', key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test'])
+  flags ??= oneProgram('bun', [ENV_FILE, 'scripts/flags-program.ts'], { cwd: PLATFORM_DIR, env: platformEnv() })
+  return flags([key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test'])
 }
 
 /** The value `key` has in `infra/.env.local` (the stack's settings and generated secrets), or undefined. */
