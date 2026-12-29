@@ -4,7 +4,7 @@
  */
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
 import { markAsData, shorten, type StepPart } from '../agent-step/index.ts'
-import type { ComputerAct, ComputerAsks, ComputerPage, ComputerReason, JsonObject } from '../contracts/index.ts'
+import type { ComputerAct, ComputerAsks, ComputerPage, ComputerReason, JsonObject, QuestionFieldDetails } from '../contracts/index.ts'
 
 export const COMPUTER_TOOLS = ['open-page', 'press', 'fill-in', 'press-enter', 'go-back', 'change-tab', 'look-again', 'attach-file', 'sign-in'] as const
 export type ComputerTool = (typeof COMPUTER_TOOLS)[number]
@@ -97,6 +97,9 @@ export const reasonWords = (reason: ComputerReason): string => WAS_ASKED[reason]
 /** What a person reads above the question. The name of the button is the one of the page, whatever language it has. */
 export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => `${step}: "${on.length > 120 ? `${on.slice(0, 120)}…` : on}"`
 
+/** What whoever signs in or has the code reads above the question, and in the list of what waits for them. */
+export const titleOfHand = (step: string, what: 'sign_in' | 'code', site: string): string => `${step}: ${what === 'code' ? 'a code for' : 'a sign-in on'} ${site}`
+
 /** The question to whoever signs in, or has the code. */
 export const HAND_FORM = {
   type: 'object',
@@ -106,6 +109,8 @@ export const HAND_FORM = {
   },
   required: ['answer'],
 } as const satisfies JsonObject
+/** What a person reads for each choice. */
+export const HAND_DETAILS: Record<string, QuestionFieldDetails> = { answer: { options: { done: 'It is done', cannot: 'It cannot be done' } } }
 export type HandAnswer = { answer: 'done' | 'cannot'; words?: string | null }
 
 export function handQuestion(what: 'sign_in' | 'code', site: string): string {

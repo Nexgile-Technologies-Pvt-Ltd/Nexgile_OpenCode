@@ -217,6 +217,8 @@ test('whoever is asked and may open no run signs in at the question itself, and 
       await expect.poll(async () => (id = (await (await context.request.get(`${api}/inbox`)).json()).entries.find((one: any) => one.run === run)?.id), { timeout: 60_000 }).toBeDefined()
       await page.goto(`${bench.address}/areas/${area}/inbox/${id}`)
       await expect(main(page)).toContainText('The site asks for a sign-in')
+      await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(`Fetch prices from the portal: a sign-in on ${PORTAL}`)
+      for (const name of ['It is done', 'It cannot be done']) await expect(main(page).getByRole('radio', { name, exact: true })).toBeVisible()
       return page
     }
     const [first, second] = [await opened(paul, 'Paul Purchasing'), await opened(paula, 'Paula Purchasing')]

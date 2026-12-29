@@ -202,7 +202,7 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
     try {
       const run = await runs.start({ number: 'V-2' })
       const asked = await runs.question(run, paul)
-      expect(asked).toMatchObject({ title: `Fetch prices from the portal: "${PORTAL}"`, text: expect.stringContaining('asks for a code that only a person gets'), state: 'open' })
+      expect(asked).toMatchObject({ title: `Fetch prices from the portal: a code for ${PORTAL}`, details: { answer: { options: { done: 'It is done', cannot: 'It cannot be done' } } }, text: expect.stringContaining('asks for a code that only a person gets'), state: 'open' })
       await until('its computer says so', async () => (await runs.computer(run, paul)).question === asked.id)
       expect(await runs.computer(run, paul)).toMatchObject({ state: 'asks', questionFor: 'code', mayTake: true, seen: { title: 'Your code' } })
       expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
