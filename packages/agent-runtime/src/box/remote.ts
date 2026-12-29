@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { BadFrame, FrameReader, piecesOf } from './frames.ts'
 import { FRAMES, framesOfCall } from './service.ts'
-import { BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type BoxState } from '../contracts/index.ts'
+import { BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type ServiceState } from '../contracts/index.ts'
 import { whyNoName } from './names.ts'
 
 /** How long the way there and back may take, beside the program itself and its place in the line. */
@@ -12,7 +12,7 @@ const STATE_MS = 3_000
 const Count = z.number().min(0)
 const Limits = z.object({ seconds: Count, memory: Count, processes: Count, disk: Count, output: Count, files: Count })
 const Trial = z.object({ about: z.enum(BOX_TRIAL_KINDS), what: z.string().max(200), refused: z.boolean() })
-const State = z.object({
+const OneState = z.object({
   way: z.enum(BOX_WAYS).nullable(),
   why: z.string().max(2000).nullable(),
   limits: Limits,
@@ -21,6 +21,8 @@ const State = z.object({
   trials: z.array(Trial).max(200),
   triedAt: z.iso.datetime().nullable(),
 })
+// one of before the browser says nothing about it
+const State = OneState.extend({ browser: OneState.nullable().default(null) })
 const Times = z.object({ waitedMs: Count, startMs: Count, tookMs: Count })
 const End = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ended'), code: z.number().nullable(), signal: z.number().nullable(), files: z.tuple([]), times: Times }),
@@ -47,7 +49,7 @@ export class RemoteBoxes implements Boxes {
   constructor(private readonly options: RemoteOptions) {}
 
   /** How the service is. Null: it does not answer. */
-  async state(): Promise<BoxState | null> {
+  async state(): Promise<ServiceState | null> {
     try {
       const response = await this.ask('/v1/state', { signal: AbortSignal.timeout(STATE_MS) })
       return response.ok ? State.parse(await response.json()) : null

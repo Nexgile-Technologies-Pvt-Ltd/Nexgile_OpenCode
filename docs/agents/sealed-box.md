@@ -129,7 +129,7 @@ The [chart of the Runtime](install.md) brings the service. A box is a pod in a n
 
    It says which walls there are and what the trial from the inside found.
 
-When programs may reach sites, `boxes.targets` opens the network of the service for them, as `network.targets` does for the Runtime. The programs themselves have no network even then: the service takes their requests, and lets through what the call names.
+When programs may reach sites, `boxes.targets` opens the network of the service for them, as `network.targets` does for the Runtime. The programs themselves have no network even then: the service takes their requests, and lets through what the call names. When your company reaches the internet through a proxy, name it in `boxes.settings.network`, and open `boxes.targets` for the proxy alone.
 
 There is one service, and while a new one takes its place, programs wait. Whoever has a machine for the boxes alone takes the way with Docker: the service then runs outside of the cluster.
 
@@ -204,6 +204,8 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `endsWithInput` | no | `true`: it stops when its standard input ends. For a program that starts it, as `nexgile-agents dev` does |
 | `sitesInside` | no | Sites in your own network that a call may name, such as `*.intranet.example.com`. Without it, a name that leads into your network is refused also when a call names it |
 | `unreachable` | no | More places for the trial at the start, each with `name`, `host` and `port`. Name your database, and what else must never be reached |
+| `browser` | no | Boxes with a browser, in which an agent opens pages of allowed sites: their `image`, and `most`, `warm`, `processors` and `limits` ([web.md](web.md#install-the-browser)). Only with gVisor |
+| `network` | no | How the service reaches the sites that a call names: `proxy`, `noProxy`, `otherProxies` and `certificates`, as in the [settings of the Runtime](runtime.md#settings). A program in a box trusts these certificates too when it may reach a site |
 
 A box takes `memoryMb` and `diskMb` and 192 MB for itself: its folder lies in memory, not on the disk of the machine. Ten boxes with the usual limits need 8 GB when all of them take what they may.
 
@@ -254,4 +256,11 @@ sh infra/agent-runtime/kind/gvisor.sh agents
 NEXGILE_BOX_CLUSTER=agents NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-box bun test ./infra/tests/agent-box.test.ts
 ```
 
-About half of them run a second time in a container without walls, where they have to work: an attack that can never work shows nothing.
+The box with a browser has its image in `infra/agent-runtime/browser`, and the pages that attack it in [`attacks.ts`](../../infra/agent-runtime/browser/attacks.ts):
+
+```sh
+docker build -f infra/agent-runtime/browser/Dockerfile -t nexgile/agent-browser:dev .
+NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-browser bun test ./infra/tests/agent-browser.test.ts
+```
+
+About half of the attacks on the box for programs run a second time in a container without walls, where they have to work: an attack that can never work shows nothing.

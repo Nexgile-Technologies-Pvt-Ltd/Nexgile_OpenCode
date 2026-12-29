@@ -2,8 +2,7 @@
  * Whether code may run for an area, and how its boxes are (SBX-1). An area has no code until its settings name the part `sealed_box`, and
  * then not before an administrator has turned it on, with a reason that stands in the record of the area.
  */
-import type { RemoteBoxes } from '../box/index.ts'
-import type { BoxLimit, BoxState, Clock, ContentChecks, RunRecord, Stops } from '../contracts/index.ts'
+import type { AskedBoxes, BoxLimit, BoxState, Clock, ContentChecks, RunRecord, Stops } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { type AreaActor, brokenOffToday, type CodeSwitchRow, getCodeSwitch, setCodeSwitch, type Store } from '../store/index.ts'
 
@@ -14,7 +13,7 @@ export interface CodeDeskOptions {
   content: ContentChecks
   stops: Stops
   /** The service that makes the boxes. Null: the settings name none, and no code runs. */
-  boxes: Pick<RemoteBoxes, 'run' | 'state'> | null
+  boxes: AskedBoxes | null
   /** Whether the settings turn this part on in an area. */
   isHere(areaId: string): boolean
 }

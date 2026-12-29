@@ -52,8 +52,11 @@ export class DockerBoxes implements BoxMaker {
   }
 
   async make(signal: AbortSignal): Promise<OpenBox> {
-    const { Id: id } = (await this.ask('POST', '/containers/create', { signal, body: this.container() })) as { Id: string }
+    signal.throwIfAborted()
+    // Who asked may go away in the middle of it. Docker makes it all the same, and only its answer says which one has to be taken away
+    const { Id: id } = (await this.ask('POST', '/containers/create', { body: this.container() })) as { Id: string }
     try {
+      signal.throwIfAborted()
       const line = await this.attach(id, signal)
       await this.ask('POST', `/containers/${id}/start`, { signal })
       return { name: id.slice(0, 12), output: line.output, write: line.write, remove: () => this.remove(id, line) }
@@ -65,7 +68,8 @@ export class DockerBoxes implements BoxMaker {
 
   /** What Docker is told about a box. Each line takes something away from the program in it. */
   private container(): object {
-    const { image, installation, limits, processors, gvisor } = this.options
+    const { image, installation, limits, processors, gvisor, temporary = TEMPORARY } = this.options
+    const memory = memoryOf(this.options)
     const mine = `uid=${BOX_USER},gid=${BOX_USER},mode=0700,nosuid,nodev`
     return {
       Image: image,
@@ -82,8 +86,8 @@ export class DockerBoxes implements BoxMaker {
         SecurityOpt: ['no-new-privileges:true', `seccomp=${JSON.stringify(SECCOMP)}`],
         Privileged: false,
         // a program that is written to the folder does not start
-        Tmpfs: { '/work': `size=${limits.disk},noexec,${mine}`, '/tmp': `size=${TEMPORARY},noexec,${mine}`, '/run/box': `size=2m,noexec,${mine}` },
-        Memory: memoryOf(limits), MemorySwap: memoryOf(limits),
+        Tmpfs: { '/work': `size=${limits.disk},noexec,${mine}`, '/tmp': `size=${temporary},noexec,${mine}`, '/run/box': `size=2m,noexec,${mine}` },
+        Memory: memory, MemorySwap: memory,
         NanoCpus: Math.round(processors * 1e9),
         PidsLimit: limits.processes + (gvisor === null ? OWN_PROCESSES : GVISOR_THREADS),
         Ulimits: [{ Name: 'core', Soft: 0, Hard: 0 }, { Name: 'nofile', Soft: 1024, Hard: 1024 }],

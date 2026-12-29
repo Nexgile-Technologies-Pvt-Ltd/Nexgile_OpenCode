@@ -60,6 +60,8 @@ export interface OpenNetwork extends Network {
   socket: OpenSocket
   /** The proxy that finds this host. Null: the program goes there itself. */
   proxyOf(host: string): string | null
+  /** The company's own certificate authorities, as PEM, for a program that is not this one. Empty: it has none. */
+  authorities: string
 }
 
 export interface NetworkInput {
@@ -127,7 +129,7 @@ async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
     return proxy === null ? init : ({ ...init, proxy } as RequestInit)
   }
 
-  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, through(url, fresh(url, init))), socket: socketsBy(env), secrets, proxyOf }
+  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, through(url, fresh(url, init))), socket: socketsBy(env), secrets, proxyOf, authorities: '' }
 
   const own: string[] = []
   for (const [index, path] of settings.certificates.entries()) {
@@ -142,6 +144,7 @@ async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
     socket: socketsBy(env, trusted),
     secrets,
     proxyOf,
+    authorities: `${own.join('\n')}\n`,
   }
 }
 

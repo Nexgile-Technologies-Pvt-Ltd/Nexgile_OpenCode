@@ -29,8 +29,22 @@ describe('the settings of the box service', () => {
       maker: { kind: 'docker', address: 'unix:///var/run/docker.sock', gvisor: 'runsc' },
       name: 'agents', most: 10, warm: 2, waitMs: 60_000, processors: 1,
       limits: { seconds: 60, memory: 512 * 1024 * 1024, processes: 64, disk: 100 * 1024 * 1024, output: 1024 * 1024, files: 100 },
-      sitesInside: [], unreachable: [], endsWithInput: false,
+      sitesInside: [], unreachable: [], endsWithInput: false, folder: '/etc/nexgile-agents', browser: null, network: { noProxy: [], insideHosts: [], otherProxies: [], certificates: [] },
     })
+  })
+
+  test('boxes with a browser have an image and limits of their own', () => {
+    const image = `registry.example.com/nexgile/agent-browser@sha256:${'b'.repeat(64)}`
+    expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}" }`).browser).toEqual({ image, most: 4, warm: 1, processors: 2, limits: { seconds: 80, memory: 1536 * 1024 * 1024, processes: 400, disk: 300 * 1024 * 1024, output: 256 * 1024, files: 50 } })
+    expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}", most: 1, warm: 0, limits: { memoryMb: 800 } }`).browser).toMatchObject({ most: 1, warm: 0, limits: { memory: 800 * 1024 * 1024, seconds: 80 } })
+    expect(problemsOf(() => read(`${LEAST}docker: {}\nbrowser: { image: agent-browser, sites: [] }`)).join('\n')).toMatch(/browser\.image \(line \d+\): is not the name of an image[^]*browser[^]*sites/)
+  })
+
+  test('the lines to the sites go through the proxy of the company', () => {
+    const { network } = read(`${LEAST}docker: {}\nnetwork: { proxy: "http://proxy.example.com:3128", certificates: [authority.pem], otherProxies: [{ hosts: [.example.net], proxy: "http://filter.example.com:3128" }] }`)
+    expect(network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: [], insideHosts: [], certificates: ['authority.pem'], otherProxies: [{ hosts: ['.example.net'], proxy: 'http://filter.example.com:3128' }] })
+    expect(problemsOf(() => read(`${LEAST}docker: {}\nnetwork: { proxy: "http://ann:secret@proxy.example.com:3128" }`)).join('\n')).toMatch(/network\.proxy[^]*proxyLogin/)
+    expect(problemsOf(() => read(`${LEAST}docker: {}\nnetwork: { insideHosts: [erp] }`)).join('\n')).toMatch(/insideHosts/)
   })
 
   test('containers without rights have to be asked for', () => {

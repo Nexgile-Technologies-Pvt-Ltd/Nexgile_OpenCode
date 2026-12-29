@@ -331,7 +331,7 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in.',
     answer: ConnectionForms,
-    handle: async ({ runtime, area }) => formsOfArea({ hasFiles: hasFeature(runtime.settings, area, 'files'), hasBrowser: runtime.hasBrowser === true }),
+    handle: async ({ runtime, area }) => formsOfArea({ hasFiles: hasFeature(runtime.settings, area, 'files'), hasBrowser: (await runtime.hasBrowser?.()) === true }),
   }),
   route({
     id: 'connections.get',

@@ -112,7 +112,7 @@ export interface Runtime {
   /** What is kept of the programs that agents have written. */
   readonly calculations: Pick<StoredCalculations, 'again'>
   /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
-  readonly hasBrowser?: boolean
+  hasBrowser?(): Promise<boolean>
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
   /** The accounts to which an administrator agreed for a whole area. */

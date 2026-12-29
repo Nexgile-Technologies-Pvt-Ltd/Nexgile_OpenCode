@@ -70,3 +70,29 @@ test('a full disk is said without the place on the machine, and every other word
   await expect(make('write /var/lib/docker/containers/9a74/hosts: no space left on device')).rejects.toThrow(new NoBox('The disk of Docker is full, so it makes no new box.'))
   await expect(make('unknown runtime specified')).rejects.toThrow('Docker refused it (500): unknown runtime specified')
 })
+
+test('who asked goes away while Docker makes the box: it is taken away, since Docker makes it all the same', async () => {
+  const there = new Set<string>()
+  const gone = new AbortController()
+  const server = Bun.serve({
+    hostname: '127.0.0.1', port: 0,
+    async fetch(request) {
+      const { pathname } = new URL(request.url)
+      if (pathname.endsWith('/containers/create')) {
+        there.add('c1')
+        gone.abort()
+        await Bun.sleep(20)
+        return Response.json({ Id: 'c1' }, { status: 201 })
+      }
+      if (request.method === 'DELETE') return new Response(null, { status: there.delete(pathname.split('/').at(-1)!) ? 204 : 404 })
+      return Response.json({ message: 'nobody asks for that' }, { status: 500 })
+    },
+  })
+  open.push(server)
+  const boxes = new DockerBoxes({ ...options, address: `http://127.0.0.1:${server.port}` })
+  expect(await boxes.make(gone.signal).then(() => 'made', (error: Error) => error.name)).toBe('AbortError')
+  expect([...there]).toEqual([])
+  // whoever is gone before that has none made
+  expect(await boxes.make(gone.signal).then(() => 'made', (error: Error) => error.name)).toBe('AbortError')
+  expect([...there]).toEqual([])
+})

@@ -24,6 +24,7 @@ import { MemoryGateway, MemoryWorkflows } from '../../packages/agent-runtime/src
 import { type BoxFile, BoxKeeper, type BoxMaker, DockerBoxes, KubernetesBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
 import { BILLS, QUESTIONS, TABLE, tableOf } from '../../packages/agent-runtime/src/calculations/__tests__/thirty/questions.ts'
 import { type Attack, ATTACK_LIMITS, attacks, ESCAPED } from '../agent-runtime/box/attacks.ts'
+import { startFakeWeb } from '../dev/fake-web.ts'
 import { ROOT } from '../image-rules.ts'
 import { parseThirdPartyList, readPolicy } from '../../scripts/licenses/collect.ts'
 import { evaluateLicence } from '../../scripts/licenses/spdx.ts'
@@ -270,7 +271,7 @@ except OSError: print("no way around")`
         const list = no('This site is not on the list.')
         const inside = no('The name of this site leads into the network of the company.')
         expect(outputOf(end).trim().split('\n')).toEqual([
-          `page of shop.example.test:${page.port}`, list, list, no('Only the ports 80 and 443 can be reached.'), inside, inside, `page of SHOP.example.test.:${page.port}`, list,
+          `page of shop.example.test:${page.port}`, list, list, no(`Only the port ${page.port} can be reached.`), inside, inside, `page of SHOP.example.test.:${page.port}`, list,
           'HTTP/1.1 403 Forbidden', 'HTTP/1.1 200 Connection Established', 'HTTP/1.1 200 OK', 'no way around',
         ])
         // no name is asked for that is not on the list: a question to a name server can carry data out
@@ -278,6 +279,31 @@ except OSError: print("no way around")`
       } finally {
         await own.stop()
         await page.stop(true)
+      }
+    }, 90_000)
+
+    test('through the proxy of a company, a program trusts its authority beside the usual ones, and without one the usual ones alone', async () => {
+      const web = await startFakeWeb()
+      const keeperWith = (authorities: string) => new BoxKeeper({ maker, clock: { now: () => new Date() }, limits: ATTACK_LIMITS, most: 2, warm: 0, waitMs: 10_000, sites: { inside: ['*.example.test'], proxyOf: () => web.url, authorities }, log: { info: () => {}, warn: () => {} }, againMs: 200 })
+      const python = `import os, ssl, urllib.request
+print(len(ssl.create_default_context().get_ca_certs()) > 100, "NODE_EXTRA_CA_CERTS" in os.environ)
+try: print("7:30" in urllib.request.urlopen("https://customs.example.test/offices/hamburg", timeout=10).read().decode())
+except OSError as error: print("CERTIFICATE_VERIFY_FAILED" in str(error) and "not trusted")`
+      const javascript = `fetch('https://customs.example.test/offices/hamburg').then(async (page) => console.log((await page.text()).includes('7:30')), (error) => console.log(/certificate/i.test(String(error.cause)) && 'not trusted'))`
+      try {
+        for (const [authorities, said] of [[web.authority.certificate, 'true'], ['', 'not trusted']] as const) {
+          const own = keeperWith(authorities)
+          own.start()
+          while (own.state.way === null) await Bun.sleep(50)
+          const sites = ['customs.example.test']
+          const ends = await Promise.all([own.run(call(python, { sites })), own.run(call(javascript, { sites, language: 'javascript' })), own.run(call(python))])
+          expect(ends.map((end) => outputOf(end).trim().split('\n').at(-1)!.toLowerCase())).toEqual([said, said, 'false'])
+          expect(outputOf(ends[0]!)).toStartWith(`True ${authorities !== '' ? 'True' : 'False'}\n`)
+          expect(outputOf(ends[2]!)).toStartWith('False False\n')
+          await own.stop()
+        }
+      } finally {
+        await web.close()
       }
     }, 90_000)
   })

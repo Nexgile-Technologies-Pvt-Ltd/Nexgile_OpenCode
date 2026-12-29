@@ -91,7 +91,73 @@ The whole files, with their input and output, are in the example [`opening-hours
 
 ## A page in a browser
 
-Some pages write their text with a program, or show something only after a click. `call: { browse: "${input.address}", steps: "${input.steps}" }` says what a browser does there: `open`, `click`, `fill`, `choose` and `enter`. The setting `browser: true` allows it. The browser itself is still being built: until it is there, such a read answers `no_browser`, and reading a page by its address works.
+Some pages write their text with a program, or show something only after a click or after a field was filled in. A browser does that. It runs in a [sealed box](sealed-box.md) of its own: one box for one call, which is thrown away afterwards with everything that a page has left in it.
+
+```yaml
+# ontology/reads/use-browser.yaml, shortened
+connection: the-web
+call: { browse: "${input.address}", steps: "${input.steps}" }
+```
+
+The agent gives an address and up to 20 steps. Each call begins from the start, with a new browser, so the agent says all steps again when it wants to go on.
+
+| Step | What it does | Example |
+| --- | --- | --- |
+| `click` | Presses a button, a link or another thing with this name | `{ do: click, on: "Accept all" }` |
+| `fill` | Writes a text into a field | `{ do: fill, on: "Goods", with: "drill" }` |
+| `choose` | Takes an entry of a list | `{ do: choose, on: "Country", with: "China" }` |
+| `enter` | Presses the Enter key in a field | `{ do: enter, on: "Goods" }` |
+| `open` | Goes to another address | `{ do: open, with: "https://customs.example.com/rates" }` |
+
+The answer has the `title`, the `address` where it ended, the `text` of the page, and in `controls` what can be pressed and filled in there, with its name and what it says now. When two things have the same name, the second one is called `More (2)`. A step that cannot be done ends the call: `stopped` says which one it was and why, and the answer shows the page as it stands then.
+
+**Each step has a picture.** They are files of the run, on the tab **Files**, and called after the step: `00 opened.png`, `01 fill.png`. For that the area needs the part `files`. Without it the record says that they were left out. A read whose output has no `pictures` makes none.
+
+### What it never does
+
+- **It never writes a password** and never presses a button that signs in.
+- **It never pays.** It writes no card and no account into a field for one, and presses no button that buys, orders or pays something.
+- **It sends what was filled in only to the sites in `forms`.** On every other site nothing is filled in and no form is sent. Without `forms`, a browser only reads and clicks.
+- **It opens no page and loads nothing from a site outside of the list**, also when a page, a program on it, a frame, a window or a form wants that. It is held twice: the browser asks for nothing there, and the service of the boxes would let nothing through. The answer says which sites a page wanted to reach.
+- **It loads no file.** The answer says at which address it is, and `page` reads it.
+
+A question that a page asks in a window of its own ("Are you sure?") is answered with no, and the answer of the call says what it was.
+
+### Install the browser
+
+It needs the [service of the sealed boxes](sealed-box.md#install-it), and there **gVisor**. What a page brings along was written by people that nobody here knows, so without gVisor no page is opened. The browser has an image of its own, `agent-browser`, which stands in the list of images of the release.
+
+In a cluster, turn it on beside the boxes in `my-values.yaml`, and let the service reach the sites or the proxy of your company:
+
+```yaml
+boxes:
+  enabled: true
+  targets:
+    - { name: the proxy, to: [{ ipBlock: { cidr: 10.2.0.10/32 } }], ports: [3128] }
+  settings:
+    network: { proxy: "http://proxy.example.com:3128" }
+browser:
+  enabled: true
+```
+
+On a machine with Docker, name the image in `boxes.yaml`:
+
+```yaml
+browser:
+  image: registry.example.com/nexgile/agent-browser@sha256:…
+```
+
+| Setting of `browser` | Meaning |
+| --- | --- |
+| `image` | The image, with its digest |
+| `most` | So many browsers work at the same time (4). Another call waits for one, as long as `waitSeconds` of the service says |
+| `warm` | So many wait for the next call (1) |
+| `processors` | So much of a processor each of them has (2) |
+| `limits` | What one call may have: `seconds` (80), `memoryMb` (1536), `processes` (400), `diskMb` (300), `outputKb` (256) and `files` (50) |
+
+A browser takes up to 2.5 GB of memory with these limits, and a usual page needs far less. `boxes state` says whether it works. The lines to the sites go from the service, so the proxy and the certificate authorities of your company stand in [its settings](sealed-box.md#settings-of-the-service), under `network`.
+
+Then allow it in the connection, with `browser: true` and the sites for `forms`. Without a browser on the server, such a read answers `no_browser`, and a page can still be read by its address. The page **Connections** shows the two fields only when the service has a browser.
 
 ## What the agent hears
 
@@ -100,7 +166,8 @@ Some pages write their text with a program, or show something only after a click
 | `content` | Something in the words may not leave the area, such as a name that the rules hide or the number of an account. Nothing was asked. The message says what kind it is, such as `iban`, and never the value |
 | `site_not_allowed` | The address, or where it leads, is not on both lists, is not encrypted, or lies inside the network |
 | `not_found`, `redirected`, `not_given`, `sign_in_not_possible` | The page is not there, sends in circles, was refused, or asks for a sign-in |
-| `other_kind`, `too_large` | At the address is a picture, a film or a file that nobody can read here |
+| `other_kind`, `too_large` | At the address is a picture, a film or a file that nobody can read here. In a browser: a file, a page that needs more than a browser has, or one whose program never ends |
+| `no_browser` | There is no browser on this server, or the connection does not allow it |
 | `too_many_calls` | The search or the site has asked for a pause. The next calls wait for it |
 | `day_used_up` | The plan of the search is used up |
 | `system_away` | The site or the search does not answer |
@@ -128,7 +195,7 @@ start:
 
 The search finds these pages by their words, a line with `#` is a heading, and a browser can click a link that is written as in Markdown. A page of a test has no field and no button. Faults are `slow`, `error_500`, `limit_429` and `wrong_shape`, without `tool`.
 
-Beside the packages, the local stack has a [made-up web](local-stack.md#the-made-up-web): `bun run agents:dev --features=web` starts four searches and three sites on your machine, and shows what was asked of them.
+Beside the packages, the local stack has a [made-up web](local-stack.md#the-made-up-web): `bun run agents:dev --features=web` starts four searches and three sites on your machine, and shows what was asked of them. With `--boxes` a browser opens them.
 
 ## What is not there
 

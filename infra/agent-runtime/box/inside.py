@@ -30,6 +30,12 @@ MOST_DEPTH = 8
 PIECE = 64 * 1024
 LOOK_SECONDS = 0.05
 PROXY_PORT = 8118
+# where the image of a box with a browser has the program that drives it (infra/agent-runtime/browser)
+DRIVER = "/box/drive.ts"
+# Node.js finds the door of the box through its settings, and says each time that this is new
+QUIET = "--disable-warning=UNDICI-EHPA"
+AUTHORITIES = f"{RUN}/authorities.pem"
+KNOWN_AUTHORITIES = "/etc/ssl/certs/ca-certificates.crt"
 
 
 def say(head, body=b""):
@@ -106,7 +112,7 @@ def is_gvisor():
 
 
 def limits_of_child(limits):
-    known = [(resource.RLIMIT_CORE, 0), (resource.RLIMIT_NOFILE, 512), (resource.RLIMIT_FSIZE, limits["disk"])]
+    known = [(resource.RLIMIT_CORE, 0), (resource.RLIMIT_NOFILE, 1024 if os.path.exists(DRIVER) else 512), (resource.RLIMIT_FSIZE, limits["disk"])]
     # The kernel of gVisor counts the processes of this box alone. That of the machine would count those of every box, and has another way
     if is_gvisor():
         known.append((resource.RLIMIT_NPROC, limits["processes"] + 1))
@@ -129,8 +135,11 @@ def command_of(work):
     if work["language"] == "python":
         # -P: a file of the case that is called json.py is a file, and not the library
         return "program.py", ["/usr/local/bin/python3", "-P", f"{RUN}/program.py"]
+    if work["language"] == "browser":
+        # the text of the call is a list of steps, and the program is always the same one
+        return "task.json", ["/usr/local/bin/node", "--disable-warning=ExperimentalWarning", QUIET, DRIVER, f"{RUN}/task.json"]
     heap = max(32, work["limits"]["memory"] * 3 // 4 // (1 << 20))
-    return "program.js", ["/usr/local/bin/node", f"--max-old-space-size={heap}", "--disable-wasm-trap-handler", f"{RUN}/program.js"]
+    return "program.js", ["/usr/local/bin/node", f"--max-old-space-size={heap}", "--disable-wasm-trap-handler", QUIET, f"{RUN}/program.js"]
 
 
 def environment(has_sites):
@@ -145,6 +154,15 @@ def environment(has_sites):
         for name in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"):
             known[name] = proxy
         known["NODE_USE_ENV_PROXY"] = "1"
+        # Python finds none by itself here: the image says where they are in its settings, and a program gets none of those
+        trusted = KNOWN_AUTHORITIES
+        if os.path.exists(AUTHORITIES):
+            # Node.js takes them beside those that it knows. The others take a file with all of them
+            known["NODE_EXTRA_CA_CERTS"] = AUTHORITIES
+            trusted = f"{RUN}/all-authorities.pem"
+        if os.path.exists(trusted):
+            for name in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+                known[name] = trusted
     return known
 
 
@@ -294,6 +312,17 @@ def reap():
         ended[pid] = how
 
 
+def trust(authorities):
+    """The certificate authorities of the company, beside those that everybody knows: its proxy may look into each line."""
+    with open(AUTHORITIES, "wb") as file:
+        file.write(authorities)
+    with open(f"{RUN}/all-authorities.pem", "wb") as file:
+        if os.path.exists(KNOWN_AUTHORITIES):
+            with open(KNOWN_AUTHORITIES, "rb") as known:
+                shutil.copyfileobj(known, file)
+        file.write(b"\n" + authorities)
+
+
 def put_file(name, piece):
     """A file of the call, or the next piece of it. The program is not there yet, so nobody has laid a link into the way."""
     path = os.path.join(WORK, name)
@@ -311,7 +340,8 @@ def run(work, body, frames, failed):
         with open(f"{RUN}/{name}", "wb") as file:
             file.write(body)
         # the list of fonts, which has to lie where it can be written
-        shutil.copytree("/opt/matplotlib", "/tmp/matplotlib", copy_function=shutil.copyfile, dirs_exist_ok=True)
+        if os.path.exists("/opt/matplotlib"):
+            shutil.copytree("/opt/matplotlib", "/tmp/matplotlib", copy_function=shutil.copyfile, dirs_exist_ok=True)
     except OSError as error:
         say({"is": "ended", "code": None, "signal": None, "broke": "disk" if error.errno in (27, 28) else None})
         return
@@ -373,7 +403,8 @@ def run(work, body, frames, failed):
         there = pids()
         if len(there) > limits["processes"]:
             state["broke"] = "processes"
-        elif sum(memory_of(pid) for pid in there) > limits["memory"]:
+        # the programs of a browser share most of what they have, and a sum would count it for each of them. The wall outside counts the box as a whole
+        elif work["language"] != "browser" and sum(memory_of(pid) for pid in there) > limits["memory"]:
             state["broke"] = "memory"
         elif now - began > limits["seconds"]:
             state["broke"] = "time"
@@ -445,6 +476,8 @@ def main():
                     put_file(head["name"], body)
                 except OSError as error:
                     failed = failed or error
+            elif head["do"] == "authorities":
+                trust(body)
             elif head["do"] == "run":
                 run(head, body, frames, failed)
                 return

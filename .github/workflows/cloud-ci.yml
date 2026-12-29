@@ -303,6 +303,10 @@ jobs:
           - image: agent-box
             dockerfile: infra/agent-runtime/box/Dockerfile
             tag: nexgile/agent-box:ci
+          # The sealed box in which an agent opens pages of allowed sites (CNX-10)
+          - image: agent-browser
+            dockerfile: infra/agent-runtime/browser/Dockerfile
+            tag: nexgile/agent-browser:ci
           # The image of that Runtime with LibreOffice, for the service that opens files of old Office programs (FIL-3)
           - image: agent-office
             dockerfile: infra/Dockerfile.agent-runtime
@@ -358,7 +362,7 @@ jobs:
       # SBX-1: the release rules try the ways out of a box, in a container without rights, in gVisor and in a pod of a cluster with gVisor. The
       # Runtime then lets programs run in that cluster and in Docker Compose
       - name: gVisor for the sealed box
-        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-runtime' }}
+        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' || matrix.image == 'agent-runtime' }}
         run: sudo sh infra/agent-runtime/box/install-gvisor.sh
 
       - name: A cluster with gVisor for the sealed box
@@ -408,9 +412,10 @@ jobs:
           NEXGILE_IMAGE_BACKUP: nexgile/backup:ci
           NEXGILE_IMAGE_AGENT_RUNTIME: nexgile/agent-runtime:ci
           NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
+          NEXGILE_IMAGE_AGENT_BROWSER: nexgile/agent-browser:ci
           NEXGILE_IMAGE_AGENT_OFFICE: nexgile/agent-office:ci
           # without it, the job would leave the attacks on gVisor out
-          NEXGILE_BOX_GVISOR: ${{ matrix.image == 'agent-box' && '1' || '' }}
+          NEXGILE_BOX_GVISOR: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser') && '1' || '' }}
           NEXGILE_BOX_CLUSTER: ${{ matrix.image == 'agent-box' && 'agents' || '' }}
         run: bun test ./infra/tests/
 
