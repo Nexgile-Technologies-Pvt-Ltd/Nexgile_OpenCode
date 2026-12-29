@@ -24,6 +24,7 @@ import { Said } from '../../ui/Voice.tsx'
 import { EVERYBODY, pathToTimes, peopleQuery, type AskedPeople } from '../asked.ts'
 import { givenWords, roleName, RUNTIME_ROLES } from '../words.ts'
 import { FindPerson } from './FindPerson.tsx'
+import { LeftElsewhere } from './LeftElsewhere.tsx'
 import { GiveRole, TakeRole, type TakenRole } from './RoleDialogs.tsx'
 
 type Person = Answer<'people.list'>['people'][number]
@@ -45,11 +46,17 @@ export function People({ area, me, asked, go }: PeopleProps) {
   const isLong = useIsLong(isAsked || data?.more === true)
   const heading = useRef<HTMLHeadingElement>(null)
   /** What was done last, in words. */
-  const [done, setDone] = useState<string | null>(null)
+  const [done, setSaid] = useState<string | null>(null)
+  /** Who has left here a moment ago: they can have a role in another area too. */
+  const [left, setLeft] = useState<Person | null>(null)
+  const setDone = (words: string | null, who: Person | null = null): void => {
+    setSaid(words)
+    setLeft(who)
+  }
   const isAdministrator = area.roles.includes('administrator')
   const isThere = ({ id }: Person): boolean => data?.people.some((one) => one.id === id) !== false
-  const [onGone, onLost] = useLostRemoval(JSON.stringify(asked), known.at, isThere, ({ name }) => {
-    setDone(t('access.hasLeft.done', { name: visible(name) }))
+  const [onGone, onLost] = useLostRemoval(JSON.stringify(asked), known.at, isThere, (person) => {
+    setDone(t('access.hasLeft.done', { name: visible(person.name) }), person)
     // its button is not there any more
     heading.current?.focus()
   })
@@ -72,6 +79,7 @@ export function People({ area, me, asked, go }: PeopleProps) {
       <Said when={done} className="mb-3 empty:hidden">
         {done && <Notice kind="good">{done}</Notice>}
       </Said>
+      {left && <LeftElsewhere key={left.id} area={area.id} person={left} />}
       {isLong && (
         <ListForm
           values={{ person: asked.person, role: asked.role }}

@@ -189,6 +189,8 @@
   "access.given.settings": "through a group of the company or the settings",
   "access.hasLeft": "Has left",
   "access.hasLeft.done": "{{name}} has no role in this area any more.",
+  "access.hasLeft.elsewhere": "{{name}} can still do something in other areas that you look after. Press “Has left” there too.",
+  "access.hasLeft.elsewhere.unknown": "no answer from there, so have a look",
   "access.hasLeft.more": "{{name}} loses every role in this area at once, also those of a group. What waits for them goes on waiting for the others with the same role, and the operators hear when nobody is left. Close the account at the sign-in service of the company first: whoever can still sign in there and is in a group has its role again.",
   "access.hasLeft.of": "{{name}} has left",
   "access.hasLeft.sure": "Take every role away",

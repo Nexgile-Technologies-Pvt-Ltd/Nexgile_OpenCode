@@ -318,7 +318,7 @@ Close their account at the sign-in service, or take them out of its groups. What
 | The person is in no group any more, and signed in at that time | Within 15 minutes they lose these roles. Those that were given by hand stay |
 | Only that the sign-in has ended (a deleted account at Keycloak, most other services), or nothing, because they were not signed in | They cannot sign in any more. Their roles stay for 90 days after they were here for the last time, because nobody can tell them from somebody on leave who wants to hear what waits |
 
-So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group.
+So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group. The page then names the other areas that you look after and in which the person still has a role, with the way there. An area that you do not look after is not named: ask its administrator.
 
 Whoever has no role any more, or a closed account:
 

@@ -189,6 +189,8 @@
   "access.given.settings": "über eine Gruppe des Unternehmens oder die Einstellungen",
   "access.hasLeft": "Ist ausgeschieden",
   "access.hasLeft.done": "{{name}} hat in diesem Bereich keine Rolle mehr.",
+  "access.hasLeft.elsewhere": "{{name}} darf in anderen Bereichen, die Sie verwalten, noch etwas. Drücken Sie dort auch „Ist ausgeschieden“.",
+  "access.hasLeft.elsewhere.unknown": "von dort kam keine Antwort, sehen Sie bitte nach",
   "access.hasLeft.more": "{{name}} verliert sofort jede Rolle in diesem Bereich, auch die aus einer Gruppe. Was auf diese Person wartet, wartet weiter auf die anderen mit derselben Rolle, und der Betrieb erfährt es, wenn niemand mehr da ist. Schließen Sie zuerst das Konto beim Anmeldedienst des Unternehmens: Wer sich dort noch anmelden kann und in einer Gruppe ist, hat deren Rolle wieder.",
   "access.hasLeft.of": "{{name}} ist ausgeschieden",
   "access.hasLeft.sure": "Alle Rollen entziehen",
