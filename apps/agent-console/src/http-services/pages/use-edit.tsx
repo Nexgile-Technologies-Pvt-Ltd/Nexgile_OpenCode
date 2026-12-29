@@ -45,6 +45,8 @@ export interface EditProps {
   at: number | null
   refresh(): void
   onSaved(name: string, saved: Saved): void
+  /** Whether somebody has changed what is saved. What stands beside the form speaks of what is saved. */
+  onChanged?(isChanged: boolean): void
   /** Of a new one: what the page fills in at first, such as the settings of a connection of another area. */
   start?: { name: string; draft: Draft }
   timeZone?: string | undefined
@@ -93,7 +95,7 @@ const NO_NAMES: readonly string[] = []
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
 const OF_CERTIFICATE = /^certificate/
 
-export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, isNeeded = () => false, words = OF_SERVICE, asks, look = 'main', isTested = false, nameHint = 'connect.name.hint' }: EditOptions) {
+export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, onChanged, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, isNeeded = () => false, words = OF_SERVICE, asks, look = 'main', isTested = false, nameHint = 'connect.name.hint' }: EditOptions) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -126,6 +128,8 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const knowsTimes = area.features?.includes('connections') ?? false
   /** The one of before goes on for a while beside a new one, where the system takes two of them. */
   const mayGoOn = knowsTimes && isReplacing && !isOther && held?.mayGoOn === true
+  /** So many days, where somebody has chosen that. */
+  const goesOnFor = mayGoOn ? Number(goesOn) : 0
 
   const setEdit = (next: Edit | null): void => {
     if (next) kept.set(place, next)
@@ -154,7 +158,12 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     window.addEventListener('beforeunload', stay)
     return () => window.removeEventListener('beforeunload', stay)
   }, [isChanged])
-  useHeard(() => (held !== null && isChanged ? t('connect.unsaved') : ''))
+  const isUnsaved = held !== null && isChanged
+  useEffect(() => {
+    onChanged?.(isUnsaved)
+    return () => onChanged?.(false)
+  }, [isUnsaved])
+  useHeard(() => (isUnsaved ? t('connect.unsaved') : ''))
 
   const show = (problems: ReadonlyMap<string, ReactNode>): void => {
     setWrong(problems)
@@ -210,7 +219,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     const params = { area: area.id, connection: name }
     try {
       if (isOnlySecret) {
-        const oldUntil = mayGoOn && goesOn !== '0' ? new Date(Date.now() + Number(goesOn) * 86_400_000).toISOString() : null
+        const oldUntil = goesOnFor > 0 ? new Date(Date.now() + goesOnFor * 86_400_000).toISOString() : null
         await client('connections.put_secret', { params, body: { parts: own, ...(knowsTimes && { endsAt, oldUntil }) } })
         done.current = { state: 'changed', number: null, proposal: null, secret: 'kept' }
       } else done.current = await save(params, { ...toSave, ...(knowsTimes && hasSecret && { secretEndsAt: endsAt }), reason })
@@ -358,7 +367,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
             goesAway={held !== null || asks !== undefined}
           >
             <ul className="list-disc space-y-1 ps-5 text-label">
-              <li>{t(isOnlySecret ? 'connect.save.secret' : 'connect.save.when')}</li>
+              <li>{goesOnFor > 0 ? t('connect.save.secret.goesOn', { count: goesOnFor }) : t(isOnlySecret ? 'connect.save.secret' : 'connect.save.when')}</li>
               {isElsewhere && <li>{t('connect.save.second')}</li>}
               {!isElsewhere && allowsMore !== null && <li>{t(allowsMore)}</li>}
               {isElsewhere && parts.length > 0 && <li>{t('connect.save.secret.again')}</li>}

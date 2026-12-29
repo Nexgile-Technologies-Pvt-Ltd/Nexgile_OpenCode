@@ -36,15 +36,19 @@ export const accessNote = (missing: readonly MissingAccess[] = [], area: string)
     ? []
     : [`Nobody has given these the access to their systems in ${area} yet. An administrator does it in the Console, under "People and keys", when the release is active:`, ...missing.map(({ kind, id, title, connections }) => `  the ${kind} ${id} (${title}): ${connections.join(', ')}`)]
 /** An account at a business system that somebody has to connect first, or that lacks rights, as the Runtime names it. */
-export interface MissingAccount { connection: string; system: string; state: 'ready' | 'none' | 'over' | 'taken_back'; rights: Array<{ right: string; title: { en: string } }>; page: string }
+export interface MissingAccount { connection: string; system: string; state: 'ready' | 'none' | 'over' | 'taken_back'; rights: Array<{ right: string; title: { en: string } }>; page: string; /** These two are not there in a Runtime of an older version. */ notAllowed?: Array<{ title: { en: string } }>; madeFor?: string }
 const ACCOUNT_IS: Record<Exclude<MissingAccount['state'], 'ready'>, string> = { none: 'no account is connected yet', over: 'the access has ended', taken_back: 'the account was taken back' }
 export const accountNote = (missing: readonly MissingAccount[] = [], area: string): string[] =>
   missing.length === 0
     ? []
     : [
         `Its steps with these systems fail in ${area} until somebody has done this:`,
-        ...missing.map(({ connection, system, state, rights, page }) =>
-          state === 'ready' ? `  ${connection}: its account lacks ${rights.map(({ right, title }) => `"${title.en}" (${right})`).join(', ')}. An administrator of ${system} gives that here: ${page}` : `  ${connection}: ${ACCOUNT_IS[state]}. An administrator of the area connects one of ${system}.`),
+        ...missing.flatMap(({ connection, system, state, rights, page, notAllowed = [], madeFor }) => [
+          ...(madeFor === undefined ? [] : [`  ${connection}: it leads to ${system}, and the release was made for ${madeFor}. An administrator of the area makes a connection to ${madeFor}.`]),
+          ...(state === 'ready' ? [] : [`  ${connection}: ${ACCOUNT_IS[state]}. An administrator of the area connects one of ${system}.`]),
+          ...(rights.length === 0 ? [] : [`  ${connection}: its account lacks ${rights.map(({ right, title }) => `"${title.en}" (${right})`).join(', ')}. An administrator of ${system} gives that here: ${page}`]),
+          ...(notAllowed.length === 0 ? [] : [`  ${connection}: its settings do not allow ${notAllowed.map(({ title }) => `"${title.en}"`).join(', ')}. An administrator of the area ticks that on the page of the connection.`]),
+        ]),
       ]
 
 /** A knowledge base of the area in which a release searches, and that it cannot use as it needs. */

@@ -167,11 +167,13 @@ interface TestCardProps {
   /** What people call the system. */
   system: string
   held: Held
+  /** Somebody has changed it in the form beside this card, and the test asks with what is saved. */
+  isUnsaved: boolean
   refresh(): Promise<void>
 }
 
 /** Of a connection that is saved. Whoever only reads sees what the last test found. */
-export function TestCard({ area, name, system, held, refresh }: TestCardProps) {
+export function TestCard({ area, name, system, held, isUnsaved, refresh }: TestCardProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { lastTest, kind, timeZone, oldUntil } = held
@@ -203,6 +205,7 @@ export function TestCard({ area, name, system, held, refresh }: TestCardProps) {
         <TestLines kind={kind} tested={shown} timeZone={timeZone} oldUntil={oldUntil} />
       )}
       <LastGood {...held} />
+      {may && isUnsaved && <p className="text-label font-medium">{t('connect.check.saved')}</p>}
       <Said when={state} className="text-label font-medium empty:hidden">
         {state === 'asks' ? t('connect.check.asks', { system }) : tested?.ok ? t('connect.check.good', { name: visible(name) }) : null}
       </Said>

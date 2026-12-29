@@ -55,7 +55,7 @@ test('files in ServiceNow, in SharePoint and on a server are ways to read and to
   expect(['Put a file there', 'Make a folder', 'Take a file away'].map((word) => off.includes(word))).toEqual([true, false, false])
   const reads = (hasFiles: boolean) => ['Which files are there', 'One file<'].map((word) => formOf(contracts, 'ontology/reads/find-ticket.yaml', hasFiles).includes(word))
   expect([reads(true), reads(false)]).toEqual([[true, true], [false, false]])
-  expect(['sftp', 'app', 'http'].map((kind) => kindNeeds('connections', ['connections', 'archive', 'kind'], kind))).toEqual(['hasFiles', 'hasConnections', undefined])
+  expect(['sftp', 'app', 'tables', 'http'].map((kind) => kindNeeds('connections', ['connections', 'archive', 'kind'], kind))).toEqual(['hasFiles', 'hasConnections', 'hasQuestions', undefined])
 })
 
 describe('for how long the files of a case are kept (FIL-7)', () => {

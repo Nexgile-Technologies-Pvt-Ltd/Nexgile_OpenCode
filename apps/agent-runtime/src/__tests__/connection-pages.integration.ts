@@ -215,6 +215,8 @@ describe('a new secret, and the one before that goes on for a while', () => {
 
     expect(await api('DELETE', '/connections/keys/secret/old')).toMatchObject({ status: 204 })
     expect((await api('DELETE', '/connections/keys/secret/old')).status).toBe(404)
+    // no call signs in with that one any more, so the news is over
+    expect(await troubles('secret.new_refused')).toEqual([])
     expect([await timesOf('keys'), await delivery('keys')]).toEqual([{ endsAt, oldUntil: null, mayGoOn: true }, expect.stringMatching(/^not_sent sign_in_needed/)])
     // the right one again, and nothing of before beside it
     expect(await put('keys', WAYS.aws!.secret)).toMatchObject({ status: 200 })

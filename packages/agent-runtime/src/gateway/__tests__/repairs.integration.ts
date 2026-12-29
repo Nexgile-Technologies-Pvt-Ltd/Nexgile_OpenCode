@@ -5,7 +5,7 @@ import { ConnectionRepairs, type RepairTimes } from '../../connectors/area/index
 import { type ActionRequest, type ActionResult, type ConnectionTest, type RunScope, TestSheet, workerSignal } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
-import { deleteConnection, listTroubles, listWaitsFor, putConnection, putConnectionTest, putSecret, waitForConnection } from '../../store/index.ts'
+import { addTrouble, deleteConnection, listTroubles, listWaitsFor, putConnection, putConnectionTest, putSecret, waitForConnection } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { rejection } from '../../testing/cases.ts'
 import { type GatewayParts, StoredSignIns } from '../index.ts'
@@ -472,6 +472,19 @@ describe('it is seen by itself', () => {
     isRepaired()
     await repairs.round()
     expect([tests.length, signals.map(({ name }) => name), await troubles()]).toEqual([3, [signalOf(result)], []])
+  })
+
+  test('when the system takes a new secret at last: the news that it does not is over with the first good test, and with no other one', async () => {
+    await put({ secret: 'keys-of-ledgerly' })
+    const [news, another] = ['keys-of-ledgerly', 'keys-of-somebody-else'].map((secret) => ({ code: 'secret.new_refused', about: { secret }, message: 'Not yet.', at: w.people.clock.now() }))
+    await inFinance(async (tx) => void (await addTrouble(tx, news!), await addTrouble(tx, another!)))
+    const left = async () => (await troubles()).filter(({ code }) => code === 'secret.new_refused').map(({ about }) => about.secret).toSorted()
+    const person = () => repairs.tested({ areaId: 'finance', connection: 'ledgerly' }, 'olivia', async () => says())
+    await person()
+    expect(await left()).toEqual(['keys-of-ledgerly', 'keys-of-somebody-else'])
+    isRepaired()
+    await person()
+    expect(await left()).toEqual(['keys-of-somebody-else'])
   })
 
   test('when the value changes in the place where it lies, or is there at last', async () => {

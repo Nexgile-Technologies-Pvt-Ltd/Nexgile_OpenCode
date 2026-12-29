@@ -460,9 +460,9 @@ export const connectionRoutes = [
           isActive: z.boolean(),
           /** `hasAccess: false`: they need the connection, and nobody has given it to them yet. */
           who: z.array(Named.extend({ kind: z.enum(['agent', 'workflow']), hasAccess: z.boolean() })),
-          /** `calls`: what it is in the catalogue. `asks`: whether a person has to say yes before. `undoes`: nobody calls it by itself, it takes back the action with this title. */
-          calls: z.array(Named.extend({ part: z.enum(['reads', 'actions']), calls: z.object({ action: z.string(), version: z.string() }).nullable(), asks: z.enum(['never', 'sometimes', 'always']), undoes: z.string().nullable() })),
-          starts: z.array(Named.extend({ workflow: z.string(), start: z.string(), version: z.string() })),
+          /** `calls`: what it is in the catalogue. `asks`: whether a person has to say yes before. `undoes`: nobody calls it by itself, it takes back the action with this title. `isAllowed: false`: the settings of the connection do not allow it, so each of these calls fails. */
+          calls: z.array(Named.extend({ part: z.enum(['reads', 'actions']), calls: z.object({ action: z.string(), version: z.string() }).nullable(), asks: z.enum(['never', 'sometimes', 'always']), undoes: z.string().nullable(), isAllowed: z.boolean() })),
+          starts: z.array(Named.extend({ workflow: z.string(), start: z.string(), version: z.string(), isAllowed: z.boolean() })),
         }),
       ),
       /** Those that wait longest, for whoever sees all runs. `connections.list` says how many there are. */
@@ -482,8 +482,13 @@ export const connectionRoutes = [
       if (!found) throw notThere()
       const open = settings.areas.some(({ id, forTests }) => id === area && forTests)
       const titleOf = titlesIn(await packagesForTitles(runtime, area))
+      const allows = (await runtime.readyConnections.list(area)).find((one) => one.connection === connection)?.allows
       return {
-        packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }),
+        packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }).map((one) => ({
+          ...one,
+          calls: one.calls.map((call) => ({ ...call, isAllowed: call.calls === null || (allows?.actions?.includes(call.calls.action) ?? true) })),
+          starts: one.starts.map((start) => ({ ...start, isAllowed: allows?.starts?.includes(start.start) ?? true })),
+        })),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
         bases: hasFeature(settings, area, 'knowledge') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
         index: (await runtime.indexDesk.bases(area)).get(connection) ?? null,

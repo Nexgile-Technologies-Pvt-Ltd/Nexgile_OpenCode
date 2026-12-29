@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { pause } from '../../clock/index.ts'
 import { type Clock, type ConnectionTest, type DurableEngine, type StopQuestion, type TestAsked, workerSignal } from '../../contracts/index.ts'
-import { type AreaSecrets, secretRows, SecretUnreadable } from '../../secrets/index.ts'
+import { type AreaSecrets, newRefused, secretRows, SecretUnreadable } from '../../secrets/index.ts'
 import {
   type AreaTx, addTrouble, countConnectionWaits, deleteTrouble, endConnectionWaits, getConnection, getConnectionTest, getSecret, hasTrouble, isOfPeople, type KeptTest, listConnectionsWaitedFor, listConnectionTests, listRefusedConnections,
   putConnectionTest, type RefusedConnection, type Store, takeConnectionLook, takeConnectionWaits, waitForConnection, type WantedConnection,
@@ -285,7 +285,11 @@ export class ConnectionRepairs {
       const now = await putConnectionTest(tx, { connection, of: mark.of, test, by, at, isRefused, looks, lookAt: new Date(clock.now().getTime() + (isQuick ? silentMs : looksMs[Math.min(looks, looksMs.length - 1)]!)) })
       if (now?.refusedSince && !now.was) await this.tell(tx, connection, test)
       // also one of a call that no test had confirmed
-      if (now && !now.refusedSince && test.steps.some(({ question, state }) => question === 'sign_in' && state === 'yes')) await deleteTrouble(tx, { code: REFUSED_TROUBLE, about: { connection } })
+      if (now && !now.refusedSince && test.steps.some(({ question, state }) => question === 'sign_in' && state === 'yes')) {
+        await deleteTrouble(tx, { code: REFUSED_TROUBLE, about: { connection } })
+        const secret = (await getConnection(tx, connection))?.secret
+        if (secret) await deleteTrouble(tx, newRefused(secret))
+      }
       return now
     }, 'connection_repairs.keep')
     if (!kept) return false

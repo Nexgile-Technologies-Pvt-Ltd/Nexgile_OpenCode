@@ -42,11 +42,15 @@ const AccountNeed = z.object({
   connection: z.string(),
   /** The name of the system. */
   system: z.string(),
-  /** `none`: an administrator has to connect an account. `over`: once more, because the access has ended. `ready`: there is one, and it lacks rights. */
+  /** `none`: an administrator has to connect an account. `over`: once more, because the access has ended. `ready`: there is one, and it or the settings of the connection do not allow all of it. */
   state: z.enum(['ready', 'none', 'over', 'taken_back']),
   rights: z.array(Right),
   /** Where an administrator of that system gives a right. */
   page: z.string(),
+  /** Actions and starts of the release that the settings of the connection do not allow, by the ids of the catalogue. Not there when they allow all of them. */
+  notAllowed: z.array(z.object({ id: z.string(), title: Right.shape.title })).optional(),
+  /** The system for which the release was made. Only there when the connection leads to another one: nothing of the release works with it. */
+  madeFor: z.string().optional(),
 })
 
 const Missing = {

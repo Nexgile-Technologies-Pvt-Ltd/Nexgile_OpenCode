@@ -111,6 +111,9 @@ test('a release that needs an account at a business system names what is missing
     { connection: 'shop-tasks', system: 'Todoist', state: 'ready', rights: [right, { right: 'data:delete', title: { en: 'Delete tasks', de: 'Aufgaben löschen' } }], page: 'https://app.todoist.com/app/settings/integrations' },
     { connection: 'old', system: 'Todoist', state: 'over', rights: [], page: 'https://app.todoist.com/' },
     { connection: 'gone', system: 'Todoist', state: 'taken_back', rights: [], page: 'https://app.todoist.com/' },
+    // two things at once are two sentences
+    { connection: 'narrow', system: 'Todoist', state: 'none', rights: [], page: 'https://app.todoist.com/', notAllowed: [{ id: 'delete-task', title: { en: 'Delete a task', de: 'Eine Aufgabe löschen' } }, { id: 'nobody-knows', title: { en: 'nobody-knows', de: 'nobody-knows' } }] },
+    { connection: 'elsewhere', system: 'Todoist', state: 'ready', rights: [], page: 'https://app.todoist.com/', madeFor: 'Google Workspace' },
   ]
   let missingAccounts = needs
   // what the Runtime finds out about the accounts is tested there
@@ -125,6 +128,11 @@ test('a release that needs an account at a business system names what is missing
   await expect(list.filter({ hasText: '“shop-tasks”' })).toHaveText('“shop-tasks”: its account lacks Read and change tasks (data:read_write) and Delete tasks (data:delete). An administrator of Todoist gives it. Open the page of Todoist')
   await expect(list.filter({ hasText: '“old”' })).toContainText('the access to Todoist has ended')
   await expect(list.filter({ hasText: '“gone”' })).toContainText('has taken back the account of Todoist')
+  await expect(list.filter({ hasText: '“narrow”' })).toHaveCount(2)
+  await expect(list.filter({ hasText: '“narrow”: no account' })).toHaveCount(1)
+  // the area does not have the pages of the connections
+  await expect(list.filter({ hasText: '“narrow”: its' })).toHaveText('“narrow”: its settings do not allow this: Delete a task and nobody-knows. An administrator of this area ticks it on the page of the connection.')
+  await expect(list.filter({ hasText: '“elsewhere”' })).toHaveText('“elsewhere” leads to Todoist, and this release was made for Google Workspace. An administrator of this area makes a connection to Google Workspace.')
   const link = main(page).getByRole('link', { name: 'Open the page of Todoist' })
   await expect(link).toHaveCount(1)
   await expect(link).toHaveAttribute('href', 'https://app.todoist.com/app/settings/integrations')
@@ -138,7 +146,7 @@ test('a release that needs an account at a business system names what is missing
 
   missingAccounts = []
   await page.reload()
-  await expect(h1(page)).toBeVisible()
+  await expect(region(page, 'Version')).toBeVisible()
   await expect(main(page)).not.toContainText('Todoist')
 })
 

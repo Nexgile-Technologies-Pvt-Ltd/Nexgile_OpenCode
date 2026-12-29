@@ -221,7 +221,7 @@ export function ServerForm({ area, known, servers, connection, mayChange, onSave
             <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={isForTests} onChange={(event) => setForTests(event.target.checked)} />
             <span className="min-w-0">
               {t('mcp.test')}
-              <span className="block text-secondary">{t('mcp.test.more')}</span>
+              <span className="block text-secondary">{t(connection === null ? 'mcp.test.more.new' : 'mcp.test.more')}</span>
             </span>
           </label>
           <div className="flex flex-wrap items-center gap-3">

@@ -27,6 +27,8 @@ export interface ConnectionFormProps extends EditProps {
   proposed?: string
   /** Below the secret, such as until when its certificate holds. */
   children?: ReactNode
+  /** What else is missing before it can be saved, by its place on the page. */
+  lacks?(draft: Draft): ReadonlyMap<string, ReactNode>
   /** Why another administrator has to agree, although it leads to the same place. */
   looser?: (before: Draft, now: Draft) => TextKey | null
   /** What somebody has to do over there before they can sign in like this. */
@@ -35,7 +37,7 @@ export interface ConnectionFormProps extends EditProps {
   more?(draft: Draft, set: (next: Draft) => void): ReactNode
 }
 
-export function ConnectionForm({ kind = 'http', words = wordsOfKind(kind), of = '', create = 'connect.create', proposed, children, looser, before, more, ...props }: ConnectionFormProps) {
+export function ConnectionForm({ kind = 'http', words = wordsOfKind(kind), of = '', create = 'connect.create', proposed, children, lacks, looser, before, more, ...props }: ConnectionFormProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -46,12 +48,13 @@ export function ConnectionForm({ kind = 'http', words = wordsOfKind(kind), of = 
     create,
     words,
     ...(proposed !== undefined && { proposed }),
+    ...(lacks && { lacks }),
     ...(looser && { looser }),
     isEachByItself: kind === 'worker' || kind === 'web',
     // the search does nothing without its key
     isNeeded: (part) => kind === 'web' && part === 'key',
   })
-  const { draft, change, wrong, setDraft } = edit
+  const { draft, change, wrong, setDraft, heal } = edit
   const secrets = edit.aboutSecret(children)
   return (
     <div ref={edit.box} className="max-w-4xl space-y-4">
@@ -59,7 +62,7 @@ export function ConnectionForm({ kind = 'http', words = wordsOfKind(kind), of = 
         <CardHead id={`${id}-where`}>{t('connect.where')}</CardHead>
         {edit.nameField}
         <Fields fields={fieldsOfPlace(form)} place="" draft={draft} change={change} wrong={wrong} words={words} {...(kind !== 'http' && { more: t('connect.more.few') })} />
-        <Tick field="test" label={t('connect.test')} hint={t('connect.test.hint')} error={wrong.get('test') ?? null} isOn={draft.test} set={(test) => setDraft({ ...draft, test })} />
+        <Tick field="test" label={t('connect.test')} hint={t('connect.test.hint')} error={wrong.get('test') ?? null} isOn={draft.test} set={(test) => (heal('test'), setDraft({ ...draft, test }))} />
       </section>
       {form.signIn.length > 0 ? (
         <SignIn form={form} draft={draft} change={change} chooseWay={edit.chooseWay} wrong={wrong} words={words} secret={edit.secret} certificate={edit.certificate} before={before?.(draft)}>

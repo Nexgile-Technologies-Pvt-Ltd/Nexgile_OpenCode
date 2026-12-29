@@ -178,6 +178,12 @@ test('the table of rights says what a program needs, what only a person can have
   expect(rightsTable(readApp('google-workspace')).split('\n')[0]).toBe('| Right | What it opens | What needs it |')
 })
 
+test('lists have the systems by their names, as people look for one', () => {
+  const names = SUMMARIES.map(({ name }) => name.toLowerCase())
+  expect(names).toEqual(names.toSorted())
+  expect(names.indexOf('sap successfactors')).toBeLessThan(names.indexOf('stripe'))
+})
+
 test('one system is loaded alone, and gives the same as all together', async () => {
   for (const { id, group } of SUMMARIES) {
     expect(await loadApp(id)).toEqual(ALL[id]!)

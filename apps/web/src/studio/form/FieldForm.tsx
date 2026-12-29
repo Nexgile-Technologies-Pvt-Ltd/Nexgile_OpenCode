@@ -234,7 +234,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
 
 function Value({ field, label, id, first, last, opened, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
   const { t } = useTranslation()
-  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections, hasBases, hasFiles, systems, offers } = useForm()
+  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections, hasBases, hasFiles, hasQuestions, systems, offers } = useForm()
   const { input, value, path, takes } = field
   // Below the choice of a form, and in a file that is one text, no label stands beside the control
   const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled, asTyped }
@@ -246,7 +246,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
   const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={exampleOf(form, String(path.at(-1)))} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
   const isOffered = (kind: unknown): boolean => {
     const needs = kindNeeds(part, path, kind)
-    return needs === undefined || { hasConnections, hasBases, hasFiles }[needs] === true
+    return needs === undefined || { hasConnections, hasBases, hasFiles, hasQuestions }[needs] === true
   }
   switch (input.kind) {
     case 'group': return <Fields field={field} fields={input.fields} first={first} last={last} opened={opened} />

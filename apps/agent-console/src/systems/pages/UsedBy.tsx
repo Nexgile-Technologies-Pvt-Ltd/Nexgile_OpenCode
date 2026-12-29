@@ -118,25 +118,38 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
       })}
       {calls.length > 0 && (
         <Part title={t('connections.uses.calls')}>
-          {calls.map(({ part, id: call, title: called, asks, undoes }) => (
+          {calls.map(({ part, id: call, title: called, asks, undoes, isAllowed }) => (
             <li key={`${part}/${call}`} className="break-words">
               {visible(called)}
               {undoes !== null && <span className="text-secondary"> · {t('connections.uses.undoes', { action: visible(undoes) })}</span>}
               {(asks !== 'never' || (part === 'actions' && undoes === null)) && <span className="text-secondary"> · {t(`connections.actions.asks.${asks}`)}</span>}
+              {!isAllowed && <NotAllowed />}
             </li>
           ))}
         </Part>
       )}
       {starts.length > 0 && (
         <Part title={t('connections.uses.starts')}>
-          {starts.map(({ id: start, title: called }) => (
+          {starts.map(({ id: start, title: called, isAllowed }) => (
             <li key={start} className="break-words">
               {visible(called)}
+              {!isAllowed && <NotAllowed />}
             </li>
           ))}
         </Part>
       )}
     </section>
+  )
+}
+
+/** The settings of the connection leave it out, so it fails until somebody ticks it. */
+function NotAllowed() {
+  const { t } = useTexts()
+  return (
+    <span className="font-medium text-destructive">
+      {' – '}
+      {t('connections.uses.notAllowed')}
+    </span>
   )
 }
 

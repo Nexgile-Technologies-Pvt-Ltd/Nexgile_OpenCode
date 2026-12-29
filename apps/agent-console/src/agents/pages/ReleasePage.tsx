@@ -1,8 +1,9 @@
 /** `releases/<release>`: who signed it, whether it can work here, what its tests say, and what it does that the active one does not. */
 import { useEffect, useState } from 'react'
+import { onePath } from '../../connections/address.ts'
 import { mayGiveAccess, nameOf } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
-import { type AreaOfMe, maySee } from '../../pages/index.ts'
+import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { eachOnce } from '../../runs/used.ts'
 import { areaPath } from '../../state/address.ts'
@@ -69,7 +70,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
           <Missing release={release} />
           <NotHereYet release={release} />
           <NoAccess area={area} release={release} />
-          <NoAccount release={release} />
+          <NoAccount area={area} release={release} />
           <NotAsked area={area} release={release} />
           {mayChange && others.data && (
             <div className="flex flex-wrap gap-3">
@@ -219,28 +220,37 @@ function NoAccess({ area, release }: { area: AreaOfMe; release: OneRelease }) {
   )
 }
 
-/** Accounts at business systems that somebody has to connect first, or that lack a right. That stops nobody from activating it, and then its steps with them fail. */
-function NoAccount({ release }: { release: OneRelease }) {
+/** Accounts at business systems that somebody has to connect first, or that lack a right, and what the settings of their connections leave out. That stops nobody from activating it, and then its steps with them fail. */
+function NoAccount({ area, release }: { area: AreaOfMe; release: OneRelease }) {
   const { t, language } = useTexts()
   const { missingAccounts = [] } = release
   if (missingAccounts.length === 0) return null
+  const list = new Intl.ListFormat(language)
   return (
     <Notice kind={release.isActive ? 'bad' : 'info'} title={t(release.isActive ? 'agents.release.accounts.active' : 'agents.release.accounts')}>
       <ul className="ms-4 list-disc break-words">
-        {missingAccounts.map(({ connection, system, state, rights, page }) => (
-          <li key={connection}>
-            {state === 'ready' ? (
-              <>
-                {t('agents.release.accounts.rights', { connection: visible(connection), rights: new Intl.ListFormat(language).format(rights.map(({ right, title }) => `${title[language]} (${right})`)), system })}{' '}
-                <a href={page} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
-                  {t('agents.release.accounts.where', { system })}
-                </a>
-              </>
-            ) : (
-              t(ACCOUNT_IS[state], { connection: visible(connection), system })
-            )}
-          </li>
-        ))}
+        {missingAccounts.flatMap(({ connection, system, state, rights, page, notAllowed = [], madeFor }) => [
+          madeFor !== undefined && <li key={`${connection} other`}>{t('agents.release.accounts.other', { connection: visible(connection), system, madeFor: visible(madeFor) })}</li>,
+          state !== 'ready' && <li key={connection}>{t(ACCOUNT_IS[state], { connection: visible(connection), system })}</li>,
+          rights.length > 0 && (
+            <li key={`${connection} rights`}>
+              {t('agents.release.accounts.rights', { connection: visible(connection), rights: list.format(rights.map(({ right, title }) => `${title[language]} (${right})`)), system })}{' '}
+              <a href={page} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
+                {t('agents.release.accounts.where', { system })}
+              </a>
+            </li>
+          ),
+          notAllowed.length > 0 && (
+            <li key={`${connection} settings`}>
+              {t('agents.release.accounts.notAllowed', { connection: visible(connection), actions: list.format(notAllowed.map(({ title }) => title[language])) })}{' '}
+              {isHere({ feature: 'connections' }, area) && (
+                <Link to={onePath(area.id, connection)} className="font-medium underline underline-offset-2">
+                  {t('agents.release.accounts.open')}
+                </Link>
+              )}
+            </li>
+          ),
+        ])}
       </ul>
     </Notice>
   )

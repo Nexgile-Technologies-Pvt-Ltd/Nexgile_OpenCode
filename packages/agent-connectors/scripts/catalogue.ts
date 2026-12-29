@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { z } from 'zod'
 import { shownExamples } from '../src/catalogue/example.ts'
-import { summaryOf } from '../src/catalogue/summary.ts'
+import { type AppSummary, summaryOf } from '../src/catalogue/summary.ts'
 import { AppDescriptionSchema, type ActionDescription, type AppDescription, type Examples, rightsOf, type StartDescription } from '../src/schema/index.ts'
 import { guideOf } from './guide.ts'
 import { appIds, APPS, readApp, readExamples } from './read.ts'
@@ -23,6 +23,8 @@ const HEAD = '// Written by `bun run catalogue` in packages/agent-connectors fro
 
 const sorted = (value: unknown): unknown =>
   Array.isArray(value) ? value.map(sorted) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, one]) => [name, sorted(one)])) : value
+/** Lists show the systems in this order, so that people find one by its name. */
+const byName = (a: AppSummary, b: AppSummary): number => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1)
 const digestOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(sorted(value))).digest('hex').slice(0, 16)
 
 /** Without the words for people: a better title is no other action. */
@@ -55,7 +57,7 @@ export function modulesOf(apps: readonly AppDescription[], examplesOf: (id: stri
   return new Map([
     ...apps.map((app): [string, string] => [`${app.id}.ts`, `${HEAD}import type { AppDescription } from '../../schema/index.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(app))}) as AppDescription\n`]),
     ...apps.map(({ id }): [string, string] => [`${id}.examples.ts`, `${HEAD}import type { ShownExamples } from '../example.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(shownExamples(examplesOf(id))))}) as ShownExamples\n`]),
-    ['summaries.ts', `${HEAD}import type { AppSummary } from '../summary.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(apps.map(summaryOf)))}) as AppSummary[]\n`],
+    ['summaries.ts', `${HEAD}import type { AppSummary } from '../summary.ts'\n\nexport default JSON.parse(${JSON.stringify(literal(apps.map(summaryOf).toSorted(byName)))}) as AppSummary[]\n`],
     ['index.ts', `${HEAD}import type { AppDescription } from '../../schema/index.ts'\nimport type { ShownExamples } from '../example.ts'\n\nexport const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {\n${apps.map(({ id }) => `  ${JSON.stringify(id)}: () => import('./${id}.ts'),\n`).join('')}}\n\nexport const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {\n${apps.map(({ id }) => `  ${JSON.stringify(id)}: () => import('./${id}.examples.ts'),\n`).join('')}}\n`],
     ['all.ts', `${HEAD}import type { AppDescription } from '../../schema/index.ts'\n${apps.map(({ id }, index) => `import app${index} from './${id}.ts'\n`).join('')}\nexport default { ${apps.map(({ id }, index) => `${JSON.stringify(id)}: app${index}`).join(', ')} } as Readonly<Record<string, AppDescription>>\n`],
   ])
