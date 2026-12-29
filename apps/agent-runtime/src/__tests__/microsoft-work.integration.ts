@@ -274,6 +274,31 @@ test('each person sees their own day, with their own rights, and nobody else’s
   expect(JSON.stringify(heard.get('of nobody')?.answers ?? [])).not.toContain('Secret of')
 }, 60_000)
 
+test('somebody presses Stop while a person is asked: not even a yes sends anything until it goes on, and after an end nothing ever does', async () => {
+  const stop = async (form: 'pause' | 'end') => (await world.ask(otto!, 'POST', `${AREA}/stops`, { covers: 'area', form, reason: 'We look at it' })).body.stop.stopId as string
+  const goOn = async (id: string) => expect((await world.ask(otto!, 'DELETE', `${AREA}/stops/${id}`, { reason: 'It is well' })).status).toBe(204)
+  const about = (subject: string) => outside().filter((one) => one.subject.endsWith(subject))
+  const file = (name: string) => ({ files: [{ name, type: 'text/plain', text: 'Total: EUR 9.00' }] })
+
+  const paused = await comes('Invoice in a pause', file('pause.txt'), answersAndFiles('pause.txt'))
+  const first = await waits()
+  const pause = await stop('pause')
+  expect((await world.ask(olivia!, 'POST', `${AREA}/approvals/${first.id}/decide`, { answer: 'yes' })).body.outcome).toBe('refused')
+  await Bun.sleep(1_000)
+  expect([about('Invoice in a pause'), filed().includes('Invoices/2026/pause.txt')]).toEqual([[], false])
+  await goOn(pause)
+  await decide(first.id, 'yes')
+  expect((await done(paused.id)).state).toBe('done')
+  expect([about('Invoice in a pause').length, filed().includes('Invoices/2026/pause.txt')]).toEqual([1, true])
+
+  const ended = await comes('Invoice at the end', file('end.txt'), answersAndFiles('end.txt'))
+  await waits()
+  await goOn(await stop('end'))
+  await until('the run is over', async () => !['queued', 'running', 'waiting'].includes((await world.ask(otto!, 'GET', `${AREA}/runs/${ended.id}`)).body.state), 20_000)
+  expect((await world.ask(olivia!, 'GET', `${AREA}/inbox`)).body.entries).toEqual([])
+  expect([about('Invoice at the end'), filed().includes('Invoices/2026/end.txt'), state().mailboxes[INVOICES].drafts ?? []]).toEqual([[], false, []])
+}, 90_000)
+
 test('no secret and no text of a case is where it does not belong', async () => {
   // the secrets that an administrator gave, and the access that Microsoft gives for them
   const secrets = [company.env.GRAPH_SECRET!, MAIL_EVENTS, 'eyJ']

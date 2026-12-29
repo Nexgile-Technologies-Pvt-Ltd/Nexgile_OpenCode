@@ -223,9 +223,12 @@ describe('Microsoft tells it by itself', () => {
     const [{ id, goes_to }] = there()
     secret = 'another-secret-for-events-0123456789'
     w.eventsGoTo({ address: goes_to.split('?')[0], secret })
+    const asked = w.asked.length
     expect(await told()).toBeNull()
     expect(there()).toHaveLength(1)
     expect([there()[0].id, there()[0].goes_to]).not.toEqual([id, goes_to])
+    // the old one goes first, so nobody is refused a second one
+    expect(w.asked.slice(asked).filter((one) => one.includes('/subscriptions') && !one.startsWith('GET')).map((one) => one.split(' ')[0])).toEqual(['DELETE', 'POST'])
     await comes('Order')
     expect(await until(1)).toEqual([{ kind: 'proven', found: [{ trigger: 'p.w.mail', entry: null }] }])
   })
@@ -246,8 +249,11 @@ describe('Microsoft tells it by itself', () => {
     await w.signIn('mia', [INVOICES])
     const second = w.connector
     const by = (connector: typeof first) => connector.happened({ areaId: 'office', connection: 'desk', app: APP, start: 'mail-came', version: '1', since: new Date(w.now().getTime() - MINUTE), until: w.now(), chosen: {} })
+    const asked = w.asked.length
     expect(await Promise.all([by(first), by(second)])).toMatchObject([{ ok: true, toldByItself: null }, { ok: true, toldByItself: null }])
     expect(there()).toHaveLength(1)
+    // whoever was later leaves the one that is there
+    expect(w.asked.slice(asked).filter((one) => one.startsWith('DELETE'))).toEqual([])
   })
 
   test('where another address hears already of the folder, it says so, and leaves the other alone', async () => {
