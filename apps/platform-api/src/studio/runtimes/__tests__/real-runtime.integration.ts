@@ -1237,7 +1237,11 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
       const [ours, others] = [true, false].map((of) => [...cases.matchAll(/^(\d+)\. (.*)$/gm)].filter(([, , text]) => text!.includes('da steht keiner') === of).map(([, n]) => Number(n)))
       return { says: { groups: [{ cases: ours!, ...(known ? { group: Number(known) } : { name: NAME, cause: 'instructions' }) }, { cases: others!, name: 'Books what nobody wants', cause: 'other' }].filter((one) => one.cases.length > 0) } }
     }
-    if (system.startsWith('You check the work of another program')) return { says: { reason: 'It was looked at.', yes: said.includes('by the 14th') } }
+    if (system.startsWith('You look for one mistake in the work of another program')) {
+      // the question also has what the agent was told
+      const isGood = said.slice(said.lastIndexOf('source="what the program wrote"')).includes('by the 14th')
+      return { says: { good: 'It names the day.', work: isGood ? 'It names the 14th.' : 'It names no day.', fact: null, stands: null, result: isGood ? 'good' : 'mistake' } }
+    }
     return { says: { text: system.includes(FIX) ? 'Please pay by the 14th.' : 'We take care of all refunds.' } }
   }
   const { id, code, shown } = await makeRuntime('Nordstern III')
