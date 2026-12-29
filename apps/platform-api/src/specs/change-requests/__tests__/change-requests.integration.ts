@@ -961,6 +961,29 @@ describe('the whole list', () => {
     expect(await row<Record<string, unknown>>(w.t.admin`select data -> 'rows' as rows from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.exported' limit 1`)).toEqual({ rows: 6 })
   })
 
+  test('QAL: by words, in any order, of all that a request says, or by its key; with a state, page by page', async () => {
+    const [projectId, other] = [await aProject(), await aProject()]
+    const made = [
+      await create(projectId, { title: 'Quince export in one file', askedBy: 'The medlar office', why: 'Their auditor asked.', what: 'One file for each month.' }),
+      await create(projectId, { title: 'Import at 100% load', askedBy: 'Zarquon Ltd', why: 'The quince season starts.' }),
+      await create(projectId, { title: 'File names with the month' }),
+      await create(projectId, { title: 'A title alone' }),
+    ].map((r) => r.request)
+    await create(other, { title: 'Quince of another project' })
+    const find = async (q: string, more = '') => (await list(projectId, `?${new URLSearchParams({ q })}${more}`)).items.map((r) => made.findIndex((one) => one.id === r.id))
+    expect([await find('quince'), await find('MONTH  file'), await find('medlar'), await find('auditor month'), await find('zarquon quince')]).toEqual([[1, 0], [2, 0], [0], [0], [1]])
+    expect([await find('100%'), await find('10_%'), await find('_'), await find('quince\0')]).toEqual([[1], [], [], [1, 0]])
+    expect([await find('CR-3'), await find('cr-3'), await find('#3'), await find('3'), await find('CR-9')]).toEqual([[2], [2], [2], [2], []])
+    // the counts are of what was found; the quarters and the urgent fixes are the project's
+    const found = await list(projectId, '?q=quince&limit=1')
+    expect(found.counts).toEqual({ draft: 2, in_review: 0, decided: 0, done: 0 })
+    expect((await list(projectId, `?q=quince&limit=1&cursor=${found.nextCursor}`)).items.map((r) => r.number)).toEqual([1])
+    expect([await find('quince', '&state=draft'), await find('quince', '&state=decided')]).toEqual([[1, 0], []])
+    expect((await list(projectId, '?q=%20')).items).toHaveLength(4)
+    expect((await w.call(P.viewer, 'GET', `${all(projectId)}?q=${'x'.repeat(201)}`)).status).toBe(400)
+    expect((await w.call(P.outsider, 'GET', `${all(projectId)}?q=quince`)).status).toBe(404)
+  })
+
   test('places: requirements and documents by their words, with the suggestions that wait', async () => {
     const [projectId, other] = [await aProject(), await aProject()]
     const spec = await aSpec(projectId)

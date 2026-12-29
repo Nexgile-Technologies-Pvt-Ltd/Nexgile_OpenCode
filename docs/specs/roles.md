@@ -83,6 +83,9 @@ Actions marked with an issue number belong to routes that issue adds; SPC-01 add
 their own actions: every role reads them, Owners and Admins plan and freeze, only an Owner deletes
 ([releases](releases.md#who-may-do-what)).
 
+**Members** in the project's settings lists everybody who has a role on the project. From eight people on, the list has a search
+over their names, roles and, for Owners and Admins of the organisation, email addresses.
+
 Archiving a project (`project.delete`) is a project owner's right, and also every organisation owner's and admin's
 (SPJ-2), although their project role is Admin. Whoever may archive a project may restore it within 30 days, from
 **Archived** on the Specs home, which lists only the archived projects the person may restore.

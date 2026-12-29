@@ -56,12 +56,13 @@ describe('words and filters', () => {
 
   test('the filters live in the address; what is not one is left out', () => {
     expect(pointFiltersOf('')).toEqual(NO_FILTERS)
-    const all: PointFilters = { state: 'decided', kind: 'contradiction', owner: 'me', spec: SPEC, verdict: null }
+    const all: PointFilters = { state: 'decided', kind: 'contradiction', owner: 'me', spec: SPEC, verdict: null, q: 'late refunds' }
     expect(pointFiltersOf(pointFiltersSearch(all))).toEqual(all)
     expect(pointFiltersOf('?state=gone&kind=x&owner=somebody&spec=1')).toEqual(NO_FILTERS)
     expect(pointFiltersSearch(NO_FILTERS)).toBe('')
     expect([hasPointFilters(NO_FILTERS), hasPointFilters({ ...NO_FILTERS, state: 'all' }), hasPointFilters({ ...NO_FILTERS, owner: 'none' })]).toEqual([false, false, true])
-    expect(pointListQuery(all, 'next')).toEqual({ state: 'decided', limit: 25, kind: 'contradiction', owner: 'me', specId: SPEC, cursor: 'next' })
+    expect(pointListQuery(all, 'next')).toEqual({ state: 'decided', limit: 25, kind: 'contradiction', owner: 'me', specId: SPEC, q: 'late refunds', cursor: 'next' })
+    expect([hasPointFilters({ ...NO_FILTERS, q: 'x' }), pointFiltersOf('?q=%20%20').q, pointFiltersOf(`?q=${'x'.repeat(500)}`).q.length]).toEqual([true, '', 200])
   })
 
   test('counts of a tab', () => {
@@ -244,6 +245,28 @@ describe('the list', () => {
     expect(section(ready([], { counts: { open: 0, proposed: 0, decided: 1, confirmed: 0, wrong: 0, dismissed: 0 } }))).toContain('data-points-empty="filter"')
     expect(section(ready([point()], { nextCursor: 'x' }))).toContain('data-points-more')
     expect(section({ status: 'error', error: new Error('x') })).toContain('role="alert"')
+  })
+
+  test('QAL: words that only points of another state have: it says so, and offers them', () => {
+    const search = { ...NO_FILTERS, q: 'refund' }
+    const counts = { open: 0, proposed: 1, decided: 3, confirmed: 0, wrong: 0, dismissed: 0 }
+    const elsewhere = section(ready([], { counts }), search)
+    expect(elsewhere).toContain('data-points-empty="elsewhere"')
+    expect(textOf(elsewhere)).toContain('Nothing in this state has these words. 4 in other states do. Show them')
+    expect(textOf(section(ready([], { counts: { ...counts, proposed: 0, decided: 1 } }), search))).toContain('1 in another state does.')
+    // nowhere; and in all of the states already
+    expect(section(ready([]), search)).toContain('data-points-empty="filter"')
+    expect(section(ready([]), { ...search, state: 'all' })).toContain('data-points-empty="filter"')
+  })
+
+  test('QAL: a list of eight has a search, one of seven has none; while words are in it, it stays', () => {
+    const bar = (open: number, q = '', view: 'oddities' | null = null, found: number | null = null) => render(<PointFiltersBar at={AT} filters={{ ...NO_FILTERS, q }} counts={{ open, proposed: 0, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }} found={found} members={[]} specs={[]} me={ME} view={view} onFilters={noop} />)
+    expect([bar(7), bar(8), bar(0, 'refund')].map((markup) => markup.includes('data-point-search'))).toEqual([false, true, true])
+    expect(textOf(bar(8))).toContain('Search the open points')
+    expect(textOf(bar(8, '', 'oddities'))).toContain('Search the oddities')
+    expect(bar(1, 'refund')).toContain('value="refund"')
+    // how many it found is said once the list is the answer to it
+    expect([textOf(bar(1, 'refund')).includes('found'), textOf(bar(1, 'refund', null, 1)).includes('1 found'), textOf(bar(0, 'refund', null, 0)).includes('0 found')]).toEqual([false, true, true])
   })
 
   test('after a change of the filters, the answer to those from before is not shown as theirs: "none" would be wrong', () => {

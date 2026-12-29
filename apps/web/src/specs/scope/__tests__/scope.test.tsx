@@ -8,7 +8,7 @@ import { PlatformApiError, ReleaseScopeChange, SCOPE_LIMITS, SetScopeBody, type 
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { formatNumber } from '../../../format'
 import { FrozenScope, frozenColumns, ScopeChangeRow } from '../frozen'
-import { boardIn, changeOf, columnsOf, decisionText, faultText, formOf, movesOf, namesOf, parseDays, placesOf, planFormOf, planOf, queryOf, rebaseForm, requirementName, scopeProblem, sumsOf, theirWords, titleWords, tooMuchMust } from '../model'
+import { boardIn, changeOf, columnsOf, decisionText, faultText, formOf, movesOf, foundOn, namesOf, parseDays, placesOf, planFormOf, planOf, queryOf, rebaseForm, requirementName, scopeProblem, sumsOf, theirWords, titleWords, tooMuchMust } from '../model'
 import { ScopeColumns } from '../ScopeBoard'
 import { BoardPicker } from '../ScopePage'
 import { CutPanel, PlanPanel, PlanToggle } from '../ScopePlanPanel'
@@ -126,6 +126,31 @@ describe('the board', () => {
     expect((many.match(/data-scope-card=/g) ?? []).length).toBe(50)
     expect(many).toContain('data-scope-more="11"')
     expect(textOf(many)).toContain('Show 11 more')
+  })
+
+  test('QAL: looked for by number, title, document and who said it; each column says how many of how many, and the line stays', () => {
+    const wanted = board([requirement(['1', 'must', 5, 1], { title: 'Pay back in days' }), requirement(['2', 'must', 5, 12], { title: 'Pay \\[later\\]', saidBy: 'Élodie' }), requirement(['REQ-PAY-009', 'could', 1, null], { title: 'Log' })], 10)
+    const find = (q: string) => [...(foundOn(wanted, q, t) ?? ['all'])].map((k) => k.slice(k.indexOf(' ') + 1))
+    expect([find(''), find('  '), find('DAYS pay'), find('[later]'), find('elodie'), find('req-pay'), find('Requirement 2'), find('nowhere')]).toEqual([['all'], ['all'], ['1'], ['2'], ['2'], ['REQ-PAY-009'], ['2'], []])
+    const shown = (q: string) => render(<ScopeColumns columns={columnsOf(wanted)} names={names(wanted)} found={foundOn(wanted, q, t)} editable saving={new Set()} hrefOf={() => '/spec'} onMove={noop} onMoveTo={noop} onChange={noop} />)
+    const later = shown('later')
+    expect([...later.matchAll(/data-scope-card="([^"]+)"/g)].map((m) => m[1])).toEqual(['2'])
+    // it does not fit: the line stands before it, though what is above the line is not shown
+    expect(later.indexOf('data-scope-line="must"')).toBeGreaterThan(0)
+    expect(later.indexOf('data-scope-line="must"')).toBeLessThan(later.indexOf('data-scope-card="2"'))
+    expect(textOf(later)).toContain('Must 1 of 2')
+    expect(textOf(later)).toContain('Could 0 of 1')
+    expect(textOf(later)).toContain('Nothing here has these words.')
+    expect(shown('back')).not.toContain('data-scope-line="must"')
+    expect(textOf(shown(''))).not.toContain(' of 2')
+  })
+
+  test('QAL: of the found ones, too, a column shows 50 and offers the rest', () => {
+    const many = board(Array.from({ length: 120 }, (_, i) => requirement([String(i + 1), 'must', 1, 1], { title: i % 2 ? 'Refund' : 'Export' })))
+    const html = render(<ScopeColumns columns={columnsOf(many)} names={names(many)} found={foundOn(many, 'refund', t)} editable={false} saving={new Set()} hrefOf={() => '/spec'} onMove={noop} onMoveTo={noop} onChange={noop} />)
+    expect((html.match(/data-scope-card=/g) ?? []).length).toBe(50)
+    expect(html).toContain('data-scope-more="10"')
+    expect(textOf(html)).toContain('Must 60 of 120')
   })
 
   test('the name of a requirement, and of the spec where a board has several', () => {

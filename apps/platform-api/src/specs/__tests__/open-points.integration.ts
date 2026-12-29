@@ -590,6 +590,48 @@ describe('the list', () => {
     expect((await w.call(P.viewer, 'GET', `${base()}?cursor=nonsense`)).status).toBe(400)
     expect((await w.call(P.viewer, 'GET', `${base()}?state=nonsense`)).status).toBe(400)
   })
+
+  test('QAL: by words, in any order, of all that a point says, or by its key; with the other filters, page by page; never by the words of a side', async () => {
+    const spec = await newSpec()
+    const points = [
+      await made(P.editor, { title: 'Quince export of the ledger', note: 'Asked the medlar team', links: [{ specId: spec.specId }], sides: [said('Rowan berries come first'), said('Rowan berries come last')] }),
+      await made(P.editor, { title: 'Quince import at 100% load', note: 'Lines\nof a "note"' }),
+      await made(P.editor, { title: 'The ledger of the quince', ownerId: P.owner.userId }),
+      await made(P.editor, { title: 'Is a quince a fruit?', kind: 'assumption', sides: [], assumed: 'It is one, says the damson board', howToCheck: 'Ask the sloe desk', ifWrong: 'Two bullace screens change' }),
+    ]
+    const find = async (q: string, more = '') => (await list(P.viewer, `?${new URLSearchParams({ q })}${more}`)).items.map((p) => points.findIndex((one) => one.id === p.id)).sort()
+    expect(await find('quince')).toEqual([0, 1, 2, 3])
+    expect(await find('LEDGER  quince')).toEqual([0, 2])
+    expect(await find('  ledg quin ')).toEqual([0, 2])
+    // each text that the page shows of a point; one word may stand in one text and the next in another
+    expect([await find('medlar'), await find('damson'), await find('sloe desk'), await find('bullace'), await find('fruit damson')]).toEqual([[0], [3], [3], [3], [3]])
+    // a side may come from a file that this reader cannot open
+    expect(await find('rowan')).toEqual([])
+    // the signs of a pattern are what somebody typed
+    expect([await find('100%'), await find('10_%'), await find('%'), await find('quince_'), await find('"note"'), await find('\\')]).toEqual([[1], [], [1], [], [1], []])
+    // a NUL is no text the database takes, and no reason to fail
+    expect(await find('quince\0 ledger')).toEqual([0, 2])
+    // the key, or the number alone; a number in a title is found as well
+    const { key, number } = points[1]!
+    expect([await find(key), await find(key.toLowerCase()), await find(`#${number}`)]).toEqual([[1], [1], [1]])
+    expect(await find(String(number))).toContain(1)
+    expect(await find('OP-999999999')).toEqual([])
+    // with the other filters, and the counts are of what was found
+    expect([await find('quince', `&specId=${spec.specId}`), await find('quince', `&owner=${P.owner.userId}`), await find('quince', '&kind=assumption')]).toEqual([[0], [2], [3]])
+    const first = await list(P.viewer, '?q=quince&limit=3')
+    expect(first.counts).toEqual({ proposed: 0, open: 4, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 })
+    const second = await list(P.viewer, `?q=quince&limit=3&cursor=${first.nextCursor}`)
+    expect([...first.items, ...second.items].map((p) => p.number)).toEqual([...points].reverse().map((p) => p.number))
+    // the decision and its reason are found too, in their state
+    await decide(P.editor, points[0]!, decided({ decision: 'The loquat ledger wins', reason: 'As the citron contract says' }))
+    expect([await find('loquat'), await find('loquat', '&state=decided'), await find('citron quince', '&state=all')]).toEqual([[], [0], [0]])
+    // white space alone asks for nothing; more than the longest search is refused
+    expect((await list(P.viewer, '?q=%20%20&limit=1')).counts).toEqual((await list(P.viewer, '?limit=1')).counts)
+    expect((await w.call(P.viewer, 'GET', `${base()}?q=${'x'.repeat(201)}`)).status).toBe(400)
+    expect(answer(await w.call(P.outsider, 'GET', `${base()}?q=quince`))).toEqual([404, 'not_found'])
+    // what somebody looked for stays out of the log (`afterAll`)
+    expect(await find(SECRET.comment)).toEqual([])
+  })
 })
 
 describe('search', () => {

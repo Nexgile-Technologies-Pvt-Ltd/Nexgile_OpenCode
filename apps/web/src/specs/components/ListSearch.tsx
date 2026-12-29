@@ -1,5 +1,26 @@
-import type { InputHTMLAttributes } from 'react'
+import { useEffect, useState, type InputHTMLAttributes } from 'react'
 import { Search } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { formatNumber } from '../../format'
+import { SecondaryButton } from '../../pages/page-parts'
+
+/** From how many entries on a list has a search: fewer are seen at a glance. */
+export const SEARCH_FROM = 8
+/** The longest search a list takes. */
+export const SEARCH_CHARS = 200
+
+/**
+ * Whether a list has its search: once it had enough entries, or while words are looked for. A filter that leaves three
+ * of many, and the words that are deleted again, do not take the field away.
+ */
+export function useHasSearch(count: number, words: string): boolean {
+  const has = count >= SEARCH_FROM || words !== ''
+  const [had, setHad] = useState(has)
+  useEffect(() => {
+    if (has) setHad(true)
+  }, [has])
+  return had || has
+}
 
 export function ListSearch(props: InputHTMLAttributes<HTMLInputElement>) {
   return (
@@ -17,5 +38,22 @@ export function LineSearch({ label, ...props }: InputHTMLAttributes<HTMLInputEle
       <label htmlFor={props.id} className="sr-only">{label}</label>
       <ListSearch {...props} />
     </div>
+  )
+}
+
+/** How many entries a search found, beside its field; read out when it changes. Nothing while nothing is looked for. */
+export function FoundCount({ found }: { found: number | null }) {
+  const { t } = useTranslation()
+  return <span role="status" className={found === null ? 'sr-only' : 'text-label-sm text-foreground/75'} data-list-found={found ?? ''}>{found !== null && t('specs.search.inList.found', { count: found, n: formatNumber(found) })}</span>
+}
+
+/** Nothing in the chosen state holds the words that are looked for, and others do: it says so, and one press shows them. */
+export function FoundElsewhere({ count, onShow }: { count: number; onShow(): void }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p className="max-w-xl text-label-sm text-muted-foreground" data-list-found-elsewhere={count}>{t('specs.search.inList.elsewhere', { count, n: formatNumber(count) })}</p>
+      <SecondaryButton onClick={onShow} data-list-show-all="">{t('specs.search.inList.showAll')}</SecondaryButton>
+    </>
   )
 }

@@ -71,6 +71,7 @@ export type OpenPointEventKind = (typeof OPEN_POINT_EVENTS)[number]
 
 export const OPEN_POINT_LIMITS = {
   titleChars: OPEN_POINT_TITLE_CHARS,
+  queryChars: 200,
   noteChars: 4000,
   decisionChars: 2000,
   /** What an assumption goes on with, how it can be checked, and what changes when it is wrong: each. */
@@ -480,6 +481,8 @@ export const ListOpenPointsQuery = z.strictObject({
   /** Points that concern this spec, one of its documents or a place in one. */
   specId: Id.optional(),
   documentId: Id.optional(),
+  /** Points with all of these words in their title, note, rule, assumption, decision or its reason, in any order; or the point with this key or number (`OP-12`, `12`). */
+  q: z.string().trim().max(L.queryChars).optional(),
   /** What the agent proposed in this chat of the reader's own; another chat answers 404. */
   chatId: Id.optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
@@ -491,7 +494,7 @@ export const OpenPointList = z.strictObject({
   /** Open ones: those with the next due date first, then those without one, the newest first; others: the newest first. */
   items: z.array(OpenPoint).max(L.page),
   nextCursor: z.string().min(1).max(200).nullable(),
-  /** How many the project has in each state (of the kind, the owner and the spec or document asked for). */
+  /** How many the project has in each state (of the kind, the owner, the spec or document and the words asked for). */
   counts: z.strictObject({
     proposed: z.number().int().min(0),
     open: z.number().int().min(0),

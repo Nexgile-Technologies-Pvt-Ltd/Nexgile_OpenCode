@@ -11,6 +11,12 @@ team goes on with while nobody knows the answer yet. **A rule that looks wrong**
 The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`); one point is
 `/o/<org>/specs/<KEY>/open-points/OP-12`.
 
+From eight points on, the list has a **search**: words in any order, of the title, the note, the rule, what is assumed, the
+decision and its reason, or a key (`OP-12`). The words of a side are not searched, because not everybody may open its
+source. It looks through all points of the chosen state and filters, not only the ones on the page. When only points of
+other states have the words, the page says how many, and **Show them** lists them. The words stand in the address with the
+other filters, so a copied address, a reload and Back show the same list. **Oddities** has the same search.
+
 ## What a point is
 
 - **Its key**: `OP-1`, `OP-2`, … in each project. A document can name it: "[open: which limit holds, OP-12]".
@@ -355,7 +361,7 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/open-points`, for a brow
 
 | Route | |
 | --- | --- |
-| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`, `oddity`), `view` (`oddities`: [both kinds that look wrong](oddities.md#api)), `verdict` (of a rule or an oddity: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
+| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`, `oddity`), `view` (`oddities`: [both kinds that look wrong](oddities.md#api)), `verdict` (of a rule or an oddity: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `q` (words, or a key), `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
 | `POST /` | `{ kind?, title, sides?, ruleId? (a rule that looks wrong), assumed?, howToCheck?, ifWrong?, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
 | `POST /from-questions` | `{ chatId }`: the questions of one's own chat that nobody answered, as assumptions; answers `{ created, existing }`; `Idempotency-Key` |
 | `GET /:number` | the point, its history, `log`: the document of the decision log that has its decision, and `alike`: other points about [the same sentence](#the-same-sentence-beside-something-else) |

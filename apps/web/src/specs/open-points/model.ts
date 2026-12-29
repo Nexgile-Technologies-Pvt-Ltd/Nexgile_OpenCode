@@ -53,9 +53,11 @@ export interface PointFilters {
   spec: string | null
   /** RUL-4, IMP-7: what was said of what looks wrong; only where `hasVerdict`. */
   verdict: RuleVerdict | null
+  /** Words of what a point says, or its key; empty for all. */
+  q: string
 }
 
-export const NO_FILTERS: PointFilters = { state: 'open', kind: null, owner: null, spec: null, verdict: null }
+export const NO_FILTERS: PointFilters = { state: 'open', kind: null, owner: null, spec: null, verdict: null, q: '' }
 
 export function pointFiltersOf(search: string, view: PointView = null): PointFilters {
   const p = new URLSearchParams(search)
@@ -67,19 +69,20 @@ export function pointFiltersOf(search: string, view: PointView = null): PointFil
     verdict: hasVerdict(kind, view) ? (RULE_VERDICTS.find((v) => v === p.get('verdict')) ?? null) : null,
     owner: owner === 'me' || owner === 'none' || (owner && UUID.test(owner)) ? owner : null,
     spec: spec && UUID.test(spec) ? spec : null,
+    q: (p.get('q') ?? '').trim().slice(0, L.queryChars),
   }
 }
 
 export function pointFiltersSearch(f: PointFilters): string {
   const p = new URLSearchParams()
   if (f.state !== 'open') p.set('state', f.state)
-  for (const key of ['kind', 'verdict', 'owner', 'spec'] as const) if (f[key]) p.set(key, f[key])
+  for (const key of ['kind', 'verdict', 'owner', 'spec', 'q'] as const) if (f[key]) p.set(key, f[key])
   const s = p.toString()
   return s ? `?${s}` : ''
 }
 
 /** Whether more than the state is asked for: an empty list then says that nothing matches. */
-export const hasPointFilters = (f: PointFilters): boolean => f.kind !== null || f.owner !== null || f.spec !== null || f.verdict !== null
+export const hasPointFilters = (f: PointFilters): boolean => f.kind !== null || f.owner !== null || f.spec !== null || f.verdict !== null || f.q !== ''
 
 export const pointListQuery = (f: PointFilters, cursor?: string | null, view: PointView = null): ListOpenPointsQuery => ({
   state: f.state,
@@ -89,6 +92,7 @@ export const pointListQuery = (f: PointFilters, cursor?: string | null, view: Po
   ...(f.verdict ? { verdict: f.verdict } : {}),
   ...(f.owner ? { owner: f.owner } : {}),
   ...(f.spec ? { specId: f.spec } : {}),
+  ...(f.q ? { q: f.q } : {}),
   ...(cursor ? { cursor } : {}),
 })
 

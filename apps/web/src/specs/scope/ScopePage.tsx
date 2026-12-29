@@ -22,16 +22,18 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { FoundCount, LineSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT } from '../components/specs-styles'
 import { SELECT } from '../demands/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { useWordsInAddress } from '../hooks/useInAddress'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { placeHref, releasePath, releasesPath, scopePath, specPath } from '../paths'
 import { ChangeDialog, MoveDialog, ScopeSettingsDialog } from './dialogs'
-import { boardIn, COLUMN_KEYS, columnOf, columnsOf, namesOf, queryOf, scopeProblem, type BoardOf, type ScopeCard, type ScopeProblem } from './model'
+import { boardIn, COLUMN_KEYS, columnOf, columnsOf, foundOn, namesOf, queryOf, scopeProblem, type BoardOf, type ScopeCard, type ScopeProblem } from './model'
 import { ScopeColumns } from './ScopeBoard'
 import { CutPanel, PlanPanel, PlanToggle } from './ScopePlanPanel'
 
@@ -126,12 +128,14 @@ interface BoardProps {
   plan: { id: string; isOpen: boolean } | null
   isSetting: boolean
   onSetting(open: boolean): void
+  /** The cards with the words that are looked for; null: all. */
+  found: ReadonlySet<string> | null
 }
 
 const maySet = (board: ScopeBoard, project: SpecProjectDetail) => board.enabled && board.requirements.length > 0 && project.allowed.includes('project.manage')
 const mayChange = (board: ScopeBoard, project: SpecProjectDetail) => board.enabled && project.allowed.includes('document.edit')
 
-function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting }: BoardProps) {
+function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting, found }: BoardProps) {
   const { t } = useTranslation()
   const { orgId } = org
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -312,6 +316,7 @@ function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting }
           <ScopeColumns
             columns={columns}
             names={names}
+            found={found}
             editable={editable}
             saving={new Set([...moving].flatMap(([key, m]) => (m.since === null ? [key] : [])))}
             hrefOf={hrefOf}
@@ -369,6 +374,9 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const at = of ? valueOf(of) : null
   const onBoard = useCallback((board: ScopeBoard) => at && setShown({ of: at, board }), [at])
   const board = shown !== null && shown.of === at ? shown.board : null
+  const [words, setWords] = useWordsInAddress()
+  const hasSearch = useHasSearch(board?.requirements.length ?? 0, words)
+  const found = useMemo(() => (board ? foundOn(board, words, t) : null), [board, words, t])
   const date = board?.plan.until ? formatDate(board.plan.until, { timeZone: 'UTC' }) : null
   const picker = of && <BoardPicker of={of} title={board?.of.title ?? null} releases={releases.items ?? []} specs={specs.items} quiet={isNew} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />
   // One of the two lists of the choice is missing: the page says which, or a person takes another board for theirs
@@ -404,6 +412,8 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3" data-scope-line-above="">
             {picker}
             {board !== null && board.requirements.length > 0 && <PlanToggle board={board} panel={`${id}-plan`} isOpen={isPlanOpen} onToggle={() => setPlanOpen((now) => !now)} />}
+            {board !== null && board.requirements.length > 0 && hasSearch && <LineSearch id={`${id}-q`} label={t('specs.scope.search')} placeholder={t('specs.scope.search')} value={words} maxLength={SEARCH_CHARS} onChange={(event) => setWords(event.target.value)} data-scope-search="" />}
+            <FoundCount found={found ? found.size : null} />
             {board !== null && board.requirements.length > 0 && (
               <p className={`min-w-0 text-label-sm text-foreground/70 ${mayChange(board, project) ? 'max-lg:hidden' : ''}`} data-scope-hint="">{t(mayChange(board, project) ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
             )}
@@ -416,7 +426,7 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
           </div>
         )}
         {of ? (
-          <Board key={at} org={org} project={project} client={client} of={of} onBoard={onBoard} plan={isNew ? { id: `${id}-plan`, isOpen: isPlanOpen } : null} isSetting={isSetting} onSetting={setSetting} />
+          <Board key={at} org={org} project={project} client={client} of={of} onBoard={onBoard} plan={isNew ? { id: `${id}-plan`, isOpen: isPlanOpen } : null} isSetting={isSetting} onSetting={setSetting} found={found} />
         ) : !isListed ? (
           <SkeletonRows rows={5} label={t('specs.scope.loading')} />
         ) : specs.status === 'error' ? (

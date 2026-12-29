@@ -17,8 +17,10 @@ import { useFlag } from '../../shell/flags'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useTypedSearch } from '../../shell/use-typed-search'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { OwnInBar } from '../components/FrameBar'
+import { FoundCount, FoundElsewhere, LineSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -33,7 +35,7 @@ import { spreadsheetQuery } from '../spreadsheet'
 import { quarterWords, STATE_KEYS as FIX_STATE_KEYS } from '../urgent/model'
 import { useVersionTimes } from '../versions/parts'
 import { ChangeSettingsDialog } from './dialogs'
-import { changeProblem, costWords, countOf, FILTER_KEYS, shownState, STATE_FILTERS, stateFilterOf, stateFilterSearch, type StateFilter } from './model'
+import { changeProblem, costWords, countOf, FILTER_KEYS, shownState, STATE_FILTERS, requestFiltersOf, requestFiltersSearch, type RequestFilters, type StateFilter } from './model'
 import { ChangeStateBadge, LINK, useCosts, type ChangesClient } from './parts'
 
 const PAGE = 25
@@ -155,13 +157,16 @@ export const statesToChoose = (counts: ChangeRequestList['counts'], chosen: Stat
   return states.length > 1 ? states : []
 }
 
-type List = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; value: ChangeRequestList; loadingMore: boolean; moreError: unknown }
+type List = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; value: ChangeRequestList; /** What it is the answer to. */ asked: RequestFilters; loadingMore: boolean; moreError: unknown }
+
+const asked = ({ state, q }: RequestFilters) => ({ state, ...(q ? { q } : {}) })
 
 function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
   const id = useId()
-  const [filter, setFilter] = useInAddress(stateFilterOf, stateFilterSearch)
+  const [filter, setFilter] = useInAddress(requestFiltersOf, requestFiltersSearch)
+  const [typed, setTyped] = useTypedSearch(filter.q, (q) => setFilter((now) => ({ ...now, q })))
   const [list, setList] = useState<List>({ status: 'loading' })
   const [isSetting, setSetting] = useState(false)
   const [said, setSaid] = useState('')
@@ -174,8 +179,8 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
     async (quiet: boolean) => {
       const mine = ++reads.current
       try {
-        const value = await client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { state: filter, limit: PAGE } })
-        if (mine === reads.current) setList({ status: 'ready', value, loadingMore: false, moreError: null })
+        const value = await client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { ...asked(filter), limit: PAGE } })
+        if (mine === reads.current) setList({ status: 'ready', value, asked: filter, loadingMore: false, moreError: null })
       } catch (error) {
         // a quiet read that failed leaves the list as it is: the next change or a visit reads it again
         if (mine === reads.current && !quiet) setList({ status: 'error', error })
@@ -196,8 +201,8 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
     const mine = reads.current
     setList({ ...list, loadingMore: true, moreError: null })
     try {
-      const page = await client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { state: filter, limit: PAGE, cursor: list.value.nextCursor } })
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { status: 'ready', value: { ...page, items: [...now.value.items, ...page.items.filter((r) => !now.value.items.some((i) => i.id === r.id))] }, loadingMore: false, moreError: null } : now))
+      const page = await client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { ...asked(filter), limit: PAGE, cursor: list.value.nextCursor } })
+      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, value: { ...page, items: [...now.value.items, ...page.items.filter((r) => !now.value.items.some((i) => i.id === r.id))] }, loadingMore: false, moreError: null } : now))
     } catch (moreError) {
       if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, moreError } : now))
     }
@@ -210,8 +215,10 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
 
   const value = list.status === 'ready' ? list.value : null
   const total = value ? countOf(value.counts, 'all') : 0
-  const mayExport = value !== null && (total > 0 || value.urgentFixes.length > 0)
-  const states = !newScreens ? STATE_FILTERS : value ? statesToChoose(value.counts, filter) : []
+  const mayExport = value !== null && (total > 0 || filter.q !== '' || value.urgentFixes.length > 0)
+  const states = !newScreens ? STATE_FILTERS : value ? statesToChoose(value.counts, filter.state) : []
+  const hasSearch = useHasSearch(total, typed)
+  const isAnswer = list.status === 'ready' && list.asked === filter
   const own: OwnInBar = {
     fact: t('specs.changes.fact'),
     action: value !== null && value.mayCreate && { id: 'new', label: t('specs.changes.new'), icon: Plus, href: newChangePath(org.slug, project.key), data: { 'data-change-new-open': '' } },
@@ -245,25 +252,33 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
         {newScreens && value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
         <SpecsProblemNotice problem={csv.problem} />
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
-        {states.length > 0 && <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments={newScreens ? 'compact' : 'filter'} className="flex min-w-0 flex-wrap gap-1">
-          {states.map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={filter === s}
-              onClick={() => setFilter(s)}
-              className={`${newScreens ? 'min-h-8 py-1' : 'min-h-9 py-1.5'} px-3 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
-              data-change-filter={s}
-            >
-              {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: countOf(value.counts, s) }) : t(FILTER_KEYS[s])}
-            </button>
-          ))}
+        {(states.length > 0 || hasSearch) && <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {states.length > 0 && <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments={newScreens ? 'compact' : 'filter'} className="flex min-w-0 flex-wrap gap-1">
+            {states.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={filter.state === s}
+                onClick={() => setFilter({ ...filter, state: s })}
+                className={`${newScreens ? 'min-h-8 py-1' : 'min-h-9 py-1.5'} px-3 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter.state === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                data-change-filter={s}
+              >
+                {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: countOf(value.counts, s) }) : t(FILTER_KEYS[s])}
+              </button>
+            ))}
+          </div>}
+          {hasSearch && <LineSearch id={`${id}-q`} label={t('specs.changes.filter.search')} placeholder={t('specs.search.inList.hint', { key: 'CR-12' })} value={typed} maxLength={SEARCH_CHARS} onChange={(event) => setTyped(event.target.value)} data-change-search="" />}
+          <FoundCount found={filter.q !== '' && value && isAnswer ? countOf(value.counts, filter.state) : null} />
         </div>}
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.changes.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={changeProblem(list.error)} onRetry={() => { setList({ status: 'loading' }); void read(false) }} />}
         {value && value.items.length === 0 && (
-          <ProjectEmpty icon={GitPullRequestArrow} data-changes-empty={total === 0 ? 'none' : 'filter'}>
-            <p className="max-w-xl text-label-sm text-muted-foreground">{t(total > 0 ? 'specs.changes.emptyFilter' : value.mayCreate ? 'specs.changes.emptyWriter' : 'specs.changes.empty')}</p>
+          <ProjectEmpty icon={GitPullRequestArrow} data-changes-empty={filter.q !== '' ? 'search' : total === 0 ? 'none' : 'filter'}>
+            {filter.q !== '' && total > 0 ? (
+              <FoundElsewhere count={total} onShow={() => setFilter({ ...filter, state: 'all' })} />
+            ) : (
+              <p className="max-w-xl text-label-sm text-muted-foreground">{t(filter.q !== '' ? 'specs.search.inList.none' : total > 0 ? 'specs.changes.emptyFilter' : value.mayCreate ? 'specs.changes.emptyWriter' : 'specs.changes.empty')}</p>
+            )}
           </ProjectEmpty>
         )}
         {value && value.items.length > 0 && <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby={`${id}-title`} data-changes-list={value.items.length}>{value.items.map((r) => <ChangeRow key={r.id} request={r} at={at} />)}</ul>}

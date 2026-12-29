@@ -25,6 +25,7 @@ import {
   type SuggestionSource,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { likeWords, numberSought } from '../../text-search/like-words.ts'
 import { approvalProgress, stepsOfPhase, turnToApprove, type ApprovalProgress, type ApprovalStepRule, type ApprovalTurn, type GivenApproval } from '@nexgile/spec-model/approval-steps'
 import { policyOf } from '../approval-policy.ts'
 import { approverOf, type Acting } from '../approver-rules.ts'
@@ -283,17 +284,23 @@ export async function requestJson(tx: OrgTx, r: ChangeRequestRow, verdicts: read
 
 // ---- the list ----
 
-export async function listRequests(tx: OrgTx, projectId: string, query: { state: ChangeRequestState | 'all'; limit: number; cursor?: string | undefined }): Promise<{ rows: ChangeRequestRow[]; nextCursor: string | null; counts: ChangeRequestList['counts'] }> {
+/** The requests with all the words of `q` in what they say, or the one with this key or number. */
+function wordsCondition(tx: OrgTx, q: string | undefined) {
+  if (!q) return tx.fragment`true`
+  return tx.fragment`(concat_ws(' ', r.title, r.asked_by, r.why, r.what) ilike all(${likeWords(q)}::text[]) or r.number = ${numberSought(q, 'CR')}::int)`
+}
+
+export async function listRequests(tx: OrgTx, projectId: string, query: { state: ChangeRequestState | 'all'; q?: string | undefined; limit: number; cursor?: string | undefined }): Promise<{ rows: ChangeRequestRow[]; nextCursor: string | null; counts: ChangeRequestList['counts'] }> {
   if (query.cursor !== undefined && !/^[1-9][0-9]{0,8}$/.test(query.cursor)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
   const before = query.cursor === undefined ? null : Number(query.cursor)
   const rows = await requestsWhere(
     tx,
-    tx.fragment`r.project_id = ${projectId} and (${query.state === 'all' ? null : query.state}::text is null or r.state = ${query.state}) and (${before}::int is null or r.number < ${before}::int)
+    tx.fragment`r.project_id = ${projectId} and ${wordsCondition(tx, query.q)} and (${query.state === 'all' ? null : query.state}::text is null or r.state = ${query.state}) and (${before}::int is null or r.number < ${before}::int)
       order by r.number desc limit ${query.limit + 1}`,
     { effect: false },
   )
   const counted = await tx.named('specs.change_requests.counts')<{ state: ChangeRequestState; n: number }>`
-    select state, count(*)::int as n from change_requests where org_id = ${tx.orgId} and project_id = ${projectId} group by state`
+    select r.state, count(*)::int as n from change_requests r where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${wordsCondition(tx, query.q)} group by r.state`
   const counts = { draft: 0, in_review: 0, decided: 0, done: 0 }
   for (const c of counted) counts[c.state] = c.n
   const items = rows.slice(0, query.limit)

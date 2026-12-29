@@ -46,7 +46,7 @@ comparison of code and documents has found something, a fifth number says how ma
 says **Waiting for an answer**. Runs are kept for 90 days, so older months are not offered.
 
 Below the lines are your other automations, one row each with the same facts, and the [Recommended](#recommended) ones that are none of the
-six lines.
+six lines. From eight automations on, the rows have a **search** over their names and what starts them.
 
 ## Where they are
 

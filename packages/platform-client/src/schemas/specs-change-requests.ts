@@ -57,6 +57,7 @@ export type ChangeRequestNeed = (typeof CHANGE_REQUEST_NEEDS)[number]
 
 export const CHANGE_REQUEST_LIMITS = {
   titleChars: 200,
+  queryChars: 200,
   askedByChars: 200,
   whyChars: 4000,
   whatChars: 8000,
@@ -347,6 +348,8 @@ export type ChangeRequestUrgentFix = z.infer<typeof ChangeRequestUrgentFix>
 
 export const ListChangeRequestsQuery = z.strictObject({
   state: z.enum([...CHANGE_REQUEST_STATES, 'all']).default('all'),
+  /** Requests with all of these words in their title, who asked, why or what, in any order; or the request with this key or number (`CR-12`, `12`). `counts` are of these then. */
+  q: z.string().trim().max(L.queryChars).optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
   cursor: z.string().min(1).max(200).optional(),
 })

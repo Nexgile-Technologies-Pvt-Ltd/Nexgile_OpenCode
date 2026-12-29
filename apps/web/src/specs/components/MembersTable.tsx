@@ -22,6 +22,7 @@ import { SettingsTable, type SettingsColumn } from '../../settings/components/Se
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { formatDate } from '../../settings/format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { holdsWords } from '../../shell/find-words'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
 import { DeputiesBlock } from '../deputies/DeputiesBlock'
@@ -36,6 +37,7 @@ import { orgMembersInvitePath } from '../paths'
 import { addableRoles, canInviteToOrg, memberControls, membersDescription, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { SEARCH_FROM } from './ListSearch'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from './parts'
 import { changedAccess } from './SavedMeanwhile'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -60,6 +62,11 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const [members, memberList] = usePagedList<SpecProjectMember>(`members:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  // Everybody, a page after the other: the search finds each of them, and who is here already is not offered as somebody to add
+  const isMoreToRead = members.status === 'ready' && members.hasMore && !members.loadingMore && members.error === null
+  useEffect(() => {
+    if (isMoreToRead) void memberList.loadMore()
+  }, [isMoreToRead, memberList])
   const [people, setPeople] = useState<People>({ status: 'loading' })
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -205,6 +212,11 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
     },
   ]
 
+  // once there, it stays: somebody who is taken out while words are looked for does not take the field away
+  const [hasSearch, setHasSearch] = useState(false)
+  useEffect(() => {
+    if (members.items.length >= SEARCH_FROM) setHasSearch(true)
+  }, [members.items.length])
   const memberIds = useMemo(() => new Set(members.items.map(m => m.userId)), [members.items])
 
   return (
@@ -250,6 +262,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         rowKey={m => m.userId}
         rowLabel={m => `${nameOf(m)}, ${t(ROLE_KEYS[m.role])}`}
         emptyText={t('specs.members.empty')}
+        {...(hasSearch ? { filter: { label: t('specs.members.search'), match: (m: SpecProjectMember, text: string) => holdsWords(text, nameOf(m), orgRoles.get(m.userId)?.email ?? '', t(ROLE_KEYS[m.role])) } } : {})}
         onLoadMore={() => void memberList.loadMore()}
         onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
       />

@@ -2,7 +2,7 @@
  * A project's open points, `/o/:orgSlug/specs/:projectKey/open-points` (REG-1): what is not settled, the next due date
  * first, with both sides of a contradiction beside each other, what the team goes on with of an assumption (REG-4), and
  * the rules of features that look wrong (RUL-4), where the answer can be asked for too: what stays as it is, and why.
- * The state is chosen above the list (with how many each has); the kind, the owner and the spec beside it. All of it lives in the address, so a link, a reload and Back show the same list.
+ * The state is chosen above the list (with how many each has); the words that are looked for, the kind, the owner and the spec beside it. All of it lives in the address, so a link, a reload and Back show the same list.
  *
  * The page **Oddities** (IMP-7) is this list with `view="oddities"`: the rules that look wrong and the oddities of the
  * code, with who relies on them and what was said of each, its own words on top, and its own way to add one.
@@ -23,9 +23,11 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { useTypedSearch } from '../../shell/use-typed-search'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
+import { FoundCount, FoundElsewhere, LineSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -95,6 +97,8 @@ export interface PointFiltersBarProps {
   at: Place
   filters: PointFilters
   counts: OpenPointList['counts'] | null
+  /** How many the search found, once the list is the answer to it. */
+  found?: number | null
   members: Members
   specs: ReadonlyArray<{ id: string; title: string }>
   me: string
@@ -102,12 +106,14 @@ export interface PointFiltersBarProps {
   onFilters(next: PointFilters): void
 }
 
-export function PointFiltersBar({ at, filters, counts, members, specs, me, view = null, onFilters }: PointFiltersBarProps) {
+export function PointFiltersBar({ at, filters, counts, found = null, members, specs, me, view = null, onFilters }: PointFiltersBarProps) {
   const { t } = useTranslation()
   const id = useId()
   const newScreens = useNewScreens()
   const owner = filters.owner === me ? 'me' : filters.owner
   const words = (state: PointFilters['state']) => (counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: countOf(counts, state) }) : t(POINT_STATE_KEYS[state]))
+  const [typed, setTyped] = useTypedSearch(filters.q, (q) => onFilters({ ...filters, q }))
+  const hasSearch = useHasSearch(counts ? countOf(counts, 'all') : 0, typed)
   const fields = (
     <>
       {kindsOf(view).length > 1 && (
@@ -148,6 +154,12 @@ export function PointFiltersBar({ at, filters, counts, members, specs, me, view 
       </div>
     </>
   )
+  const search = (
+    <>
+      {hasSearch && <LineSearch id={`${id}-q`} label={t(WORDS[view ?? 'points'].search)} placeholder={t('specs.search.inList.hint', { key: 'OP-12' })} value={typed} maxLength={SEARCH_CHARS} onChange={(event) => setTyped(event.target.value)} data-point-search="" />}
+      <FoundCount found={found} />
+    </>
+  )
   if (newScreens) return (
     <div className="min-w-0" data-point-filters="">
       <FilterFold
@@ -159,6 +171,7 @@ export function PointFiltersBar({ at, filters, counts, members, specs, me, view 
         <select aria-label={t('specs.openPoints.filter.state')} value={filters.state} onChange={(e) => onFilters({ ...filters, state: e.target.value as PointFilters['state'] })} className={`${FIELD} !w-auto`} data-point-filter-state={filters.state}>
           {statesOf(filters.kind, view).map((state) => <option key={state} value={state}>{words(state)}</option>)}
         </select>
+        {search}
       </FilterFold>
     </div>
   )
@@ -180,6 +193,7 @@ export function PointFiltersBar({ at, filters, counts, members, specs, me, view 
             </button>
           ))}
         </div>
+        {search}
         <div className={`grid min-w-0 grid-cols-1 gap-3 @md:grid-cols-2 @6xl:shrink-0 ${hasVerdict(filters.kind, view) ? '@2xl:grid-cols-4 @6xl:w-2xl' : '@2xl:grid-cols-3 @6xl:w-xl'}`}>
           {fields}
         </div>
@@ -190,8 +204,8 @@ export function PointFiltersBar({ at, filters, counts, members, specs, me, view 
 
 /** What each of the two pages says. */
 const WORDS = {
-  points: { title: 'specs.openPoints.title', fact: 'specs.openPoints.fact', intro: 'specs.openPoints.intro', empty: 'specs.openPoints.empty', emptyWriter: 'specs.openPoints.emptyWriter', emptyFilter: 'specs.openPoints.emptyFilter', emptyProposed: 'specs.openPoints.emptyProposed', add: 'specs.openPoints.add.open', find: 'specs.openPoints.agent.find', request: 'specs.openPoints.agent.findRequest' },
-  oddities: { title: 'specs.oddities.title', fact: 'specs.oddities.fact', intro: 'specs.oddities.intro', empty: 'specs.oddities.empty', emptyWriter: 'specs.oddities.emptyWriter', emptyFilter: 'specs.oddities.emptyFilter', emptyProposed: 'specs.openPoints.emptyProposed', add: 'specs.oddities.add.open', find: 'specs.oddities.find', request: 'specs.oddities.findRequest' },
+  points: { search: 'specs.openPoints.filter.search', title: 'specs.openPoints.title', fact: 'specs.openPoints.fact', intro: 'specs.openPoints.intro', empty: 'specs.openPoints.empty', emptyWriter: 'specs.openPoints.emptyWriter', emptyFilter: 'specs.openPoints.emptyFilter', emptyProposed: 'specs.openPoints.emptyProposed', add: 'specs.openPoints.add.open', find: 'specs.openPoints.agent.find', request: 'specs.openPoints.agent.findRequest' },
+  oddities: { search: 'specs.oddities.filter.search', title: 'specs.oddities.title', fact: 'specs.oddities.fact', intro: 'specs.oddities.intro', empty: 'specs.oddities.empty', emptyWriter: 'specs.oddities.emptyWriter', emptyFilter: 'specs.oddities.emptyFilter', emptyProposed: 'specs.openPoints.emptyProposed', add: 'specs.oddities.add.open', find: 'specs.oddities.find', request: 'specs.oddities.findRequest' },
 } as const
 
 /** The rows, or why there are none. */
@@ -205,6 +219,9 @@ export function PointsSection({ list, filters, at, now, mayAdd, view = null, onM
     const none = countOf(list.counts, 'all') === 0 && !hasPointFilters(filters)
     // what the agent found is not open yet: "none" alone would hide that it waits for a person
     const proposed = filters.state === 'open' ? countOf(list.counts, 'proposed') : 0
+    // somebody looks for a point that is settled long ago: found nothing among the open ones is not found nothing
+    const elsewhere = filters.q !== '' && filters.state !== 'all' ? countOf(list.counts, 'all') : 0
+    if (elsewhere > 0 && onState) return <ProjectEmpty icon={view ? Anchor : CircleHelp} data-points-empty="elsewhere"><FoundElsewhere count={elsewhere} onShow={() => onState('all')} /></ProjectEmpty>
     return (
       <ProjectEmpty icon={view ? Anchor : CircleHelp} data-points-empty={none ? 'none' : proposed > 0 ? 'proposed' : 'filter'}>
         <p className="max-w-xl text-label-sm text-muted-foreground">{proposed > 0 ? t(words.emptyProposed, { count: proposed }) : t(none ? (mayAdd ? words.emptyWriter : words.empty) : words.emptyFilter)}</p>
@@ -310,7 +327,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
             )}
           </div>
         )}
-        <PointFiltersBar at={at} filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
+        <PointFiltersBar at={at} filters={filters} counts={list.status === 'ready' ? list.counts : null} found={filters.q !== '' && list.status === 'ready' && list.asked === filters ? countOf(list.counts, filters.state) : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
         <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void more()} onRetry={() => void read(false)} onState={(state) => setFilters({ ...filters, state })} />
       </section>
       {adding && view === 'oddities' && (

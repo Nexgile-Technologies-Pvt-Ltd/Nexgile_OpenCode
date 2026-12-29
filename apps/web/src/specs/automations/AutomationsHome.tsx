@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot, CalendarClock, FileText, GitBranch, List, MessageSquare, Pause, Plus, Power, Search, SquareCheck, Workflow, Zap, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, type Automation, type AutomationLineId, type AutomationOverview, type AutomationsPause, type AutomationTriggerType, type SpecProjectDetail, type SwitchLineBody } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
+import { holdsWords } from '../../shell/find-words'
 import { toast } from '@/lib/host-toast'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -20,6 +21,7 @@ import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { mayConnect } from '../agent/missing-ai'
 import type { RowAction, RowWords } from '../components/ListRow'
+import { FoundCount, LineSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { PageBar } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -30,6 +32,7 @@ import { allRepositories } from '../every-page'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useOwnRoleChange } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useWordsInAddress } from '../hooks/useInAddress'
 import { automationPath, automationRunsPath, searchPath } from '../paths'
 import { searchShortcutLabel } from '../search/model'
 import { useSearchShortcut } from '../search/search-shortcut'
@@ -163,6 +166,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
     }
   }
 
+  const startsWhen = (a: Automation) => triggersText(triggersOf(a), locale, (key, values) => t(key, values), (id) => repositories.get(id) ?? null)
   const rowOf = (a: Automation, overview: AutomationOverview): RowWords => {
     const facts = overview.facts.find((f) => f.automationId === a.id)
     const Icon = TRIGGER_ICONS[a.trigger.type] ?? Workflow
@@ -203,7 +207,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
       name: a.name,
       href: automationPath(org.slug, project.key, a.id),
       symbol: <Icon aria-hidden="true" className="size-4 text-foreground/70" />,
-      second: triggersText(triggersOf(a), locale, (key, values) => t(key, values), (id) => repositories.get(id) ?? null),
+      second: startsWhen(a),
       chips: automationChips(a, me),
       facts: facts ? [cost ? `${done} · ${cost}` : done, <MiniBars key="bars" days={facts.days} firstDay={overview.firstDay} />] : [],
       actions,
@@ -212,6 +216,10 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
 
   const ready = state.status === 'ready' ? state : null
   const others = ready ? ownAutomations(ready.items, ready.overview.lines) : []
+  const [words, setWords] = useWordsInAddress()
+  const hasSearch = useHasSearch(others.length, words)
+  const isSearching = words.trim() !== ''
+  const found = isSearching ? others.filter((a) => holdsWords(words, a.name, startsWhen(a) ?? '')) : others
   const catalogue = recommended.parts.state
   // HLP-3: the figures of a project without an automation are five zeros
   const isBare = ready !== null && ready.items.length === 0
@@ -301,12 +309,18 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
             </div>
           </div>
           <section aria-labelledby="other-automations-heading" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-5`} data-automation-others="">
-            <h2 id="other-automations-heading" className="text-label-lg font-semibold">{t('specs.automations.home.others')}</h2>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <h2 id="other-automations-heading" className="me-auto text-label-lg font-semibold">{t('specs.automations.home.others')}</h2>
+              <FoundCount found={isSearching ? found.length : null} />
+              {hasSearch && <LineSearch id="other-automations-search" label={t('specs.automations.home.searchOthers')} placeholder={t('specs.automations.home.searchOthers')} value={words} maxLength={SEARCH_CHARS} onChange={(event) => setWords(event.target.value)} data-automation-search="" />}
+            </div>
             <FailingOnes automations={others} facts={ready.overview.facts} orgSlug={org.slug} projectKey={project.key} />
             {others.length === 0 ? (
               <p className="text-label-sm text-foreground/75" data-automations-empty="">{t('specs.automations.home.othersEmpty')}</p>
+            ) : found.length === 0 ? (
+              <p className="text-label-sm text-foreground/75" data-automations-none="">{t('specs.search.inList.none')}</p>
             ) : (
-              <RowList items={others} rowOf={(a) => rowOf(a, ready.overview)} labelledBy="other-automations-heading" problemOf={automationProblem} />
+              <RowList items={found} rowOf={(a) => rowOf(a, ready.overview)} labelledBy="other-automations-heading" problemOf={automationProblem} />
             )}
           </section>
           <RecommendedSection
