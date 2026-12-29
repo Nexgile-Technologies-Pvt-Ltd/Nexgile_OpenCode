@@ -1,0 +1,1201 @@
+# What Box gets and what it answers, played at the made-up copy of Box (infra/dev/fake-apps/box.ts), which follows its documents. People, companies and
+# numbers are made up.
+settings: {enterprise: "4711001"}
+account:
+  request: {method: GET, path: /users/me}
+  answer: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+  name: AutomationUser_2001_aBcDeF@boxdevedition.test
+  id: "273188162"
+actions:
+  find-files:
+    - input: {folder: "827025194"}
+      request:
+        method: GET
+        path: /folders/827025194/items
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by", limit: "1000", usemarker: "true"}
+      answer:
+        entries:
+          - type: file
+            id: "582639874"
+            etag: "0"
+            name: 4711.pdf
+            size: 47
+            sha1: 5dbf1684ec096391f0d026777444853c867c79de
+            parent: {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+            path_collection:
+              total_count: 3
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                - {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+          - type: file
+            id: "607045794"
+            etag: "0"
+            name: 4712.pdf
+            size: 45
+            sha1: 14ba20357c6bd67b785497997877da169a788515
+            parent: {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+            path_collection:
+              total_count: 3
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                - {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "514249691", name: Mia Member, login: member@acme.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "514249691", name: Mia Member, login: member@acme.test}
+        limit: 1000
+        next_marker: null
+      takes: [404]
+      output:
+        - file: "582639874"
+          name: 4711.pdf
+          kind: file
+          size: 47
+          path: Invoices/2026/4711.pdf
+          folder: "827025194"
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: owner@acme.test
+          link: https://app.box.com/file/582639874
+        - file: "607045794"
+          name: 4712.pdf
+          kind: file
+          size: 45
+          path: Invoices/2026/4712.pdf
+          folder: "827025194"
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: member@acme.test
+          link: https://app.box.com/file/607045794
+    - title: By words in it, below a folder
+      input: {words: Kunde, folder: https://app.box.com/folder/316395344, kind: file, since: 2027-03-01T00:00:00Z}
+      request:
+        method: GET
+        path: /search
+        query:
+          query: kunde
+          ancestor_folder_ids: "316395344"
+          type: file
+          updated_at_range: 2027-03-01T00:00:00Z,
+          fields: name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by
+          limit: "200"
+          offset: "0"
+      answer:
+        type: search_results_items
+        total_count: 1
+        limit: 200
+        offset: 0
+        entries:
+          - type: file
+            id: "582639874"
+            etag: "0"
+            name: 4711.pdf
+            size: 47
+            sha1: 5dbf1684ec096391f0d026777444853c867c79de
+            parent: {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+            path_collection:
+              total_count: 3
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                - {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+      output:
+        - file: "582639874"
+          name: 4711.pdf
+          kind: file
+          size: 47
+          path: Invoices/2026/4711.pdf
+          folder: "827025194"
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: owner@acme.test
+          link: https://app.box.com/file/582639874
+    - title: Nothing found
+      input: {words: nothing}
+      request:
+        method: GET
+        path: /search
+        query: {query: nothing, fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by", limit: "200", offset: "0"}
+      answer: {type: search_results_items, total_count: 0, limit: 200, offset: 0, entries: []}
+      output: []
+  read-file-facts:
+    - input: {file: "582639874"}
+      request:
+        method: GET
+        path: /files/582639874
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by,owned_by,shared_link"}
+      answer:
+        type: file
+        id: "582639874"
+        etag: "0"
+        name: 4711.pdf
+        size: 47
+        sha1: 5dbf1684ec096391f0d026777444853c867c79de
+        parent: {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+        path_collection:
+          total_count: 3
+          entries:
+            - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+            - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            - {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+        created_at: 2027-03-22T01:00:00-08:00
+        created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        modified_at: 2027-03-22T01:00:00-08:00
+        modified_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        owned_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        shared_link: null
+      takes: [404]
+      then:
+        - request: {method: GET, path: /files/582639874/collaborations, query: {fields: "role,status,accessible_by,invite_email,item", limit: "1000"}}
+          answer: {entries: [], limit: 1000, next_marker: null}
+          takes: [403, 404]
+        - request: {method: GET, path: /folders/827025194/collaborations, query: {fields: "role,status,accessible_by,invite_email,item", limit: "1000"}}
+          answer:
+            entries:
+              - type: collaboration
+                id: "697362767"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "514249691", name: Mia Member, login: member@acme.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "151155970"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "327510608", name: Eddie Editor, login: editor@acme.test}
+                invite_email: null
+                role: viewer
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "578160030"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+            limit: 1000
+            next_marker: null
+          takes: [403, 404]
+      output:
+        file: "582639874"
+        name: 4711.pdf
+        kind: file
+        size: 47
+        path: Invoices/2026/4711.pdf
+        folder: "827025194"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: owner@acme.test
+        link: https://app.box.com/file/582639874
+        reach: people
+        people:
+          - {permission: owner, who: owner@acme.test, may: own, isFromAbove: false}
+          - {permission: "697362767", who: member@acme.test, may: change, isFromAbove: true}
+          - {permission: "151155970", who: editor@acme.test, may: read, isFromAbove: true}
+          - {permission: "578160030", who: AutomationUser_2001_aBcDeF@boxdevedition.test, may: change, isFromAbove: true}
+    - title: A folder with a link for the company
+      input: {file: "827025194", kind: folder}
+      request:
+        method: GET
+        path: /folders/827025194
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by,owned_by,shared_link"}
+      answer:
+        type: folder
+        id: "827025194"
+        etag: "0"
+        name: "2026"
+        size: 92
+        parent: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+        path_collection:
+          total_count: 2
+          entries:
+            - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+            - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+        created_at: 2027-03-22T01:00:00-08:00
+        created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        modified_at: 2027-03-22T01:00:00-08:00
+        modified_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        owned_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        shared_link:
+          url: https://app.box.com/s/4d6d1c611c4c906b687c3fdae061c9be
+          download_url: null
+          vanity_url: null
+          vanity_name: null
+          effective_access: company
+          effective_permission: can_download
+          is_password_enabled: false
+          unshared_at: null
+          download_count: 0
+          preview_count: 0
+          access: company
+          permissions: {can_preview: true, can_download: true, can_edit: false}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /folders/827025194/collaborations, query: {fields: "role,status,accessible_by,invite_email,item", limit: "1000"}}
+          answer:
+            entries:
+              - type: collaboration
+                id: "697362767"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "514249691", name: Mia Member, login: member@acme.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "151155970"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "327510608", name: Eddie Editor, login: editor@acme.test}
+                invite_email: null
+                role: viewer
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "578160030"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+            limit: 1000
+            next_marker: null
+          takes: [403, 404]
+      output:
+        file: "827025194"
+        name: "2026"
+        kind: folder
+        size: null
+        path: Invoices/2026
+        folder: "316395344"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: owner@acme.test
+        link: https://app.box.com/folder/827025194
+        reach: a_company
+        people:
+          - {permission: owner, who: owner@acme.test, may: own, isFromAbove: false}
+          - {permission: link, who: everybody in the company with the link, may: read, isFromAbove: false}
+          - {permission: "697362767", who: member@acme.test, may: change, isFromAbove: true}
+          - {permission: "151155970", who: editor@acme.test, may: read, isFromAbove: true}
+          - {permission: "578160030", who: AutomationUser_2001_aBcDeF@boxdevedition.test, may: change, isFromAbove: true}
+  read-file:
+    - input: {file: "582639874"}
+      request:
+        method: GET
+        path: /files/582639874
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+      answer:
+        type: file
+        id: "582639874"
+        etag: "0"
+        name: 4711.pdf
+        size: 47
+        sha1: 5dbf1684ec096391f0d026777444853c867c79de
+        parent: {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+        path_collection:
+          total_count: 3
+          entries:
+            - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+            - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            - {type: folder, id: "827025194", sequence_id: "0", etag: "0", name: "2026"}
+        created_at: 2027-03-22T01:00:00-08:00
+        created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        modified_at: 2027-03-22T01:00:00-08:00
+        modified_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /files/582639874/content}
+          status: 302
+          headers: {location: https://dl.boxcloud.com/d/1/wVvnmkHGxKflxYuxi6cZLONS/download}
+          takes: [302]
+        - {request: {method: GET, path: /d/1/wVvnmkHGxKflxYuxi6cZLONS/download}, answer: "%PDF-1.7 Invoice 4711 of Kunde GmbH, 240.00 EUR"}
+      output:
+        file: "582639874"
+        name: 4711.pdf
+        kind: file
+        size: 47
+        path: Invoices/2026/4711.pdf
+        folder: "827025194"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: owner@acme.test
+        link: https://app.box.com/file/582639874
+        content: 4711.pdf
+      kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.7 Invoice 4711 of Kunde GmbH, 240.00 EUR"}}
+  make-folder:
+    - input: {name: "2027", folder: "316395344"}
+      request: {method: GET, path: /folders/316395344, query: {fields: name}}
+      headers: {date: "Mon, 22 Mar 2027 09:00:00 GMT"}
+      answer: {type: folder, id: "316395344", etag: "0", name: Invoices}
+      takes: [404]
+      then:
+        - request:
+            method: POST
+            path: /folders
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+            body: {name: "2027", parent: {id: "316395344"}}
+          status: 201
+          answer:
+            type: folder
+            id: "327295853"
+            etag: "0"
+            name: "2027"
+            size: 0
+            parent: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            path_collection:
+              total_count: 2
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+          takes: [409]
+      written: {folder: "316395344", since: 2027-03-22T09:00:00.000Z, name: "2027", count: 0}
+      output:
+        file: "327295853"
+        name: "2027"
+        kind: folder
+        size: null
+        path: Invoices/2027
+        folder: "316395344"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/folder/327295853
+    - title: "Asked once more after the answer was lost: it is there"
+      input: {name: Paid, folder: "316395344"}
+      known: {folder: "316395344", since: 2027-03-22T09:00:00.000Z, name: Paid, count: 0}
+      request:
+        method: POST
+        path: /folders
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+        body: {name: Paid, parent: {id: "316395344"}}
+      status: 409
+      answer:
+        type: error
+        status: 409
+        code: item_name_in_use
+        help_url: https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors/
+        message: Item with the same name already exists
+        request_id: 9be8c7dd80bb06ff
+        context_info: {conflicts: [{type: folder, id: "105908418", sequence_id: "0", etag: "0", name: Paid}]}
+      takes: [409]
+      then:
+        - request:
+            method: GET
+            path: /folders/105908418
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+          answer:
+            type: folder
+            id: "105908418"
+            etag: "0"
+            name: Paid
+            size: 0
+            parent: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            path_collection:
+              total_count: 2
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+          takes: [404]
+      output:
+        file: "105908418"
+        name: Paid
+        kind: folder
+        size: null
+        path: Invoices/Paid
+        folder: "316395344"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/folder/105908418
+    - title: The name is there already, and both can be
+      input: {name: Paid, folder: "316395344", sameName: keep_both}
+      request: {method: GET, path: /folders/316395344, query: {fields: name}}
+      headers: {date: "Mon, 22 Mar 2027 09:00:00 GMT"}
+      answer: {type: folder, id: "316395344", etag: "0", name: Invoices}
+      takes: [404]
+      then:
+        - request:
+            method: POST
+            path: /folders
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+            body: {name: Paid, parent: {id: "316395344"}}
+          status: 409
+          answer:
+            type: error
+            status: 409
+            code: item_name_in_use
+            help_url: https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors/
+            message: Item with the same name already exists
+            request_id: d9e3f9b68012c9b1
+            context_info: {conflicts: [{type: folder, id: "105908418", sequence_id: "0", etag: "0", name: Paid}]}
+          takes: [409]
+        - request:
+            method: GET
+            path: /folders/105908418
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+          answer:
+            type: folder
+            id: "105908418"
+            etag: "0"
+            name: Paid
+            size: 0
+            parent: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            path_collection:
+              total_count: 2
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+          takes: [404]
+        - request:
+            method: POST
+            path: /folders
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+            body: {name: Paid 1, parent: {id: "316395344"}}
+          status: 201
+          answer:
+            type: folder
+            id: "662428260"
+            etag: "0"
+            name: Paid 1
+            size: 0
+            parent: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            path_collection:
+              total_count: 2
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+          takes: [409]
+      written: {folder: "316395344", since: 2027-03-22T09:00:00.000Z, name: Paid 1, count: 1}
+      output:
+        file: "662428260"
+        name: Paid 1
+        kind: folder
+        size: null
+        path: Invoices/Paid 1
+        folder: "316395344"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/folder/662428260
+  put-file:
+    - input: {content: 4713.pdf, folder: "327295853"}
+      files: {4713.pdf: {type: application/pdf, text: "%PDF-1.7 paid"}}
+      request: {method: GET, path: /folders/327295853, query: {fields: name}}
+      headers: {date: "Mon, 22 Mar 2027 09:00:00 GMT"}
+      answer: {type: folder, id: "327295853", etag: "0", name: "2027"}
+      takes: [404]
+      then:
+        - request:
+            method: POST
+            path: /files/content
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+            headers: {content-md5: e16dd1c0b3ff4b036e85474b68d3b5e2763e4fb8}
+            body: {attributes: '{"name":"4713.pdf","parent":{"id":"327295853"}}', file: {name: file, type: application/pdf, text: "%PDF-1.7 paid"}}
+          status: 201
+          answer:
+            total_count: 1
+            entries:
+              - type: file
+                id: "317656605"
+                etag: "0"
+                name: 4713.pdf
+                size: 13
+                sha1: e16dd1c0b3ff4b036e85474b68d3b5e2763e4fb8
+                parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+                path_collection:
+                  total_count: 3
+                  entries:
+                    - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                    - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                    - {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+                created_at: 2027-03-22T01:00:00-08:00
+                created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+                modified_at: 2027-03-22T01:00:00-08:00
+                modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+          takes: [409]
+      written: {folder: "327295853", since: 2027-03-22T09:00:00.000Z, name: 4713.pdf, count: 0}
+      output:
+        file: "317656605"
+        name: 4713.pdf
+        kind: file
+        size: 13
+        path: Invoices/2027/4713.pdf
+        folder: "327295853"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/file/317656605
+    - title: "Asked once more after the answer was lost: it is there"
+      input: {content: 4713.pdf, folder: "327295853", name: Copy.pdf}
+      files: {4713.pdf: {type: application/pdf, text: "%PDF-1.7 paid"}}
+      known: {folder: "327295853", since: 2027-03-22T09:00:00.000Z, name: Copy.pdf, count: 0}
+      request:
+        method: POST
+        path: /files/content
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+        headers: {content-md5: e16dd1c0b3ff4b036e85474b68d3b5e2763e4fb8}
+        body: {attributes: '{"name":"Copy.pdf","parent":{"id":"327295853"}}', file: {name: file, type: application/pdf, text: "%PDF-1.7 paid"}}
+      status: 409
+      answer:
+        type: error
+        status: 409
+        code: item_name_in_use
+        help_url: https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors/
+        message: Item with the same name already exists
+        request_id: 07bc6ffed22d1090
+        context_info:
+          conflicts:
+            type: file
+            id: "528545547"
+            file_version: {type: file_version, id: "461841468", sha1: e16dd1c0b3ff4b036e85474b68d3b5e2763e4fb8}
+            sequence_id: "0"
+            etag: "0"
+            sha1: e16dd1c0b3ff4b036e85474b68d3b5e2763e4fb8
+            name: Copy.pdf
+      takes: [409]
+      then:
+        - request:
+            method: GET
+            path: /files/528545547
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+          answer:
+            type: file
+            id: "528545547"
+            etag: "0"
+            name: Copy.pdf
+            size: 13
+            sha1: e16dd1c0b3ff4b036e85474b68d3b5e2763e4fb8
+            parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+            path_collection:
+              total_count: 3
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                - {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+          takes: [404]
+      output:
+        file: "528545547"
+        name: Copy.pdf
+        kind: file
+        size: 13
+        path: Invoices/2027/Copy.pdf
+        folder: "327295853"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/file/528545547
+  replace-file:
+    - version: "0"
+      input: {file: "317656605", content: new.pdf}
+      files: {new.pdf: {type: application/pdf, text: "%PDF-1.7 paid twice"}}
+      request:
+        method: GET
+        path: /files/317656605
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+      answer:
+        type: file
+        id: "317656605"
+        etag: "0"
+        name: 4713.pdf
+        size: 13
+        sha1: e16dd1c0b3ff4b036e85474b68d3b5e2763e4fb8
+        parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+        path_collection:
+          total_count: 3
+          entries:
+            - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+            - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            - {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+        created_at: 2027-03-22T01:00:00-08:00
+        created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+        modified_at: 2027-03-22T01:00:00-08:00
+        modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+      takes: [404]
+      then:
+        - request:
+            method: POST
+            path: /files/317656605/content
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+            headers: {content-md5: 88339e2acd289ad8466942fc15433c13e42a6ed8}
+            body: {attributes: '{"name":"4713.pdf"}', file: {name: file, type: application/pdf, text: "%PDF-1.7 paid twice"}}
+          answer:
+            total_count: 1
+            entries:
+              - type: file
+                id: "317656605"
+                etag: "1"
+                name: 4713.pdf
+                size: 19
+                sha1: 88339e2acd289ad8466942fc15433c13e42a6ed8
+                parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+                path_collection:
+                  total_count: 3
+                  entries:
+                    - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                    - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                    - {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+                created_at: 2027-03-22T01:00:00-08:00
+                created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+                modified_at: 2027-03-22T01:00:00-08:00
+                modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+          takes: [412]
+      written: {version: "0"}
+      output:
+        file: "317656605"
+        name: 4713.pdf
+        kind: file
+        size: 19
+        path: Invoices/2027/4713.pdf
+        folder: "327295853"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/file/317656605
+    - title: "Asked once more after the answer was lost: it is there"
+      version: "0"
+      input: {file: "528545547", content: new.pdf}
+      files: {new.pdf: {type: application/pdf, text: "%PDF-1.7 paid twice"}}
+      known: {version: "0"}
+      request:
+        method: GET
+        path: /files/528545547
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+      answer:
+        type: file
+        id: "528545547"
+        etag: "1"
+        name: Copy.pdf
+        size: 19
+        sha1: 88339e2acd289ad8466942fc15433c13e42a6ed8
+        parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+        path_collection:
+          total_count: 3
+          entries:
+            - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+            - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            - {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+        created_at: 2027-03-22T01:00:00-08:00
+        created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+        modified_at: 2027-03-22T01:00:00-08:00
+        modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+      takes: [404]
+      output:
+        file: "528545547"
+        name: Copy.pdf
+        kind: file
+        size: 19
+        path: Invoices/2027/Copy.pdf
+        folder: "327295853"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/file/528545547
+  share-file:
+    - input: {file: "317656605", mail: editor@acme.test, may: change}
+      request: {method: GET, path: /files/317656605, query: {fields: "name,owned_by,parent"}}
+      answer:
+        type: file
+        id: "317656605"
+        etag: "1"
+        name: 4713.pdf
+        owned_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /files/317656605/collaborations, query: {fields: "role,status,accessible_by,invite_email,item", limit: "1000"}}
+          answer: {entries: [], limit: 1000, next_marker: null}
+          takes: [403, 404]
+        - request: {method: GET, path: /folders/327295853/collaborations, query: {fields: "role,status,accessible_by,invite_email,item", limit: "1000"}}
+          answer:
+            entries:
+              - type: collaboration
+                id: "697362767"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "514249691", name: Mia Member, login: member@acme.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "151155970"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "327510608", name: Eddie Editor, login: editor@acme.test}
+                invite_email: null
+                role: viewer
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "578160030"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+            limit: 1000
+            next_marker: null
+          takes: [403, 404]
+        - request:
+            method: POST
+            path: /collaborations
+            query: {notify: "true", fields: status}
+            body: {item: {type: file, id: "317656605"}, accessible_by: {type: user, login: editor@acme.test}, role: editor}
+          status: 201
+          answer:
+            type: collaboration
+            id: "621905064"
+            created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+            created_at: 2027-03-22T01:00:00-08:00
+            modified_at: 2027-03-22T01:00:00-08:00
+            expires_at: null
+            status: accepted
+            accessible_by: {type: user, id: "327510608", name: Eddie Editor, login: editor@acme.test}
+            invite_email: null
+            role: editor
+            acknowledged_at: 2027-03-22T01:00:00-08:00
+            item:
+              type: file
+              id: "317656605"
+              file_version: {type: file_version, id: "821551141", sha1: 88339e2acd289ad8466942fc15433c13e42a6ed8}
+              sequence_id: "1"
+              etag: "1"
+              sha1: 88339e2acd289ad8466942fc15433c13e42a6ed8
+              name: 4713.pdf
+            is_access_only: false
+      written: {begun: true}
+      output: {file: "317656605", kind: file, permission: "621905064"}
+    - title: "Asked once more after the answer was lost: they have the right"
+      input: {file: "327295853", kind: folder, mail: viewer@acme.test, may: read}
+      known: {begun: true}
+      request: {method: GET, path: /folders/327295853, query: {fields: "name,owned_by,parent"}}
+      answer:
+        type: folder
+        id: "327295853"
+        etag: "0"
+        name: "2027"
+        owned_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+        parent: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /folders/327295853/collaborations, query: {fields: "role,status,accessible_by,invite_email,item", limit: "1000"}}
+          answer:
+            entries:
+              - type: collaboration
+                id: "697362767"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "514249691", name: Mia Member, login: member@acme.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "151155970"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "327510608", name: Eddie Editor, login: editor@acme.test}
+                invite_email: null
+                role: viewer
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "578160030"
+                created_by: {type: user, id: "220952925", name: Olivia Owner, login: owner@acme.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+                is_access_only: false
+              - type: collaboration
+                id: "357252318"
+                created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "217202654", name: Victor Viewer, login: viewer@acme.test}
+                invite_email: null
+                role: viewer
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+                is_access_only: false
+            limit: 1000
+            next_marker: null
+          takes: [403, 404]
+      output: {file: "327295853", kind: folder, permission: "357252318"}
+  share-file-with-company:
+    - input: {file: "317656605"}
+      request: {method: GET, path: /files/317656605, query: {fields: "name,shared_link"}}
+      answer: {type: file, id: "317656605", etag: "1", name: 4713.pdf, shared_link: null}
+      takes: [404]
+      then:
+        - request:
+            method: PUT
+            path: /files/317656605
+            query: {fields: shared_link}
+            body: {shared_link: {access: company, permissions: {can_download: true}}}
+          answer:
+            type: file
+            id: "317656605"
+            etag: "2"
+            shared_link:
+              url: https://app.box.com/s/0be97790d9583db692dffe3aefbb0855
+              download_url: null
+              vanity_url: null
+              vanity_name: null
+              effective_access: company
+              effective_permission: can_download
+              is_password_enabled: false
+              unshared_at: null
+              download_count: 0
+              preview_count: 0
+              access: company
+              permissions: {can_preview: true, can_download: true, can_edit: false}
+          repeats: true
+      written: {permission: link}
+      output: {file: "317656605", kind: file, link: https://app.box.com/s/0be97790d9583db692dffe3aefbb0855, permission: link}
+    - title: "Asked once more after the answer was lost: the same link"
+      input: {file: "528545547"}
+      known: {permission: link}
+      request: {method: GET, path: /files/528545547, query: {fields: "name,shared_link"}}
+      answer:
+        type: file
+        id: "528545547"
+        etag: "2"
+        name: Copy.pdf
+        shared_link:
+          url: https://app.box.com/s/3dd86c6bad1d4762f67555f31f5f9c97
+          download_url: null
+          vanity_url: null
+          vanity_name: null
+          effective_access: company
+          effective_permission: can_download
+          is_password_enabled: false
+          unshared_at: null
+          download_count: 0
+          preview_count: 0
+          access: company
+          permissions: {can_preview: true, can_download: true, can_edit: false}
+      takes: [404]
+      then:
+        - request:
+            method: PUT
+            path: /files/528545547
+            query: {fields: shared_link}
+            body: {shared_link: {access: company, permissions: {can_download: true}}}
+          answer:
+            type: file
+            id: "528545547"
+            etag: "3"
+            shared_link:
+              url: https://app.box.com/s/3dd86c6bad1d4762f67555f31f5f9c97
+              download_url: null
+              vanity_url: null
+              vanity_name: null
+              effective_access: company
+              effective_permission: can_download
+              is_password_enabled: false
+              unshared_at: null
+              download_count: 0
+              preview_count: 0
+              access: company
+              permissions: {can_preview: true, can_download: true, can_edit: false}
+          repeats: true
+      output: {file: "528545547", kind: file, link: https://app.box.com/s/3dd86c6bad1d4762f67555f31f5f9c97, permission: link}
+  unshare-file:
+    - input: {file: "317656605", mail: editor@acme.test}
+      request: {method: GET, path: /files/317656605, query: {fields: "name,parent"}}
+      answer: {type: file, id: "317656605", etag: "2", name: 4713.pdf, parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /files/317656605/collaborations, query: {fields: "role,status,accessible_by,invite_email,item", limit: "1000"}}
+          answer:
+            entries:
+              - type: collaboration
+                id: "621905064"
+                created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+                created_at: 2027-03-22T01:00:00-08:00
+                modified_at: 2027-03-22T01:00:00-08:00
+                expires_at: null
+                status: accepted
+                accessible_by: {type: user, id: "327510608", name: Eddie Editor, login: editor@acme.test}
+                invite_email: null
+                role: editor
+                acknowledged_at: 2027-03-22T01:00:00-08:00
+                item:
+                  type: file
+                  id: "317656605"
+                  file_version: {type: file_version, id: "821551141", sha1: 88339e2acd289ad8466942fc15433c13e42a6ed8}
+                  sequence_id: "2"
+                  etag: "2"
+                  sha1: 88339e2acd289ad8466942fc15433c13e42a6ed8
+                  name: 4713.pdf
+                is_access_only: false
+            limit: 1000
+            next_marker: null
+          takes: [403, 404]
+        - {request: {method: DELETE, path: /collaborations/621905064}, status: 204, repeats: true, takes: [404]}
+      written: {permission: "621905064"}
+      output: {file: "317656605", kind: file}
+    - title: The link for the company
+      input: {file: "317656605", permission: link}
+      request: {method: GET, path: /files/317656605, query: {fields: name}}
+      answer: {type: file, id: "317656605", etag: "2", name: 4713.pdf}
+      takes: [404]
+      then:
+        - request: {method: PUT, path: /files/317656605, query: {fields: shared_link}, body: {shared_link: null}}
+          answer: {type: file, id: "317656605", etag: "3", shared_link: null}
+          repeats: true
+      output: {file: "317656605", kind: file}
+    - title: "Asked once more after the answer was lost: the right is gone"
+      input: {file: "327295853", kind: folder, permission: "357252318"}
+      known: {permission: "357252318"}
+      request: {method: DELETE, path: /collaborations/357252318}
+      status: 404
+      answer:
+        type: error
+        status: 404
+        code: not_found
+        help_url: https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors/
+        message: Not Found
+        request_id: 97d811e8f960c163
+      repeats: true
+      takes: [404]
+      output: {file: "327295853", kind: folder}
+  trash-file:
+    - version: "3"
+      input: {file: "317656605"}
+      request:
+        method: GET
+        path: /files/317656605
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+      answer:
+        type: file
+        id: "317656605"
+        etag: "3"
+        name: 4713.pdf
+        size: 19
+        sha1: 88339e2acd289ad8466942fc15433c13e42a6ed8
+        parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+        path_collection:
+          total_count: 3
+          entries:
+            - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+            - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            - {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+        created_at: 2027-03-22T01:00:00-08:00
+        created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+        modified_at: 2027-03-22T01:00:00-08:00
+        modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+      takes: [404]
+      then: [{request: {method: DELETE, path: /files/317656605}, status: 204, repeats: true, takes: [404]}]
+      written: {name: 4713.pdf}
+      output: {file: "317656605", kind: file, name: 4713.pdf}
+    - title: "Asked once more after the answer was lost: it is in the bin"
+      input: {file: "105908418", kind: folder}
+      known: {name: Paid}
+      request:
+        method: GET
+        path: /folders/105908418
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+      status: 404
+      answer:
+        type: error
+        status: 404
+        code: trashed
+        help_url: https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors/
+        message: Item is trashed
+        request_id: 3d323db8938dd923
+      takes: [404]
+      output: {file: "105908418", kind: folder, name: Paid}
+  restore-file:
+    - input: {file: "317656605"}
+      request:
+        method: POST
+        path: /files/317656605
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+        body: {}
+      status: 201
+      answer:
+        type: file
+        id: "317656605"
+        etag: "4"
+        name: 4713.pdf
+        size: 19
+        sha1: 88339e2acd289ad8466942fc15433c13e42a6ed8
+        parent: {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+        path_collection:
+          total_count: 3
+          entries:
+            - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+            - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            - {type: folder, id: "327295853", sequence_id: "0", etag: "0", name: "2027"}
+        created_at: 2027-03-22T01:00:00-08:00
+        created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+        modified_at: 2027-03-22T01:00:00-08:00
+        modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+      repeats: true
+      takes: [404, 409]
+      written: {begun: true}
+      output:
+        file: "317656605"
+        name: 4713.pdf
+        kind: file
+        size: 19
+        path: Invoices/2027/4713.pdf
+        folder: "327295853"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/file/317656605
+    - title: "Asked once more after the answer was lost: it is there again"
+      input: {file: "105908418", kind: folder}
+      known: {begun: true}
+      request:
+        method: POST
+        path: /folders/105908418
+        query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+        body: {}
+      status: 404
+      answer:
+        type: error
+        status: 404
+        code: not_trashed
+        help_url: https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors/
+        message: Item is not trashed
+        request_id: 7b9d135188dce309
+      repeats: true
+      takes: [404, 409]
+      then:
+        - request:
+            method: GET
+            path: /folders/105908418
+            query: {fields: "name,etag,size,sha1,parent,path_collection,created_at,created_by,modified_at,modified_by"}
+          answer:
+            type: folder
+            id: "105908418"
+            etag: "1"
+            name: Paid
+            size: 0
+            parent: {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            path_collection:
+              total_count: 2
+              entries:
+                - {type: folder, id: "0", sequence_id: null, etag: null, name: All Files}
+                - {type: folder, id: "316395344", sequence_id: "0", etag: "0", name: Invoices}
+            created_at: 2027-03-22T01:00:00-08:00
+            created_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+            modified_at: 2027-03-22T01:00:00-08:00
+            modified_by: {type: user, id: "273188162", name: Nexgile Agents, login: AutomationUser_2001_aBcDeF@boxdevedition.test}
+          takes: [404]
+      output:
+        file: "105908418"
+        name: Paid
+        kind: folder
+        size: null
+        path: Invoices/Paid
+        folder: "316395344"
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: AutomationUser_2001_aBcDeF@boxdevedition.test
+        link: https://app.box.com/folder/105908418
+tasks:
+  - {language: en, text: Which invoices are in our Box?, finds: find-files}
+  - {language: en, text: Who can open this file on Box?, finds: read-file-facts}
+  - {language: en, text: Read the contract that lies on Box, finds: read-file}
+  - {language: en, text: Make a new folder on Box for this customer, finds: make-folder}
+  - {language: en, text: Upload the signed contract to Box, finds: put-file}
+  - {language: en, text: Put a new version of the price list on Box, finds: replace-file}
+  - {language: en, text: Delete the old draft on Box, finds: trash-file}
+  - {language: en, text: Get the file back out of the bin, finds: restore-file}
+  - {language: en, text: Give Eddie access to the folder, finds: share-file}
+  - {language: en, text: Make a link to the file that the whole company can open, finds: share-file-with-company}
+  - {language: en, text: Take away the access to the file, finds: unshare-file}
+  - {language: de, text: Welche Rechnungen liegen in unserer Box?, finds: find-files}
+  - {language: de, text: Wer kann diese Datei öffnen?, finds: read-file-facts}
+  - {language: de, text: Lies den Vertrag bei Box, finds: read-file}
+  - {language: de, text: Leg für diesen Kunden einen neuen Ordner an, finds: make-folder}
+  - {language: de, text: Lade den unterschriebenen Vertrag hoch, finds: put-file}
+  - {language: de, text: Ersetze die Preisliste durch die neue Datei, finds: replace-file}
+  - {language: de, text: Wirf den alten Entwurf in den Papierkorb, finds: trash-file}
+  - {language: de, text: Hol die Datei aus dem Papierkorb zurück, finds: restore-file}
+  - {language: de, text: Gib Eddie Zugriff auf den Ordner, finds: share-file}
+  - {language: de, text: "Mach einen Link, den die ganze Firma öffnen kann", finds: share-file-with-company}
+  - {language: de, text: Nimm den Zugriff auf die Datei wieder weg, finds: unshare-file}

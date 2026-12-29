@@ -1285,6 +1285,51 @@ It follows these documents, read on 2026-12-29: [developer.calendly.com/openapi/
 | `POST /_dev/calendly/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/calendly/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Box: folders, files, the bin and who may open what
+
+`box`, at `/api.box.com`, `/upload.box.com`, `/account.box.com`, `/dl.boxcloud.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token for the program without the number of the company, or with another one | 400 "invalid_grant", "Grant credentials are invalid" | [developer.box.com](https://developer.box.com/guides/authentication/client-credentials) |
+| A program that no administrator of the company has allowed | 400 "unauthorized_client" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A download or a change without the right to write | 403 "insufficient_scope" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/scopes) |
+| A change by somebody who may only look at it | 403 "access_denied_insufficient_permissions" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| Something that the account does not see | 404 "not_found", as if it were not there | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| Something in the bin | 404 "trashed" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A second file or folder with the same name in one folder | 409 "item_name_in_use" with the one that is there | [developer.box.com](https://developer.box.com/reference/post-files-content) |
+| A name that another request is just taking | 409 "name_temporarily_reserved" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A folder that is just being moved | 409 "operation_blocked_temporary" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A name with a slash or a space at its end, and one of more than 255 signs | 400 "item_name_invalid", "item_name_too_long" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| An upload whose bytes stand in front of its name | 400 "metadata_after_file_contents" | [developer.box.com](https://developer.box.com/reference/post-files-content) |
+| An upload whose sum is another one | 400 "bad_digest" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| An upload when no room is left | 403 "storage_limit_exceeded" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A change of a file that has another version by now | 412 "precondition_failed" | [developer.box.com](https://developer.box.com/reference/post-files-id-content) |
+| A change of a file that somebody has locked | 403 "access_denied_item_locked" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| The deletion of a folder with something in it | 400 "folder_not_empty" | [developer.box.com](https://developer.box.com/reference/delete-folders-id) |
+| A right for somebody who has one | 400 "user_already_collaborator" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A right for somebody outside when the company does not allow it | 403 "forbidden_by_policy" | [developer.box.com](https://developer.box.com/reference/post-collaborations) |
+| More than 1,000 requests, 240 uploads or 60 searches a minute | 429 "rate_limit_exceeded" with Retry-After | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/rate-limits) |
+
+It does not play: files of more than 50 MB, which go in parts; events that Box sends (webhooks); groups, tasks, comments, metadata, signatures and Box AI; the minutes until the search knows a new file: here it knows it at once.
+
+It follows these documents, read on 2026-12-29: [developer.box.com/reference](https://developer.box.com/reference), [developer.box.com/guides/api-calls/permissions-and-errors/common-errors](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors), [developer.box.com/guides/authentication/client-credentials](https://developer.box.com/guides/authentication/client-credentials), [developer.box.com/guides/api-calls/permissions-and-errors/scopes](https://developer.box.com/guides/api-calls/permissions-and-errors/scopes), [developer.box.com/guides/uploads/direct/file](https://developer.box.com/guides/uploads/direct/file), [developer.box.com/guides/downloads/file](https://developer.box.com/guides/downloads/file), [developer.box.com/guides/api-calls/permissions-and-errors/rate-limits](https://developer.box.com/guides/api-calls/permissions-and-errors/rate-limits).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/box/put` | `{ person, name, text, folder? }` a person puts a file there, or a new version of the one that is there: { "person": "olivia", "folder": "Invoices", "name": "4713.pdf", "text": "Invoice" } |
+| `POST /_dev/box/folder` | `{ person, name, folder? }` a person makes a folder |
+| `POST /_dev/box/share` | `{ item, person, role }` the owner gives somebody a right: { "item": "Contracts", "person": "eddie", "role": "viewer" }. "program" is the app in its own name |
+| `POST /_dev/box/link` | `{ item, access }` a person makes a link: "open", "company" or "collaborators" |
+| `POST /_dev/box/lock` | `{ item, person? }` a person locks a file. Without a person, nobody has it locked any more |
+| `POST /_dev/box/bin` | `{ item }` a person puts something into the bin. { "keeps": false } makes it one that keeps nothing: what is deleted is gone at once |
+| `POST /_dev/box/not_ready` | `{ item, times }` so many questions for the bytes of a file come too early (202) |
+| `POST /_dev/box/busy` | `{ name? , folder? }` another request is just taking this name, or moving this folder. Without either, nothing is busy |
+| `POST /_dev/box/company` | `{ full?, app?, outside?, company_links? }` what the administrators have set: no room left, whether the app is allowed, whether somebody outside gets a right, and whether a link can be for the whole company |
+| `POST /_dev/box/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/box/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/box/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

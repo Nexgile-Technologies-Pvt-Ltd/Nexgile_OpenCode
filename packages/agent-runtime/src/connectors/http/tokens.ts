@@ -58,7 +58,7 @@ export class Tokens {
   }
 
   private ask(client: Client, fetch: Fetch): Promise<GivenTokens> {
-    const { scope, audience } = client.settings
-    return askForTokens(client, { grant_type: 'client_credentials', ...(scope === undefined ? {} : { scope }), ...(audience === undefined ? {} : { audience }) }, { fetch, now: this.now, sign: this.sign })
+    const { scope, audience, asksBeside } = client.settings
+    return askForTokens(client, { ...asksBeside, grant_type: 'client_credentials', ...(scope === undefined ? {} : { scope }), ...(audience === undefined ? {} : { audience }) }, { fetch, now: this.now, sign: this.sign })
   }
 }

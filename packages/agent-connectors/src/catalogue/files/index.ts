@@ -4,6 +4,7 @@ import type { ShownExamples } from '../example.ts'
 
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
   "asana": () => import('./asana.ts'),
+  "box": () => import('./box.ts'),
   "calendly": () => import('./calendly.ts'),
   "clickup": () => import('./clickup.ts'),
   "confluence": () => import('./confluence.ts'),
@@ -33,6 +34,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
 
 export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
   "asana": () => import('./asana.examples.ts'),
+  "box": () => import('./box.examples.ts'),
   "calendly": () => import('./calendly.examples.ts'),
   "clickup": () => import('./clickup.examples.ts'),
   "confluence": () => import('./confluence.examples.ts'),

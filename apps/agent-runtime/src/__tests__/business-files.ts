@@ -1,7 +1,7 @@
 /** A package that makes one thing in each of the systems of CNX-9 (#2017): an invoice, a refund, an absence, a file, an envelope. No model does anything in it. */
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { entryFromApp } from '@nexgile/agent-spec/apps'
-import { DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, stripeKey } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_BOX, DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, stripeKey } from '../../../../infra/dev/fake-apps.ts'
 import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_SAP } from '../../../../infra/dev/fake-apps/sap.ts'
 import { APPROVED, CHECKED, file, FINAL, FREE, TEXT } from './customer-files.ts'
@@ -21,6 +21,8 @@ interface BusinessSystem {
 const PAYMENT = 'ch_K69HR7KD5RH2QKVLKSNHSFWY'
 /** And the first order of the made-up Shopify, of 214.80 euros. */
 const ORDER = '5400000000001'
+/** And the folder of the made-up Box that is shared with the program. */
+const INVOICES = '316395344'
 export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
   sap: {
     app: 'sap-s4hana', settings: { sign_in: 'key', fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user } }, key: deskToken('sap', 'adam'),
@@ -40,6 +42,13 @@ export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
     makes: ['make-refund', { order: ORDER, amount: '1.00', currency: 'EUR', note: '${input.title}' }],
     seen: ['find-refunds', { order: ORDER }, 'len(where(${output}, "note", "==", ${input.title})) > 0'],
     count: ({ orders }, title) => orders.flatMap(({ refunds }: any) => refunds).filter(({ note }: any) => note.startsWith(title)).length,
+  },
+  box: {
+    // the program is a user of its own there, and says for which company it asks
+    app: 'box', settings: { sign_in: { program: { client_id: DEV_BOX.clientId } }, fields: { enterprise: DEV_BOX.enterprise } }, key: DEV_BOX.clientSecret,
+    makes: ['make-folder', { name: '${input.title}', folder: INVOICES }],
+    seen: ['find-files', { folder: INVOICES }, 'len(where(${output}, "name", "==", ${input.title})) > 0'],
+    count: ({ items }, title) => items.filter((one: any) => one.name.startsWith(title) && one.path.startsWith('Invoices/')).length,
   },
 }
 export const BUSINESS_NAMES = Object.keys(BUSINESS)

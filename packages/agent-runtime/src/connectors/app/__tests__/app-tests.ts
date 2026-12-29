@@ -258,7 +258,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const its = [...(one.before ?? []), ...exchangesOf(one)]
         const asksWho = (sent: Seen) => account.some((each) => isAsked(sent, each))
         const others = seen.filter((sent) => !signsIn(sent) && !asksWho(sent))
-        expect([others.length, seen.length - others.length <= 1]).toEqual([its.length, true])
+        expect([others.length, seen.filter(signsIn).length <= 1, seen.filter(asksWho).length <= 1]).toEqual([its.length, true, true])
         expect(itsCall.written.at(-1)).toEqual(one.written as JsonObject | undefined)
         // what is written down is for the next try, so an example has to show that one too
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
@@ -422,7 +422,12 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const { code, codes } = app.refusals!
         for (const [name, meaning] of Object.entries(codes)) {
           const { connector, seen } = connect(() => ({ status: 403, body: withAt(undefined, code, name) }))
-          expect(await askOf(connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: codeOf(meaning) })
+          const outcome = await askOf(connector, id, call({ timeoutMs: 5_000 }))
+          if (meaning === 'still_running') {
+            expect(outcome.kind).toBe(unclear)
+            continue
+          }
+          expect(outcome).toMatchObject({ kind: 'refused', code: codeOf(meaning) })
           if (meaning !== 'day_used_up') continue
           // for some minutes nobody asks again, and that is no refusal either
           const before = seen.length

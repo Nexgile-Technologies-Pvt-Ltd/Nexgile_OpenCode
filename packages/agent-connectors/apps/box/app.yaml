@@ -1,0 +1,327 @@
+# yaml-language-server: $schema=../app.schema.json
+id: box
+name: Box
+group: files
+short: { en: "Files, folders and who may open them", de: "Dateien, Ordner und wer sie öffnen darf" }
+words:
+  en: [cloud storage, documents, file share, shared folders, content management]
+  de: [Cloud-Speicher, Dokumente, Dateiablage, geteilte Ordner, Dokumentenablage]
+docs: { url: "https://developer.box.com/reference", read: 2026-12-29 }
+tried_with: made_up_service
+settings:
+  enterprise:
+    title: { en: "Enterprise ID of your company. Only a program needs it. The Admin Console shows it under Account & Billing", de: "Enterprise-ID Ihrer Firma. Nur ein Programm braucht sie. Die Admin-Konsole zeigt sie unter „Account & Billing“" }
+    pattern: "^[0-9]{1,20}$"
+    example: "4711001"
+    optional: true
+addresses:
+  api: https://api.box.com/2.0
+  # files go to another host: https://developer.box.com/guides/uploads/direct/file
+  upload: https://upload.box.com/api/2.0
+  # and come from one of these, at an address that holds for a short time: https://developer.box.com/guides/downloads/file
+  files: https://*.boxcloud.com
+stores: [files]
+# 1,000 requests a minute for each user, 240 uploads and 60 searches: https://developer.box.com/guides/api-calls/permissions-and-errors/rate-limits
+pace: { at_once: 5, per_second: 10 }
+
+sign_in:
+  consent:
+    authorize_url: https://account.box.com/api/oauth2/authorize
+    token_url: https://api.box.com/oauth2/token
+    client_in: body
+    # the reference names no field of PKCE
+    pkce: false
+    # the answer with a token has "restricted_to", and that says nothing about a token for everything
+    told_in: nowhere
+  # the program is a user of its own at Box and sees only what somebody has shared with it: https://developer.box.com/guides/authentication/client-credentials
+  program:
+    token_url: https://api.box.com/oauth2/token
+    client_in: body
+    told_in: nowhere
+    extra: { box_subject_type: enterprise, box_subject_id: "${settings.enterprise}" }
+rights_page: https://app.box.com/developers/console
+# https://developer.box.com/guides/api-calls/permissions-and-errors/scopes
+rights:
+  root_readonly: { title: { en: "Read all files and folders stored in Box", de: "Alle Dateien und Ordner in Box lesen" } }
+  # "Necessary to download files and folders"
+  root_readwrite: { title: { en: "Read and write all files and folders stored in Box", de: "Alle Dateien und Ordner in Box lesen und schreiben" }, includes: [root_readonly] }
+account: { request: { method: GET, path: /users/me }, name: login, id: id }
+
+# https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors
+refusals:
+  code: [code]
+  codes:
+    unauthorized: sign_in_needed
+    invalid_token: sign_in_needed
+    access_denied_insufficient_permissions: not_allowed
+    insufficient_scope: not_allowed
+    forbidden: not_allowed
+    not_found: not_found
+    trashed: not_found
+    not_trashed: not_found
+    # the address of the file has another form than Box knows
+    method_not_allowed: not_found
+    precondition_failed: version_changed
+    sync_state_precondition_failed: version_changed
+    rate_limit_exceeded: too_many_calls
+    # the folder is just being moved, copied or deleted
+    operation_blocked_temporary: too_many_calls
+    # another request with this name is on its way, and it can be ours
+    name_temporarily_reserved: still_running
+    # what no right helps against
+    access_denied_item_locked: not_possible
+    file_size_limit_exceeded: not_possible
+    storage_limit_exceeded: not_possible
+    forbidden_by_policy: not_possible
+    folder_not_empty: not_possible
+    user_already_collaborator: not_possible
+  details:
+    - { at: [context_info, errors, "*", message] }
+
+actions:
+  find-files:
+    version: "1"
+    title: { en: Find files, de: Dateien finden }
+    about:
+      en: "Without words it lists one folder. With words it searches in names and in the files, in all folders below too. The search knows a new file after some minutes, and its folder shows it at once."
+      de: "Ohne Wörter listet es einen Ordner auf. Mit Wörtern sucht es in Namen und Inhalten, auch in Ordnern darunter. Die Suche kennt eine neue Datei nach einigen Minuten, ihr Ordner zeigt sie sofort."
+    words:
+      en: [search box, look for a document, where is the file, files in a folder, list a folder]
+      de: [in Box suchen, Dokument suchen, wo ist die Datei, Dateien in einem Ordner, Ordner auflisten]
+    docs: https://developer.box.com/reference/get-search
+    changes: false
+    right: &read root_readonly
+    input:
+      type: object
+      properties:
+        words: { type: string, title: "Words that all stand in it or in its name. What stands between two quotes is one text", maxLength: 200 }
+        folder: &in_folder { type: string, title: "Folder: its number, or its address in the browser. Without it, everything that the account sees", maxLength: 500 }
+        kind: { type: string, title: Kind, enum: [folder, file] }
+        since: { type: string, format: date-time, title: Changed since }
+    output:
+      type: array
+      items: &file
+        type: object
+        properties: &file_fields
+          file: { type: string, title: Number of the file or folder }
+          name: { type: string, title: Name }
+          kind: &is_kind { type: string, title: Kind, enum: [folder, file, link] }
+          size: { type: integer, title: Size in bytes, nullable: true }
+          path: { type: string, title: "Its path, as far as this account sees the folders above", nullable: true }
+          folder: { type: string, title: Number of its folder, nullable: true }
+          changedAt: { type: string, format: date-time, title: Changed at, nullable: true }
+          changedBy: { type: string, title: Changed by, nullable: true }
+          link: { type: string, format: uri, title: Link for whoever may open it }
+        required: &file_there [file, name, kind, link]
+    code: find-files
+    answer: { list: files }
+
+  read-file-facts:
+    version: "1"
+    title: { en: Look who has a file, de: "Nachsehen, wer eine Datei hat" }
+    about:
+      en: "Who changed it last, and who can open it: some people, the whole company, or everybody who has the link."
+      de: "Wer sie zuletzt geändert hat und wer sie öffnen kann: einige Personen, die ganze Firma oder jeder, der den Link hat."
+    words:
+      en: [who can see a document, is a file shared, collaborators of a folder, details of a file, who changed a file]
+      de: [wer sieht ein Dokument, ist eine Datei freigegeben, Mitarbeiter eines Ordners, Einzelheiten einer Datei, wer hat eine Datei geändert]
+    docs: https://developer.box.com/reference/get-files-id-collaborations
+    changes: false
+    right: *read
+    record: "file/{file}"
+    input: &one { type: object, properties: { file: &number { type: string, title: "File: its number, or its address in the browser such as https://app.box.com/file/12345", maxLength: 500 }, kind: &kind { type: string, title: "What it is. Without it, a file", enum: [file, folder] } }, required: [file] }
+    output:
+      type: object
+      properties:
+        <<: *file_fields
+        reach: { type: string, title: Who can open it, enum: [people, a_company, everybody_with_the_link, unknown] }
+        people:
+          type: array
+          title: Rights
+          items:
+            type: object
+            properties:
+              permission: { type: string, title: Number of the right }
+              who: { type: string, title: Who }
+              may: { type: string, title: What they may do }
+              isFromAbove: { type: boolean, title: It comes from a folder above }
+            required: [permission, who, may, isFromAbove]
+      required: [file, name, kind, link, reach, people]
+    code: read-file-facts
+    answer: { version: version }
+
+  read-file:
+    version: "1"
+    title: { en: Read a file, de: Eine Datei lesen }
+    about:
+      en: "It comes into the case. At most 50 MB. Box lets an account load a file only when it may also write."
+      de: "Sie kommt in den Fall. Höchstens 50 MB. Box lässt ein Konto eine Datei nur laden, wenn es auch schreiben darf."
+    words:
+      en: [download a file, open a document, get a file from box, content of a file]
+      de: [Datei herunterladen, Dokument öffnen, Datei aus Box holen, Inhalt einer Datei]
+    docs: https://developer.box.com/reference/get-files-id-content
+    changes: false
+    right: &write root_readwrite
+    record: "file/{file}"
+    input: { type: object, properties: { file: *number }, required: [file] }
+    output:
+      type: object
+      properties:
+        <<: *file_fields
+        content: { type: string, format: file, title: The file }
+      required: [file, name, kind, link, content]
+    code: read-file
+    answer: { version: version }
+
+  make-folder:
+    version: "1"
+    title: { en: Make a folder, de: Einen Ordner anlegen }
+    words:
+      en: [create a folder, new folder in box, folder for a customer]
+      de: [Ordner erstellen, neuer Ordner in Box, Ordner für einen Kunden]
+    docs: https://developer.box.com/reference/post-folders
+    changes: true
+    undo: trash-file
+    repeat: key
+    right: *write
+    input:
+      type: object
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 255 }
+        folder: &into { type: string, title: "Folder in which it lies: its number, or its address in the browser. Without it, the first one of the account", maxLength: 500 }
+        sameName: &same_name { type: string, title: When something there has this name already, enum: [refuse, keep_both] }
+      required: [name]
+    output: *file
+    bounds: &bound_folder { folder: { of: values } }
+    code: make-folder
+
+  put-file:
+    version: "1"
+    title: { en: Put a file into Box, de: Eine Datei in Box ablegen }
+    about: { en: "At most 50 MB. The folder has to be there.", de: "Höchstens 50 MB. Den Ordner muss es schon geben." }
+    words:
+      en: [upload a file, save a file in box, store a document, file an invoice]
+      de: [Datei hochladen, Datei in Box speichern, Dokument ablegen, Rechnung ablegen]
+    docs: https://developer.box.com/reference/post-files-content
+    changes: true
+    undo: trash-file
+    repeat: key
+    right: *write
+    input:
+      type: object
+      properties: { content: { type: string, format: file, title: The file }, name: { type: string, title: "Name over there. Without it, its own", maxLength: 255 }, folder: *into, sameName: *same_name }
+      required: [content]
+    output: *file
+    bounds: *bound_folder
+    code: put-file
+
+  replace-file:
+    version: "1"
+    title: { en: Put a new version of a file, de: Eine neue Fassung einer Datei ablegen }
+    about:
+      en: "It takes the place of what is there. The old version stays among the versions of the file, where a person can take it back."
+      de: "Sie tritt an die Stelle dessen, was dort liegt. Die alte Fassung bleibt im Versionsverlauf der Datei, aus dem eine Person sie zurückholen kann."
+    words:
+      en: [overwrite a file, update a document, save the changed file, new version of a report]
+      de: [Datei überschreiben, Dokument aktualisieren, geänderte Datei speichern, neue Version eines Berichts]
+    docs: https://developer.box.com/reference/post-files-id-content
+    changes: true
+    undo: null
+    repeat: key
+    right: *write
+    record: "file/{file}"
+    holds_version: true
+    input: { type: object, properties: { file: *number, content: { type: string, format: file, title: The new version } }, required: [file, content] }
+    output: *file
+    code: replace-file
+
+  trash-file:
+    version: "1"
+    title: { en: Put a file into the bin, de: Eine Datei in den Papierkorb legen }
+    about:
+      en: "It can be taken out again as long as the company keeps its bin. Where the company keeps none, it is gone at once. A folder has to be empty."
+      de: "Sie lässt sich zurückholen, solange die Firma ihren Papierkorb aufhebt. Hat die Firma keinen, ist sie sofort weg. Ein Ordner muss leer sein."
+    words:
+      en: [delete a file, remove a document, throw away a file, delete a folder]
+      de: [Datei löschen, Dokument entfernen, Datei wegwerfen, Ordner löschen]
+    docs: https://developer.box.com/reference/delete-files-id
+    changes: true
+    undo: restore-file
+    repeat: key
+    right: *write
+    record: "file/{file}"
+    holds_version: true
+    input: *one
+    output: { type: object, properties: { file: { type: string, title: Number of the file or folder }, kind: *kind, name: { type: string, title: Name } }, required: [file, kind, name] }
+    code: trash-file
+
+  restore-file:
+    version: "1"
+    title: { en: Take a file out of the bin, de: Eine Datei aus dem Papierkorb holen }
+    about: { en: "It goes back into the folder in which it was.", de: "Sie kommt zurück in den Ordner, in dem sie war." }
+    words:
+      en: [undelete a file, bring a document back, restore a folder]
+      de: [Datei wiederherstellen, Dokument zurückholen, Ordner wiederherstellen]
+    docs: https://developer.box.com/reference/post-files-id
+    changes: true
+    undo: trash-file
+    repeat: key
+    right: *write
+    input: *one
+    output: *file
+    code: restore-file
+
+  share-file:
+    version: "1"
+    title: { en: Share a file or a folder with somebody, de: Eine Datei oder einen Ordner für jemanden freigeben }
+    about:
+      en: "They get a mail from Box about it. Only addresses of the domains that the settings of the area list. Who gets a folder, gets all that is in it."
+      de: "Sie bekommen eine E-Mail von Box darüber. Nur Adressen der Domains, die in den Einstellungen des Bereichs stehen. Wer einen Ordner bekommt, bekommt alles darin."
+    words:
+      en: [give access to a file, let somebody see a document, add a collaborator, invite somebody to a folder, let a colleague edit]
+      de: [Zugriff auf eine Datei geben, jemanden ein Dokument sehen lassen, Mitarbeiter hinzufügen, jemanden in einen Ordner einladen, Kollegen bearbeiten lassen]
+    docs: https://developer.box.com/reference/post-collaborations
+    changes: true
+    undo: unshare-file
+    repeat: key
+    right: *write
+    input:
+      type: object
+      properties: { file: *number, kind: *kind, mail: { type: string, format: email, title: Mail address of the person }, may: { type: string, title: What they may do, enum: [read, change] } }
+      required: [file, mail, may]
+    output: { type: object, properties: { file: { type: string, title: Number of the file or folder }, kind: *kind, permission: &given { type: string, title: "Number of the right. Without it, they had it before" } }, required: [file, kind] }
+    bounds: { mail: { of: mail_domains, needed: true } }
+    code: share-file
+
+  share-file-with-company:
+    version: "1"
+    title: { en: Share a file or a folder with the whole company, de: Eine Datei oder einen Ordner für die ganze Firma freigeben }
+    about:
+      en: "It gives a link. Everybody who signs in to the company and has the link can open and load it, and nobody else."
+      de: "Es gibt einen Link. Jeder, der sich in der Firma anmeldet und den Link hat, kann es öffnen und laden, und sonst niemand."
+    words:
+      en: [everybody in the company may read it, link for all colleagues, make a document visible for all colleagues, shared link]
+      de: [alle in der Firma dürfen es lesen, Link für alle Kollegen, Dokument für alle Kollegen sichtbar machen, Freigabelink]
+    docs: https://developer.box.com/reference/put-files-id--add-shared-link
+    changes: true
+    undo: unshare-file
+    repeat: key
+    right: *write
+    input: *one
+    output: { type: object, properties: { file: { type: string, title: Number of the file or folder }, kind: *kind, link: { type: string, format: uri, title: The link }, permission: *given }, required: [file, kind, link] }
+    code: share-file-with-company
+
+  unshare-file:
+    version: "1"
+    title: { en: Take back who may open a file or a folder, de: Eine Freigabe zurücknehmen }
+    words:
+      en: [stop sharing, revoke access to a file, remove a collaborator, remove a shared link]
+      de: [Freigabe beenden, Zugriff auf eine Datei entziehen, Mitarbeiter entfernen, Freigabelink entfernen]
+    docs: https://developer.box.com/reference/delete-collaborations-id
+    changes: true
+    undo: null
+    repeat: key
+    right: *write
+    input: { type: object, properties: { file: *number, kind: *kind, permission: { type: string, title: "Number of the right, as sharing it gave it", maxLength: 100 }, mail: { type: string, format: email, title: "In place of the number: the address of the person" } }, required: [file] }
+    output: { type: object, properties: { file: { type: string, title: Number of the file or folder }, kind: *kind }, required: [file, kind] }
+    code: unshare-file

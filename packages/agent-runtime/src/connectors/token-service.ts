@@ -14,7 +14,7 @@ export interface OwnAnswer { token(answer: unknown): unknown; endsAt(answer: unk
 
 export interface Client {
   /** `certificate`: the line shows who asks (RFC 8705), and the form only names the client. */
-  settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate'; asksInJson?: true }
+  settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate'; asksInJson?: true; asksBeside?: Readonly<Record<string, string>> }
   /** Null for a client that needs none. */
   secret: string | null
   /** What is signed for each question with a key of the connection: in place of the secret of the client, or as the grant itself (RFC 7523). */

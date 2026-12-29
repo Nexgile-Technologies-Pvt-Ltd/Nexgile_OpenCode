@@ -22,7 +22,7 @@ import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { type Means, valueIn } from '../http/answer.ts'
+import { failureIn, type Meant, type Means, valueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
@@ -42,6 +42,8 @@ import { uuidOf, valuesOf } from './values.ts'
 
 /** A list that never ends would keep a run for nothing. */
 const MOST_PAGES = 1_000
+/** Codes that say nothing about the record: the first call is not done yet, there were too many of them, the sign-in has ended. As the statuses that they mean. */
+const LATER: ReadonlyArray<Meant['as']> = [401, 425, 429, DAY_USED_UP]
 const ACCOUNT_MS = 30_000
 const ACCOUNT_KEPT_MS = 60 * 60_000
 /** The token of a system for its changes lives as long as the session over there, which nobody tells. After this, a new one is asked for. */
@@ -239,6 +241,16 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       if (isMoved(status) || (isStore && isAnswer && how.bytes && !/json/i.test(headers.get('content-type') ?? ''))) {
         await response.body?.cancel()
         return { ...said, value: undefined, notes: [], file: null }
+      }
+      // a function that takes "there is one already" does not mean "ask again later", which some systems say with the same status and another code
+      if (!isAnswer && how.takes?.includes(status)) {
+        let meant: Meant['as'] = null
+        const failure = await failureIn(response.clone() as Response, system.name, at, secrets, (body) => {
+          const found = meantBy(body, status, refusals, { isChange, headers, now: at })
+          meant = found.as
+          return found
+        })
+        if (failure && meant !== status && LATER.includes(meant)) throw failure
       }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       const { value, notes } = await valueIn(response, system.name)
