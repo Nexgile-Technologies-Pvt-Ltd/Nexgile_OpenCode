@@ -32,6 +32,7 @@ import { formatRelative } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -530,8 +531,16 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     })
   const takeOver = (a: Automation) =>
     void act(async () => {
-      const answer = await client.call('specs.automations.acceptRunAs', { params: { orgId: org.orgId, automationId: a.id } })
-      replace(answer.automation, answer.orgPause)
+      try {
+        const answer = await client.call('specs.automations.acceptRunAs', { params: { orgId: org.orgId, automationId: a.id }, body: { seen: a.updatedAt } })
+        replace(answer.automation, answer.orgPause)
+      } catch (error) {
+        if (codeOf(error) !== 'version_conflict') throw error
+        // it works with the person's rights: they read what it is now before they press again
+        await load()
+        setProblem({ key: 'specs.automations.errors.changedBeforeTakeOver' })
+        return
+      }
       setSaved('specs.automations.detail.tookOver')
     })
   const remove = async (a: Automation) => {

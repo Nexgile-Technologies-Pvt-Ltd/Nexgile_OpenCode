@@ -10670,6 +10670,7 @@
   "specs.automations.errors.automationDisabled": "Not run: this automation is turned off.",
   "specs.automations.errors.automationPaused": "Not run: this automation is paused.",
   "specs.automations.errors.awaitingTakeOver": "Not run: this automation waits for its new run-as person to press Take over.",
+  "specs.automations.errors.changedBeforeTakeOver": "Someone changed this automation since you opened it. Read what it does and what it may do now, then press Take over again.",
   "specs.automations.errors.dailyLimit": "This automation reached its runs for today. It runs again tomorrow (UTC).",
   "specs.automations.errors.featureDisabled": "Automations are turned off for your organisation right now.",
   "specs.automations.errors.featureDisabled_personalSpace": "Automations are turned off for your personal space right now.",

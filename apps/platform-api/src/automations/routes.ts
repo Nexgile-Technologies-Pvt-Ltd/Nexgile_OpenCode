@@ -255,8 +255,8 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
       authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationResource },
       rateLimit: AUTOMATION_EDITS,
       audit: { none: AUTOMATIONS_OWN_AUDIT },
-      async handle(ctx, { params }) {
-        const row = await acceptRunAs(orgScope(ctx).tx, envOf(deps, ctx), personOf(ctx), params.automationId)
+      async handle(ctx, { params, body }) {
+        const row = await acceptRunAs(orgScope(ctx).tx, envOf(deps, ctx), personOf(ctx), params.automationId, body?.seen)
         traceProject(ctx, row.projectId)
         return answer(ctx, row)
       },

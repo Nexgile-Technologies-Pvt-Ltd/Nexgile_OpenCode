@@ -816,6 +816,9 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
   then ("Ask a member to take it over first"), except when the person has access again. **Pass on** asks one person to
   take over everything somebody looked after, their automations among it ([handover.md](handover.md)); these stay
   paused until that person presses **Take over**.
+- Whoever takes over agrees to what they read. If somebody changed the automation since the page was opened, **Take
+  over** changes nothing, shows it as it is now, and asks to press again (`POST …/run-as/accept` with `seen`, the
+  `updatedAt` that was read; 409 `version_conflict` when it is another).
 - Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
   succeeds starts the count again, and **Turn on** ends the pause.
 

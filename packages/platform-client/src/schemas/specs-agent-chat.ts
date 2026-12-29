@@ -1515,6 +1515,8 @@ export type AgentChatChanges = z.infer<typeof AgentChatChanges>
 export const DecideAgentChatChangesBody = z.strictObject({
   decision: z.enum(['accept', 'reject']),
   documentIds: z.array(Id).min(1).max(AGENT_CHAT_LIMITS.changedDocuments).optional(),
+  /** When the person was asked. What the agent suggested after it stays as it is: nobody has read it. */
+  until: Timestamp.optional(),
 })
 export type DecideAgentChatChangesBody = z.input<typeof DecideAgentChatChangesBody>
 

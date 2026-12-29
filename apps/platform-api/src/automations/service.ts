@@ -737,11 +737,17 @@ export async function setEnabled(tx: OrgTx, env: AutomationsEnv, callerId: strin
   return saved
 }
 
-/** Take over: the member asked to run the automation agrees, with the restrictions as they now are. */
-export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string): Promise<AutomationRow> {
+/**
+ * Take over: the member asked to run the automation agrees, with the restrictions as they now are. `seen` is the `updatedAt` of the automation
+ * that they read: 409 `version_conflict` when somebody changed it since, because it works with their rights from then on.
+ */
+export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: string, id: string, seen?: string): Promise<AutomationRow> {
   const row = await lockedAutomation(tx, id)
   if (row.pendingRunAsUserId !== callerId) {
     throw new ApiError('forbidden', 'Only the member this automation asks to run as may take it over.', { details: { reason: 'not_requested' } })
+  }
+  if (seen !== undefined && new Date(seen).getTime() !== row.updatedAt.getTime()) {
+    throw new ApiError('version_conflict', 'Someone changed this automation since you read it; you have not taken it over.', { details: { updatedAt: iso(row.updatedAt) } })
   }
   await refuseReadOnly(tx, row.projectId)
   const now = new Date(env.now())

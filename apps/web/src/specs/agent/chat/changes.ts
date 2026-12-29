@@ -16,6 +16,7 @@
  */
 import type { AgentChatChangedDocument, AgentChatChanges, AgentChatDocumentDecision, DecideAgentChatChangesResult, PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
+import { serverNow } from '../../../server-clock'
 import { codeOf, statusOf } from '../../../shell/errors'
 import type { Translate } from '../../editor/nodes/SpecTaskItemView'
 import { openCounts, type OpenReview } from '../../suggestions/open-review'
@@ -62,10 +63,10 @@ export interface ChangesStore {
   reload(): Promise<void>
   /**
    * Decides the chat's pending suggestions in every listed document the person may decide in, or in one; never
-   * throws. "Every" is the documents the confirmation counted, not ones the chat changed since. The answer is what the
-   * server decided; null when it decided nothing.
+   * throws. `until` (`askedUntil`) is when the person was asked: what the agent suggested while the question stood waits on. The answer is
+   * what the server decided; null when it decided nothing.
    */
-  decide(decision: ChangesDecision, documentId: string | null): Promise<DecideAgentChatChangesResult | null>
+  decide(decision: ChangesDecision, documentId: string | null, until?: string): Promise<DecideAgentChatChangesResult | null>
   dismissOutcome(): void
 }
 
@@ -159,6 +160,14 @@ export function decidedParts(result: DecideAgentChatChangesResult, documents: re
   })
 }
 
+/**
+ * The time up to which a decision takes suggestions, for a person who is asked now: this moment by the server's clock, which this page knows to a
+ * few seconds, and at least that of the newest change in the list. The agent goes on writing while the question stands, and nobody has read that.
+ */
+export function askedUntil(changes: AgentChatChanges, now: number = serverNow()): string {
+  return new Date(Math.max(now, ...changes.documents.map((d) => Date.parse(d.lastChangeAt)))).toISOString()
+}
+
 /** LIV-5: the same changes with what waits in the open document as its text says it, which is ahead of the server's answer. */
 export function withOpenDocument(changes: AgentChatChanges, open: OpenReview | null): AgentChatChanges {
   if (!open) return changes
@@ -220,7 +229,7 @@ export function createChangesStore(client: ChangesClient, target: ChangesTarget)
     }
   }
 
-  async function decide(decision: ChangesDecision, documentId: string | null): Promise<DecideAgentChatChangesResult | null> {
+  async function decide(decision: ChangesDecision, documentId: string | null, until?: string): Promise<DecideAgentChatChangesResult | null> {
     if (state.deciding) return null
     const changes = state.changes
     const documents = changes?.documents ?? []
@@ -230,7 +239,7 @@ export function createChangesStore(client: ChangesClient, target: ChangesTarget)
     let result: DecideAgentChatChangesResult | null = null
     set({ deciding: { decision, documentId }, outcome: null })
     try {
-      result = await client.call('specs.agentChats.decideChanges', { params, body: { decision, documentIds } })
+      result = await client.call('specs.agentChats.decideChanges', { params, body: { decision, documentIds, ...(until && { until }) } })
       set({ deciding: null, outcome: outcomeOf(result, documents) })
     } catch (error) {
       const key = chatGone(error) ? 'specs.agent.chat.changes.outcome.chatGone' : 'specs.agent.chat.changes.outcome.requestFailed'

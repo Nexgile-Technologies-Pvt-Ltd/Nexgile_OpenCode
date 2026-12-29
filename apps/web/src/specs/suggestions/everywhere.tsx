@@ -8,7 +8,7 @@ import { CheckCheck, X } from 'lucide-react'
 import type { DecideAgentChatChangesResult } from '@nexgile/platform-client'
 import { DecideDialog, type Confirming } from '../agent/chat/AgentChangesBox'
 import type { ChatPlace } from '../agent/chat/answer'
-import { changedDocumentHref, counted, decidedParts, decisionScope, withOpenDocument, type ChangesDecision, type ChangesState, type ChangesStore } from '../agent/chat/changes'
+import { askedUntil, changedDocumentHref, counted, decidedParts, decisionScope, withOpenDocument, type ChangesDecision, type ChangesState, type ChangesStore } from '../agent/chat/changes'
 import type { PageBarGroup } from '../components/PageBar'
 import { changedDocumentName } from './dock-model'
 import { useOpenReview } from './open-review'
@@ -38,7 +38,7 @@ export function useEverywhere({ orgId, projectId, chatId, store, state, place, s
     id: `${decision}-everywhere`,
     label: t(decision === 'accept' ? 'specs.suggestions.dock.acceptEverywhere' : 'specs.suggestions.dock.rejectEverywhere', values),
     icon: decision === 'accept' ? CheckCheck : X,
-    onSelect: () => setConfirming({ decision, documentId: null, ...scope, title: null }),
+    onSelect: () => changes && setConfirming({ decision, documentId: null, ...scope, title: null, until: askedUntil(changes) }),
   })
   const isOffered = changes !== null && scope.suggestions > 0 && state.deciding === null
   return {
@@ -50,7 +50,7 @@ export function useEverywhere({ orgId, projectId, chatId, store, state, place, s
         onClose={() => setConfirming(null)}
         onConfirm={async () => {
           const documents = store.snapshot().changes?.documents ?? []
-          const result = await store.decide(confirming.decision, null)
+          const result = await store.decide(confirming.decision, null, confirming.until)
           if (result) {
             const parts = decidedParts(result, documents, { name: (d) => changedDocumentName(d, t), href: (d) => (chatId ? changedDocumentHref(d, place, chatId) : null) })
             stack.add({ orgId, projectId, chatId, decision: result.decision, parts })

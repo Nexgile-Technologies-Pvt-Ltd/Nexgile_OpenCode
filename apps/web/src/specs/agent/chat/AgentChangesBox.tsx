@@ -24,7 +24,7 @@ import { ShellLink } from '../../components/parts'
 import type { Translate } from '../../editor/nodes/SpecTaskItemView'
 import { useProjectEventsOf } from '../../design-docs/links-store'
 import type { ChatPlace } from './answer'
-import { CHANGES_EVENT_TYPES, changedDocumentHref, counted, createChangesStore, decidable, decisionScope, documentLabel, say, type ChangesClient, type ChangesDecision, type ChangesState } from './changes'
+import { askedUntil, CHANGES_EVENT_TYPES, changedDocumentHref, counted, createChangesStore, decidable, decisionScope, documentLabel, say, type ChangesClient, type ChangesDecision, type ChangesState } from './changes'
 
 export interface AgentChangesBoxProps {
   client: ChangesClient
@@ -58,6 +58,8 @@ export interface Confirming {
   documents: number
   suggestions: number
   title: string | null
+  /** `askedUntil`, when the question was asked. */
+  until: string
 }
 
 export function AgentChangesBox({ client, orgId, projectId, chatId, place, answerKey, onFollow }: AgentChangesBoxProps) {
@@ -96,7 +98,7 @@ export function AgentChangesBox({ client, orgId, projectId, chatId, place, answe
       onFollow={onFollow}
       onCloseConfirm={() => setConfirming(null)}
       onConfirm={async (c) => {
-        await store.decide(c.decision, c.documentId)
+        await store.decide(c.decision, c.documentId, c.until)
         setConfirming(null)
         setDecisions((n) => n + 1)
       }}
@@ -170,7 +172,7 @@ export function AgentChangesView({ state, chatId, place, confirming, outcomeRef,
   const ask = (decision: ChangesDecision, d: AgentChatChangedDocument | null) => {
     const scope = decisionScope(changes, d ? d.documentId : null)
     if (scope.suggestions === 0) return
-    onAsk({ decision, documentId: d ? d.documentId : null, ...scope, title: d ? documentLabel(d) : null })
+    onAsk({ decision, documentId: d ? d.documentId : null, ...scope, title: d ? documentLabel(d) : null, until: askedUntil(changes) })
   }
   const busy = state.deciding !== null
 

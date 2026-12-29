@@ -359,6 +359,21 @@ describe('run-as and Take over', () => {
     ])
   })
 
+  test('who takes it over agrees to what they read: changed since, it is refused, and nothing of it runs with their rights', async () => {
+    const p = await project()
+    const auto = await made(P.editor, p.id, { action: TASK, runAsUserId: P.editor2.userId })
+    const seen = auto.updatedAt
+    const accept = (body?: unknown) => call(P.editor2, 'POST', `${org()}/automations/${auto.id}/run-as/accept`, body)
+    tick()
+    const wider = await patchA(P.admin, auto.id, { restrictions: { mayOpenPullRequests: true, maxRunsPerDay: 5 } })
+    expect(wider.status).toBe(200)
+    expect(errorOf(await accept({ seen }))).toEqual([409, 'version_conflict'])
+    expect((await call(P.editor2, 'GET', `${org()}/automations/${auto.id}`)).body.automation).toMatchObject({ runAs: { userId: P.editor.userId }, pendingRunAs: { userId: P.editor2.userId } })
+    expect((await accept({ seen: 'yesterday' })).status).toBe(400)
+    const took = await accept({ seen: wider.body.automation.updatedAt })
+    expect([took.status, took.body.automation.runAs.userId, took.body.automation.acceptedRestrictions.mayOpenPullRequests]).toEqual([200, P.editor2.userId, true])
+  })
+
   test('naming yourself takes it over at once; naming the run-as person again withdraws a request', async () => {
     const p = await project()
     const auto = await made(P.editor, p.id)

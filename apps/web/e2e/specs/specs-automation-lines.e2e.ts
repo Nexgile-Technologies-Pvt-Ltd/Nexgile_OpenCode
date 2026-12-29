@@ -524,7 +524,19 @@ test('SHL-6: somebody is asked to take over an automation: they see it above the
   await eddie.setViewportSize({ width: 1280, height: 800 })
   await cards(eddie).getByRole('link', { name: en('specs.automations.asked.look') }).press('Enter')
   await expect(eddie).toHaveURL(new RegExp(`/automations/${asked}$`))
-  await eddie.locator('[data-automation-take-over]').click()
+  const takeOver = eddie.locator('[data-automation-take-over]')
+  await expect(takeOver).toBeVisible()
+  // it works with Eddie's rights: what somebody widens while the page is open is not agreed to, but shown first
+  const params = { orgId: team.orgId, automationId: asked }
+  await clientOf(team).call('specs.automations.update', { params, body: { name: 'Look for new security problems and repair them' } })
+  team.people[EDDIE]!.consoleGuard.allow(/run-as\/accept$/)
+  await takeOver.click()
+  await expect(eddie.locator('[data-specs-problem]')).toContainText(en('specs.automations.errors.changedBeforeTakeOver'))
+  await expect(eddie.getByRole('heading', { level: 1 })).toContainText('Look for new security problems and repair them')
+  expect((await clientOf(team).call('specs.automations.get', { params })).automation.runAs?.userId).not.toBe(userIdOf(team, EDDIE))
+  await expectNoSeriousViolations(eddie)
+  await takeOver.click()
+  await expect(eddie.locator('[data-specs-problem]')).toHaveCount(0)
   await expect.poll(async () => (await clientOf(team).call('specs.automations.get', { params: { orgId: team.orgId, automationId: asked } })).automation.runAs?.userId).toBe(userIdOf(team, EDDIE))
 
   // done: nothing waits for anybody any more

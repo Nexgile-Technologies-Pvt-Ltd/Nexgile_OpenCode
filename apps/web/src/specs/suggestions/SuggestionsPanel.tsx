@@ -56,7 +56,6 @@ import { useMarksInDocument, withMarks } from './marks-in-document'
 import { suggestionColour } from './marks-view'
 import {
   authorOf,
-  bulkBody,
   bulkLabel,
   bulkOutcome,
   changedIds,
@@ -121,6 +120,8 @@ export interface SuggestionsPanelViewProps {
   changed: ReadonlySet<string>
   /** A bulk decision waiting for its confirmation. */
   confirming: Decision | null
+  /** The suggestions that it was asked for: one that comes while the question stands is not decided with them, because nobody has read it. */
+  confirmingIds?: ReadonlySet<string>
   /** The document's file name when it is approved (SPC-07): accepting reopens its phase, so it asks first. */
   lockedFile?: string | null
   /** The suggestion of an approved document that is accepted once the person confirms the reopening. */
@@ -158,7 +159,7 @@ export interface SuggestionsPanelViewProps {
   onWithdraw?(id: string): void
   /** A bulk decision on what the panel shows (`shownIds`: the ids listed, which a drift check's decision names). */
   onBulk(decision: Decision, shownIds: readonly string[]): void
-  onConfirm(decision: Decision | null): void
+  onConfirm(decision: Decision | null, ids?: readonly string[]): void
   onRetry(): void
 }
 
@@ -351,6 +352,9 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
   const chat = props.chat ?? null
   const job = props.job ?? null
   const shown = props.pending.filter((r) => matches(r, props.filter) && ofDriftCheck(r, drift?.id ?? null) && ofAgentChat(r, chat?.id ?? null) && ofAgentJob(r, job?.id ?? null))
+  const askedFor = props.confirmingIds ? shown.filter((r) => props.confirmingIds!.has(r.id)) : shown
+  // somebody else decided them all while the question stood
+  const confirming = askedFor.length > 0 ? props.confirming : null
   const filtered = props.filter.author !== null || props.filter.source !== null || drift !== null || chat !== null || job !== null
   const driftName = drift ? (drift.name ?? t('specs.suggestions.panel.thisDriftCheck')) : null
   const linkName = driftName ?? (chat ? t('specs.suggestions.panel.thisChat') : job ? t('specs.suggestions.panel.thisJob') : null)
@@ -443,24 +447,24 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
       )}
       {props.canDecide && shown.length > 0 && (
         <div className="flex flex-col gap-1.5" data-suggestions-bulk="">
-          {props.confirming === null ? (
+          {confirming === null ? (
             <div className="flex flex-wrap gap-1.5">
-              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm('accept')} data-suggestions-bulk-accept="">
+              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm('accept', shown.map((r) => r.id))} data-suggestions-bulk-accept="">
                 {bulkText('accept')}
               </SecondaryButton>
-              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm('reject')} data-suggestions-bulk-reject="">
+              <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm('reject', shown.map((r) => r.id))} data-suggestions-bulk-reject="">
                 {bulkText('reject')}
               </SecondaryButton>
             </div>
           ) : (
-            <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-confirm" data-suggestions-confirm={props.confirming}>
+            <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-suggestions-confirm" data-suggestions-confirm={confirming}>
               <p id="spec-suggestions-confirm" className="text-label-sm">
-                {t(props.confirming === 'accept' ? 'specs.suggestions.panel.confirmAccept' : 'specs.suggestions.panel.confirmReject', { count: shown.length })}
-                {props.lockedFile && props.confirming === 'accept' && <> {t('specs.suggestions.panel.reopenOnAccept', { file: props.lockedFile })}</>}
+                {t(confirming === 'accept' ? 'specs.suggestions.panel.confirmAccept' : 'specs.suggestions.panel.confirmReject', { count: askedFor.length })}
+                {props.lockedFile && confirming === 'accept' && <> {t('specs.suggestions.panel.reopenOnAccept', { file: props.lockedFile })}</>}
               </p>
               <div className="flex gap-1.5">
-                <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onBulk(props.confirming!, shown.map((r) => r.id))} data-suggestions-confirm-yes="">
-                  {t(props.confirming === 'reject' ? 'specs.suggestions.panel.reject' : props.lockedFile ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.accept')}
+                <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onBulk(confirming, askedFor.map((r) => r.id))} data-suggestions-confirm-yes="">
+                  {t(confirming === 'reject' ? 'specs.suggestions.panel.reject' : props.lockedFile ? 'specs.suggestions.panel.reopenAndAccept' : 'specs.suggestions.panel.accept')}
                 </SecondaryButton>
                 <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => props.onConfirm(null)} data-suggestions-confirm-no="">
                   {t('specs.suggestions.panel.cancel')}
@@ -576,9 +580,9 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   // a bulk decision waiting for its confirmation, under the filters it counted: a change of them (here, in the review
   // bar, or a chat's link followed while the document is open, EDT-1.2) drops it
   const filtersKey = filtersKeyOf(review.filters)
-  const [asked, setAsked] = useState<{ decision: Decision; under: string } | null>(null)
+  const [asked, setAsked] = useState<{ decision: Decision; under: string; ids: ReadonlySet<string> } | null>(null)
   const confirming = asked !== null && asked.under === filtersKey ? asked.decision : null
-  const setConfirming = useCallback((decision: Decision | null) => setAsked(decision === null ? null : { decision, under: filtersKey }), [filtersKey])
+  const setConfirming = useCallback((decision: Decision | null, ids: readonly string[] = []) => setAsked(decision === null ? null : { decision, under: filtersKey, ids: new Set(ids) }), [filtersKey])
   const [reopening, setReopening] = useState<{ id: string } | null>(null)
   const [error, setError] = useState<{ key: string; ids: readonly string[]; retry: () => void } | null>(null)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
@@ -713,7 +717,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const decideAll = useCallback(
     (decision: Decision, shownIds: readonly string[]) => {
       setConfirming(null)
-      const body = driftId !== null || chatId !== null || jobId !== null ? idsBulkBody(shownIds, decision) : bulkBody(shownFilter, decision)
+      // only what the question was about: one that came meanwhile has been read by nobody
+      const body = idsBulkBody(shownIds, decision)
       void run(async () => {
         const at = Date.now()
         const decidedIn = (answer: DecideSuggestionsResult) => answer.decided.map((d) => d.id)
@@ -725,7 +730,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         setOutcome(bulkOutcome(result, decision))
       }, shownIds)
     },
-    [chatId, client, ctx.documentId, ctx.orgId, driftId, jobId, records, run, setConfirming, shownFilter],
+    [client, ctx.documentId, ctx.orgId, records, run, setConfirming],
   )
 
   return (
@@ -744,6 +749,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       busy={busy}
       changed={changed}
       confirming={confirming}
+      confirmingIds={asked?.ids}
       lockedFile={lockedFileOf(ctx, documentName)}
       reopening={reopening}
       onReopen={setReopening}

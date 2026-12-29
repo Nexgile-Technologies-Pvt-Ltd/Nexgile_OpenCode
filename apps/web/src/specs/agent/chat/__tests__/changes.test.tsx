@@ -12,7 +12,7 @@ import type { AgentChatChangedDocument, AgentChatChanges, AgentChatMessage, Deci
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AgentChangesView, type AgentChangesViewProps, type Confirming } from '../AgentChangesBox'
 import { AskAgentView, lastAnswerKey } from '../AskAgentPanel'
-import { CHANGES_EVENT_TYPES, changedDocumentHref, chatGone, createChangesStore, decidable, decisionScope, documentLabel, hidesBox, outcomeOf, type ChangesClient, type ChangesState } from '../changes'
+import { askedUntil, CHANGES_EVENT_TYPES, changedDocumentHref, chatGone, createChangesStore, decidable, decisionScope, documentLabel, hidesBox, outcomeOf, type ChangesClient, type ChangesState } from '../changes'
 
 const ORG = '01a2273d-97a2-7000-9e62-0000000000a0'
 const CHAT = '01a2273d-97a2-7000-9e62-0000000000a1'
@@ -233,6 +233,19 @@ describe('the store', () => {
     expect(s2.snapshot().outcome).toBeNull()
   })
 
+  test('what the agent suggests while the question stands is not decided: the time of the question goes along', async () => {
+    const { client, calls } = fake({ 'specs.agentChats.changes': [three()], 'specs.agentChats.decideChanges': [decided({})] })
+    const store = createChangesStore(client, target)
+    await store.reload()
+    const newest = Math.max(...three().documents.map((d) => Date.parse(d.lastChangeAt)))
+    const until = askedUntil(store.snapshot().changes!, newest + 60_000)
+    expect(until).toBe(new Date(newest + 60_000).toISOString())
+    // a clock that is behind leaves out nothing that the list shows
+    expect(askedUntil(store.snapshot().changes!, newest - 3000)).toBe(new Date(newest).toISOString())
+    await store.decide('accept', null, until)
+    expect(calls.find((c) => c.id === 'specs.agentChats.decideChanges')?.args).toEqual({ params: { orgId: ORG, chatId: CHAT }, body: { decision: 'accept', documentIds: [REQ, DES, PRODUCT], until } })
+  })
+
   test('Accept all with nothing the role may decide (approved, or nothing pending) sends nothing', async () => {
     const locked = { ...three(), documents: three().documents.map((d) => ({ ...d, locked: true })) }
     const { client, calls } = fake({ 'specs.agentChats.changes': [locked] })
@@ -334,8 +347,8 @@ describe('the box as drawn', () => {
   })
 
   test('the confirmation names the suggestions and the documents (all, or the one with its name)', () => {
-    const all: Confirming = { decision: 'accept', documentId: null, documents: 3, suggestions: 6, title: null }
-    const one: Confirming = { decision: 'reject', documentId: DES, documents: 1, suggestions: 3, title: 'Sign-in › Design' }
+    const all: Confirming = { decision: 'accept', documentId: null, documents: 3, suggestions: 6, title: null, until: '2026-12-29T07:00:00.000Z' }
+    const one: Confirming = { decision: 'reject', documentId: DES, documents: 1, suggestions: 3, title: 'Sign-in › Design', until: '2026-12-29T07:00:00.000Z' }
     expect(en('specs.agent.chat.changes.confirm.acceptAllTitle', { suggestions: en('specs.agent.chat.changes.suggestionCount', { count: all.suggestions, n: '6' }), documents: en('specs.agent.chat.changes.documentCount', { count: all.documents, n: '3' }) })).toBe('Accept 6 suggestions in 3 documents?')
     expect(en('specs.agent.chat.changes.confirm.rejectOneTitle', { suggestions: en('specs.agent.chat.changes.suggestionCount', { count: one.suggestions, n: '3' }), title: one.title })).toBe('Reject 3 suggestions in Sign-in › Design?')
   })
