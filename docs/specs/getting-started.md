@@ -134,8 +134,8 @@ few places directly in the menu.
 
 - **Another project.** Press the name at the top of the menu, and type a part of the name or the key.
 - **The numbers.** Beside Requirements: the comments that wait for you, beside Work: your items that are in progress, beside
-  Feedback: what is new. They change by themselves. A menu without them works as well: when they cannot be counted, they are
-  left out.
+  Feedback: what nobody has sorted yet. They change by themselves. A menu without them works as well: when they cannot be
+  counted, they are left out.
 - **All tools** holds what you need now and then, one line for each tool with what it is for. The search finds a tool by its
   name and by the name that it had before. The pin at the end of a line puts the tool into your menu, up to three of them. The pins
   are yours, for this project, in this browser.
