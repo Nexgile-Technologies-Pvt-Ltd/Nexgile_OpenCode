@@ -517,6 +517,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       mode={mode}
       usable={usable}
       synced={collab.status === 'synced' || collab.status === 'read-only'}
+      waitsFor={collab.status === 'connecting' || collab.status === 'connected' ? 'server' : collab.status === 'offline' ? 'network' : null}
       contentError={contentError}
       suggest={suggest}
       access={collab.access === null ? null : collab.access === 'write' && collab.readOnlyReason === null ? 'write' : 'read'}
@@ -834,6 +835,8 @@ interface LiveEditorProps {
   mode: SpecEditorMode
   usable: readonly SpecEditorMode[]
   synced: boolean
+  /** While the text is not here: what it waits for; null where the page says itself why there is none. */
+  waitsFor: 'server' | 'network' | null
   contentError: boolean
   suggest: ReturnType<typeof useSuggestModeController>
   access: 'write' | 'read' | null
@@ -849,7 +852,7 @@ interface LiveEditorProps {
   guestPathOf: ((href: string) => string | null) | undefined
 }
 
-function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce, isInFrame, guestPathOf }: LiveEditorProps) {
+function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, waitsFor, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce, isInFrame, guestPathOf }: LiveEditorProps) {
   const { t } = useTranslation()
   const guest = ctx.guest === true
   const area = useRef<HTMLDivElement>(null)
@@ -927,6 +930,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   }, [editor, onEditor])
 
   const ready = synced || hasContent
+  const wait = ready ? null : waitsFor
   const suggesting = mode === 'suggesting' && suggest !== null && usable.includes('suggesting')
   const editable = !contentError && ready && ((mode === 'editing' && usable.includes('editing')) || suggesting)
   useEffect(() => {
@@ -1094,8 +1098,11 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   }, [editor, synced])
 
   return (
-    <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready} data-editor-reads={ctx.mode === 'viewing' || !ctx.allowed.includes('document.edit') ? '' : undefined}>
+    <div ref={area} className={wait ? 'spec-editor relative min-h-72' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready} data-editor-reads={ctx.mode === 'viewing' || !ctx.allowed.includes('document.edit') ? '' : undefined}>
       <EditorContent editor={editor} lang={lang} />
+      {/* A page without a word looks like one that nobody wrote yet. This lies over the empty text, so that the text stands where it stays when it comes */}
+      {wait === 'server' && <LoadingRows rows={5} label={t('specs.project.spec.loading')} className="absolute inset-x-0 top-0" data-editor-loading="" />}
+      {wait === 'network' && <p className="absolute inset-x-0 top-0 text-label-sm text-muted-foreground" data-editor-not-here="">{t('specs.editor.status.notHere')}</p>}
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
       {isInFrame ? <SelectionBar ctx={ctx} place={place} chosenByPage={chosenByPage} /> : <SelectionMenu ctx={ctx} place={place} />}

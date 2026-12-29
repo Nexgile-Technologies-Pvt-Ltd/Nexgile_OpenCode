@@ -8,6 +8,8 @@
  *   something makes it once, however often it is pressed.
  * - A laptop changes its network while a page opens, which loses every request under way: the page comes without a word about it. What
  *   somebody opens before the page is there, a menu or the agent, stays open and keeps the focus.
+ * - The network changes while a file is sent: it is sent again, and is there once.
+ * - A document whose text is still on its way does not look like one that nobody wrote yet, and says it when the text cannot come.
  * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
  *   what stands in the agent's box is there again.
  * - The server of after a release answers a tab from before with something that it does not know: the page says that the app was updated and
@@ -182,7 +184,82 @@ test('the network changes while a page opens: it comes without a word; a menu or
     // where nobody opened anything the heading has the focus as before
     await page.keyboard.press('Escape')
     await page.goto(`${base}/feedback/${shop.feedback[2]!}`)
-    await expect(page.locator('#desk-item-title')).toBeFocused({ timeout: 20_000 })
+    await expect(page.locator('#desk-item-title')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused({ timeout: 20_000 })
+  })
+  await context.close()
+})
+
+test('the network changes while files are sent: they are sent again, and each is there once', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  /** The addresses that took bytes, each as often as it was asked; the first time the request is lost. */
+  const asked = new Map<string, number>()
+  await page.route((url) => !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/assets/'), (route) => {
+    const request = route.request()
+    if (request.method() !== 'PUT') return route.fallback()
+    const times = (asked.get(request.url()) ?? 0) + 1
+    asked.set(request.url(), times)
+    return times === 1 ? route.abort('connectionreset') : route.fallback()
+  })
+  await openStill(page, `${base}/knowledge`)
+  const names = ['prices of the shop.md', 'opening hours.md']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(names.map((name) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(`# ${name}\n\nWhat a customer reads.\n`) })))
+  await expect(page.locator('[data-knowledge-added]')).toHaveAttribute('data-knowledge-added', '2', { timeout: 60_000 })
+  await expect(page.locator('[data-knowledge-added-reading]')).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator('[data-specs-problem]').filter({ visible: true })).toHaveCount(0)
+  expect([...asked.values()]).toEqual([2, 2])
+  await context.close()
+})
+
+test('the text of a document is on its way: the page shows that it waits, says when there is no connection, and then stands with its text', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  let line: 'slow' | 'gone' | 'fine' = 'slow'
+  let onward = () => {}
+  await page.route(/\/collab-ticket$/, async (route) => {
+    if (line === 'slow') await new Promise<void>((resolve) => { onward = resolve })
+    if (line === 'gone') return route.abort('timedout')
+    await route.fallback().catch(() => {})
+  })
+  const area = page.locator('[data-editor-ready]')
+  const waits = area.locator('[data-editor-loading]')
+  const notHere = area.locator('[data-editor-not-here]')
+
+  await test.step('it takes long', async () => {
+    await page.goto(`${base}/s/${shop.specs[0]!.slug}/requirements`)
+    await expect(waits).toBeVisible({ timeout: 20_000 })
+    await expect(area).toHaveAttribute('aria-busy', 'true')
+    await holds(() => waits.count(), 1, 1_000, 'the lines that stand for the text')
+    await expect(notHere).toHaveCount(0)
+    line = 'fine'
+    onward()
+    await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 20_000 })
+    await expect(waits).toHaveCount(0)
+    await expect(area).not.toHaveAttribute('aria-busy', 'true')
+    await expect(area.getByRole('heading').first()).toBeVisible()
+  })
+
+  await test.step('there is no connection, and this device has no copy', async () => {
+    line = 'gone'
+    await page.goto(`${base}/features/saved-basket`)
+    await expect(notHere).toHaveText(en('specs.editor.status.notHere'), { timeout: 20_000 })
+    line = 'fine'
+    // it asks by itself
+    await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 40_000 })
+    await expect(notHere).toHaveCount(0)
+  })
+
+  await test.step('there is no connection, and this device has a copy', async () => {
+    line = 'gone'
+    await page.goto(`${base}/s/${shop.specs[0]!.slug}/requirements`)
+    await expect(area.getByRole('heading').first()).toBeVisible({ timeout: 20_000 })
+    await expect(notHere).toHaveCount(0)
+    await expect(waits).toHaveCount(0)
   })
   await context.close()
 })
