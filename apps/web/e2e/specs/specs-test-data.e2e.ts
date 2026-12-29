@@ -650,6 +650,8 @@ test('who may what: a Commenter and a Viewer read what is ready, an Admin delete
 
   // somebody with a part of the project: the tests are not theirs
   const part = team.people[MEMBER]!
+  // their page is still open and hears of it at once, so between the two calls it may ask for what is not theirs
+  part.consoleGuard.allow(/\/spec-projects\/[0-9a-f-]+\/(test-data|menu-counts)$/)
   await made.owner.call('specs.members.remove', { params: { orgId, projectId: made.projectId, userId: part.userId } })
   await made.owner.call('specs.areas.put', { params: { orgId, projectId: made.projectId, userId: part.userId }, body: { role: 'editor', documentIds: [feature.id] } })
   await openShown(part.page, team, url(team), notFound(part.page))
