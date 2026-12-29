@@ -2,9 +2,10 @@
  * A whole trial with nothing made up but its place and the maker of its models: the platform's listener, the program of a trial with the Runtime and the made-up business systems in it, a
  * database on the PostgreSQL of the tests, and a browser that keeps cookies as one does.
  */
+import { existsSync } from 'node:fs'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { StudioTrialLook } from '@nexgile/platform-client'
 import { answerMessages, type MadeUpAnswer } from '../../../../../../infra/dev/made-up-messages.ts'
 import { orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -38,8 +39,13 @@ function freePort(): number {
   return port
 }
 
+/** The pages of a Runtime. */
+const CONSOLE = resolve(import.meta.dir, '../../../../../agent-console/dist/index.html')
+
 /** `answer`: what the maker of the models says to a call with its key. */
 export async function realWorld(answer: (headers: Headers, body: unknown) => MadeUpAnswer = answerMessages): Promise<RealWorld> {
+  // without it each page of the trial is a 404, and nothing says why
+  if (!existsSync(CONSOLE)) throw new Error('The Console is not built. Run this once: bun run --cwd apps/agent-console build')
   const maker = Bun.serve({
     hostname: '127.0.0.1', port: 0,
     async fetch(request) {

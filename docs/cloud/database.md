@@ -2555,6 +2555,8 @@ app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the ser
   `up()`) or a server that vanished (`silence()`).
 - `drop-all.integration.ts` runs `--drop-all` for real, so run one `test:platform` at a time against one PostgreSQL
   server (a second run's databases would be dropped).
+- Two files of `apps/platform-api/src/studio/hosted` open the pages of a real Runtime. Build them once, in 15 seconds:
+  `bun run --cwd apps/agent-console build`. CI does it before the tests.
 - CI runs `bun run test:platform` with a `pgvector/pgvector:1.0.0-pg16-trixie` service (OPS-03, LNG-1).
 
 Measured on PostgreSQL 16 in Docker (bench.integration.ts and the harness): migration from zero about 40 ms, a test
