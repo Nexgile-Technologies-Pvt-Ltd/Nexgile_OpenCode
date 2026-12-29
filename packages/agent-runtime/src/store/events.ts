@@ -293,7 +293,7 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person,
         or (e.type = 'memory.used' and (e.details->>'does' = 'recall' or e.details->>'refused' = 'changed') and e.details->'entries' <> '[]'::jsonb)
         or e.type = 'steps.taken'
         or (e.type = 'kept.found' and e.details->'found' <> '[]'::jsonb)
-        or (e.type = 'question.answered' and e.details->>'person' is distinct from ${person}::text)
+        or (e.type in ('question.answered', 'plan.told') and e.details->>'person' is distinct from ${person}::text)
         or (e.type = 'action.done' and not coalesce(jsonb_exists((select ${namesOf(reads)}::text::jsonb), e.details->>'receipt'), false))
         or (e.type = 'step.finished' and e.details->>'step' in (select details->>'step' from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.started'
           and details->>'kind' in ('action', 'ask', 'wait', 'code', 'remember', 'workflow')))
