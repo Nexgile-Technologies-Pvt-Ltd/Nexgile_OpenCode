@@ -126,7 +126,7 @@ describe('ConsoleGuard', () => {
       p.emit('console', refused(path))
       return guard.problems().length
     }
-    for (const allow of [/status of 404/, /status of (403|404)/, 'status of 403', OFFLINE_ERRORS, /\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/]) expect([String(allow), left(allow)]).toEqual([String(allow), 0])
+    for (const allow of [/status of 404/, /status of 429/, /ERR_FAILED/, /status of (403|404)/, 'status of 403', OFFLINE_ERRORS, /\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/]) expect([String(allow), left(allow)]).toEqual([String(allow), 0])
     for (const allow of [null, /status of (409|500)/, /\/design-documents$/]) expect([String(allow), left(allow)]).toEqual([String(allow), 1])
     expect(left(/status of 404/, 'spec-projects/01a3/files')).toBe(1)
     expect(left(OFFLINE_ERRORS, 'spec-projects/01a3/files')).toBe(1)

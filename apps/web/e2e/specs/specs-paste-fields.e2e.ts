@@ -44,7 +44,10 @@ const pasteWith = (field: Locator, data: Record<string, string>, file: { name: s
     for (const [type, text] of Object.entries(data)) clipboardData.setData(type, text)
     clipboardData.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))], file.name, { type: file.type }))
     ;(box as HTMLElement).focus()
-    return !box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+    // Firefox drops what the event is given: see `pasteHtml`
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData })
+    if (event.clipboardData !== clipboardData) Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+    return !box.dispatchEvent(event)
   }, [data, file] as const)
 
 test('a comment and the parts of a work item keep the links, lists and tables that are pasted, and one Undo takes them out', async ({ browser, specsTeam }) => {
