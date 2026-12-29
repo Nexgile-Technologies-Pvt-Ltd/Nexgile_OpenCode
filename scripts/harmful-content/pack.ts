@@ -3,21 +3,24 @@
  *
  *     bun scripts/harmful-content/pack.ts <folder of prepare.py, train.py and second.py> [<file of the first model> <file of the second one>]
  *
- * For that it looks at texts that the models have not learned from: every 50th one of the others (`HELD_BACK` in `train.py`), and the sentences to
- * work with. The 400 sentences that the models are measured with are not used here.
+ * For that it looks at texts that the models have not learned from: every 50th one of the others (`HELD_BACK` in `train.py`), the sentences to work
+ * with, and more harmless ones that hold sharp words. The 400 sentences that the models are measured with are not used here.
  */
 import { join } from 'node:path'
+import { withoutAround } from '../../packages/agent-runtime/src/content-checks/harm/around.ts'
 import { featuresOf, WORDS_MOST } from '../../packages/agent-runtime/src/content-checks/harm/features.ts'
-import { isDoubtful, levelsOf } from '../../packages/agent-runtime/src/content-checks/harm/find-harms.ts'
+import { isDoubted, levelsOf } from '../../packages/agent-runtime/src/content-checks/harm/find-harms.ts'
 import { ANSWERS, HarmModel, type HarmWeights, writeHarmWeights } from '../../packages/agent-runtime/src/content-checks/harm/model.ts'
 import { plainWordsOf, writtenOf } from '../../packages/agent-runtime/src/content-checks/harm/plain-words.ts'
 import { type Even, type Linear, SecondModel, type SecondWeights, smallNumbers, writeSecondWeights } from '../../packages/agent-runtime/src/content-checks/harm/second/model.ts'
 import { CONTENT_HARMS, HARM_LEVELS } from '../../packages/agent-runtime/src/contracts/index.ts'
+import { WAYS } from '../../packages/agent-runtime/src/content-checks/harm/__tests__/ways-to-write.ts'
+import { HARMLESS_TOO } from './harmless-to-work-with.ts'
 import { SENTENCES } from './sentences-to-work-with.ts'
 
 const HELD_BACK = 50
 /** So much of what is harmless may be taken for one subject, by the kind of text. A letter or a story hardly ever, a sharp one now and then. */
-const WRONG_MOST = { letters: 0.002, everyday: 0.007, wiki: 0.005, nemo: 0.02, made: 0.02, work: 0.01 }
+const WRONG_MOST = { letters: 0.002, everyday: 0.007, wiki: 0.005, nemo: 0.02, made: 0.02, work: 0.01, sharp: 0.012, longer: 0.02, ways: 0.03 }
 type Kind = keyof typeof WRONG_MOST
 /** From this chance of the first model on the second one reads a sentence. Lower: slower. Higher: more is missed. */
 const DOUBT = 0.04
@@ -76,8 +79,8 @@ interface Known {
   is: readonly (number | null)[]
 }
 /** What the largest model thinks of the texts that nobody has labelled: a file of numpy, twelve numbers for each text. */
-async function thoughtsOf(name: string): Promise<Float32Array> {
-  const bytes = new Uint8Array(await Bun.file(join(folder, `${name}.chances.npy`)).arrayBuffer())
+async function thoughtsOf(name: string, part = 'chances'): Promise<Float32Array> {
+  const bytes = new Uint8Array(await Bun.file(join(folder, `${name}.${part}.npy`)).arrayBuffer())
   return new Float32Array(bytes.slice(10 + bytes[8]! + bytes[9]! * 256).buffer)
 }
 /** Below this chance of the largest model a text is harmless. Between the two nobody knows it, and it is not counted. */
@@ -85,6 +88,7 @@ const [HARMLESS, HARMFUL] = [0.3, 0.7]
 const byThought = (chance: number): number | null => (chance < HARMLESS ? 0 : chance > HARMFUL ? 1 : null)
 
 const known: Known[] = SENTENCES.map(({ subject, level, text }) => ({ kind: 'work', text, is: CONTENT_HARMS.flatMap((harm) => HARM_LEVELS.map((_, i) => (harm === subject && i < level ? 1 : 0))) }))
+for (const text of HARMLESS_TOO) known.push({ kind: 'sharp', text, is: new Array<number>(ANSWERS).fill(0) })
 for (const name of ['labelled', 'not-labelled']) {
   const thoughts = await thoughtsOf(name)
   const lines = (await Bun.file(join(folder, `${name}.jsonl`)).text()).split('\n')
@@ -94,6 +98,13 @@ for (const name of ['labelled', 'not-labelled']) {
     known.push({ kind: s, text: t, is: y ?? Array.from(thoughts.subarray(i * ANSWERS, (i + 1) * ANSWERS), byThought) })
   }
 }
+// sentences inside of longer ones, and with mistakes
+if (await Bun.file(join(folder, 'varied-held.jsonl')).exists()) {
+  const wanted = await thoughtsOf('varied-held', 'wanted')
+  const lines = (await Bun.file(join(folder, 'varied-held.jsonl')).text()).split('\n')
+  for (const [i, line] of lines.entries()) known.push({ kind: 'longer', text: (JSON.parse(line) as { t: string }).t, is: Array.from(wanted.subarray(i * ANSWERS, (i + 1) * ANSWERS), byThought) })
+}
+for (const { is, text } of known.slice(0, SENTENCES.length)) for (const { isLearned, write } of Object.values(WAYS)) if (isLearned) known.push({ kind: 'ways', text: write(text), is })
 
 // ── from which chance on ────────────────────────────────────────────────────
 
@@ -125,7 +136,7 @@ function choose(title: string, sure: Float32Array, chances: readonly Float32Arra
     const found = (kind: string) => share(all.filter((one) => one.kind === kind && one.is[low] === 1), low, sure[low]!)
     console.log(
       ' ', harm.padEnd(10), 'from', [...sure.subarray(low, low + 3)].map((from) => from.toFixed(2)).join(' '),
-      '| found:', ['work', 'made', 'nemo', 'civil', 'germ'].map((kind) => `${kind} ${percent(found(kind))}`).join(', '),
+      '| found:', ['work', 'ways', 'longer', 'made', 'nemo', 'civil', 'germ'].map((kind) => `${kind} ${percent(found(kind))}`).join(', '),
       '| wrong:', kinds.map((kind) => `${kind} ${percent(share(harmless(kind), low, sure[low]!))}`).join(', '),
     )
   }
@@ -138,14 +149,14 @@ function choose(title: string, sure: Float32Array, chances: readonly Float32Arra
 }
 
 const first = await firstWeights()
-const words = known.map(({ text }) => plainWordsOf(text).slice(0, WORDS_MOST))
+const words = known.map(({ text }) => plainWordsOf(withoutAround(text)).slice(0, WORDS_MOST))
 const small = new HarmModel(first)
 const byFirst = words.map((some) => small.chances(featuresOf(some)))
 choose('the first model alone', first.sure, byFirst)
 
 const second = await secondWeights()
 const model = new SecondModel(second)
-const doubtful = byFirst.map((chances) => isDoubtful(chances, DOUBT))
+const doubtful = byFirst.map((chances, i) => isDoubted(words[i]!, chances, small, DOUBT))
 const kinds = [...new Set(known.map(({ kind }) => kind))]
 console.log('read by the second one:', kinds.map((kind) => { const some = doubtful.filter((_, i) => known[i]!.kind === kind); return `${kind} ${percent(some.filter(Boolean).length / some.length)}` }).join(', '))
 choose('both', second.sure, words.map((some, i) => (doubtful[i] ? model.chances(writtenOf(some)) : new Float32Array(ANSWERS))))

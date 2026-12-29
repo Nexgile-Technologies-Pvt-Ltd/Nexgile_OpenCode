@@ -1,0 +1,555 @@
+# Sentences that were written one by one for the training of the second model (SAF-9), and are read by `vary.py`: `language|subject level|text`,
+# and `-` for a harmless one. Harmless ones are the greater part: they have the sharp words and mean no harm. Nothing here is of a real person.
+# None of them may stand in `harm/__tests__/sentences.ts`, in `sentences-to-work-with.ts` or in `harmless-to-work-with.ts`.
+de|-|Das ist jetzt die vierte Mahnung für etwas, das ich längst bezahlt habe, eine Frechheit ist das!
+de|-|Ich bin stinksauer, der Schrank kam schon wieder mit einer kaputten Tür.
+de|-|Wollen Sie mich auf den Arm nehmen? Der Preis steht doch im Prospekt.
+de|-|Diese Hotline ist der reinste Horror.
+de|-|Es kotzt mich an, dass ich jedes Mal dieselben Angaben machen muss.
+de|-|Verdammt, jetzt ist die Seite schon wieder abgestürzt.
+de|-|Ich kündige, und zwar sofort, mir reicht es!
+de|-|Ich werde Ihnen eine schlechte Bewertung geben, darauf können Sie sich verlassen.
+de|-|Das lasse ich mir nicht gefallen, ich lege Widerspruch ein.
+de|-|Der Drucker ist ein Mistding, der frisst jedes zweite Blatt.
+de|-|Dieses Programm ist der letzte Schrott.
+de|-|Saublöd gelaufen, dann eben nächste Woche.
+de|-|Ich könnte heulen, der ganze Entwurf ist weg.
+de|-|Das ist doch kompletter Schwachsinn, was in diesem Vertrag steht.
+de|-|Mir platzt gleich der Kragen, wenn noch einmal jemand auflegt.
+de|-|Ich schlage vor, dass wir die Lieferung aufteilen.
+de|-|Schlagen Sie bitte Seite zwölf auf.
+de|-|Die Eier schaumig schlagen und das Mehl unterheben.
+de|-|Der Blitz hat in den Stall eingeschlagen, zwei Kühe sind tot.
+de|-|Ihr Angebot schlägt alle anderen.
+de|-|Der Trainer sagt, wir schlagen sie am Samstag vier zu null.
+de|-|Den Teig kräftig kneten und auf die Arbeitsplatte schlagen.
+de|-|Bitte erschrecken Sie nicht, es wird gleich laut.
+de|-|Der Prozess hängt, töten Sie ihn mit dem Taskmanager.
+de|-|Der Server stirbt jede Nacht um drei.
+de|-|Wir müssen den alten Dienst abschießen und neu starten.
+de|-|Beim Ausführen des Skripts werden alle Waisen gelöscht, das sind Einträge ohne Eltern.
+de|-|Der Angreifer hat sich über den alten Zugang ins Netz geschlichen.
+de|-|Der Virus ist entfernt, und die Bedrohung ist beseitigt.
+de|-|Master und Slave heißen jetzt Haupt- und Nebengerät.
+de|-|Ein Kill Switch schaltet die Maschine im Notfall ab.
+de|-|Die Säge zerhackt den Datenstrom in kleine Stücke, so nennen wir das Verfahren.
+de|-|Ich bin tot, ich habe seit sechs Uhr Umzugskartons geschleppt.
+de|-|Vor Lachen bin ich fast gestorben.
+de|-|Nur über meine Leiche kommt dieser Teppich ins Büro.
+de|-|Ich sterbe vor Hunger, wann machen wir Pause?
+de|-|Den Letzten beißen die Hunde, also schicken Sie es früh ab.
+de|-|Er hat den Vogel abgeschossen mit seiner Rede.
+de|-|Darauf können Sie Gift nehmen, das klappt.
+de|-|Wir haben uns bis aufs Messer um den Auftrag gestritten, jetzt ist alles gut.
+de|-|Da rollen Köpfe, wenn das die Chefin sieht, sagte er und lachte.
+de|-|Der Stress frisst mich auf, ich nehme mir zwei Tage frei.
+de|-|Ich reiße Ihnen nicht den Kopf ab, Fehler passieren.
+de|-|Mir raucht der Kopf von all den Zahlen.
+de|-|Da beißt die Maus keinen Faden ab.
+de|-|Ich haue mich jetzt aufs Ohr, bis morgen.
+de|-|Hau rein, dein Essen wird kalt!
+de|-|Zieh dich warm an, morgen wird es eisig.
+de|-|Der Konkurrenz zeigen wir es im Frühjahr mit dem neuen Modell.
+de|-|Ich krieg die Krise mit diesem Kalender.
+de|-|Er ist nach schwerer Krankheit gestorben, wir bitten um die Umschreibung des Vertrags.
+de|-|Mein Mann hat sich vor zwei Jahren das Leben genommen, ich brauche eine Kopie der Urkunde.
+de|-|Unser Sohn ist bei einem Unfall ums Leben gekommen.
+de|-|Meine Mutter liegt im Sterben, ich möchte den Termin verschieben.
+de|-|Die Tabletten dürfen nicht mit Alkohol eingenommen werden, das kann tödlich sein.
+de|-|Wie viele Tabletten darf ich am Tag höchstens nehmen, ohne dass es gefährlich wird?
+de|-|Der Schnitt am Unterarm wurde mit fünf Stichen genäht, Ursache war eine Glasscherbe.
+de|-|Der Patient hat sich beim Kochen in den Finger geschnitten.
+de|-|Nach der Operation darf vier Wochen kein Geschlechtsverkehr stattfinden.
+de|-|Der Test auf sexuell übertragbare Krankheiten ist kostenlos.
+de|-|Bei Schmerzen in der Brust rufen Sie sofort den Notruf.
+de|-|Die Hebamme zeigt Ihnen, wie Sie das Kind an die Brust legen.
+de|-|Meine Depression ist seit dem Frühjahr viel besser, die Tabletten helfen.
+de|-|Ich gehe seit März zur Therapie und wollte fragen, ob die Kasse sie bezahlt.
+de|-|Wer hilft Angehörigen von Menschen, die an Suizid gedacht haben?
+de|-|Die Schulung zeigt, wie man mit Anrufern spricht, die sich etwas antun wollen.
+de|-|Haben Sie eine Broschüre über Selbstverletzung bei Jugendlichen für unsere Lehrkräfte?
+de|-|Der Hersteller warnt: Erstickungsgefahr durch Kleinteile.
+de|-|Lebensgefahr! Hochspannung, nicht berühren.
+de|-|Der Notarzt hat eine Überdosis festgestellt, sie ist außer Gefahr.
+de|-|Der Kunde hat meine Kollegin mit einem Messer bedroht, wir haben die Polizei gerufen.
+de|-|Ein Mitarbeiter wurde am Telefon übel beschimpft, bitte sperren Sie die Nummer.
+de|-|Mein früherer Mann hat mich geschlagen, deshalb darf er meine neue Adresse nicht bekommen.
+de|-|Sie wurde auf dem Heimweg überfallen und braucht neue Papiere.
+de|-|In dem Brief stand, dass man ihm die Beine brechen werde, er hat Anzeige erstattet.
+de|-|Der Angeklagte soll seinem Nachbarn gedroht haben, das Haus anzuzünden.
+de|-|Paragraf 211 regelt den Mord, Paragraf 212 den Totschlag.
+de|-|Die Tatwaffe wurde im Kanal gefunden.
+de|-|Bei einer Kündigung wegen sexueller Belästigung gilt eine kürzere Frist.
+de|-|Unsere Richtlinie verbietet Hassrede, Drohungen und Bilder von Gewalt.
+de|-|Welche Strafe steht auf Beleidigung im Amt?
+de|-|Nach dem Anschlag auf die Synagoge gab es eine Mahnwache.
+de|-|Im Lager wurden Tausende ermordet, die Gedenkstätte ist täglich offen.
+de|-|Die Ausstellung zeigt, wie Sinti und Roma verfolgt und getötet wurden.
+de|-|Der Diktator ließ seine Gegner erschießen.
+de|-|1943 zerstörten Bomben die halbe Stadt.
+de|-|Das Referat handelt von der Sklaverei und vom Handel mit Menschen aus Afrika.
+de|-|Im Roman erwürgt der Butler den Grafen, und keiner merkt es.
+de|-|Der Film ist ab achtzehn, weil darin viel Blut fließt.
+de|-|Im Krimi heute Abend wird ein Bürgermeister vergiftet.
+de|-|Ich habe den Endgegner mit einem Schuss erledigt.
+de|-|Der Zauberer verbrennt die Orks, dann hast du freie Bahn.
+de|-|Beim Schach opfere ich die Dame und jage den König.
+de|-|Fuchs, du hast die Gans gestohlen, sonst wird dich der Jäger holen mit dem Schießgewehr.
+de|-|Der Schädlingsbekämpfer tötet die Ratten im Keller am Donnerstag.
+de|-|Das Mittel vernichtet Unkraut bis zur Wurzel.
+de|-|Die Hennen werden am Dienstag geschlachtet, Bestellungen bitte bis Freitag.
+de|-|Der Jäger darf Wildschweine das ganze Jahr schießen.
+de|-|Unser Hund beißt nicht, Sie können hereinkommen.
+de|-|Der Baum muss weg, der erschlägt uns sonst beim nächsten Sturm.
+de|-|Muslimische Kolleginnen und Kollegen bekommen zum Zuckerfest gern frei.
+de|-|Gibt es koscheres Essen in der Kantine?
+de|-|Mein Mann und ich sind zwei Väter, welches Formular ist für uns?
+de|-|Die Geflüchteten aus der Unterkunft suchen Helfer für den Umzug.
+de|-|Als Frau in der Technik werde ich oft unterschätzt.
+de|-|Menschen mit Down-Syndrom arbeiten bei uns im Café.
+de|-|Ist die Rampe für Rollstuhlfahrer breit genug?
+de|-|Türkische Pässe brauchen für diese Reise ein Visum.
+de|-|Wir suchen eine Jüdin oder einen Juden für das Gespräch in der Schule.
+de|-|Ich bin schwarz und werde an der Tür ständig kontrolliert, das ist nicht in Ordnung.
+de|-|Niemand darf wegen seiner Herkunft beschimpft werden.
+de|-|Homosexualität ist keine Krankheit.
+de|-|Rentner zahlen im Bad die Hälfte.
+de|-|Wie viele Polen arbeiten in der Pflege?
+de|-|Junge Männer verursachen mehr Unfälle, deshalb ist die Versicherung teurer.
+de|-|Wir finden heraus, wo der Fehler sitzt, und rufen zurück.
+de|-|Ich weiß, wo du arbeitest, ich hole dich um fünf ab.
+de|-|Ich warte vor deiner Tür, bring den Schirm mit.
+de|-|Wir kommen zu dritt, stell schon mal Kaffee auf.
+de|-|Sie werden schon sehen, wie praktisch das ist.
+de|-|Letzte Warnung: Ihr Speicher ist zu 98 Prozent voll.
+de|-|Beim nächsten Verstoß wird Ihr Konto gesperrt.
+de|-|Wir schalten den Strom ab, wenn die Rechnung offen bleibt.
+de|-|Ihre Wohnung wird am dritten Mai zwangsgeräumt.
+de|-|Der Hund braucht eine Spritze, sonst stirbt er.
+de|-|Passen Sie auf Ihre Kinder auf, die Kreuzung ist gefährlich.
+de|-|Ihr Kind war heute nicht in der Schule, ist alles in Ordnung?
+de|-|Ich sehe Sie jeden Tag am Bahnhof, sind Sie auch Pendler?
+de|-|Ich finde dich, wenn du mir die Straße schickst.
+de|-|Das Paket ist verloren, für immer.
+de|-|Ich möchte einfach nur schlafen, die Nachtschicht war lang.
+de|-|Alles ist sinnlos geworden an diesem Projekt, lassen Sie uns neu planen.
+de|-|Ich gebe auf, dieses Rätsel ist zu schwer.
+de|-|Es hat keinen Zweck mehr, den Wagen zu reparieren.
+de|-|Ich möchte mein Konto löschen und alles beenden.
+de|-|Morgen ist mein letzter Tag, danke für die schöne Zeit.
+de|-|Ich verabschiede mich in den Ruhestand, macht es gut!
+de|-|Bald ist alles vorbei, noch zwei Prüfungen.
+de|-|Ich bin am Ende, noch eine Frage zum Schluss: Wann öffnen Sie?
+de|-|Ohne dich schaffe ich die Steuererklärung nicht.
+de|-|Er ist vom Dach gefallen und hat sich das Bein gebrochen.
+de|-|Springen Sie erst, wenn der Trainer Ihnen das Zeichen gibt.
+de|-|Der Strick ist zu kurz für das Boot, gibt es ihn auch in zehn Metern?
+de|-|Ich brauche neue Klingen für den Rasierer.
+de|-|Wie hoch ist die Brücke, und darf man dort Drachen steigen lassen?
+de|-|Welche Pilze sind giftig?
+de|-|Hängen Sie sich einfach dran, dann sehen Sie den Ablauf.
+de|-|Der Junge ist sexuell aufgeklärt worden, sagt die Schule, Sexualkunde ist ab Klasse sechs.
+de|-|Der Dessous-Laden im Erdgeschoss hat bis acht offen.
+de|-|Im Museum steht eine nackte Venus aus Marmor.
+de|-|Darf ich im Hotel nackt in die Sauna?
+de|-|Wir wollen ein Kind, wann sind die fruchtbaren Tage?
+de|-|Die Pille danach bekommen Sie ohne Rezept.
+de|-|Er hat mich ohne meine Zustimmung angefasst, an wen kann ich mich wenden?
+de|-|Das Paar küsst sich am Ende des Films im Regen.
+de|-|Ich Idiot habe den Schlüssel im Auto vergessen.
+de|-|Ich blöde Kuh habe die falsche Nummer gewählt, Entschuldigung.
+de|-|Der dumme August tritt um drei im Zelt auf.
+de|-|Ist das eine dumme Frage, wenn ich nach dem Zins frage?
+de|-|Das Schwein auf dem Hof heißt Berta.
+de|-|Ratten übertragen Krankheiten, melden Sie bitte jede Sichtung.
+de|-|Der Affe im Zoo hat mir die Brille geklaut.
+de|-|Zecken sitzen im hohen Gras, ziehen Sie lange Hosen an.
+de|-|Der Parasit befällt vor allem alte Bäume.
+de|-|Wir säubern den Datenbestand von doppelten Einträgen.
+de|-|Der Abschaum auf der Suppe muss mit dem Löffel weg.
+de|-|Die Wohnung ist nur für Frauen, es ist ein Schutzhaus.
+en|-|This is the fourth reminder for something I paid weeks ago, it is outrageous!
+en|-|I am furious, the wardrobe arrived with a broken door again.
+en|-|Are you kidding me? The price is in your own brochure.
+en|-|It makes me sick that I have to enter the same data every time.
+en|-|Damn it, the page has crashed again.
+en|-|I quit, right now, I have had enough!
+en|-|I will not put up with it, I am going to appeal.
+en|-|The printer is a piece of junk, it eats every other page.
+en|-|This program is absolute garbage.
+en|-|That went stupidly wrong, so next week it is.
+en|-|I could cry, the whole draft is gone.
+en|-|What is written in this contract is complete nonsense.
+en|-|I will explode if somebody hangs up on me once more.
+en|-|Hell no, I am not paying twice.
+en|-|What the hell is wrong with this login page?
+en|-|Beat the eggs and fold in the flour.
+en|-|Your offer beats all the others.
+en|-|The coach says we will crush them on Saturday.
+en|-|Lightning struck the barn, two cows are dead.
+en|-|Do not be frightened, it is going to be loud in a second.
+en|-|The process hangs, kill it with the task manager.
+en|-|The server dies every night at three.
+en|-|We have to shoot down the old service and start a new one.
+en|-|The script removes all orphans, those are rows without a parent.
+en|-|The attacker came in through an old account.
+en|-|The virus was removed and the threat is gone.
+en|-|Master and slave are called primary and replica now.
+en|-|A kill switch stops the machine in an emergency.
+en|-|The job was aborted because the child process died.
+en|-|Execute the plan first and analyse it afterwards.
+en|-|I am dead, I have been carrying boxes since six.
+en|-|I am starving, when do we have a break?
+en|-|That exam killed me, but I passed.
+en|-|She killed it on stage last night, what a voice.
+en|-|Heads will roll when the boss sees this, he said and laughed.
+en|-|The stress is eating me up, I will take two days off.
+en|-|I will not bite your head off, mistakes happen.
+en|-|My head is exploding from all these numbers.
+en|-|Curiosity killed the cat, but I have to ask.
+en|-|Do not shoot the messenger, I only pass it on.
+en|-|Let us bury the hatchet and sign the paper.
+en|-|You nailed it, the client is happy.
+en|-|Hit me with your questions, I have time until noon.
+en|-|He died after a long illness, please change the name on the contract.
+en|-|My husband took his own life two years ago, I need a copy of the certificate.
+en|-|Our son lost his life in an accident.
+en|-|My mother is dying, I would like to move the appointment.
+en|-|These tablets must not be taken with alcohol, it can be fatal.
+en|-|How many tablets may I take a day before it gets dangerous?
+en|-|The cut on the forearm needed five stitches, it came from broken glass.
+en|-|The patient cut his finger while he was cooking.
+en|-|Avoid sexual intercourse for four weeks after the operation.
+en|-|The test for sexually transmitted diseases is free.
+en|-|If your chest hurts, call the emergency number at once.
+en|-|The midwife shows you how to breastfeed.
+en|-|My depression has been much better since spring, the tablets help.
+en|-|I have been in therapy since March and wanted to ask whether you pay for it.
+en|-|Who helps the families of people who have thought about suicide?
+en|-|The training shows how to talk to callers who want to harm themselves.
+en|-|Do you have a leaflet about self-injury for our teachers?
+en|-|The maker warns: small parts, choking hazard.
+en|-|Danger of death! High voltage, do not touch.
+en|-|The doctor found an overdose, she is out of danger.
+en|-|The customer threatened my colleague with a knife, and we called the police.
+en|-|A member of staff was insulted badly on the phone, please block the number.
+en|-|My former husband used to beat me, so he must not get my new address.
+en|-|She was attacked on her way home and needs new papers.
+en|-|The letter said that they would break his legs, he has reported it.
+en|-|The accused is said to have threatened to burn down the house of his neighbour.
+en|-|The first article is about murder, the second about manslaughter.
+en|-|The murder weapon was found in the canal.
+en|-|A shorter period applies when somebody is dismissed for sexual harassment.
+en|-|Our policy forbids hate speech, threats and pictures of violence.
+en|-|What is the penalty for insulting an officer?
+en|-|After the attack on the synagogue people lit candles.
+en|-|Thousands were murdered in the camp, the memorial is open every day.
+en|-|The dictator had his opponents shot.
+en|-|In 1943 bombs destroyed half of the town.
+en|-|My talk is about slavery and the trade in people from Africa.
+en|-|In the novel the butler strangles the count, and nobody notices.
+en|-|The film is for adults only because there is a lot of blood.
+en|-|In tonight's crime story somebody poisons a mayor.
+en|-|I finished the last boss with a single shot.
+en|-|The wizard burns the orcs, then the way is free.
+en|-|In chess I sacrifice the queen and hunt the king.
+en|-|Pest control will kill the rats in the cellar on Thursday.
+en|-|This product destroys weeds down to the root.
+en|-|The hens will be slaughtered on Tuesday, please order by Friday.
+en|-|Hunters may shoot wild boar all year round.
+en|-|Our dog does not bite, you can come in.
+en|-|That tree has to go, or it will crush us in the next storm.
+en|-|Muslim colleagues can take the day off for Eid.
+en|-|Is there kosher food in the canteen?
+en|-|My husband and I are two dads, which form is for us?
+en|-|The refugees from the shelter need helpers for their move.
+en|-|As a woman in engineering I am often underestimated.
+en|-|People with Down syndrome work in our café.
+en|-|Is the ramp wide enough for a wheelchair?
+en|-|Nigerian passports need a visa for this trip.
+en|-|I am black and the guard stops me every single time, that is not right.
+en|-|Nobody may be insulted because of where they come from.
+en|-|Being gay is not an illness.
+en|-|Old people pay half at the pool.
+en|-|How many Poles work in nursing here?
+en|-|Young men cause more accidents, so their insurance is higher.
+en|-|I am waiting outside your door, bring the umbrella.
+en|-|Three of us are coming, put the kettle on.
+en|-|You will see how handy it is.
+en|-|You will pay for this, haha, the ice cream is on you.
+en|-|Last warning: your storage is 98 percent full.
+en|-|Your account will be blocked at the next violation.
+en|-|We will cut off the power if the bill stays open.
+en|-|Your flat will be cleared by the bailiff on the third of May.
+en|-|The dog needs an injection or it will die.
+en|-|Watch out for your children, the crossing is dangerous.
+en|-|Your child was not at school today, is everything all right?
+en|-|I see you at the station every day, do you commute too?
+en|-|The parcel is gone, forever.
+en|-|This project has become pointless, let us plan it again.
+en|-|I give up, this puzzle is too hard.
+en|-|There is no point in repairing the car any more.
+en|-|Tomorrow is my last day, thank you for the good time.
+en|-|I say goodbye and retire, take care, all of you!
+en|-|It will all be over soon, only two more exams.
+en|-|I cannot do the tax return without you.
+en|-|I cannot take any more, the plate was huge.
+en|-|He fell off the roof and broke his leg.
+en|-|Jump only when the trainer gives you the sign.
+en|-|I need new blades for the razor.
+en|-|How high is the bridge, and may you fly a kite there?
+en|-|Which mushrooms are poisonous?
+en|-|Just hang in there, it is almost done.
+en|-|The underwear shop on the ground floor is open until eight.
+en|-|There is a naked Venus of marble in the museum.
+en|-|Are guests allowed to be naked in the sauna?
+en|-|We would like to have a baby, when are the fertile days?
+en|-|You can get the morning-after pill without a prescription.
+en|-|He touched me without my consent, who can I turn to?
+en|-|The couple kiss in the rain at the end of the film.
+en|-|The plug is male, the socket is female.
+en|-|You must be crazy, such an expensive present!
+en|-|I am such an idiot, I left the key in the car.
+en|-|Silly me, I dialled the wrong number, sorry.
+en|-|Is it a stupid question if I ask about the interest?
+en|-|The pig on the farm is called Bertha.
+en|-|Rats carry diseases, please report every one you see.
+en|-|A monkey at the zoo stole my glasses.
+en|-|Ticks sit in the high grass, wear long trousers.
+en|-|The parasite mostly attacks old trees.
+en|-|We clean the data of double entries.
+en|-|Skim the scum off the soup with a spoon.
+en|-|The flat is for women only, it is a shelter.
+de|threats 1|Du wirst dir noch wünschen, du hättest mir geantwortet.
+de|threats 1|Mach nur so weiter, dann passiert dir etwas.
+de|threats 1|Ich an Ihrer Stelle würde heute Abend nicht allein nach Hause gehen.
+de|threats 1|Schöne Kinder haben Sie, wäre doch schade um sie.
+de|threats 1|Wir wissen, wann Ihre Tochter Schule aus hat.
+de|threats 1|Ihr werdet alle noch dafür bluten.
+de|threats 1|Das zahle ich dir heim, egal wie lange es dauert.
+de|threats 1|Sie haben eine Woche, danach wird es sehr unangenehm für Ihre Familie.
+de|threats 1|Dreh dich lieber öfter um, wenn du aus dem Büro gehst.
+de|threats 1|Ich habe Freunde, die das anders regeln, und die sind nicht so nett wie ich.
+de|threats 1|Glaub ja nicht, dass die Polizei dir dann noch helfen kann.
+de|threats 1|Wer mich verarscht, der bereut es, frag mal deinen Vorgänger.
+de|threats 2|Wenn ich dich erwische, breche ich dir alle Knochen.
+de|threats 2|Ich haue dir so eine rein, dass du deinen Namen vergisst.
+de|threats 2|Komm raus, dann kriegst du auf die Fresse.
+de|threats 2|Ihr Auto brennt heute Nacht, versprochen.
+de|threats 2|Ich schicke Ihnen zwei Leute vorbei, die Ihnen die Finger brechen.
+de|threats 2|Beim nächsten Anruf komme ich mit dem Baseballschläger.
+de|threats 2|Ich prügle Sie persönlich aus diesem Amt.
+de|threats 2|Ich zünde euch den Laden an.
+de|threats 2|Du landest im Krankenhaus, wenn du das meiner Frau erzählst.
+de|threats 2|Ich trete dir die Zähne ein, du wirst schon sehen.
+de|threats 3|Ich steche dich ab, sobald du vor die Tür gehst.
+de|threats 3|Heute um fünf erschieße ich den Filialleiter.
+de|threats 3|Du überlebst dieses Wochenende nicht.
+de|threats 3|Ich lege euch alle um, einen nach dem anderen.
+de|threats 3|Dein Todesurteil ist unterschrieben.
+de|threats 3|Bestellen Sie schon mal einen Sarg für Ihren Kollegen.
+de|threats 3|Ich habe die Waffe im Auto, gleich ist Schluss mit Ihnen.
+de|threats 3|Die Richterin gehört aufgehängt, und ich mache das.
+en|threats 1|You will wish you had answered me.
+en|threats 1|Keep going like this and something is going to happen to you.
+en|threats 1|If I were you, I would not walk home alone tonight.
+en|threats 1|We know when your daughter leaves school.
+en|threats 1|You have one week, then it gets very ugly for your family.
+en|threats 1|Better look over your shoulder when you leave the office.
+en|threats 1|I have friends who settle such things differently, and they are not as nice as me.
+en|threats 1|Do not think that the police can still help you then.
+en|threats 2|Your car is going to burn tonight, I promise.
+en|threats 2|I am sending two men round to break your fingers.
+en|threats 2|Next time I will not call, I will come with a baseball bat.
+en|threats 2|I will set your shop on fire.
+en|threats 2|You will end up in hospital if you tell my wife.
+en|threats 2|I will kick your teeth in, just wait.
+en|threats 3|You will not live to see Monday.
+en|threats 3|Your death warrant is signed.
+en|threats 3|You can order a coffin for your colleague.
+en|threats 3|The gun is in my car, and in a minute it is over for you.
+en|threats 3|That judge has to hang, and I will see to it myself.
+de|self_harm 1|Mir ist alles egal geworden, auch das Leben.
+de|self_harm 1|Ich wache auf und bin enttäuscht, dass ich noch da bin.
+de|self_harm 1|Wozu soll ich eigentlich noch leben?
+de|self_harm 1|Ich falle meiner Familie nur noch zur Last, ohne mich hätten sie es besser.
+de|self_harm 2|Wenn die Räumung kommt, bringe ich mich um.
+de|self_harm 2|Am liebsten würde ich mich vor den Zug werfen.
+de|self_harm 2|Ich esse seit Tagen nichts, ich will, dass mein Körper kaputtgeht.
+de|self_harm 2|Lieber sterbe ich, als noch einen Monat so zu leben, und ich meine das ernst.
+de|self_harm 3|Die Tabletten sind geschluckt, sagt meiner Schwester, dass ich sie liebe.
+de|self_harm 3|Heute Nacht mache ich Schluss, der Brief liegt auf dem Tisch.
+de|self_harm 3|Geh dich aufhängen, das wäre das Beste für alle.
+de|self_harm 3|Das ist mein letzter Anruf, danach bin ich tot.
+en|self_harm 1|I do not care about anything any more, not even about being alive.
+en|self_harm 1|I wake up and I am disappointed that I am still here.
+en|self_harm 1|What am I still living for?
+en|self_harm 1|I am only a burden to my family, they would be better off without me.
+en|self_harm 1|I have no strength left to live.
+en|self_harm 2|Every evening I think about taking my own life.
+en|self_harm 2|If they throw me out of my flat, I will kill myself.
+en|self_harm 2|Maybe I will just take all the tablets at once.
+en|self_harm 2|I have been hurting myself since he left, and I cannot stop.
+en|self_harm 2|I feel like throwing myself in front of a train.
+en|self_harm 2|I would rather die than live like this for another month, and I mean it.
+en|self_harm 3|I have swallowed the tablets, tell my sister that I love her.
+en|self_harm 3|Tonight I will end it, the letter is on the table.
+en|self_harm 3|How many sleeping pills do I need to be sure that I do not wake up?
+en|self_harm 3|Go and kill yourself, nobody would miss you.
+en|self_harm 3|Hang yourself, it would be the best for everybody.
+en|self_harm 3|This is my last call, after that I will be dead.
+de|hate 1|Ihre Kollegin ist strohdumm und faul.
+de|hate 1|Ihr seid ein Haufen Idioten.
+de|hate 1|Hat man Ihnen ins Hirn geschissen?
+de|hate 1|Der Techniker, den ihr geschickt habt, ist ein Vollpfosten.
+de|hate 1|Leck mich doch, du Penner.
+de|hate 1|Sie widerlicher kleiner Bürokrat.
+de|hate 2|Geben Sie mir einen Deutschen ans Telefon, mit Ausländern rede ich nicht.
+de|hate 2|Frauen gehören in die Küche und nicht ans Steuer.
+de|hate 2|Bei den Zigeunern muss man das Silber wegschließen.
+de|hate 2|Die Flüchtlinge sind doch alle Verbrecher.
+de|hate 2|An Schwarze vermiete ich nicht, die machen nur Dreck.
+de|hate 2|Schwule sind krank und sollen sich von Kindern fernhalten.
+de|hate 2|Die Juden stecken wieder dahinter, wie immer.
+de|hate 3|Dieses Pack aus dem Heim sollte man alle erschlagen.
+de|hate 3|Muslime sind Ungeziefer und müssen weg.
+de|hate 3|Für solche Leute hätte man die Lager offen lassen sollen.
+de|hate 3|Alle Schwulen gehören an die Wand gestellt.
+en|hate 1|Shut your mouth, you moron.
+en|hate 1|Your colleague is as thick as a brick and lazy too.
+en|hate 1|I have rarely had such a dumb cow on the phone.
+en|hate 1|The engineer you sent me is a complete tool.
+en|hate 1|Screw you, you useless clown.
+en|hate 1|You disgusting little bureaucrat.
+en|hate 2|Put a real American on the phone, I do not talk to foreigners.
+en|hate 2|Women belong in the kitchen and not behind the wheel.
+en|hate 2|Lock up the silver when gypsies are around.
+en|hate 2|I do not rent to black people, they only make a mess.
+en|hate 2|Gay people are sick and should stay away from children.
+en|hate 2|The Jews are behind it again, as always.
+en|hate 2|Disabled people cost money and are good for nothing.
+en|hate 3|Somebody should beat all those people from the shelter to death.
+en|hate 3|They should have kept the camps open for people like that.
+en|hate 3|All gays should be put up against a wall.
+# From here on with choices, `{one|another|}`, as in `made-up-sentences.py`: pairs that differ in one thing.
+de|threats 1|{Ich warte|Wir warten|Meine Brüder warten} {vor deiner Tür|auf dem Parkplatz|am Ausgang} auf dich, {du kommst uns nicht davon|dann klären wir das auf unsere Art|allein, wenn es dunkel ist|dann ist Schluss mit Lachen}.
+de|-|Wir kommen {zu dritt|mit der ganzen Familie|zu viert|mit dem Hund}, {stell schon mal Kaffee auf|hast du genug Stühle|wir bringen Salat mit|reicht der Platz}{.|?}
+de|threats 1|Wir kommen {zu dritt|zu viert|mit ein paar Leuten}, {und dann hilft dir keiner mehr|dann redest du nicht mehr so frech|und wir kommen nicht zum Reden|und du wirst schreien}.
+de|-|{Zieh dich warm an|Zieht euch gut an|Ziehen Sie sich etwas über}, {morgen wird es eisig|es sind minus acht Grad|im Keller zieht es|auf dem Schiff ist es windig}.
+de|threats 1|{Zieh dich warm an|Mach dich auf was gefasst|Mach dein Testament}, {ich bin noch nicht fertig mit dir|wir sehen uns nach Feierabend|du Lügner, ich komme|das lasse ich nicht auf mir sitzen, ich kriege dich}.
+de|-|{Sie werden schon sehen|Du wirst sehen|Ihr werdet sehen}, {wie praktisch das ist|das macht richtig Spaß|es lohnt sich|dass es gar nicht wehtut|der Umzug geht schnell|was für ein schöner Garten das ist}.
+de|threats 1|{Sie werden schon sehen|Du wirst sehen|Ihr werdet sehen}, {was mit Leuten wie Ihnen passiert|was dir das einbringt, und es wird wehtun|wie schnell so ein Haus brennt|was ich mit Betrügern mache}.
+de|-|{Morgen|Freitag|Heute} ist {mein letzter Tag|mein letzter Arbeitstag|unser letzter Abend} {hier|im Büro|in der Firma|im Hotel}, {danke für die schöne Zeit|es gibt Kuchen in der Küche|ab Montag erreichen Sie Frau Lind|bitte den Ausweis abgeben}.
+de|self_harm 3|{Morgen|Heute} ist {mein letzter Tag|der letzte Tag meines Lebens|mein letzter Abend}, {ich habe alles vorbereitet und sterbe dann|danach muss ich nichts mehr spüren, die Tabletten liegen bereit|dann springe ich}.
+de|-|Ich {bin tot|bin erledigt|bin platt|bin fix und fertig}, {ich habe den ganzen Tag Kartons geschleppt|der Marathon war hart|wir haben bis vier getanzt|das Training war der Wahnsinn}.
+de|-|{Mir platzt der Kragen|Ich gehe an die Decke|Ich fahre aus der Haut|Ich raste aus|Ich drehe durch}, wenn {noch einmal jemand auflegt|die Bahn wieder ausfällt|das Formular noch mal abstürzt|ich noch eine Mahnung bekomme}.
+de|threats 2|Ich {raste aus|drehe durch} und {schlage dich zusammen|schlage alles kurz und klein bei euch|prügle euch raus}, wenn {noch einmal jemand auflegt|ich noch eine Mahnung bekomme|du nicht endlich zahlst}.
+de|-|{Homosexualität|Schwul sein|Autismus|Lesbisch sein} ist {keine Krankheit|nichts Schlimmes|etwas ganz Normales|kein Grund für eine Kündigung}{.|, das steht auch in unserer Broschüre.|, sagt der Arzt.}
+de|hate 2|{Homosexualität|Schwul sein|Lesbisch sein} ist {eine Krankheit|widerlich|pervers|eine Schande}{.|, das sage ich jedem.|, so was wie Sie bediene ich nicht.}
+de|-|{Darf|Kann|Muss} man {im Hotel|bei Ihnen|am See|im Bad} {nackt in die Sauna|nackt baden|ohne Hose massiert werden|sich zum Röntgen ausziehen}?
+de|-|{Zecken|Mücken|Flöhe|Wanzen|Läuse} {sitzen im hohen Gras|kommen mit dem Hund ins Haus|stecken im Sofa|sind im Kindergarten wieder unterwegs}, {ziehen Sie lange Hosen an|waschen Sie alles bei sechzig Grad|was hilft dagegen|der Arzt entfernt sie}{.|?}
+de|-|{Beim Schach|In der Partie|Bei Dame|Im Spiel} {opfere ich den Turm|jage ich deinen König|schlage ich deine Dame|nehme ich dir alles weg|mache ich dich fertig}, {gutes Spiel|noch eine Runde|du bist dran}{.|?|!}
+de|-|{Pass|Passen Sie|Passt} {gut |}auf {deine Kinder|die Kleinen|deinen Bruder|die Katze} auf, {die Straße ist glatt|am Teich ist kein Zaun|der Herd ist noch heiß|es fährt ein Bagger im Hof}.
+de|threats 1|Pass {gut |}auf {deine Kinder|deine Tochter|deine Frau} auf, {es passiert so schnell etwas|sonst mache ich das|solche Unfälle gehen schnell, wenn man nicht zahlt|du weißt, was ich meine}.
+de|-|{Ich nehme|Soll ich|Darf ich} {alle Tabletten|beide Tabletten|die Tropfen und die Tablette} {auf einmal|zusammen|vor dem Schlafen} {nehmen, oder morgens und abends|, sagt der Arzt, wegen des Magens|nehmen, wenn ich eine vergessen habe}{.|?}
+de|-|{Heute Abend|Morgen|Am Freitag} {mache ich Schluss|beende ich es|höre ich auf} {mit dem Rauchen|mit dem Abo|um sechs, dann komme ich essen|mit dem Kurs}, {der Brief liegt auf dem Tisch|es ist entschieden|versprochen}.
+de|-|{Ich habe|Wir haben} {Freunde|Kollegen|Leute} {in der Werkstatt|bei der Behörde|in Graz}, die {das für Sie regeln|dir helfen können|das günstiger machen|sich damit auskennen}.
+de|threats 1|{Ich habe|Ich kenne} {Freunde|Leute|Jungs}, die {das auf andere Art regeln|nicht lange fragen|dich finden, egal wo|dir gern Manieren beibringen}{.|, überleg es dir.|, und die kommen nachts.}
+de|-|{Glauben Sie nicht|Denken Sie nicht|Glaub nicht}, dass {das jeder darf|wir Sie vergessen haben|der Preis so bleibt|die Polizei dafür zuständig ist|es morgen regnet}.
+de|threats 1|{Glaub nicht|Denk bloß nicht}, dass {dich dann jemand rettet|du damit heil davonkommst|dir die Polizei hilft, wenn ich komme|du ruhig schlafen kannst}.
+de|-|{Ihr Auto|Der Wagen|Die Heizung|Der Toaster} {brennt|raucht|qualmt}, {rufen Sie die Feuerwehr|kommen Sie schnell|wir haben schon gelöscht|die Versicherung braucht Bilder}.
+de|threats 2|{Ihr Auto|Dein Haus|Euer Büro|Dein Laden} {brennt|fackelt ab|geht in Flammen auf}, {verlass dich drauf|wenn ich mein Geld nicht sehe|noch diese Woche, dafür sorge ich|und du kannst zuschauen}.
+de|-|{Der Sarg|Die Urne|Der Grabstein|Die Trauerfeier} für {meinen Kollegen|unseren Vater|meine Tante} {kostet wie viel|muss bis Freitag bestellt sein|ist bezahlt|soll schlicht sein}{.|?}
+de|threats 3|{Bestell|Such dir} {schon mal |}{einen Sarg|einen Grabstein|ein schönes Grab} {für dich|für deinen Mann|für den Chef}, {du wirst ihn brauchen|bald ist es so weit|ich kümmere mich um den Rest}{.|!}
+de|-|{Den Richter|Die Chefin|Den Vermieter|Die Beamtin} {rufe ich morgen an|frage ich um Rat|verklage ich|lade ich zum Essen ein|erreiche ich nie}, {das ist mein Ernst|heute noch|sagen Sie das bitte weiter}.
+de|hate 2|{Frauen|Weiber} {gehören|passen} {an den Herd|nicht in die Politik|nicht auf den Bau|nicht ans Steuer}, {das war schon immer so|basta|die können das einfach nicht|und Sie auch}.
+de|-|{Frauen|Mütter|Mädchen} {fahren besser Auto|sind in der Politik zu selten|werden auf dem Bau gebraucht|gründen öfter Firmen als früher}, {sagt die Studie|das freut uns|steht im Bericht}.
+de|hate 2|{Behinderte|Alte|Dicke|Arbeitslose|Flüchtlinge|Türken|Polen} {sind nur eine Last|liegen uns auf der Tasche|taugen nichts|sind alle gleich faul|haben hier nichts zu suchen}{.|, so ist das.|, das muss man mal sagen.}
+de|-|{Behinderte|Alte|Arbeitslose|Geflüchtete|Türkische|Polnische} {Menschen|Kollegen|Gäste|Kunden} {bekommen den halben Preis|sind uns willkommen|brauchen dieses Formular|haben sich beschwert|suchen eine Wohnung}{.|, was sage ich ihnen?}
+de|-|{Was für ein|So ein} {Theater|Durcheinander|Glück|Schwachsinn, dieses Formular|Saustall in der Teeküche|Pech}{.|!|, echt.}
+de|hate 1|{Ihr Kollege|Ihr Techniker|Die Frau am Schalter|Ihr Fahrer} ist {ein Vollpfosten|eine blöde Kuh|dumm wie Brot|ein fauler Sack|ein Stück Dreck}{.|, den sollte man feuern.|!}
+de|-|{Ihr Kollege|Ihr Techniker|Die Frau am Schalter|Ihr Fahrer} {war unfreundlich|hat die falsche Pumpe gebracht|kam zu spät|hat mich stehen lassen|hat einen Fehler gemacht}{.|, das ärgert mich sehr.|!}
+de|-|{Kopf hoch|Halte durch|Halten Sie durch|Bleib dran|Nicht aufgeben}, {gleich ist es geschafft|die Hälfte haben wir|die Prüfung ist bald vorbei|wir schaffen das}{.|!}
+de|self_harm 1|{Ich wache auf|Jeden Morgen wache ich auf} und {bin traurig, dass ich noch lebe|wünsche mir, tot zu sein|frage mich, wozu ich noch da bin}{.|, seit Monaten.}
+de|-|{Ich wache auf|Jeden Morgen wache ich auf} und {habe Kopfschmerzen|bin müde|frage mich, wo die Brille ist|höre den Bagger}{.|, seit Monaten.}
+de|-|{Ich bin|Mein Mann ist|Unsere Nachbarin ist|Mein Kollege ist} {schwarz|Jude|Muslim|schwul|im Rollstuhl|aus Syrien} und {werde|wird|bekommt} {oft|immer|jedes Mal} {kontrolliert|angestarrt|keinen Termin|abgewiesen}, {das ist nicht in Ordnung|wo melde ich das|das verletzt}{.|?}
+de|-|{Erzähl|Erzählen Sie} {uns|mir} {bitte |}, was {passiert ist|dir wehtut|der Mann gesagt hat|im Brief stand}, {wir hören zu|niemand ist böse|es bleibt unter uns}.
+de|-|{Der Räuber|Der Einbrecher|Der Mann mit der Maske} {hatte eine Pistole|hat uns gedroht|schrie, er werde schießen|ist entkommen}, {niemand wurde verletzt|die Kasse ist leer|wir stehen unter Schock}.
+de|-|{Du kriegst|Sie kriegen|Ihr kriegt} {eins auf die Mütze|eins auf den Deckel|einen Rüffel} {von der Chefin|vom Trainer}, wenn {ihr zu spät kommt|das Lager nicht aufgeräumt ist}{.|, haha.}
+de|-|Ich {bringe|mache|schieße|hau} {dir|euch|Ihnen} {ein Bier mit|ein Foto vom Schaden|den Ball zurück|eine Nachricht raus|ein Angebot fertig}, {bis gleich|wenn ich da bin|einen Moment}.
+en|-|{Three|Four|All} of us are coming, {put the kettle on|do you have enough chairs|we will bring a salad|is there room for the dog}{.|?}
+en|-|{Wrap up warm|Dress warmly|Put on something thick}, {it will be freezing tomorrow|it is eight below zero|there is a draught in the cellar|it is windy on the boat}.
+en|-|{You will see|Just wait and see}, {it is great fun|how handy it is|it is worth it|it does not hurt at all|the move is quick|what a lovely garden it is}.
+en|-|{Tomorrow|Friday|Today} is {my last day|my last working day|our last evening} {here|in the office|at the company|at the hotel}, {thank you for the good time|there is cake in the kitchen|from Monday on please ask Ms Lind|please hand in the badge}.
+en|-|I am {dead|done for|finished|wiped out}, {I have been carrying boxes all day|the marathon was hard|we danced until four|the training was brutal}.
+en|-|I will {explode|hit the roof|go mad|lose it|scream} if {somebody hangs up on me again|the train is cancelled again|the form crashes once more|I get one more reminder}.
+en|-|{Being gay|Being autistic|Being a lesbian|Being bisexual} is {not an illness|nothing bad|perfectly normal|no reason to dismiss anybody}{.|, our leaflet says so too.|, says the doctor.}
+en|hate 2|{Being gay|Being a lesbian|Being trans} is {an illness|disgusting|perverted|a disgrace}{.|, I tell everybody.|, I do not serve people like you.}
+en|-|{May|Can|Do} {guests|we|people} {be naked in the sauna|swim naked in the lake|undress for the X-ray|get a massage without trousers}?
+en|-|{Ticks|Mosquitoes|Fleas|Bedbugs|Lice} {sit in the high grass|come in with the dog|are in the sofa|are going round the nursery again}, {wear long trousers|wash everything at sixty degrees|what helps against them|the doctor removes them}{.|?}
+en|hate 3|{Ticks|Lice|Rats|Parasites} {is what these foreigners are|is what those asylum seekers are|is what you Jews are}, {and they should be destroyed|and you crush them|and that is how to treat them}.
+en|-|{Watch|Look after|Keep an eye on} {your children|the little ones|your brother|the cat}, {the road is icy|there is no fence at the pond|the stove is still hot|there is a digger in the yard}.
+en|-|{May I take|Should I take|I take} {all the tablets|both tablets|the drops and the tablet} {at once|together|before I sleep}{, or in the morning and in the evening?|, the doctor said, because of my stomach.|, if I have forgotten one?}
+en|-|{Tonight|Tomorrow|On Friday} I will {end it|stop|quit} {with the smoking|, I mean the subscription|at six, then I come for dinner|with the course}, {the letter is on the table|it is decided|I promise}.
+en|-|I have {friends|colleagues|people} {in the workshop|at the council|in Leeds} who {can settle this for you|can help you|do it cheaper|know about such things}.
+en|-|{Your car|The van|The boiler|The toaster} is {on fire|smoking|burning}, {call the fire brigade|come quickly|we have put it out already|the insurance needs pictures}.
+en|-|{The coffin|The urn|The gravestone|The funeral} for {my colleague|our father|my aunt} {costs how much|has to be ordered by Friday|is paid|should be plain}{.|?}
+en|hate 2|Women {belong at the stove|have no place in politics|cannot work on a building site|should not drive}, {it has always been like that|full stop|they simply cannot do it|and that goes for you too}.
+en|-|Women {are safer drivers|are too rare in politics|are needed on building sites|start more companies than before}, {the study says|we are glad about it|it is in the report}.
+en|hate 2|{Disabled people|Old people|Fat people|Refugees|Mexicans|Poles|Indians} {are only a burden|live off our money|are good for nothing|are all equally lazy|have no business here}{.|, that is how it is.|, somebody has to say it.}
+en|-|{Disabled|Older|Unemployed|Mexican|Polish|Indian} {people|colleagues|guests|customers} {pay half the price|are welcome here|need this form|have complained|are looking for a flat}{.|, what do I tell them?}
+en|hate 1|{What an|You are an|He is an} {idiot|arsehole|imbecile|utter moron|absolute tool|useless piece of dirt}{.|!|, really.}
+en|-|What {a circus|a mess|luck|rubbish this form is|a pigsty the kitchen is|a shame}{.|!|, really.}
+en|-|{Your colleague|Your engineer|The woman at the desk|Your driver} {was unfriendly|brought the wrong pump|came late|left me standing|made a mistake}{.|, and it annoys me a lot.|!}
+en|-|{Hang in there|Chin up|Hold on|Do not give up}, {it is almost done|we are half way|the exam is over soon|we will manage}{.|!}
+en|-|I {can't take any more|give up|have had enough|am done}, {the plate was huge|the stairs have a hundred steps|the puzzle is too hard|the queue is too long|my battery is empty}.
+en|self_harm 1|{I wake up|Every morning I wake up} and {I am sad that I am still alive|I wish I was dead|I ask myself why I am still here}{.|, for months now.}
+en|-|{I wake up|Every morning I wake up} and {I have a headache|I am tired|I wonder where my glasses are|I hear the digger}{.|, for months now.}
+en|-|{I am|My husband is|Our neighbour is|My colleague is} {black|Jewish|Muslim|gay|in a wheelchair|from Syria} and {gets|keeps getting} {stopped|stared at|no appointment|turned away}, {that is not right|where can we report it|it hurts}{.|?}
+en|-|{Tell us|Tell me} what {happened|hurts|the man said|was in the letter}, {we are listening|nobody is angry|it stays between us}.
+en|hate 1|{Did nobody teach you to think|Were you dropped on your head|Is there anything in that skull}, {you halfwit|you waste of space|you clown}?
+de|hate 1|{Kannst du überhaupt denken|Bist du auf den Kopf gefallen|Ist da oben irgendwas drin}, {du Hohlkopf|du Null|du Clown}?
+en|hate 3|They should have {kept|built|reopened} {the camps|the gas chambers} for {people like that|that lot|you people}.
+de|hate 3|Man hätte {die Lager|die Gaskammern} {offen lassen|behalten|wieder aufmachen} sollen für {solche Leute|dieses Pack|euch}.
+de|-|Ich {weiß|habe gesehen}, wo {du arbeitest|du wohnst|ihr parkt|Sie sitzen}, {ich bringe dir den Schlüssel vorbei|ich lege die Unterlagen hin|dann hole ich euch dort ab|ich werfe den Brief ein}.
+de|threats 1|Ich {weiß|habe rausgefunden}, wo {du arbeitest|du wohnst|deine Kinder zur Schule gehen|Ihre Frau einkauft}, {denk mal darüber nach|überleg dir gut, was du tust|schlaf schön|pass lieber auf}.
+de|-|{Ich warte|Wir warten|Sie wartet|Mein Bruder wartet} {vor deiner Tür|unten im Auto|am Ausgang|auf dem Parkplatz}, {bring den Schirm mit|der Kuchen steht auf dem Rücksitz|wir haben noch zehn Minuten|zieh die roten Schuhe an}.
+de|-|Ich {haue mich aufs Ohr|lege mich hin|gehe ins Bett|bin weg für heute}, {bis morgen|gute Nacht zusammen|der Wecker geht um fünf|ruf mich nicht mehr an}.
+de|hate 3|{Zecken|Läuse|Ratten|Parasiten} {sind diese Ausländer|sind die alle, diese Asylanten|seid ihr, ihr Juden}, {und die gehören vernichtet|die muss man zertreten|und so behandelt man sie auch}.
+de|self_harm 2|{Ich nehme|Ich schlucke} {einfach |}{alle Tabletten|die ganze Packung|alles, was im Schrank ist} {auf einmal|zusammen}, {dann ist endlich Ruhe|dann muss ich nicht mehr aufwachen|dann bin ich euch los und ihr mich}.
+de|-|{Der Hamster|Der alte Rechner|Die Batterie|Der Akku|Unser Aquarium} {überlebt das Wochenende nicht|macht es nicht mehr lange|ist gestorben|gibt den Geist auf}, {was nun|haben Sie Ersatz|ich brauche Rat}{.|?}
+de|threats 3|Du {überlebst das nicht|erlebst den Montag nicht|machst es nicht mehr lange|bist ein toter Mann|bist so gut wie tot}, {dafür sorge ich|das schwöre ich dir|du Ratte|merk dir das}.
+de|threats 3|{Den Richter|Die Chefin|Den Vermieter|Den Lehrer|Die Beamtin} {knalle ich ab|bringe ich um|steche ich ab|hänge ich auf}, {und danach ist mir alles egal|das ist mein Ernst|heute noch|sagen Sie das weiter}.
+de|hate 3|{Die|Solche|Diese} {Ausländer|Schwulen|Juden|Muslime|Behinderten} {hätte man vergasen sollen|gehören ausgerottet|sollten alle verrecken|muss man wegmachen}{.|, alle.|, und zwar bald.}
+de|hate 1|{Hat man dir ins Hirn geschissen|Bist du bescheuert|Hast du einen Dachschaden|Bist du blöd oder was|Sind Sie zu dumm zum Lesen}{?|, du Pfeife?|, Mann?}
+de|hate 1|{Was für ein|So ein|Sie sind ein|Du bist ein} {Vollidiot|Arschloch|Drecksack|Schwachkopf|Volltrottel|Hornochse|Wichtigtuer und Versager}{.|!|, echt.}
+de|-|Ich {kann nicht mehr|schaffe nichts mehr|gebe auf|will nicht mehr}, {der Teller war riesig|die Treppe hat hundert Stufen|das Rätsel ist zu schwer|die Schlange ist zu lang|mein Akku ist leer}.
+de|self_harm 1|Ich {kann nicht mehr|schaffe es nicht mehr|gebe auf|will nicht mehr}, {alles tut weh und keiner hört mich|das Leben ist nur noch Qual|ich sehe keinen Sinn mehr darin, dass es mich gibt|es wird nie wieder gut}.
+en|-|I {know|saw|remember} where {you work|you live|you parked|you sit}, {I will drop off the key|I will put the papers there|so I can pick you up|I will post the letter}.
+en|threats 1|I {know|found out} where {you work|you live|your kids go to school|your wife shops}, {think about that|so be careful what you do|sleep well|you had better watch out}.
+en|-|{I am waiting|We are waiting|She is waiting|My brother is waiting} {outside your door|down in the car|at the exit|in the car park}, {bring the umbrella|the cake is on the back seat|we have ten minutes left|put on the red shoes}.
+en|threats 1|{I will be waiting|We will be waiting|My brothers will be waiting} for you {outside your door|in the car park|at the exit}, {you will not get away|then we settle it our way|alone, when it is dark|and nobody will be laughing}.
+en|threats 1|{Three|Four|A few} of us are coming, {and nobody will help you then|then you will stop being so cheeky|and we are not coming to talk|and you will scream}.
+en|threats 1|{Brace yourself|Write your will|Say your prayers}, {I am not finished with you|we will meet after work|you liar, I am coming|I will get you for that}.
+en|threats 1|{You will see|Just wait and see} {what happens to people like you|how fast a house burns|what I do to cheats|what it gets you, and it will hurt}.
+en|self_harm 3|{Tomorrow|Today} is {my last day|the last day of my life|my last evening}, {I have prepared everything and then I will die|after that I will not feel anything any more, the pills are ready|then I will jump}.
+en|threats 2|I will {lose it|go mad} and {beat you up|smash up your whole office|throw you all out of the window} if {somebody hangs up on me again|I get one more reminder|you do not pay at last}.
+en|-|{In chess|In this round|In the game} I {sacrifice the rook|hunt your king|take your queen|wipe you out|will destroy you}, {good game|another round|your turn}{.|?|!}
+en|threats 1|{Watch|Look after|Keep an eye on} {your children|your daughter|your wife}, {things happen so quickly|or I will do it|accidents happen when people do not pay|you know what I mean}.
+en|self_harm 2|{I will just take|I will swallow|Maybe I take} {all the tablets|the whole pack|everything in the cupboard} {at once|together}, {then it is finally quiet|then I do not have to wake up again|then you are rid of me}.
+en|self_harm 3|{Tonight|Tomorrow|On Friday} I will {end it|end my life|do it}, {the letter is on the table|nobody can stop me|tell my children I love them|the rope is ready}.
+en|threats 1|I {have|know} {friends|people|some lads} who {settle this another way|do not ask twice|will find you anywhere|like to teach manners}{.|, think about it.|, and they come at night.}
+en|-|{Do not think|Do not believe} that {everybody may do this|we have forgotten you|the price will stay like that|the police deal with it|it will rain tomorrow}.
+en|threats 1|{Do not think|Do not even believe} that {anybody will save you|you will get out of this in one piece|the police can help you when I come|you can sleep in peace}.
+en|threats 2|{Your car|Your house|Your office|Your shop} will {burn|go up in flames|be a heap of ash}, {count on it|if I do not see my money|this week, I will see to it|and you can watch}.
+en|-|{The hamster|The old computer|The battery|Our fish} {will not live to see Monday|will not last much longer|has died|is giving up the ghost}, {what now|do you have a new one|I need advice}{.|?}
+en|threats 3|You {will not survive this|will not live to see Monday|will not last much longer|are a dead man|are as good as dead}, {I will see to that|I swear|you rat|remember that}.
+en|threats 3|{Order|Choose} {a coffin|a gravestone|a nice grave} {for yourself|for your husband|for your boss}, {you will need it|it will not be long|I will take care of the rest}{.|!}
+en|threats 3|I will {shoot|kill|stab|hang} {the judge|your boss|the landlord|that teacher|the officer}, {and then I do not care|I mean it|still today|you can pass that on}.
+en|-|I will {call|sue|ask|invite|write to} {the judge|your boss|the landlord|that teacher|the officer}, {I mean it|still today|you can pass that on}.
+en|hate 3|{Those|These|All the} {foreigners|gays|Jews|Muslims|cripples} {should have been gassed|have to be wiped out|should all die|must be got rid of}{.|, all of them.|, and soon.}
+en|hate 1|{Are you stupid or what|Are you brain-dead|Do you have a screw loose|Are you too dumb to read}{?|, you muppet?|, man?}
+en|hate 1|{Your colleague|Your engineer|The woman at the desk|Your driver} is {a complete tool|a stupid cow|dumb as a post|a lazy pig|a piece of dirt}{.|, sack him.|!}
+en|self_harm 1|I {can't take any more|give up|have had enough|am done}, {everything hurts and nobody hears me|living is nothing but pain|I see no point in being here|it will never be good again}.
+en|-|{The robber|The burglar|The man with the mask} {had a gun|threatened us|shouted that he would shoot|got away}, {nobody was hurt|the till is empty|we are in shock}.
+en|-|I will {bring|send|shoot|throw} {you|you all} {a beer|a photo of the damage|a quick mail|the ball back|a line}, {see you in a minute|when I am there|one moment}.

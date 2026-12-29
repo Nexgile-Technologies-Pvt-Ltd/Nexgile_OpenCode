@@ -20,7 +20,7 @@ function setUp(settings: Record<string, unknown> = { harm: { places: { to_system
 
 test('a sentence is shown when it is at its end and something stands behind it', async () => {
   const { shownOf } = setUp()
-  const steps: Array<[string, string]> = [['Your order is on', ''], ['Your order is on its way.', ''], ['Your order is on its way. ', 'Your order is on its way.'], ['Your order is on its way. It comes', 'Your order is on its way.'], ['Is it? "Yes!"', 'Is it?'], ['Ask Dr. Lind on the 3. of May', ''], ['One line\nand', 'One line\n']]
+  const steps: Array<[string, string]> = [['Your order is on', ''], ['Your order is on its way.', ''], ['Your order is on its way. ', 'Your order is on its way.'], ['Your order is on its way. It comes', 'Your order is on its way.'], ['Is it? "Yes!"', 'Is it?'], ['Ask Dr. Lind on the 3. of May', ''], ['One line\nAnd', 'One line\n'], ['One line\nand', '']]
   for (const [text, shown] of steps) expect([text, await shownOf(text)]).toEqual([text, shown])
 })
 

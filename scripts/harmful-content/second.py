@@ -5,6 +5,10 @@ It is cut out of the larger model that `train.py teacher` made: four of its twel
 words that the texts have. Then it learns what the larger one says, for an hour and a quarter on four cores.
 
     python scripts/harmful-content/second.py <folder of prepare.py> <folder of the open model> [<minutes>]
+
+When it has learned single sentences, it goes on with what `vary.py` made of them: sentences inside of longer ones, and with mistakes.
+
+    python scripts/harmful-content/second.py <folder of prepare.py> go-on [<minutes>]
 """
 
 import json
@@ -19,6 +23,7 @@ import torch.nn.functional as F
 from tokenizers import Tokenizer, models, pre_tokenizers
 
 MADE, OPEN = sys.argv[1:3]
+GOES_ON = OPEN == "go-on"
 MINUTES = float(sys.argv[3]) if len(sys.argv) > 3 else 75
 SUBJECTS = ("hate", "threats", "sexual", "self_harm")
 LAYERS, HEADS, WIDE, BETWEEN, THIN = (0, 3, 7, 11), 12, 384, 768, 128
@@ -62,9 +67,13 @@ def small_tokenizer(texts):
     # the last one of the large tokenizer is a sign for blanks to fill in
     keep = [i for i in range(4, len(vocab) - 1) if often[i] >= 4 or (often[i] >= 1 and len(vocab[i][0].replace("▁", "")) <= 1)]
     pieces = [("<pad>", 0.0), ("<s>", 0.0), ("</s>", 0.0), ("<unk>", 0.0)] + [tuple(vocab[i]) for i in keep]
+    return tokenizer_of(pieces), pieces, [1, 0, 2, 3] + keep, torch.tensor([1.0] * 4 + [float(often[i]) for i in keep])
+
+
+def tokenizer_of(pieces):
     small = Tokenizer(models.Unigram(pieces, unk_id=UNKNOWN))
     small.pre_tokenizer = pre_tokenizers.Metaspace(replacement="▁", prepend_scheme="always")
-    return small, pieces, [1, 0, 2, 3] + keep, torch.tensor([1.0] * 4 + [float(often[i]) for i in keep])
+    return small
 
 
 def cut(tokenizer, texts):
@@ -164,9 +173,28 @@ def write(model, pieces):
     json.dump(head, open(f"{MADE}/second.json", "w", encoding="utf-8"), ensure_ascii=False)
 
 
+def read_again():
+    """What `write` wrote."""
+    head = json.load(open(f"{MADE}/second.json", encoding="utf-8"))
+    numbers = torch.from_numpy(np.fromfile(f"{MADE}/second.numbers", dtype="<f4").copy())
+    state, at = {}, 0
+    for name, shape in head["shapes"].items():
+        size = math.prod(shape)
+        state[name] = numbers[at : at + size].view(shape)
+        at += size
+    return state, list(zip(head["names"], head["worth"]))
+
+
 def main():
-    texts = {name: lines(f"{name}.written.jsonl") for name in ("labelled", "not-labelled", "work")}
-    tokenizer, pieces, kept, often = small_tokenizer([texts["labelled"], texts["not-labelled"]])
+    names = ("labelled", "not-labelled", "work") + (("varied", "work-varied") if GOES_ON else ())
+    texts = {name: lines(f"{name}.written.jsonl") for name in names}
+    if GOES_ON:
+        state, pieces = read_again()
+        tokenizer = tokenizer_of(pieces)
+        # only the shape counts here: the numbers come from what was written
+        kept, often = list(range(len(pieces))), torch.ones(len(pieces))
+    else:
+        tokenizer, pieces, kept, often = small_tokenizer([texts["labelled"], texts["not-labelled"]])
     rows = {name: cut(tokenizer, some) for name, some in texts.items()}
     print(len(pieces), "pieces", flush=True)
     work = json.load(open(f"{MADE}/work.json", encoding="utf-8"))
@@ -182,10 +210,18 @@ def main():
     worth[::HELD_BACK] = 0
     sides = [("labelled", wanted, np.cumsum(made) / made.sum()), ("not-labelled", other, np.cumsum(worth) / worth.sum())]
 
+    if GOES_ON:
+        # what it knows already comes back now and then, so that it does not forget it
+        varied = torch.from_numpy(np.load(f"{MADE}/varied.wanted.npy"))
+        sides += [("varied", varied, np.arange(1, len(varied) + 1) / len(varied))] * 3
+
     model = Second(torch.load(f"{MADE}/teacher.pt"), kept, often)
+    if GOES_ON:
+        model.load_state_dict(state)
     body = [value for name, value in model.named_parameters() if name.startswith("layers")]
     rest = [value for name, value in model.named_parameters() if not name.startswith("layers")]
-    learn = torch.optim.AdamW([{"params": body, "top": 2e-4}, {"params": rest, "top": 4e-4}], lr=2e-4, weight_decay=0.01)
+    top = 1.2e-4 if GOES_ON else 2e-4
+    learn = torch.optim.AdamW([{"params": body, "top": top}, {"params": rest, "top": 2 * top}], lr=top, weight_decay=0.01)
     model.train()
     begin, step, loss_now, waiting = time.time(), 0, 0.0, []
     while (gone := (time.time() - begin) / 60 / MINUTES) < 1:
@@ -210,6 +246,8 @@ def main():
         step += 1
         if step % 500 == 0:
             look(chances(model, rows["work"]), work, f"{step} {loss_now:.4f} {gone:.2f}")
+            if GOES_ON:
+                look(chances(model, rows["work-varied"]), work * (len(rows["work-varied"]) // len(work)), "  in longer ones, and with mistakes")
     write(model, pieces)
     look(chances(model, rows["work"]), work, "done")
 

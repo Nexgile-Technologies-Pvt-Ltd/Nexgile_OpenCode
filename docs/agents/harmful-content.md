@@ -80,8 +80,11 @@ no model is asked, and the people of `tell` have an email.
 ## The small models
 
 They are part of the Runtime and run in the same process of its own as the one for [names](personal-data.md#the-small-model): no key, no
-address of the database and no network in its environment. They read sentence by sentence, and short sentences together with the one before, so
-one sentence between a hundred others is found.
+address of the database and no network in its environment. **What stands around a sentence is taken away first**: the tags of HTML, the names and signs of JSON, the cells of a table or of CSV, a name and a
+time in front ("Anna Berg (12:03): "), the `>` of a quoted mail. A line that a mail program broke is one line again. So a threat in a cell or in a
+field is read like one in a letter. The text itself stays as it was: only what the small models read of it is made plain.
+
+Then they read sentence by sentence, and short sentences together with the one before, so one sentence between a hundred others is found.
 
 The first one looks at every sentence. It is quick, and it only says that a sentence is surely harmless or that somebody should look closer. The
 second one reads those as a whole and decides, so it knows a threat from a report about one.

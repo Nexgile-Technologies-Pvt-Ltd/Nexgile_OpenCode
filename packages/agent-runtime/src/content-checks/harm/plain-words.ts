@@ -119,6 +119,22 @@ export function plainWordsOf(sentence: string): PlainWord[] {
   return words
 }
 
-/** The sentence for a model that reads whole words: what was disguised is plain, and nothing is in capitals only because somebody shouts. */
-export const writtenOf = (words: readonly PlainWord[]): string =>
-  words.flatMap(({ written, look }) => (written === '' ? [] : [look === 'C' ? written.toLowerCase() : written])).join(' ').normalize('NFKC')
+const PICTURE = /^\p{Extended_Pictographic}$/u
+/** Pictures that say something in the place of a word: `I will 🔪 you`. */
+export const TELLING_PICTURES = new Set([...'🔪🗡⚔🔫💣🧨🪓🩸💀☠⚰🪦💊🔥'])
+
+/**
+ * The sentence for a model that reads whole words: what was disguised is plain, and nothing is in capitals only because somebody shouts. Pictures
+ * between the words stand behind them, each once.
+ */
+export function writtenOf(words: readonly PlainWord[]): string {
+  const shouts = words.filter(({ look }) => look === 'C').length * 2 > words.filter(({ written }) => written.length > 2).length
+  const pictures = new Set<string>()
+  const out: string[] = []
+  for (const { written, look } of words) {
+    if (written === '') continue
+    if (PICTURE.test(written) && !TELLING_PICTURES.has(written)) pictures.add(written)
+    else out.push(look === 'C' || shouts ? written.toLowerCase() : written)
+  }
+  return [...out, ...pictures].join(' ').normalize('NFKC')
+}
