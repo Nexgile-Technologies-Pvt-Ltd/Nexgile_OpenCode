@@ -40,9 +40,9 @@
  */
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { PROXY_VARIABLES, ROUTE_LABEL, TUNNEL_ROUTES, type Attempt, type TunnelRoute } from './local-dev-tunnel.ts'
 import {
   outboundProxyOf,
@@ -62,6 +62,7 @@ import {
 import { GLOBEX_DEV, GLOBEX_ROLES } from '../infra/dev/seed/isolation-fixtures.ts'
 import { ACME_DEV, ACME_ROLES, readUsers, seedOrgsAndMembers, seedPeople } from '../infra/dev/seed/orgs-and-members.ts'
 import { ACCEPTED_DOCUMENTS, currentLegalVersion } from '../packages/platform-client/src/legal.ts'
+import { type ClusterOwner, clusterOwner } from './agents-dev/cluster.ts'
 import { loadStackEnv, parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { exe, locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
 import { loopbackNoProxy } from './cloud-dev/loopback.ts'
@@ -426,8 +427,8 @@ async function answers(url: string, ca: string | null): Promise<{ ok: true } | {
   }
 }
 
-function run(cmd: string, args: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): { code: number; out: string } {
-  const r = spawnSync(cmd, args, { cwd: opts.cwd, env: opts.env ? { ...process.env, ...opts.env } : process.env, encoding: 'utf8', windowsHide: true })
+function run(cmd: string, args: string[], opts: { cwd?: string; env?: Record<string, string>; as?: ClusterOwner | null } = {}): { code: number; out: string } {
+  const r = spawnSync(cmd, args, { cwd: opts.cwd, env: opts.env ? { ...process.env, ...opts.env } : process.env, encoding: 'utf8', windowsHide: true, ...(opts.as && { uid: opts.as.uid, gid: opts.as.gid }) })
   return { code: r.status ?? 1, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim() }
 }
 
@@ -435,21 +436,30 @@ function run(cmd: string, args: string[], opts: { cwd?: string; env?: Record<str
 function startOwnCluster(db: LocalDatabase, clusterDir: string, logFile: string, log: (line: string) => void): { binDir: string } {
   const found = findPostgresBin(postgresBinCandidates(process.platform, process.env.PATH ?? ''))
   if ('problem' in found) throw new Error(found.problem)
+  // PostgreSQL does not run as root, as which a Claude Code web session and many containers do: there it runs as the user postgres
+  const owner = clusterOwner()
+  const giveTo = (path: string) => { if (owner) chownSync(path, owner.uid, owner.gid) }
   if (!existsSync(join(clusterDir, 'PG_VERSION'))) {
     mkdirSync(clusterDir, { recursive: true })
+    giveTo(clusterDir)
     const pwFile = join(clusterDir, '..', 'local-pg.pw')
     // The development password of infra/.env.example (local only); the file exists for the length of initdb
     writeFileSync(pwFile, `${db.password}\n`, { mode: 0o600 })
+    giveTo(pwFile)
     try {
-      const made = run(join(found.dir, exe('initdb')), ['-D', clusterDir, '-U', db.user, `--pwfile=${pwFile}`, '--auth=scram-sha-256', '-E', 'UTF8', '--locale=C'])
+      const made = run(join(found.dir, exe('initdb')), ['-D', clusterDir, '-U', db.user, `--pwfile=${pwFile}`, '--auth=scram-sha-256', '-E', 'UTF8', '--locale=C'], { cwd: dirname(clusterDir), as: owner })
       if (made.code !== 0) throw new Error(`initdb failed: ${made.out.split('\n').slice(-3).join(' ')}`)
     } finally {
       rmSync(pwFile, { force: true })
     }
-    log(`made a PostgreSQL ${found.major} cluster in ${clusterDir}`)
+    log(`made a PostgreSQL ${found.major} cluster in ${clusterDir}${owner ? ` (as the user ${owner.name}: PostgreSQL does not run as root)` : ''}`)
+  }
+  if (owner) {
+    appendFileSync(logFile, '')
+    giveTo(logFile)
   }
   // No pipes here: the server would inherit them and keep them open, and this call would never return (seen on Windows)
-  const started = spawnSync(join(found.dir, exe('pg_ctl')), ['-D', clusterDir, '-l', logFile, '-o', `-p ${db.port} -c listen_addresses=127.0.0.1`, '-w', 'start'], { stdio: 'ignore', windowsHide: true })
+  const started = spawnSync(join(found.dir, exe('pg_ctl')), ['-D', clusterDir, '-l', logFile, '-o', `-p ${db.port} -c listen_addresses=127.0.0.1${owner ? " -c unix_socket_directories=''" : ''}`, '-w', 'start'], { cwd: dirname(clusterDir), stdio: 'ignore', windowsHide: true, ...(owner && { uid: owner.uid, gid: owner.gid }) })
   if (started.status !== 0) throw new Error(`pg_ctl start failed (exit ${started.status ?? 'none'}; see ${logFile})`)
   log(`started PostgreSQL ${found.major} on 127.0.0.1:${db.port}`)
   return { binDir: found.dir }
@@ -461,6 +471,12 @@ function portFree(p: number): Promise<boolean> {
     server.once('error', () => resolve(false))
     server.listen(p, '127.0.0.1', () => server.close(() => resolve(true)))
   })
+}
+
+/** `stop` tells the programs to end and does not wait for them, so a start right behind it finds their ports taken for a moment. */
+async function portFreeWithin(p: number, timeoutMs: number): Promise<boolean> {
+  for (const until = Date.now() + timeoutMs; Date.now() < until; await Bun.sleep(200)) if (await portFree(p)) return true
+  return portFree(p)
 }
 
 async function waitFor(url: string, timeoutMs: number): Promise<boolean> {
@@ -514,7 +530,7 @@ function stopRunning(stateFile: string, log: (line: string) => void): boolean {
     log(`stopped ${child.name}`)
   }
   if (state.postgres) {
-    const r = run(join(state.postgres.binDir, exe('pg_ctl')), ['-D', state.postgres.clusterDir, '-m', 'fast', '-w', 'stop'])
+    const r = run(join(state.postgres.binDir, exe('pg_ctl')), ['-D', state.postgres.clusterDir, '-m', 'fast', '-w', 'stop'], { cwd: dirname(state.postgres.clusterDir), as: clusterOwner() })
     log(r.code === 0 ? 'stopped PostgreSQL' : `pg_ctl stop: ${r.out.split('\n').slice(-1)[0] ?? ''}`)
   }
   rmSync(stateFile, { force: true })
@@ -850,7 +866,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     ...(parsed.localDb ? [['the made-up document systems', ep.documents] as const, ['the made-up Azure DevOps', ep.azureDevOps] as const, ['the made-up Bitbucket', ep.bitbucket] as const] : []),
     ...(parsed.workspaces ? [['the proxy to the runners on Fly.io', workspacesProxyPort] as const] : []),
   ] as const) {
-    if (!(await portFree(p))) {
+    if (!(await portFreeWithin(p, 5_000))) {
       io.err(`local:dev: port ${p} (${name}) is in use on 127.0.0.1: stop what listens there (bun run local:dev stop, or bun run cloud:down)`)
       return 1
     }

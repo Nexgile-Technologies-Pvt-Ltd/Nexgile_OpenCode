@@ -41,8 +41,8 @@ With staging's database, what you change locally you change on staging, for ever
 API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
 warns when the checkout has one that staging does not have. Work on a migration with
 `bun run local:dev --local-db`, which uses the PostgreSQL that answers at `DATABASE_URL` of
-`infra/.env.local` or starts a cluster of its own in `infra/.data/local-pg`, migrates it and seeds
-the same people. What the public address of staging's database exposes, and how to end it, is in
+`infra/.env.local` or starts a cluster of its own in `infra/.data/local-pg` (as the
+user `postgres` where you are root, as in a Claude Code web session), migrates it and seeds the same people. What the public address of staging's database exposes, and how to end it, is in
 [fly.md](fly.md#the-databases-public-address).
 
 To deliver localhost sign-in codes to an inbox while using the shared staging database:
