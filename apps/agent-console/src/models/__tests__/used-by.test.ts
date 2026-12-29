@@ -12,7 +12,7 @@ const again = (why: NonNullable<Tests['again']>['why'], more: Partial<NonNullabl
 // half past eleven at night in London is the next day in Berlin
 const used = (tests: Partial<Tests> | null, more: Partial<Used> = {}): Used => ({ package: 'refund', title: 'Refunds', version: '1.4.0', agents: [], moreAgents: false, tests: tests && { at: '2026-12-27T23:30:00.000Z', again: null, last: null, ...tests }, ...more })
 const last = (more: Partial<LastTests> = {}): LastTests =>
-  ({ id: '7', state: 'waiting', place: 'sandbox', by: { id: 'ada', name: 'Ada' }, at: '2026-12-28T09:31:00.000Z', endedAt: null, version: null, tests: null, right: null, why: null, message: null, asNow: null, sameFiles: null, ...more }) as LastTests
+  ({ id: '7', state: 'waiting', place: 'sandbox', by: { id: 'ada', name: 'Ada' }, at: '2026-12-28T09:31:00.000Z', endedAt: null, version: null, tests: null, right: null, why: null, message: null, asNow: null, sameFiles: null, older: null, ...more }) as LastTests
 
 describe('the report of the release', () => {
   const said = (tests: Partial<Tests> | null, texts = en) => reportText(texts, used(tests), ZONE)
@@ -37,7 +37,7 @@ describe('the report of the release', () => {
 
 describe('the last tests', () => {
   const said = (more: Partial<LastTests>, texts = en) => lastText(texts, last(more), 'Try-out', ZONE)
-  const over = { endedAt: '2026-12-28T09:45:00.000Z', version: '1.5.0', tests: 12, right: 12, asNow: true, sameFiles: false } as const
+  const over = { endedAt: '2026-12-28T09:45:00.000Z', version: '1.5.0', tests: 12, right: 12, asNow: true, sameFiles: false, older: false } as const
 
   test('on their way, passed and failed', () => {
     expect(said({})).toEqual({ tone: 'waiting', words: expect.stringMatching(/^Ada started the tests on 28 December 2026 at 10:31\. They begin in a moment\.$/), more: null })
@@ -52,6 +52,11 @@ describe('the last tests', () => {
 
   test('that ran before another change say nothing good or bad about the model of now', () => {
     for (const state of ['passed', 'failed'] as const) expect(said({ ...over, state, asNow: false })).toMatchObject({ tone: 'waiting', words: expect.stringContaining('before the model was changed again') })
+  })
+
+  test('that ran with a version before the active one say so, whatever they brought, and may run again', () => {
+    for (const state of ['passed', 'failed'] as const) expect(said({ ...over, state, version: '1.1.0', older: true })).toEqual({ tone: 'waiting', words: 'The last tests ran on 28 December 2026 at 10:45 with version 1.1.0 of the project, which is older than the active one.', more: null })
+    expect(canStart(used({ again: again('levels'), last: last({ ...over, state: 'passed', older: true }) }))).toBe(true)
   })
 
   test('that did not run say why, also with a word that this page does not know', () => {

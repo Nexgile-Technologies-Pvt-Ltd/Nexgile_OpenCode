@@ -17,7 +17,7 @@ export interface Said {
 
 export const areOpen = ({ tests }: Pick<Used, 'tests'>): boolean => tests?.last?.state === 'waiting' || tests?.last?.state === 'running'
 /** They have run again since the release was made, and passed with the model that the role has now: the next release can come. */
-export const havePassed = ({ tests }: Pick<Used, 'tests'>): boolean => tests?.last?.state === 'passed' && tests.last.asNow === true
+export const havePassed = ({ tests }: Pick<Used, 'tests'>): boolean => tests?.last?.state === 'passed' && tests.last.asNow === true && !tests.last.older
 /** Somebody can start them: they have to run again, nobody runs them now, and none have passed with this model yet. */
 export const canStart = (used: Pick<Used, 'tests'>): boolean => used.tests !== null && used.tests.again !== null && !areOpen(used) && !havePassed(used)
 
@@ -62,6 +62,7 @@ export function lastText({ t, language }: Texts, last: LastTests, place: string,
     return { tone: 'bad', words: `${t('models.used.notRun', { at })}${words === '' ? '' : ` ${words}`}`, more: last.message ?? (words === '' ? last.why : null) }
   }
   const count = { right: last.right ?? 0, count: last.tests ?? 0, at, version: visible(last.version ?? '') }
+  if (last.older) return { tone: 'waiting', words: t('models.used.older', count), more: null }
   if (last.asNow === false) return { tone: 'waiting', words: t('models.used.before', count), more: null }
   if (last.state === 'failed') return { tone: 'bad', words: t('models.used.failed', count), more: null }
   return { tone: 'good', words: `${t('models.used.passed', count)} ${t(last.sameFiles ? 'models.used.passed.same' : 'models.used.passed.next', count)}`, more: null }

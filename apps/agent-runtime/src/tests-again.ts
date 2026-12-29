@@ -50,11 +50,22 @@ export interface LastTests extends Omit<AskedTestsNow, 'models' | 'package' | 'r
   asNow: boolean | null
   /** They ran with the very files of the release that is active here. Null: they did not run. */
   sameFiles: boolean | null
+  /** They ran with a version before the one that is active here, whose report says nothing about it. Null: they did not run. */
+  older: boolean | null
+}
+
+/** A number that cannot be read is no reason to call the tests old. */
+function isBeforeIt(tested: string, active: string): boolean {
+  try {
+    return Bun.semver.order(tested, active) < 0
+  } catch {
+    return false
+  }
 }
 
 /** `levelsSince`: when somebody last changed a role that has levels. They run with the levels that stand there when they begin, and name only the models of the roles. */
-export function lastTestsOf({ models, package: _, releaseDigest: __, seenAt: ___, ...asked }: AskedTestsNow, { digest }: { digest: string }, role: string, others: (tested: ReportPart['models']) => OtherModel[], levelsSince: Date | null = null): LastTests {
+export function lastTestsOf({ models, package: _, releaseDigest: __, seenAt: ___, ...asked }: AskedTestsNow, { digest, version }: { digest: string; version: string }, role: string, others: (tested: ReportPart['models']) => OtherModel[], levelsSince: Date | null = null): LastTests {
   const isOver = asked.state === 'passed' || asked.state === 'failed'
   const isBefore = levelsSince !== null && asked.askedAt < levelsSince
-  return { ...asked, asNow: isOver ? !isBefore && !others(models as unknown as ReportPart['models']).some((one) => one.role === role) : null, sameFiles: isOver ? asked.testedDigest === digest : null }
+  return { ...asked, asNow: isOver ? !isBefore && !others(models as unknown as ReportPart['models']).some((one) => one.role === role) : null, sameFiles: isOver ? asked.testedDigest === digest : null, older: isOver ? asked.testedDigest !== digest && asked.testedVersion !== null && isBeforeIt(asked.testedVersion, version) : null }
 }

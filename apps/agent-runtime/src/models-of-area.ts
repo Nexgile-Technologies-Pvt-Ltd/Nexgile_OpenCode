@@ -196,7 +196,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
             return [{
               package: name, title, version,
               agents: Object.values(pkg.agents).filter(({ model }) => model === role).map(({ id, title }) => ({ id, title })),
-              tests: tests && { at: tests.at, again: whyAgain(tests, role, whyNoLevels.get(name)), last: last ? lastTestsOf(last, { digest }, role, (tested) => releases.otherModels(area, pkg, tested), levelsSince) : null },
+              tests: tests && { at: tests.at, again: whyAgain(tests, role, whyNoLevels.get(name)), last: last ? lastTestsOf(last, { digest, version }, role, (tested) => releases.otherModels(area, pkg, tested), levelsSince) : null },
             }]
           }),
           labels: modelLabelsOf(users.flatMap(({ agents }) => agents)),

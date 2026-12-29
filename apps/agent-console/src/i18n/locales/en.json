@@ -7440,6 +7440,7 @@
   "models.used.notRun.lost": "The program that ran them does not answer any more.",
   "models.used.notRun.notTaken": "No Runtime began with them in time.",
   "models.used.notRun.stopped": "Somebody stopped them in Studio.",
+  "models.used.older": "The last tests ran on {{at}} with version {{version}} of the project, which is older than the active one.",
   "models.used.passed.next": "They ran with version {{version}} of the project: release it in Studio, then make it active here.",
   "models.used.passed.same": "The report is in Studio, for the next release.",
   "models.used.passed_one": "The tests passed with this model on {{at}}: {{right}} of {{count}} is right.",

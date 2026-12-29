@@ -7440,6 +7440,7 @@
   "models.used.notRun.lost": "Das Programm, das sie ausgeführt hat, antwortet nicht mehr.",
   "models.used.notRun.notTaken": "Keine Runtime hat rechtzeitig mit ihnen begonnen.",
   "models.used.notRun.stopped": "Jemand hat sie in Studio angehalten.",
+  "models.used.older": "Die letzten Tests liefen am {{at}} mit Version {{version}} des Projekts. Sie ist älter als die aktive.",
   "models.used.passed.next": "Sie liefen mit Version {{version}} des Projekts: Geben Sie sie in Studio frei, und machen Sie sie dann hier aktiv.",
   "models.used.passed.same": "Der Bericht liegt in Studio, für die nächste Version.",
   "models.used.passed_one": "Die Tests sind mit diesem Modell bestanden, am {{at}}: {{right}} von {{count}} ist richtig.",

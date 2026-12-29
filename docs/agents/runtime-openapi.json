@@ -80637,6 +80637,12 @@
                                                     "null"
                                                   ]
                                                 },
+                                                "older": {
+                                                  "type": [
+                                                    "boolean",
+                                                    "null"
+                                                  ]
+                                                },
                                                 "asNow": {
                                                   "type": [
                                                     "boolean",
@@ -80677,6 +80683,7 @@
                                                 "place",
                                                 "version",
                                                 "sameFiles",
+                                                "older",
                                                 "asNow",
                                                 "tests",
                                                 "right",

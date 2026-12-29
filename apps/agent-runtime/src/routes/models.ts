@@ -160,6 +160,8 @@ const LastTests = z.object({
   version: z.string().nullable(),
   /** It has the very files of the release that is active here. */
   sameFiles: z.boolean().nullable(),
+  /** It is a version before the one that is active here, so its report says nothing about that one. */
+  older: z.boolean().nullable(),
   /** They ran with the model and the values that this role has now. */
   asNow: z.boolean().nullable(),
   tests: z.number().nullable(),

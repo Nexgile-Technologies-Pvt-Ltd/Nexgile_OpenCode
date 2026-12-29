@@ -175,7 +175,7 @@ describe('starting them', () => {
     const numbers = { costUsd: null, ms: null, runs: null }
     expect(await results('made-up-3')).toMatchObject([{ releaseVersion: '1.1.0', role: 'main', as: 'role', numbers: { ...numbers, tests: 12, right: 10 }, agents: [] }])
     expect(await results('made-up-2')).toMatchObject([{ releaseVersion: '1.0.0', numbers: { ...numbers, tests: 12, right: 12 }, agents: [] }])
-    expect((await used())[0]!.tests.last).toMatchObject({ id: second, state: 'failed', version: '1.1.0', sameFiles: false, asNow: true, tests: 12, right: 10 })
+    expect((await used())[0]!.tests.last).toMatchObject({ id: second, state: 'failed', version: '1.1.0', sameFiles: false, older: false, asNow: true, tests: 12, right: 10 })
   })
 
   test('nobody took them, or the program that ran them is gone: the page says it, others can start, and one that goes on all the same is found again', async () => {
