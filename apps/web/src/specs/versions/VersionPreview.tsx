@@ -18,6 +18,7 @@ import { DownloadLink } from '../restricted/DownloadLink'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
 import { setVersionView, versionDownloadPath, versionProblem, type VersionsClient } from './store'
 import { useVersionSources, VersionSourceMarks } from '../sources/useVersionSources'
+import { langOf } from '../text-lang'
 
 export interface VersionPreviewProps {
   client: VersionsClient
@@ -133,10 +134,11 @@ function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind
   )
   // TRC-1.3: the sources the version had, marked in its text and listed in the Sources tab
   useVersionSources(client, editor, { orgId, documentId, kind, versionId, markdown, name: label })
-  if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" data-version-content={kind}>{markdown}</pre>
+  const lang = useMemo(() => langOf(markdown), [markdown])
+  if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" lang={lang} data-version-content={kind}>{markdown}</pre>
   return (
     <ReadOnlyLinks orgId={orgId} documentId={documentId} client={client}>
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} lang={lang} />
     </ReadOnlyLinks>
   )
 }

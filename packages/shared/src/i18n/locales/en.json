@@ -22521,6 +22521,8 @@
   "specs.knowledge.strip.more_other": "and {{count}} more",
   "specs.knowledge.strip.reading_one": "{{count}} is still being read.",
   "specs.knowledge.strip.reading_other": "{{count}} are still being read.",
+  "specs.knowledge.strip.updated_one": "{{count}} file has a new version.",
+  "specs.knowledge.strip.updated_other": "{{count}} files have a new version.",
   "specs.knowledge.systems.account": "Where one account signs in, everybody who asks the agent in this project gets what that account can see.",
   "specs.knowledge.systems.connect": "Connect a system",
   "specs.knowledge.systems.connectMore": "Connect another",

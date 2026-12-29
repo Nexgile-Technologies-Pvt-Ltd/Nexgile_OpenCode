@@ -291,6 +291,16 @@ In Editing (EDT-5):
   end, takes a paste as any text does. In Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
   blocks.
 
+### The language of the text
+
+The app is in English; what you write in it may be in another language. The text of a document says to the browser which language
+it is in, and so do a comment, an answer of the agent and the text of a knowledge file. A screen reader then reads a German
+document out in German, and a browser that goes by it checks the spelling in German.
+
+It is found from the text itself, by the small words that sentences are made of (the eleven languages of
+[search](search.md)), and again about a second after a change. A few words that do not show their language, and a table of
+codes, stay in the language of the app.
+
 ### Lines of guidance
 
 New feature, product and steering documents start with a line in italics under each heading that says what belongs there. Such a

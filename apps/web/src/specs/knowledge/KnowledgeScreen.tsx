@@ -712,6 +712,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
               problem={problem}
               leftOut={leftOut}
               added={added.files}
+              updated={added.updated}
               erased={erased}
               hrefOf={({ id }) => knowledgeFilePath(orgSlug, projectKey, id)}
               onShow={({ id }) => navigateShell(knowledgeFilePath(orgSlug, projectKey, id))}

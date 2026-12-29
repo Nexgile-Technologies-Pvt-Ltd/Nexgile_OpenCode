@@ -69,6 +69,11 @@ export function loadStandard(orgId: string, projectId: string, client: SpecsClie
   return read
 }
 
+/** The project's standard, without a wait where it is known. */
+export async function standardOf(orgId: string, projectId: string, client?: SpecsClient): Promise<InsertStandard> {
+  return known.get(projectId) ?? loadStandard(orgId, projectId, client)
+}
+
 export function warmStandard(orgId: string, projectId: string): void {
   if (!known.has(projectId) && !reading.has(projectId)) void loadStandard(orgId, projectId)
 }

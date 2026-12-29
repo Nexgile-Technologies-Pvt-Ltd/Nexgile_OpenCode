@@ -19,7 +19,7 @@
  * (`plainEnglish`), so what an English-only organisation finds, and in what order, does not change.
  */
 import { accentedWords } from './accents.ts'
-import { detectLanguage, type TextLanguage } from './language.ts'
+import { detectLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import { plainWords, runVector } from './words.ts'
 
 /** The text search configurations passages are read with (PostgreSQL's own names). */

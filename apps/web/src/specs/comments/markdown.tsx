@@ -11,6 +11,7 @@ import type { ReactNode } from 'react'
 import { isSafeHref } from '@nexgile/spec-editor'
 import { CodeText, Diagram } from '../design-docs/Diagram'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { langOf } from '../text-lang'
 import { isListLine, listFrom, tableFrom, type ItemBox, type LineList, type LineTable } from './line-blocks'
 
 export type CommentInline =
@@ -307,7 +308,7 @@ function Blocks({ blocks, ...links }: { blocks: CommentBlock[] } & DrawnLinks): 
 /** A comment body, drawn. A link `mayFollow` refuses is text (SGN-2.2: a guest's, `editor/guest-links.ts`). */
 export function CommentMarkdown({ body, ...links }: { body: string } & DrawnLinks) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-comment-body="">
+    <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" lang={langOf(body)} data-comment-body="">
       <Blocks blocks={parseCommentMarkdown(body)} {...links} />
     </div>
   )

@@ -1,8 +1,8 @@
 /**
  * `propose_terms` (DSI-4): words the chat's agent collected for its project's list of terms. Each is a row of the list
  * in state `proposed`, written by the person through their agent: nothing uses it (no check, no prompt, no export) until
- * a person agrees to it in Project settings, Terms. A word that the project's or the organisation's list already has in
- * that language is left as it is, whatever the agent says about it.
+ * a person agrees to it in Project settings, Terms. A word that the project's or the organisation's list already has (in
+ * that language, where the agent says one) is left as it is, whatever the agent says about it.
  *
  * Only from an Ask the agent answer (chat-only), in the chat's project, with the token's `specs.document.suggest` (a
  * proposal) and by a person whose role may edit the project's documents, as for a term they add themselves. The list's
@@ -48,7 +48,7 @@ export const proposeTermsTool = defineSpecsTool('propose_terms', async (deps, in
         service,
         changeActorOf(ctx),
         place.projectId,
-        input.terms.map((t) => ({ term: t.term, meaning: t.meaning, allowed: t.allowed ?? [], avoid: t.avoid ?? [], exceptions: t.exceptions ?? [], codeName: t.codeName ?? null, language: t.language ?? 'en' })),
+        input.terms.map((t) => ({ term: t.term, meaning: t.meaning, allowed: t.allowed ?? [], avoid: t.avoid ?? [], exceptions: t.exceptions ?? [], codeName: t.codeName ?? null, language: t.language })),
       ),
     }
   })

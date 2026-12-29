@@ -12,7 +12,7 @@ words, and the export hands them to your coding agents.
 | Field | What it is for |
 | --- | --- |
 | Term | The word everyone writes, at most 100 characters |
-| Language | English, German or French: which endings of the word are found, such as `customers` or `Kunden`. For a word of another language, English does no harm |
+| Language | English, German or French: which endings of the word are found, such as `customers` or `Kunden`. A new term starts in the language of the project ([checks.md](checks.md#languages)), or in that of its meaning when it comes from a document, the agent or the API without one. For a word of another language, English does no harm |
 | Meaning | One or two sentences, at most 1,000 characters. Readers see it at the word |
 | Words not to use | One per line or with commas, at most 20. Documents get a hint at them |
 | Phrases that are fine | One per line, at most 20: they hold a word not to use and are right as they are, such as `HTTP client` |

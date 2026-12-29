@@ -27,6 +27,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { chatStoreFor } from '../agent/chat/store'
 import { openAgentDrawer } from '../agent/chat/drawer-state'
+import { loadStandard, standardOf } from '../checks/id-style'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -132,6 +133,9 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
       live = false
     }
   }, [client, orgId, projectId, t])
+  useEffect(() => {
+    void loadStandard(orgId, projectId, client)
+  }, [client, orgId, projectId])
 
   useEffect(() => {
     if (!focusOn || busy !== null) return
@@ -169,6 +173,12 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     forgetProjectTerms()
     setChanges((n) => n + 1)
     await load()
+  }
+
+  /** A new term starts in the language the project's documents are written in. */
+  const add = async () => {
+    const { language } = await standardOf(orgId, projectId, client)
+    show({ kind: 'add', values: { ...EMPTY_TERM, language }, title: null })
   }
 
   const editing = open?.kind === 'edit'
@@ -317,7 +327,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
               <input id={`${id}-query`} type="search" dir="auto" value={query} onChange={(event) => setQuery(event.target.value)} className={INPUT} data-terms-query="" />
             </div>
             {editable && (
-              <PrimaryButton className="min-h-11" onClick={() => show({ kind: 'add', values: EMPTY_TERM, title: null })} disabled={busy !== null || full} data-term-add="">{t('specs.terms.add')}</PrimaryButton>
+              <PrimaryButton className="min-h-11" onClick={() => void add()} disabled={busy !== null || full} data-term-add="">{t('specs.terms.add')}</PrimaryButton>
             )}
             {editable && agentOn && scope === 'project' && (
               <SecondaryButton className="min-h-11" onClick={(event) => void askAgent(event.currentTarget)} data-terms-ask-agent="">{t('specs.terms.agent.ask')}</SecondaryButton>

@@ -3,7 +3,7 @@
  * with them before they are sent (the server checks the same), the list as it is shown, and the words of a refusal.
  */
 import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecTerm, type SpecTermLanguage, type SpecTermList, type SpecTermState, type SpecTermWord } from '@nexgile/platform-client'
-import { hasWords, termKey } from '@nexgile/spec-model/terms'
+import { hasWords, termKey, termLanguageOf } from '@nexgile/spec-model/terms'
 import { codeOf, invalidFields } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -57,7 +57,7 @@ export function wordsOf(text: string, phrases = false): string[] {
     .filter((line) => line !== '' && !seen.has(line) && Boolean(seen.add(line)))
 }
 
-export function bodyOf(values: TermValues): CreateSpecTermBody {
+export function bodyOf(values: TermValues): CreateSpecTermBody & Pick<TermValues, 'language'> {
   return {
     term: values.term.trim(),
     meaning: values.meaning.trim(),
@@ -154,12 +154,13 @@ export function shownTerms(items: readonly SpecTerm[], query: string): ShownTerm
 
 /**
  * What **Use this meaning** saves for a word the documents define: the project's own term with that meaning, the
- * organisation's term copied into the project with it, or a new term.
+ * organisation's term copied into the project with it, or a new term in the language of the meaning (`language`, the
+ * project's, where that does not show).
  */
-export function decisionOf(word: SpecTermWord, meaning: string, items: readonly SpecTerm[]): { update: SpecTerm; values: TermValues } | { create: TermValues } {
+export function decisionOf(word: SpecTermWord, meaning: string, items: readonly SpecTerm[], language: SpecTermLanguage): { update: SpecTerm; values: TermValues } | { create: TermValues } {
   const text = meaning.slice(0, SPEC_TERM_LIMITS.meaningChars)
   const listed = items.find((item) => item.id === word.termId)
   if (listed?.scope === 'project') return { update: listed, values: { ...valuesOfTerm(listed), meaning: text, state: 'agreed' } }
   if (listed) return { create: { ...valuesOfTerm(listed), meaning: text, state: 'agreed', ownerUserId: null } }
-  return { create: { ...EMPTY_TERM, term: word.word, meaning: text } }
+  return { create: { ...EMPTY_TERM, term: word.word, meaning: text, language: termLanguageOf(text, language) } }
 }

@@ -29,6 +29,8 @@ export interface KnowledgeStripProps {
   leftOut: LeftOut
   /** The files of the last upload, as they are now. */
   added: readonly KnowledgeFile[]
+  /** The ids of those that are a new version of a file that was there. */
+  updated: ReadonlySet<string>
   /** The file that was just deleted for legal reasons. */
   erased: string | null
   hrefOf(file: Pick<KnowledgeFile, 'id'>): string
@@ -47,7 +49,7 @@ export function percentOf({ percent, group }: KnowledgeUploadProgress): number {
   return Math.floor(((group.done + (Math.min(KNOWLEDGE_FILES_PER_REQUEST, group.all - group.done) * percent) / 100) / group.all) * 100)
 }
 
-export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, erased, hrefOf, onShow, onSeen, working, news, onNewsSeen }: KnowledgeStripProps) {
+export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, updated, erased, hrefOf, onShow, onSeen, working, news, onNewsSeen }: KnowledgeStripProps) {
   const { t } = useTranslation()
   const erasedNote = useRef<HTMLParagraphElement>(null)
   // what had the focus is gone: the message with the way to the list has it
@@ -57,6 +59,7 @@ export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, era
   const reading = added.filter((file) => stillWorking([file])).length
   const without = added.filter(isWithoutText)
   const fine = added.filter((file) => !isWithoutText(file))
+  const isNew = added.filter((file) => !updated.has(file.id)).length
   return (
     <div className="mb-4 flex min-w-0 flex-col gap-3 font-sans text-foreground empty:hidden" data-knowledge-strip="">
       {progress && (
@@ -71,7 +74,11 @@ export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, era
         <section aria-label={t('specs.knowledge.strip.label')} className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-foreground/[0.03] py-1.5 ps-3 pe-1.5 text-label-sm" data-knowledge-added={added.length}>
           <div className="flex min-w-0 flex-1 flex-col gap-1 py-1">
             <p>
-              <span className="font-medium">{t('specs.knowledge.strip.added', { count: added.length })}</span>
+              <span className="font-medium">
+                {isNew > 0 && t('specs.knowledge.strip.added', { count: isNew })}
+                {isNew > 0 && isNew < added.length && ' '}
+                {isNew < added.length && <span data-knowledge-added-updated={added.length - isNew}>{t('specs.knowledge.strip.updated', { count: added.length - isNew })}</span>}
+              </span>
               {reading > 0 && <span data-knowledge-added-reading={reading}> {t('specs.knowledge.strip.reading', { count: reading })}</span>}
             </p>
             <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 empty:hidden">

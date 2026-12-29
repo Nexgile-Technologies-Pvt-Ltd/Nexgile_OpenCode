@@ -8,6 +8,8 @@ import { isBeingWrittenDown } from './recordings-model'
 
 export interface AddedFiles {
   files: readonly KnowledgeFile[]
+  /** Those of them that are a new version of a file that was there under the same name. */
+  updated: ReadonlySet<string>
   /** These were added now; those of the last time are forgotten. */
   set(files: readonly KnowledgeFile[]): void
   /** One of them is this now. */
@@ -17,8 +19,14 @@ export interface AddedFiles {
 
 export function useAddedFiles(client: Pick<PlatformClient, 'call'>, orgId: string): AddedFiles {
   const [files, setFiles] = useState<readonly KnowledgeFile[]>([])
+  const [updated, setUpdated] = useState<ReadonlySet<string>>(new Set())
   const now = useRef(files)
   now.current = files
+  const set = useCallback((these: readonly KnowledgeFile[]) => {
+    setFiles(these)
+    // asked now: a file that is new gets later versions too, such as with the names of the people in a recording
+    setUpdated(new Set(these.filter((f) => f.currentVersion > 1).map((f) => f.id)))
+  }, [])
   const put = useCallback((file: KnowledgeFile) => setFiles((had) => (had.some((f) => f.id === file.id) ? had.map((f) => (f.id === file.id ? file : f)) : had)), [])
   const drop = useCallback((fileIds: readonly string[]) => setFiles((had) => (had.some((f) => fileIds.includes(f.id)) ? had.filter((f) => !fileIds.includes(f.id)) : had)), [])
   const waiting = files.filter((f) => stillWorking([f]))
@@ -38,7 +46,7 @@ export function useAddedFiles(client: Pick<PlatformClient, 'call'>, orgId: strin
     }, wait)
     return () => clearInterval(timer)
   }, [client, orgId, wait])
-  return { files, set: setFiles, put, drop }
+  return { files, updated, set, put, drop }
 }
 
 /** Says of each of these files when it was read, with what reading it left out. */

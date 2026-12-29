@@ -1305,7 +1305,7 @@ const ProposeTermsInput = z.strictObject({
         avoid: TermWords.optional().describe('Words the documents use for the same thing that should not be used'),
         exceptions: TermWords.optional().describe('Phrases that hold a word of avoid and are right as they are, such as HTTP client'),
         codeName: z.string().trim().min(1).max(SPEC_TERM_LIMITS.codeNameChars).refine(oneLine, { message: 'must not contain control characters' }).refine((v) => /[\p{L}\p{N}]/u.test(v), { message: 'must hold a letter or a digit' }).optional().describe('What the code calls it, when you read it there'),
-        language: z.enum(SPEC_TERM_LANGUAGES).optional().describe('The language of the word, default en'),
+        language: z.enum(SPEC_TERM_LANGUAGES).optional().describe('The language of the word; default that of its meaning, else the one the project writes its documents in'),
       }),
     )
     .min(1)

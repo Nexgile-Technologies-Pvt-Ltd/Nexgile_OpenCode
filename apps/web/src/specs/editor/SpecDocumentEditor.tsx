@@ -103,6 +103,7 @@ import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
 import { SideSections } from './SideSections'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
+import { useDocumentLang } from '../text-lang'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
 import { useCollabDocument } from './useCollabDocument'
 import { RestoreNotice } from '../versions/RestoreNotice'
@@ -883,6 +884,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   // this component, and ProseMirror then draws the text from its own state: what the browser had just written (an input
   // method, a correction of the spelling, dictation) and ProseMirror had not read yet was gone.
   const editor = useEditor({ extensions, editable: false, editorProps: { attributes }, immediatelyRender: true, shouldRerenderOnTransaction: false }, [doc])
+  const lang = useDocumentLang(editor)
   const drawnAttributes = useRef(attributes)
   useEffect(() => {
     if (!editor || editor.isDestroyed || drawnAttributes.current === attributes) return
@@ -1064,7 +1066,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
 
   return (
     <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready}>
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} lang={lang} />
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
       {isInFrame ? <SelectionBar ctx={ctx} place={place} chosenByPage={chosenByPage} /> : <SelectionMenu ctx={ctx} place={place} />}

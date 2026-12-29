@@ -1,17 +1,18 @@
 /**
  * LNG-2: which language a text is written in, so that search reads it with that language's word rules ("Rechnung"
- * finds "Rechnungen"). Pure, no network, no model: scripts written without spaces are told by their characters
- * (Japanese by its kana, Chinese, Korean, Thai), and the seven languages PostgreSQL has rules for here by the small words
- * every sentence of them is built from ("der", "und", "les", "avec"). Tables, code and lists of codes hold too few of
- * those words, and the text of any other language does too, so both answer null (not sure).
+ * finds "Rechnungen"), and the web app says it on the element that shows the text. Pure and browser-safe, no network, no
+ * model: scripts written without spaces are told by their characters (Japanese by its kana, Chinese, Korean, Thai), and
+ * the seven languages PostgreSQL has rules for here by the small words every sentence of them is built from ("der",
+ * "und", "les", "avec"). Tables, code and lists of codes hold too few of those words, and the text of any other language
+ * does too, so both answer null (not sure).
  *
- * Which of PostgreSQL's text search configurations a passage is then read with is `passage.ts`'s.
+ * Which of PostgreSQL's text search configurations a passage is then read with is said in platform-api's
+ * `text-search/passage.ts`.
  */
-import { KNOWLEDGE_LANGUAGES, type KnowledgeLanguage } from '@nexgile/platform-client/schemas/specs-knowledge'
 
-/** The languages told apart (ISO 639-1), in the order the web app lists them. */
-export const TEXT_LANGUAGES = KNOWLEDGE_LANGUAGES
-export type TextLanguage = KnowledgeLanguage
+/** The languages told apart (ISO 639-1), in the order the web app lists them (`KNOWLEDGE_LANGUAGES` of the API). */
+export const TEXT_LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'ja', 'zh', 'ko', 'th'] as const
+export type TextLanguage = (typeof TEXT_LANGUAGES)[number]
 
 /** Characters of a text the detection reads: a long file is told by its beginning, its passages each by themselves. */
 export const DETECT_MAX_CHARS = 20_000
