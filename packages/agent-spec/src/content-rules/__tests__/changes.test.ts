@@ -74,6 +74,19 @@ describe('what is different between two versions', () => {
     ])
   })
 
+  test('one single difference is told, whatever it is', () => {
+    const topic = (more = {}) => ({ content: { topics: [{ ...TOPIC, ...more }] } }) as OrganizationRules
+    expect(changesOfRules(topic(), topic({ about: 'What a contract means.' }))).toEqual([{ part: 'topic', what: 'Legal advice', before: 'refuse', after: 'refuse', fields: ['about'] }])
+    expect(changesOfRules(topic(), topic({ places: ['input'] }))).toEqual([{ part: 'topic', what: 'Legal advice', before: 'refuse', after: 'refuse', fields: ['places'] }])
+    expect(changesOfRules(topic(), topic({ then: 'ask' }))).toEqual([{ part: 'topic', what: 'Legal advice', before: 'refuse', after: 'ask' }])
+    expect(changesOfRules({ content: { readable: ['Acme GmbH'] } }, { content: { readable: ['Acme GmbH', 'Acme Ltd'] } })).toEqual([{ part: 'readable', before: null, after: null, added: 1, removed: 0 }])
+    expect(changesOfRules({ content: { readable: ['Acme GmbH'] } }, {})).toEqual([{ part: 'readable', before: null, after: null, added: 0, removed: 1 }])
+    expect(changesOfRules({ content: { shownToPeople: ['email', 'phone'] } }, { content: { shownToPeople: ['email', 'phone', 'iban'] } })).toEqual([{ part: 'shown', what: 'iban', before: null, after: 'yes' }])
+    const check = (more = {}) => ({ checks: { 'own-rules': more } }) as OrganizationRules
+    expect(changesOfRules(check(), check({ places: ['input'] }))).toEqual([{ part: 'check', what: 'own-rules', before: 'stop', after: 'stop', fields: ['places'] }])
+    expect(changesOfRules(check(), check({ found: 'ask' }))).toEqual([{ part: 'check', what: 'own-rules', before: 'stop', after: 'stop', fields: ['found'] }])
+  })
+
   test('what is only written in another way is no change', () => {
     const one: OrganizationRules = { content: { own: [{ name: 'Codes', pattern: 'K-[0-9]{6}' }], topics: [TOPIC], harm: { says: { refused: { de: 'Bitte schreiben Sie uns noch einmal.', en: 'Please write to us again, thank you.' } } } }, checks: { 'own-rules': {} } }
     const other: OrganizationRules = { checks: { 'own-rules': { places: ['to_system'], away: 'stop' } }, content: { topics: [{ then: 'refuse', places: ['to_system'], ...TOPIC }], harm: { says: { refused: { en: 'Please write to us again, thank you.', de: 'Bitte schreiben Sie uns noch einmal.' } } }, own: [{ then: 'hide', pattern: 'K-[0-9]{6}', name: 'Codes' }] } }
