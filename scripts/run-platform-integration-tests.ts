@@ -130,6 +130,37 @@ export function turnsOf(files: string[]): string[][] {
   return [files.filter((f) => f !== RUNS_ALONE), files.filter((f) => f === RUNS_ALONE)]
 }
 
+/**
+ * These count the databases that the tests of a package make for themselves (`nexgile_tests_…`), on the whole server. So one of them would
+ * find those of another one that runs beside it, and be red without a fault.
+ */
+export const COUNT_THE_SAME: ReadonlySet<string> = new Set([
+  'apps/agent-runtime/src/__tests__/studio-improving-killed.integration.ts',
+  'apps/agent-runtime/src/__tests__/studio-rounds-killed.integration.ts',
+  'apps/agent-runtime/src/__tests__/studio-rounds.integration.ts',
+  'apps/agent-runtime/src/__tests__/studio-tests.integration.ts',
+  'apps/platform-api/src/studio/runtimes/__tests__/real-runtime.integration.ts',
+])
+
+/** Does the files with so many at a time as `jobs` says, in their order, but never two of `COUNT_THE_SAME` beside each other. */
+export async function doTurn(files: string[], jobs: number, run: (file: string) => Promise<void>): Promise<void> {
+  const waiting = [...files]
+  let counts = false
+  const work = async () => {
+    for (;;) {
+      const at = waiting.findIndex((file) => !(counts && COUNT_THE_SAME.has(file)))
+      // none is left, or only those that the worker does next who has one of them now
+      if (at < 0) return
+      const [file] = waiting.splice(at, 1) as [string]
+      const one = COUNT_THE_SAME.has(file)
+      if (one) counts = true
+      await run(file)
+      if (one) counts = false
+    }
+  }
+  await Promise.all(Array.from({ length: jobs }, work))
+}
+
 /** Passwords that must never appear in test output: the local one and each database URL's in `env`. */
 export function secretsToFind(env: Record<string, string | undefined>): string[] {
   const secrets = new Set(['nexgile-dev'])
@@ -246,14 +277,10 @@ export async function main(args: string[], env: Record<string, string | undefine
   let logCheck: FileResult | null = null
   try {
     for (const turn of turnsOf(files)) {
-      const waiting = turn.values()
-      const work = async () => {
-        for (const file of waiting) {
-          if (jobs === 1) console.log(`\n== ${file}`)
-          results.push(await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile, [TRACE_CAPTURE_FILE_VAR]: traceFile }, jobs > 1))
-        }
-      }
-      await Promise.all(Array.from({ length: jobs }, work))
+      await doTurn(turn, jobs, async (file) => {
+        if (jobs === 1) console.log(`\n== ${file}`)
+        results.push(await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile, [TRACE_CAPTURE_FILE_VAR]: traceFile }, jobs > 1))
+      })
     }
     guarded = readGuardedValues(guardFile)
     if (existsSync(logFile)) {
