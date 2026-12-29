@@ -84,7 +84,9 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
       return [found, JSON.stringify(known ?? null).replaceAll(question, '')]
     })))),
     people: 'names no document', set: 'names no document', stopRebuild: 'names no document',
-    ownOnly: 'private', readerAs: 'private', viewOf: 'private', note: 'private',
+    // it answers as `get` above, with how many documents are read again and not which
+    readAgain: 'names no document',
+    readBefore: 'private', ownOnly: 'private', readerAs: 'private', viewOf: 'private', note: 'private',
   }],
   [KnowledgeSources, {
     list: (w, { who }) => w.sources.list(AREA, who, BASE),
