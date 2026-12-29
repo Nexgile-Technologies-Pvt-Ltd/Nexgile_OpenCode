@@ -49,6 +49,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowUp, AtSign, Bot, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
@@ -57,6 +58,7 @@ import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { allMembers } from '../../every-page'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
+import { pasteQuestion } from '../../markdown-paste'
 import { KeepQuestions } from '../../open-points/KeepQuestions'
 import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -1189,9 +1191,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   }
   // a pasted screenshot is attached; pasted text (which may come with a picture of itself) is text
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!filesOn) return
-    const files = Array.from(e.clipboardData?.files ?? [])
-    if (files.length === 0 || e.clipboardData.getData('text/plain') !== '') return
+    const files = filesOn ? copiedFiles(e.clipboardData) : []
+    if (files.length === 0) return pasteQuestion(e)
     e.preventDefault()
     props.onAddFiles?.(files)
   }

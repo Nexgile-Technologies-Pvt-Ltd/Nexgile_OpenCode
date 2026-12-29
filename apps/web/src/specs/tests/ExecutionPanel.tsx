@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ATTACHMENT_LIMITS, TEST_RUN_LIMITS, type TestBugAnswer, type TestExecution, type TestExecutionAnswer, type TestResult } from '@nexgile/platform-client'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -33,6 +34,7 @@ import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { CommentMarkdown } from '../comments/markdown'
+import { pasteMarkdown } from '../markdown-paste'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { evidenceFailureKey } from '../editor/attachments/upload'
@@ -143,7 +145,7 @@ export function AddResultForm(props: AddResultFormProps) {
         if (files.length > 0) props.evidence.pick(files)
       }}
       onPaste={(event) => {
-        const files = Array.from(event.clipboardData.files)
+        const files = copiedFiles(event.clipboardData)
         if (files.length === 0) return
         event.preventDefault()
         props.evidence.pick(files)
@@ -174,6 +176,7 @@ export function AddResultForm(props: AddResultFormProps) {
           aria-invalid={commentFault ? true : undefined}
           aria-describedby={[`${id}-comment-hint`, commentFault ? `${id}-comment-fault` : null].filter(Boolean).join(' ')}
           onChange={(event) => props.onComment(event.target.value)}
+          onPaste={pasteMarkdown}
           data-add-result-comment=""
         />
         <PersonalDataHint text={props.comment} onHide={props.onComment} />

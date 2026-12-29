@@ -8,7 +8,7 @@ import { Slice } from '@tiptap/pm/model'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { decideSuggestion, N, parseSpecMarkdown, serializeSpecDoc, specSchema, suggestionMark, suggestionsIn, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { fakeEditor } from './fake-editor'
-import { flattenSlice, installSuggestWriter, isPersonEdit, pickSuggestionId, quoteOf, SUGGEST_TRACKED_META, SUGGESTION_MERGE_MS, trackTransaction, type NewSuggestion, type SuggestRefusal } from '../suggest-plugin'
+import { flattenSlice, installSuggestWriter, isPersonEdit, losesForm, pickSuggestionId, quoteOf, SUGGEST_TRACKED_META, SUGGESTION_MERGE_MS, trackTransaction, type NewSuggestion, type SuggestRefusal } from '../suggest-plugin'
 
 const KIND: SpecDocumentKind = 'design'
 const MD = `# Design
@@ -216,6 +216,18 @@ describe('paste', () => {
     expect(flattenSlice(slice, '\n').content.textBetween(0, flattenSlice(slice, '\n').content.size)).toBe('First\nSecond ')
     expect(flattenSlice(slice, ' ').content.firstChild?.text).toBe('First Second ')
     expect(flattenSlice(Slice.empty, '\n')).toBe(Slice.empty)
+  })
+
+  test('a list keeps its bullets and numbers, a table its rows; the line ends behind the last one go', () => {
+    const sliceOf = (markdown: string) => new Slice(schema.nodeFromJSON(parseSpecMarkdown(markdown, KIND).doc).content, 0, 0)
+    const lines = (markdown: string, lineBreak = '\n') => flattenSlice(sliceOf(markdown), lineBreak).content.firstChild?.text
+    const text = '## Rules\n\n3. First\n   - Inside one\n   - Inside two\n4. Second\n\n| Field | Rule |\n| --- | --- |\n| Amount |  |\n'
+    expect(lines(text)).toBe('Rules\n3. First\n   • Inside one\n   • Inside two\n4. Second\nField | Rule\nAmount | ')
+    // one item alone is its words, and so is all of it in a heading
+    expect(lines('- One\n')).toBe('One')
+    expect(lines('- One\n- Two\n', ' ')).toBe('One Two')
+    expect([text, '- One\n- Two\n', '| A | B |\n| --- | --- |\n', 'One\n\n## Two\n'].map((markdown) => losesForm(sliceOf(markdown)))).toEqual([true, true, true, true])
+    expect(['- One\n', '## Two\n', 'One\n\nTwo\n', 'One **bold** word\n'].map((markdown) => losesForm(sliceOf(markdown)))).toEqual([false, false, false, false])
   })
 })
 

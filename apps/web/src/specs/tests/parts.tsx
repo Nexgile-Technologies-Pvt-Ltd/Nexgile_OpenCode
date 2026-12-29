@@ -15,6 +15,7 @@ import { OrConnectAi } from '../agent/missing-ai'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import { useAnsweredAgain } from '../hooks/use-comes-back'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { pasteMarkdown } from '../markdown-paste'
 import { aiTestSetsPath, testBugsPath, testDataPath, testLinksPath, testRunsPath, testsPath } from '../paths'
 import type { TestsProblem } from './errors'
 import { faultOf, moveStep, newStep, removeStep, STATUS_KEYS, type CaseFault, type StepDraft } from './model'
@@ -178,6 +179,7 @@ export function StepsEditor({ steps, faults, busy, onChange }: { steps: readonly
                     aria-invalid={actionFault ? true : undefined}
                     aria-describedby={actionFault ? `${uid}-${step.key}-action-fault` : undefined}
                     onChange={(event) => set(index, 'action', event.target.value)}
+                    onPaste={pasteMarkdown}
                     data-step-action=""
                   />
                   <FieldFault id={`${uid}-${step.key}-action-fault`} fault={actionFault} />
@@ -193,6 +195,7 @@ export function StepsEditor({ steps, faults, busy, onChange }: { steps: readonly
                     aria-invalid={expectedFault ? true : undefined}
                     aria-describedby={expectedFault ? `${uid}-${step.key}-expected-fault` : undefined}
                     onChange={(event) => set(index, 'expected', event.target.value)}
+                    onPaste={pasteMarkdown}
                     data-step-expected=""
                   />
                   <FieldFault id={`${uid}-${step.key}-expected-fault`} fault={expectedFault} />

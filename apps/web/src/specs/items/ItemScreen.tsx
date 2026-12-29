@@ -31,6 +31,7 @@ import { ReadOn } from '../components/ReadOn'
 import { SPECS_AREA } from '../components/specs-styles'
 import { TextSave } from '../components/TextSave'
 import { offerLinking } from '../connections/pressed-place'
+import { pasteMarkdown } from '../markdown-paste'
 import { MODEL_WORD_NAMES } from '../model-words/model-words'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { AssumptionList } from './ItemAssumptions'
@@ -478,7 +479,7 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
           }}
         >
           <label htmlFor={`${id}-comment`} className="sr-only">{t('specs.workItems.page.addComment')}</label>
-          <textarea ref={box} id={`${id}-comment`} rows={1} className={`${SPECS_AREA} field-sizing-content max-h-80 resize-none`} value={comment} placeholder={t('specs.workItems.fields.comment')} onChange={(event) => setComment(event.target.value)} data-item-comment-input="" />
+          <textarea ref={box} id={`${id}-comment`} rows={1} className={`${SPECS_AREA} field-sizing-content max-h-80 resize-none`} value={comment} placeholder={t('specs.workItems.fields.comment')} onChange={(event) => setComment(event.target.value)} onPaste={pasteMarkdown} data-item-comment-input="" />
           <PersonalDataHint text={comment} onHide={setComment} />
           {comment.trim() !== '' && <div><PrimaryButton type="submit" className="h-8 !px-3 text-label-sm" aria-disabled={isSending || undefined}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>}
         </form>

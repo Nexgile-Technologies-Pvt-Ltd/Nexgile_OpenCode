@@ -31,6 +31,7 @@ import { nameProps } from '../../shell/display'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
+import { pasteMarkdown } from '../markdown-paste'
 import { pullRequestLinks } from '../prs/model'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
@@ -438,7 +439,7 @@ export function WorkItemView(props: WorkItemViewProps) {
                 }}
               >
                 <label htmlFor={id('comment')} className={label}>{t('specs.workItems.page.addComment')}</label>
-                <textarea id={id('comment')} className={`${SPECS_AREA} min-h-24`} value={comment} onChange={event => setComment(event.target.value)} data-item-comment-input="" />
+                <textarea id={id('comment')} className={`${SPECS_AREA} min-h-24`} value={comment} onChange={event => setComment(event.target.value)} onPaste={pasteMarkdown} data-item-comment-input="" />
                 <PersonalDataHint text={comment} onHide={setComment} />
                 <div><PrimaryButton type="submit" disabled={saving || !comment.trim()}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>
               </form>

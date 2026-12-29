@@ -1,6 +1,7 @@
 /** EDT-5: what the schema cannot hold of pasted HTML is written as text first (`../pasted-html.ts`). */
 import { describe, expect, test } from 'bun:test'
-import { htmlHasText, picturesLeftOut, readablePaste } from '../pasted-html'
+import { htmlHasText } from '@nexgile/ui/copied-files'
+import { picturesLeftOut, readablePaste } from '../pasted-html'
 
 describe('raised and lowered text', () => {
   test('digits and signs become raised and lowered characters, so a power stays a power', () => {

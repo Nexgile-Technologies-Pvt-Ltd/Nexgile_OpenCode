@@ -37,6 +37,7 @@ import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SE
 import { changesDocuments, changesPeople, useChoicesRound } from '../hooks/use-choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
+import { pasteMarkdown } from '../markdown-paste'
 import { loadOrgPeople } from '../org-people'
 import { withOrgAdmins } from '../project-people'
 import { featurePath } from '../paths'
@@ -389,6 +390,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
                 if (event.key === 'Escape') setBriefDraft(null)
               }}
               className={`${TEXTAREA} ${shownBriefProblem ? 'border-destructive' : 'border-border'} font-mono`}
+              onPaste={pasteMarkdown}
               data-theme-brief-input=""
             />
             <p id={`${id}-brief-size`} className={`text-label-sm ${BRIEF_BYTES(briefDraft) > FEEDBACK_LIMITS.themeBriefBytes ? 'text-destructive' : 'text-foreground/70'}`} data-theme-brief-size="">

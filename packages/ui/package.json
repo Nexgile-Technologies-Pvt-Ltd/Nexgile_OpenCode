@@ -47,6 +47,7 @@
     "./motion": "./src/motion/index.ts",
     "./reduced-motion": "./src/motion/reduced.ts",
     "./utils": "./src/lib/utils.ts",
+    "./copied-files": "./src/lib/copied-files.ts",
     "./after-sending": "./src/lib/after-sending.ts",
     "./drop-when-drawn": "./src/lib/drop-when-drawn.ts",
     "./focus-soon": "./src/lib/focus-soon.ts",

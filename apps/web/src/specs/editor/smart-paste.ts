@@ -15,7 +15,10 @@
  * - **A section or items pasted in an item of a list** come beside the item, not in it (`pasteBesideItem`), whichever of
  *   these they were.
  * - **HTML of a page or a document** keeps its own formatting; what the schema has no mark for (raised and lowered
- *   text, a task list's boxes) and what is no list to a browser (Word's) is put right first (`pasted-html.ts`).
+ *   text, a task list's boxes) and what is no list to a browser (Word's) is put right first (`pasted-page.ts`: what nobody
+ *   saw, joined cells, the pages of Word on the web, Confluence and Slack; `pasted-html.ts`: the rest).
+ * - **Plain text of a PDF or a mail** has its broken sentences joined and its bullets read (`pasted-lines.ts`), and lines
+ *   pasted in an item of a list are its next items.
  *
  * No paste rule of TipTap reads a pasted text again (the schema has none for `**bold**` and the like, and both paste
  * without its `uiEvent: 'paste'`): a plain paste keeps `**` as typed, and a Markdown paste was read by the codec already
@@ -32,7 +35,10 @@ import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
 import { isSuggesting } from '../suggestions/suggest-remote'
+import { codeFromClipboard, type ClipboardCode, type ClipboardLike } from './pasted-code'
 import { readablePaste } from './pasted-html'
+import { readableLines } from './pasted-lines'
+import { tidyPage } from './pasted-page'
 
 /** Block-level Markdown at the start of a line. */
 const BLOCK_LINES: readonly RegExp[] = [
@@ -76,88 +82,6 @@ export function markdownSlice(text: string, schema: Schema): Slice | null {
   }
 }
 
-/** Code read from the clipboard, and the language its source named (empty when none). */
-export interface ClipboardCode {
-  code: string
-  language: string
-}
-
-/** What the paste handler reads of a clipboard (a `DataTransfer` has these). */
-export interface ClipboardLike {
-  types: readonly string[]
-  getData(type: string): string
-}
-
-/** VS Code's language ids that a fence names otherwise. */
-const LANGUAGE_ALIASES: Record<string, string> = {
-  typescriptreact: 'tsx',
-  javascriptreact: 'jsx',
-  shellscript: 'sh',
-  plaintext: '',
-}
-
-/** A fence's info string from a language name: letters, digits and `+#.-_` only, else none. */
-export function fenceLanguage(language: string): string {
-  const name = LANGUAGE_ALIASES[language.toLowerCase()] ?? language.toLowerCase()
-  return /^[a-z0-9][a-z0-9+#._-]{0,31}$/.test(name) ? name : ''
-}
-
-/** Font families an editor's copied HTML uses for code. */
-const MONOSPACE_FONT = /font-family\s*:[^;"]*\b(?:monospace|consolas|menlo|monaco|courier|jetbrains mono|fira code|source code pro|sf mono|cascadia|ubuntu mono|dejavu sans mono)\b/i
-
-/**
- * Whether copied HTML is one block of code: its one root element (after the `<html>`, `<body>`, `<meta>` and
- * fragment comments a browser adds) is a `<pre>`, or an element styled with a monospace font. Returns the language a
- * `language-…` or `lang-…` class names, or null when the HTML is not code.
- */
-export function codeOfHtml(html: string): { language: string } | null {
-  const body = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<head[\s\S]*?<\/head>/gi, '')
-    .replace(/<\/?(?:html|body|meta)\b[^>]*>/gi, '')
-    .trim()
-  const root = /^<([a-z][a-z0-9-]*)\b([^>]*)>/i.exec(body)
-  if (!root) return null
-  const tag = root[1]!.toLowerCase()
-  const attrs = root[2] ?? ''
-  if (tag !== 'pre' && !MONOSPACE_FONT.test(attrs)) return null
-  if (!rootSpansWhole(body, tag)) return null
-  const language = /\bclass\s*=\s*["'][^"']*\b(?:language|lang)-([A-Za-z0-9+#._-]+)/.exec(body)?.[1] ?? ''
-  return { language: fenceLanguage(language) }
-}
-
-/** Whether the element that opens `body` also closes at its end (nothing after it but white space). */
-function rootSpansWhole(body: string, tag: string): boolean {
-  const tags = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi')
-  let depth = 0
-  for (let match = tags.exec(body); match; match = tags.exec(body)) {
-    depth += match[1] ? -1 : 1
-    if (depth === 0) return body.slice(match.index + match[0].length).trim() === ''
-  }
-  return false
-}
-
-/** VS Code's language of a copy, from its `vscode-editor-data` (JSON with `mode`). */
-function vscodeLanguage(data: string): string {
-  try {
-    const parsed = JSON.parse(data) as { mode?: unknown }
-    return typeof parsed.mode === 'string' ? fenceLanguage(parsed.mode) : ''
-  } catch {
-    return ''
-  }
-}
-
-/** Code on the clipboard (copied from a code editor), or null. */
-export function codeFromClipboard(clipboard: ClipboardLike): ClipboardCode | null {
-  const text = clipboard.getData('text/plain')
-  if (!text.trim()) return null
-  const code = text.replace(/\r\n?/g, '\n').replace(/\n$/, '')
-  if (clipboard.types.includes('vscode-editor-data')) return { code, language: vscodeLanguage(clipboard.getData('vscode-editor-data')) }
-  const html = clipboard.types.includes('text/html') ? clipboard.getData('text/html') : ''
-  const fromHtml = html ? codeOfHtml(html) : null
-  return fromHtml ? { code, language: fromHtml.language } : null
-}
-
 /** Code as a slice: a fenced block, or inline code for one line. */
 export function codeSlice(code: ClipboardCode, schema: Schema): Slice {
   if (!code.code.includes('\n')) return new Slice(Fragment.from(schema.text(code.code, [schema.marks[N.code]!.create()])), 0, 0)
@@ -191,15 +115,28 @@ export function smartPasteSlice(clipboard: ClipboardLike, schema: Schema): Slice
   if (code) return codeSlice(code, schema)
   // HTML of a page or a document pastes as ProseMirror reads it (its own formatting)
   if (clipboard.types.includes('text/html') && clipboard.getData('text/html').trim()) return null
-  const text = clipboard.getData('text/plain')
+  const text = readableLines(clipboard.getData('text/plain'))
   return looksLikeMarkdown(text) ? markdownSlice(text, schema) : null
 }
 
 /**
- * Reads pasted HTML before every other plugin does (`pasted-html.ts`): a box drawn as a picture is not a picture to
- * upload. It works for each paste: in Suggesting, in a table and in a block of code too.
+ * Reads what is pasted before every other plugin does (`pasted-page.ts`, `pasted-html.ts`, `pasted-lines.ts`): a box
+ * drawn as a picture is not a picture to upload. It works for each paste: in Suggesting, in a table and in a block of
+ * code too. `onHiddenLeftOut`: the program had text there that it hides, which stays out.
  */
-export const pastedHtmlPlugin = (): Plugin => new Plugin({ key: new PluginKey('specPastedHtml'), props: { transformPastedHTML: readablePaste } })
+export const pastedHtmlPlugin = (onHiddenLeftOut?: () => void): Plugin =>
+  new Plugin({
+    key: new PluginKey('specPastedHtml'),
+    props: {
+      transformPastedHTML(html, view) {
+        const page = tidyPage(html, placeOf(view.state))
+        if (page.leftOut) onHiddenLeftOut?.()
+        return readablePaste(page.html)
+      },
+      // `plain`: with Ctrl+Shift+V, or in code
+      transformPastedText: (text, plain) => (plain ? text : readableLines(text)),
+    },
+  })
 
 const LISTS: ReadonlySet<string> = new Set([N.bulletList, N.orderedList])
 
@@ -211,6 +148,50 @@ function listsAround($caret: ResolvedPos): number[] {
     depths.unshift(depth)
   }
   return depths
+}
+
+/** Where the caret is, as far as a pasted column asks: in a list of this kind, in a table, or null. */
+function placeOf(state: EditorState): 'ul' | 'ol' | 'table' | null {
+  if (isInTable(state)) return 'table'
+  if (isSuggesting(state)) return null
+  const { $from } = state.selection
+  const list = listsAround($from).at(-1)
+  return list === undefined ? null : $from.node(list).type.name === N.orderedList ? 'ol' : 'ul'
+}
+
+/**
+ * The blocks of a page or an office document are whole: a heading, a list or a table at its edge does not run into the text around the caret,
+ * only a paragraph does (as with pasted Markdown). A single block pastes as the browser gives it (some words of a heading are words), and so
+ * does what an editor like this one copied, which says itself where its blocks are cut.
+ */
+function wholeBlocks(slice: Slice, html: string): Slice {
+  const { content } = slice
+  if (html.includes('data-pm-slice') || content.childCount === 0) return slice
+  if (content.childCount === 1 && !(LISTS.has(content.firstChild!.type.name) && content.firstChild!.childCount > 1)) return slice
+  const blocks: ProseMirrorNode[] = []
+  content.forEach(block => blocks.push(block))
+  if (blocks.some(block => !block.isBlock)) return slice
+  const whole = pasteSlice(blocks)
+  try {
+    for (const block of blocks) block.check()
+  } catch {
+    return slice
+  }
+  return whole.openStart === slice.openStart && whole.openEnd === slice.openEnd ? slice : whole
+}
+
+/** Lines of plain text as items of the list the caret is in, or null: one line, a text with paragraphs, or no list there. */
+function itemsOfLines(state: EditorState, text: string, slice: Slice): Slice | null {
+  const { $from } = state.selection
+  const list = listsAround($from).at(-1)
+  if (list === undefined || /\S[ \t]*\n[ \t]*\n\s*\S/.test(text.replace(/\r\n?/g, '\n'))) return null
+  const lines: ProseMirrorNode[] = []
+  slice.content.forEach(block => {
+    if (block.content.size > 0) lines.push(block)
+  })
+  if (lines.length < 2 || lines.some(line => line.type.name !== N.paragraph)) return null
+  const item = state.schema.nodes[N.listItem]!
+  return new Slice(Fragment.from($from.node(list).type.create(null, lines.map(line => item.create(null, line)))), 0, 0)
 }
 
 /**
@@ -255,7 +236,8 @@ function insertBeside(tr: Transaction, depth: number, blocks: Fragment): boolean
  * Blocks pasted in an item of a list that are no part of the item, where ProseMirror would put them in it:
  *
  * - **a section** (a heading, and what is under it) comes after the list, or between its halves. In the item it was no
- *   section: a requirement pasted behind the last criterion of another did not count as one, and neither did its criteria;
+ *   section: a requirement pasted behind the last criterion of another did not count as one, and neither did its criteria.
+ *   So does a block that no item can hold, such as a table, with what is under it;
  * - **items of a list of the same kind** come after the item, as items of its list, not as a list inside it.
  *
  * The first block of a slice that is open there (text copied from the middle of a page) joins the text the caret is in,
@@ -270,7 +252,8 @@ export function pasteBesideItem(state: EditorState, slice: Slice): Transaction |
   const blocks: ProseMirrorNode[] = []
   slice.content.forEach(block => blocks.push(block))
   const joins = slice.openStart > 0 && $from.parent.content.size > 0
-  const section = blocks.findIndex((block, i) => block.type.name === N.heading && !(i === 0 && joins))
+  const inItem = $from.node(list + 1).type.contentMatch.matchType($from.parent.type)
+  const section = blocks.findIndex((block, i) => (block.type.name === N.heading || !inItem?.matchType(block.type)) && !(i === 0 && joins))
   const above = section < 0 ? blocks : blocks.slice(0, section)
   const items = slice.openStart === 0 && above.length === 1 && above[0]!.type === $from.node(list).type ? above[0]!.content : null
   if (section < 0 && !items) return null
@@ -397,9 +380,11 @@ export function smartPastePlugin(options: SmartPasteOptions = {}): Plugin {
         let slice = smartPasteSlice({ types: Array.from(clipboard.types ?? []), getData: type => clipboard.getData(type) }, view.state.schema)
         if (!slice) {
           // a page's own formatting: ProseMirror pastes it, but for what does not belong in the item the caret is in
-          const beside = pasteBesideItem(view.state, plainSlice)
-          if (beside) view.dispatch(beside.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
-          return beside !== null
+          const html = Array.from(clipboard.types ?? []).includes('text/html') ? clipboard.getData('text/html') : ''
+          const whole = html.trim() ? wholeBlocks(plainSlice, html) : (itemsOfLines(view.state, clipboard.getData('text/plain'), plainSlice) ?? plainSlice)
+          const tr = whole === plainSlice ? pasteBesideItem(view.state, plainSlice) : pasteTransaction(view.state, whole)
+          if (tr) view.dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
+          return tr !== null
         }
         const pictures = picturesIn(slice)
         // the page's own transforms of a paste (images taken out) apply as to any paste

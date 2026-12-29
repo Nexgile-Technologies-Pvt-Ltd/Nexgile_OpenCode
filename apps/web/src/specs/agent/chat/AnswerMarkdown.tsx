@@ -88,6 +88,8 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
         return <strong key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} /> : p.text}</strong>
       case 'em':
         return <em key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} /> : p.text}</em>
+      case 'strike':
+        return <s key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} /> : p.text}</s>
       case 'code':
         return (
           <code key={i} className="rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]">
@@ -142,7 +144,7 @@ function ListBlock({ list, depth, ...shared }: { list: AnswerList; depth: number
   const Tag = list.ordered ? 'ol' : 'ul'
   const marker = list.ordered ? 'list-decimal' : depth % 2 === 1 ? 'list-disc' : 'list-[circle]'
   return (
-    <Tag className={`${marker} pl-4`} data-answer-list-depth={depth}>
+    <Tag className={`${marker} pl-4`} {...(list.start === undefined ? {} : { start: list.start })} data-answer-list-depth={depth}>
       {list.items.map((item, j) => (
         <ListItem key={j} box={item.box} ordered={list.ordered} words={<Inline parts={item.content} {...shared} />}>
           {item.list && <ListBlock list={item.list} depth={depth + 1} {...shared} />}

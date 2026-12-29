@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEve
 import { ArrowRight, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { formatList } from '../../format'
@@ -41,6 +42,7 @@ import { useContents } from '../contents/useContents'
 import { BesideWord } from '../help/PlaceEmpty'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { UnsentFiles } from '../knowledge/AddedFiles'
+import { pasteQuestion } from '../markdown-paste'
 import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -417,7 +419,7 @@ function NewChange({ org, project, client }: OfProject) {
       event?.preventDefault()
       void (noAgent ? writeIt() : ask())
     }
-    const take = (event: DragEvent | ClipboardEvent, given: FileList | undefined) => {
+    const take = (event: DragEvent | ClipboardEvent, given: Iterable<File> & { length: number } | undefined) => {
       if (!hasFiles || noAgent || !given || given.length === 0) return
       event.preventDefault()
       setWaits(false)
@@ -429,10 +431,10 @@ function NewChange({ org, project, client }: OfProject) {
         onSubmit={submit} aria-busy={isBusy || undefined} data-change-form=""
         className="flex min-w-0 flex-col gap-2 rounded-xl border border-[color:var(--border-control)] bg-raised p-3 focus-within:ring-2 focus-within:ring-accent"
         onDragOver={(event) => { if (hasFiles && !noAgent && event.dataTransfer.types.includes('Files')) event.preventDefault() }}
-        onDrop={(event) => take(event, event.dataTransfer.files)} onPaste={(event) => take(event, event.clipboardData.files)}
+        onDrop={(event) => take(event, event.dataTransfer.files)} onPaste={(event) => take(event, copiedFiles(event.clipboardData))}
       >
         <textarea
-          data-keeps-itself="page"
+          data-keeps-itself="page" onPaste={pasteQuestion}
           ref={box} value={words} rows={3} maxLength={CHANGE_TEXT_MAX} dir="auto" autoFocus readOnly={isBusy}
           aria-label={t('specs.newChange.heading')} placeholder={t('specs.newChange.placeholder')} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? 'new-change-missing' : undefined}
           className="field-sizing-content max-h-96 min-h-20 w-full resize-none bg-transparent px-1 py-0.5 text-label text-foreground outline-none placeholder:text-muted-foreground"

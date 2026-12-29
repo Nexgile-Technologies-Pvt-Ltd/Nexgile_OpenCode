@@ -92,6 +92,8 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - A suggestion becomes **Outdated** when the text it changed was deleted or rewritten by someone else; it can no longer
   be applied. When an undo brings the text back within a day, the suggestion waits again; sources that an agent had
   given with it have to be added again.
+- A suggestion holds text only. Text that you paste comes in as lines: a list keeps its bullets and numbers, a row of a table is a line
+  with `|` between the cells, and the page says so. To paste a table or a list as it is, switch to Editing.
 - Text that you copy or cut is the text as it stands, without the suggestions in it: a paragraph that is cut and pasted
   elsewhere keeps its words, and the suggestions in it become **Outdated**. Moved with the mouse, it keeps them. When you
   copy nothing but suggested words, you get these words.

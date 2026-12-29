@@ -11,6 +11,8 @@ export type ItemBox = boolean | null
 export interface LineList<Part> {
   type: 'list'
   ordered: boolean
+  /** The number that is written at its first item, where it is not 1: an empty line, or a block of code, ends a list, and the next one goes on. */
+  start?: number
   items: LineListItem<Part>[]
 }
 export interface LineListItem<Part> {
@@ -32,6 +34,7 @@ export const LIST_MAX_DEPTH = 8
 /** A list item at any indent: its indent, its marker and its text. */
 const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/
 const BOXED = /^\[([ xX])\]\s+(.*)$/
+const startOf = (marker: string): { start?: number } => (/\d/.test(marker) && Number.parseInt(marker, 10) !== 1 ? { start: Number.parseInt(marker, 10) } : {})
 /** The first item of a list is not indented like code. */
 const STARTS_LIST = /^\s{0,3}(?:[-*+]|\d{1,9}[.)])\s+/
 
@@ -53,7 +56,7 @@ export const isListLine = (line: string): boolean => STARTS_LIST.test(line)
 export function listFrom<Part>(lines: readonly string[], start: number, inline: (text: string) => Part[]): { list: LineList<Part>; next: number } {
   const indentOf = (raw: string) => raw.replace(/\t/g, '    ').length
   const first = ITEM.exec(lines[start]!)!
-  const root: LineList<Part> = { type: 'list', ordered: /\d/.test(first[2]!), items: [] }
+  const root: LineList<Part> = { type: 'list', ordered: /\d/.test(first[2]!), ...startOf(first[2]!), items: [] }
   const stack: Array<{ indent: number; list: LineList<Part> }> = [{ indent: indentOf(first[1]!), list: root }]
   let i = start
   for (; i < lines.length; i++) {
@@ -65,7 +68,7 @@ export function listFrom<Part>(lines: readonly string[], start: number, inline: 
     let level = stack.at(-1)!
     const last = level.list.items.at(-1)
     if (indent >= level.indent + 2 && last && stack.length < LIST_MAX_DEPTH) {
-      last.list ??= { type: 'list', ordered, items: [] }
+      last.list ??= { type: 'list', ordered, ...startOf(m[2]!), items: [] }
       level = { indent, list: last.list }
       stack.push(level)
     } else if (stack.length === 1 && ordered !== root.ordered) break

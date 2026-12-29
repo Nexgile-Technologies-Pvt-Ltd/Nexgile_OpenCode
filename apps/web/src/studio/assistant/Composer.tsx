@@ -3,8 +3,10 @@ import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, typ
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Paperclip, Square } from 'lucide-react'
 import { STUDIO_ASSISTANT_LIMITS } from '@nexgile/platform-client'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { pasteQuestion } from '../../specs/markdown-paste'
 import { PersonalDataHint } from '../../specs/personal-data/PersonalDataHint'
 import { FOCUS } from '../changes/parts'
 import { DOCUMENT_ACCEPT, type Attached } from './attached'
@@ -30,11 +32,6 @@ export interface ComposerProps {
 }
 const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes('Files')
 
-/** A copied table brings a picture of itself beside its words, and then the words count. Beside a file that was copied on a Mac stands its name. */
-const isOnlyNames = (words: string, files: readonly File[]): boolean => {
-  const names = new Set(files.map(({ name }) => name.normalize()))
-  return words.split(/[\r\n]+/).every((line) => line.trim() === '' || names.has(line.trim().normalize()))
-}
 
 export function Composer({ text, onText, isFirst, isWriting, isSending, isStopping, box, documents, onDocuments, onRemoveDocument, onSend, onStop }: ComposerProps) {
   const { t } = useTranslation()
@@ -103,8 +100,8 @@ export function Composer({ text, onText, isFirst, isWriting, isSending, isStoppi
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) send(event)
         }}
         onPaste={(event) => {
-          const files = [...event.clipboardData.files]
-          if (files.length === 0 || isSending || !isOnlyNames(event.clipboardData.getData('text/plain'), files)) return
+          const files = isSending ? [] : copiedFiles(event.clipboardData)
+          if (files.length === 0) return pasteQuestion(event)
           event.preventDefault()
           onDocuments(files)
         }}

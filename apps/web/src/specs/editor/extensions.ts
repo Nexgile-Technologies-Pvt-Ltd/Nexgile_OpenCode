@@ -50,6 +50,7 @@ import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-ti
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { parseAttachmentUrl } from '@nexgile/platform-client'
 import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, N, SPEC_COLLAB_FIELD, serializeSpecDoc, SpecDocumentEdgeKeys, specEditorExtensions, SpecListKeys, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { htmlHasText } from '@nexgile/ui/copied-files'
 import { SpecHints } from './hints'
 import { lineStartPlugin } from './line-start'
 import { startNotePlugin } from './start-note'
@@ -84,7 +85,7 @@ import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump-in-text'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
 import { linkForGuests, type GuestLinks } from './guest-links'
-import { htmlHasText, picturesLeftOut } from './pasted-html'
+import { picturesLeftOut } from './pasted-html'
 import { pastedHtmlPlugin, smartPastePlugin } from './smart-paste'
 import { ruleMarksPlugin } from '../feature-rules/rule-marks'
 import { selectRule } from '../feature-rules/selected-rule'
@@ -108,7 +109,7 @@ export interface SpecEditorSetup {
   /** The person's own name on their caret (the server sets everyone's name and colour for the others). */
   user: { name: string; color: string }
   /**
-   * A paste was refused (`pasteTooLarge`), its pictures were left out (`picturesLeftOut`: only their addresses came with
+   * A paste was refused (`pasteTooLarge`), text that its program hides was left out (`hiddenLeftOut`), its pictures were left out (`picturesLeftOut`: only their addresses came with
    * it; `picturesEditingOnly`: a suggestion holds text only), or an edit that would change the front matter (`frontMatter`).
    */
   onRefused?: (reason: SpecEditRefusal) => void
@@ -138,7 +139,7 @@ export interface SpecEditorAttachments {
   frames?: () => boolean
 }
 
-export type SpecEditRefusal = 'pasteTooLarge' | 'picturesLeftOut' | 'picturesEditingOnly' | 'frontMatter'
+export type SpecEditRefusal = 'pasteTooLarge' | 'hiddenLeftOut' | 'picturesLeftOut' | 'picturesEditingOnly' | 'frontMatter'
 
 /** SPC-15's extensions with the page's node views on its own nodes. `frozen`: a document of a release (SCP-4), read only. */
 export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecEditorAttachments, frozen = false): AnyExtension[] {
@@ -512,7 +513,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
         suggestionCopyPlugin(),
-        pastedHtmlPlugin(),
+        pastedHtmlPlugin(() => setup.onRefused?.('hiddenLeftOut')),
         pasteGuardPlugin(setup.onRefused, setup.kind, setup.attachments?.orgId),
         // after the guard: a paste too large is refused before any image of it is uploaded
         ...(setup.attachments ? [imageUploadsPlugin({ ...setup.attachments, t: setup.t, ...(setup.attachments.onMessage ? { onMessage: setup.attachments.onMessage } : {}) })] : []),

@@ -11,6 +11,7 @@ import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/specs-styles'
 import { useOneAction } from '../../hooks/useOneAction'
+import { pasteQuestion } from '../../markdown-paste'
 import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { Submitter } from '../../submission'
 import { changeProblem } from '../cloud-run-model'
@@ -79,6 +80,7 @@ export function AskForChange({ run, text, onText, onAsk, onClose }: AskForChange
           aria-describedby={over > 0 ? `${id}-over` : undefined}
           onChange={(event) => onText(event.target.value)}
           className={`${SPECS_FIELD} h-auto min-h-24 py-2`}
+          onPaste={pasteQuestion}
           data-run-change-text=""
         />
         {over > 0 && <p id={`${id}-over`} role="alert" className="text-label-sm text-destructive">{t('specs.cloudRun.change.tooLong', { count: over, n: formatNumber(over, { locale }), max: formatNumber(MAX, { locale }) })}</p>}

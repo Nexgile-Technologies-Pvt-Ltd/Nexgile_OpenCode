@@ -21,6 +21,7 @@ import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsaved } from '../hooks/useUnsaved'
+import { pasteMarkdown } from '../markdown-paste'
 import { programmeWeeksPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { useVersionTimes } from '../versions/parts'
@@ -84,6 +85,7 @@ export function WeekEditor({ markdown, now, busy, refusal, onSave, onCancel }: {
           aria-describedby={`${id}-hint${said ? ` ${id}-fault` : ''}`}
           onChange={event => setText(event.target.value)}
           className="w-full max-w-3xl rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 aria-invalid:border-destructive"
+          onPaste={pasteMarkdown}
           data-week-text-input=""
         />
         {said && <p id={`${id}-fault`} className="text-label-sm text-destructive">{fault}</p>}

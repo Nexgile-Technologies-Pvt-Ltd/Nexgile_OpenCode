@@ -9,7 +9,8 @@ import { Fragment, Slice } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { withoutImages } from '../extensions'
-import { codeFromClipboard, codeOfHtml, fenceLanguage, looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteTransaction, smartPastePlugin, smartPasteSlice, type ClipboardLike } from '../smart-paste'
+import { codeFromClipboard, codeOfHtml, fenceLanguage, type ClipboardLike } from '../pasted-code'
+import { looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
 
 const schema = specSchema('design')
 

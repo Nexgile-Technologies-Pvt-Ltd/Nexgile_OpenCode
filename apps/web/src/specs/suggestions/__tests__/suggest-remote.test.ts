@@ -355,7 +355,7 @@ describe('installSuggestRemote', () => {
       props: {
         handleTextInput: (v: unknown, f: number, t: number, x: string) => boolean
         handleKeyDown: (v: unknown, e: Partial<KeyboardEvent>) => boolean
-        handlePaste: (v: unknown, e: { clipboardData: { getData: () => string } | null }, s: unknown) => boolean
+        handlePaste: (v: unknown, e: { clipboardData: { getData: (type: string) => string } | null }, s: unknown) => boolean
         handleDrop: () => boolean
         handleDOMEvents: { blur: (v: unknown) => boolean }
       }
@@ -790,8 +790,15 @@ describe('installSuggestRemote', () => {
     const key = (k: string) => plugin.props.handleKeyDown(view, { key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })
     expect(key('Enter')).toBe(true)
     expect(draftsOf(view.state)).toMatchObject([{ text: '\n' }])
-    expect(plugin.props.handlePaste(view, { clipboardData: { getData: () => 'one\r\ntwo' } }, { content: { textBetween: () => '', size: 0 } })).toBe(true)
+    const clipboard = (data: Record<string, string>) => ({ clipboardData: { getData: (type: string) => data[type] ?? '' } })
+    expect(plugin.props.handlePaste(view, clipboard({ 'text/plain': 'one\r\ntwo' }), Slice.empty)).toBe(true)
     expect(draftsOf(view.state)).toMatchObject([{ text: '\none\ntwo' }])
+    expect(key('Escape')).toBe(true)
+    // a page is what the editor read of it, not the plain text beside it, which can hold what the program hides
+    const table = new Slice(schema.nodeFromJSON(parseSpecMarkdown('| Field | Rule |\n| --- | --- |\n| Amount | more than 0 |\n', KIND).doc).content, 0, 0)
+    expect(plugin.props.handlePaste(view, clipboard({ 'text/plain': 'Field\tSalary\tRule\nAmount\t90000\tmore than 0', 'text/html': '<table>' }), table)).toBe(true)
+    expect(draftsOf(view.state)).toMatchObject([{ text: 'Field | Rule\nAmount | more than 0' }])
+    expect(refused.splice(0)).toEqual(['pasted'])
     expect(key('Escape')).toBe(true)
     expect(draftsOf(view.state)).toEqual([])
     expect(key('a')).toBe(false)

@@ -65,6 +65,7 @@ import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
 import { useAgentContext } from '../agent/chat/drawer-state'
+import { pasteMarkdown } from '../markdown-paste'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
@@ -219,6 +220,7 @@ function DescriptionSection({ id, value, version, canEdit, saving, refused, onSa
             aria-invalid={fault ? true : undefined}
             aria-describedby={[`${id}-hint`, fault ? `${id}-fault` : null].filter(Boolean).join(' ')}
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={pasteMarkdown}
             data-bug-input="description"
           />
           <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.descriptionHint', { max: TEST_BUG_LIMITS.descriptionChars })}</p>
@@ -597,7 +599,7 @@ export function TestBugView(props: TestBugViewProps) {
           }}
         >
           <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
-          <textarea id={id('comment')} className={`${AREA} min-h-24`} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} data-bug-comment-input="" />
+          <textarea id={id('comment')} className={`${AREA} min-h-24`} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} onPaste={pasteMarkdown} data-bug-comment-input="" />
           <PersonalDataHint text={comment.text} onHide={(text) => setComment((now) => ({ ...now, text }))} />
           <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
           <div className="flex flex-wrap items-end gap-2">

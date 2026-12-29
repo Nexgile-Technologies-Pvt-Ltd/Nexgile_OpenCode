@@ -32,8 +32,9 @@ import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { SUGGESTION_LIMITS, type CreateSuggestionBody, type SuggestionAnchorInput } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { readableLines } from '../editor/pasted-lines'
 import { beforeWord } from './beside-struck'
-import { enterIn, flattenSlice, formOf, lineBreakIn, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
+import { enterIn, flattenSlice, formOf, lineBreakIn, losesForm, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
 import { suggestionErrorKey } from './errors'
 import { REGISTER_BACKOFF_MS, registerRetryable } from './registrar'
 import { statusOf } from '../../shell/errors'
@@ -493,8 +494,12 @@ function takesSuggestions({ doc }: EditorState, from: number, to: number): boole
   return takes
 }
 
-function pastedText(slice: Slice, plain: string, lineBreak: string | null): string {
-  const text = plain || flattenSlice(slice, '\n').content.textBetween(0, flattenSlice(slice, '\n').content.size)
+/** What is pasted as text: a page as the editor read it, without what its program hides (`pasted-page.ts`), or the plain text; in an API contract the plain text as it is. */
+function pastedText(slice: Slice, clipboard: DataTransfer | null, state: EditorState): string {
+  const plain = clipboard?.getData('text/plain') ?? ''
+  const lineBreak = lineBreakIn(state)
+  const isSource = state.selection.$from.parent.type.name === N.specSource
+  const text = plain && (isSource || !clipboard?.getData('text/html')) ? (isSource ? plain : readableLines(plain)) : flattenSlice(slice, '\n').content.firstChild?.text || plain
   const normal = text.replace(/\r\n?/g, '\n')
   return lineBreak ? normal : normal.replace(/\n+/g, ' ')
 }
@@ -760,8 +765,9 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       handlePaste(v, event, slice) {
         if (!on) return false
         const { from, to } = v.state.selection
-        const text = pastedText(slice, event.clipboardData?.getData('text/plain') ?? '', lineBreakIn(v.state))
+        const text = pastedText(slice, event.clipboardData, v.state)
         if (text) act({ type: 'type', from, to, text })
+        if (text && losesForm(slice)) options.onRefused('pasted')
         return true
       },
       handleDrop() {

@@ -7,6 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from '
 import { useTranslation } from 'react-i18next'
 import { FileUp, SquarePlus, Undo2 } from 'lucide-react'
 import { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, attachmentContentType, attachmentMaxBytes, createIdempotencyKey, isAttachmentImageType, isAttachmentVideoType, type ProgramScreenJson } from '@nexgile/platform-client'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -130,7 +131,7 @@ export function PictureDialog({ client, params, screen, onClose, onSaved }: { cl
   // a screenshot from the clipboard, wherever the focus is in the dialog
   useEffect(() => {
     const paste = (event: ClipboardEvent) => {
-      const picked = [...(event.clipboardData?.files ?? [])].find((f) => isAttachmentImageType(f.type))
+      const picked = copiedFiles(event.clipboardData).find((f) => isAttachmentImageType(f.type))
       if (!picked || busy) return
       event.preventDefault()
       choose(picked)
