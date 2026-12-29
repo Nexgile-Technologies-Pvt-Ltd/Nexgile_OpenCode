@@ -22,11 +22,12 @@ import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
-import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_NUMBERS, STUDIO_LINK_TAKES, type StudioLinkNumber, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 import { alertProblems } from './alert-problems.ts'
@@ -124,6 +125,8 @@ export interface AreaSettings {
   memory: { people: MemoryPeople }
   /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
   usage: UsageRules
+  /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */
+  runQuestions: RunQuestionsSetting
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** Connections that an area for tests goes without: a release that names one becomes active, and a step that calls it says that there is none. */
@@ -207,6 +210,8 @@ export interface StudioSettings {
   testDatabase: { url: string; ownerUrl: string } | null
   /** Whether versions of the organisation's rules come in from Studio by themselves (SAF-1). Null: an administrator decides it on the page. */
   contentRules: boolean | null
+  /** Numbers that never go to Studio (OBS-5). What it had of them before goes there. */
+  keepsBack: StudioLinkNumber[]
 }
 
 /** A service of the installation that is another program: the one that makes sealed boxes for code (`boxes serve`), and the one that opens files of old Office programs (`office serve`). */
@@ -408,6 +413,7 @@ export const AREA_VALUES = {
   testsFromCases: z.boolean(),
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
+  runQuestions: runQuestionsSchema,
   alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
@@ -607,6 +613,7 @@ function schemas({ folder, env }: SettingsSource) {
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
+    runQuestions: AREA_VALUES.runQuestions.nullish().transform((v): RunQuestionsSetting => v ?? USUAL_RUN_QUESTIONS),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
@@ -710,6 +717,7 @@ function schemas({ folder, env }: SettingsSource) {
         orders: z.array(z.enum(STUDIO_LINK_TAKES, { error: `is no order of Studio. Possible are ${STUDIO_LINK_TAKES.join(', ')}` })).max(10).default(['releases']).transform((orders) => [...new Set(orders)]),
         testDatabase: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl }).nullish().transform((v) => v ?? null),
         contentRules: z.boolean().nullish().transform((v) => v ?? null),
+        keepsBack: z.array(z.enum(STUDIO_LINK_NUMBERS, { error: `is no number that Studio gets. Possible are ${STUDIO_LINK_NUMBERS.join(', ')}` })).max(20).nullish().transform((numbers) => [...new Set(numbers ?? [])]),
       })
       .nullish()
       .transform((v): StudioSettings | null => v ?? null),

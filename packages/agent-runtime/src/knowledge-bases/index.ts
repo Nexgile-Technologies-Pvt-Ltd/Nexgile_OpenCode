@@ -1,7 +1,7 @@
 /** Knowledge bases of an area, which many agents share (KBS-2, docs/agents/knowledge-bases.md). */
 export { approvedOn, isApprovedNow } from './approval.ts'
 export {
-  BASE_ID, type BasesParts, type BaseState, type BaseView, type GivenDocument, giverOf, KnowledgeBases, type Looked, MOST_BASES, MOST_IN_A_CHANGE,
+  BASE_ID, type BasesParts, type BaseState, type BaseView, type GivenDocument, giverOf, type IndexOfBase, KnowledgeBases, type Looked, MOST_BASES, MOST_IN_A_CHANGE,
 } from './bases.ts'
 export { type BaseRefusal, BaseRefused } from './allowed.ts'
 export { Drafts, type DraftsParts, type NotDrafted } from './drafts.ts'

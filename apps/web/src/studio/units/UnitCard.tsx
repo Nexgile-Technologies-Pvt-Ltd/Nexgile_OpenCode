@@ -23,7 +23,7 @@ function Tile({ name, label, value, more, children }: { name: string; label: str
 }
 
 /** "3,034 of 4,000 USD". A budget from above is not only for this place, so it stands below what this place used. */
-function Month({ rules: { unit, here: { budget }, costUsd }, orgName }: { rules: StudioUnitRules; orgName: string }) {
+function Month({ rules: { unit, here: { budget }, costUsd, isCostPartly }, orgName }: { rules: StudioUnitRules; orgName: string }) {
   const { t } = useTranslation()
   const used = dollars(costUsd, { whole: true })
   const isOwn = budget !== null && (budget.of?.id ?? null) === (unit?.id ?? null)
@@ -34,6 +34,7 @@ function Month({ rules: { unit, here: { budget }, costUsd }, orgName }: { rules:
       more={budget === null ? t('studio.unit.rule.budget.none') : isOwn ? undefined : t('studio.unit.tile.shared', { budget: dollars(budget.monthUsd), name: written(budget.of?.name ?? orgName) })}
     >
       {isFull && <span className="block text-label-sm font-medium text-destructive" data-unit-full="">{t('studio.unit.tile.full')}</span>}
+      {isCostPartly && <span className="block text-label-sm text-secondary" data-unit-partly="">{t('studio.unit.tile.partly')}</span>}
     </Tile>
   )
 }

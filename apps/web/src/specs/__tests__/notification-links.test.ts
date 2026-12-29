@@ -75,6 +75,10 @@ describe('specsNotificationLink', () => {
     // RPO-14: fixes on a release branch
     expect(link('specs.release_fixes.missing', { projectKey: 'NEX', fixes: 2, branch: 'release/5' })).toBe('/o/acme-dev/specs/NEX/releases#release-fixes')
     expect(link('specs.release_fixes.missing', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
+    // QAL-2: a repository that cannot be read any more: the Git settings for who may give the access again, else the project's repositories
+    expect(link('specs.repositories.unread', { projectKey: 'NEX', repositories: 1, why: 'removed', mayRepair: true })).toBe('/o/acme-dev/settings/git')
+    for (const mayRepair of [false, undefined, 'true']) expect(link('specs.repositories.unread', { projectKey: 'NEX', repositories: 1, why: 'removed', mayRepair })).toBe('/o/acme-dev/specs/NEX/settings/repositories')
+    expect(link('specs.repositories.unread', { projectKey: '../NEX', mayRepair: false })).toBe('/o/acme-dev/specs')
     expect(link('specs.urgent_fix.weekly', { projectKey: 'NEX', open: 3, overdue: 2 })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: 'NEX', fixId: '../x' })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')

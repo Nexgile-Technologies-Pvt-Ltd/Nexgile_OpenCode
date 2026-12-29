@@ -5,6 +5,8 @@
  *
  * - From an empty project to the first message with two lines: two presses to the copied lines, an address typed as people do, and "Not heard
  *   from yet" that turns by itself within 10 seconds. Nothing is made before the first press. A second tab and a reload show the same.
+ * - An address that nobody allowed: asked for before an agent builds the button, and said on Connect, on Feedback and on the home once somebody could
+ *   not send from it; one press allows it.
  * - Slow answers (3 seconds), presses that come twice, a lost connection, and a browser that does not copy.
  * - The settings: each shows in the live example and in the second line, and is saved; what cannot be is said. Two applications of one project.
  * - Tests, by one press and from the live example, are shown here and nowhere else.
@@ -47,7 +49,7 @@ const place = (page: Page) => page.locator('[data-connect]')
 const lines = (page: Page) => page.locator('[data-connect-lines]')
 const copy = (page: Page) => page.locator('[data-connect-copy]')
 const heard = (page: Page) => page.locator('[data-connect-heard]')
-const address = (page: Page) => page.locator('[data-connect-card="lines"] [data-connect-address]').first()
+const address = (page: Page) => page.locator('[data-connect-card="where"] [data-connect-address]')
 const look = (page: Page, of: string) => page.locator(`[data-connect-look="${of}"]`)
 const saved = (page: Page) => page.locator('[data-connect-saved="saved"]')
 const example = (page: Page): FrameLocator => page.frameLocator('[data-connect-example] iframe')
@@ -562,6 +564,77 @@ test('BTN-3: light and dark, the keyboard, 1440 and 1280 pixels, 200 % zoom, and
   }
 })
 
+test('BTN-3: a button at an address that nobody allowed: the visitor cannot send, the page says so by itself, on Feedback and on the home too, and one press lets them', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const p = await projectOf(browser, specsTeam, 'CNJ', { others: [VIEWER] })
+  const { team, project, editor } = p
+  const at = { orgId: team.orgId, projectId: project.id }
+  // an agent built it before anybody said where the application runs
+  const { sender } = await clientOf(team, editor).call('specs.feedbackSenders.create', { params: at, body: { name: 'Shop' } })
+  let pasted = ''
+  const shop = await shopOf(() => pasted)
+  const host = shop.origin.replace('http://', '')
+  const visitor = await browser.newContext()
+  const refused = (page: Page) => page.locator(`[data-connect-refused="${shop.origin}"]`)
+  try {
+    await openShown(editor, team, pathOf(team, project.key), copy(editor))
+    await expect(editor.getByText(words('address.nobodyYet'))).toBeVisible()
+    await expect(refused(editor)).toHaveCount(0)
+    await expect(lines(editor)).toContainText(sender.key!)
+    pasted = (await lines(editor).textContent())!
+
+    const page = await visitor.newPage()
+    await page.goto(shop.origin)
+    await page.locator('nexgile-feedback button').click()
+    const box = page.locator('[data-nexgile-window]')
+    await box.locator('textarea').fill('My basket was empty.')
+    await box.locator('#send').click()
+    await expect(box.getByRole('alert')).toContainText('Cannot be sent now.')
+
+    // within ten seconds, without a reload
+    await expect(refused(editor)).toContainText(words('refused.text', { address: host, when: en('specs.feedback.desk.live.justNow') }), { timeout: 10_000 })
+    await expectNoSeriousViolations(editor)
+    for (const [width, height] of [[1440, 900], [390, 844], [320, 700]] as const) {
+      await editor.setViewportSize({ width, height })
+      expect(await sideways(editor), `at ${width} pixels`).toEqual([])
+      await expect(editor.locator('[data-connect-allow]')).toBeVisible()
+    }
+    await editor.setViewportSize({ width: 1440, height: 900 })
+
+    // from a real address, not the machine under a desk, it is said where somebody looks for what people wrote, and on the home
+    // (one try in ten seconds is written down)
+    await expect(async () => {
+      await visitor.request.fetch(`${stack.web}/api/v1/feedback/${sender.key}`, { method: 'OPTIONS', headers: { origin: 'https://www.shop.example', 'access-control-request-method': 'POST' } })
+      expect((await p.senders())[0]!.refusedFrom).toBe('https://www.shop.example')
+    }).toPass({ timeout: 30_000 })
+    const second = await editor.context().newPage()
+    await openShown(second, team, `${specsPaths.project(team.orgSlug, project.key)}/feedback`, second.locator('[data-desk-refused="https://www.shop.example"]'))
+    await openShown(second, team, specsPaths.project(team.orgSlug, project.key), second.locator('[data-wait-kind="refused_feedback"]').first())
+    await second.close()
+    const viewer = team.people[VIEWER]!.page
+    await openShown(viewer, team, `${specsPaths.project(team.orgSlug, project.key)}/feedback`, viewer.locator('[data-feedback-desk]'))
+    await holds(() => viewer.locator('[data-desk-refused]').count(), 0, 1_000, 'the notice of a person who cannot allow it')
+
+    // the last one is the one that is asked about; allowed, it is on the list
+    await expect(editor.locator('[data-connect-refused="https://www.shop.example"]')).toBeVisible({ timeout: 15_000 })
+    await editor.locator('[data-connect-allow]').click()
+    await expect(editor.locator('[data-connect-allowed]')).toHaveText(words('refused.allowed', { address: 'www.shop.example' }))
+    await expect.poll(async () => (await p.senders())[0]!.addresses).toEqual(['https://www.shop.example'])
+    // the shop's own is added by hand, and the visitor's words are still there
+    await editor.locator('[data-connect-address-more]').click()
+    await address(editor).fill(host)
+    await address(editor).press('Enter')
+    await expect(editor.locator('[data-connect-runs-at="2"]')).toContainText(host)
+    await expect.poll(async () => (await p.senders())[0]!.addresses).toEqual(['https://www.shop.example', shop.origin])
+    await box.locator('input[type=email]').press('Enter')
+    await expect(box.getByRole('status').filter({ hasText: 'Thank you. It arrived.' })).toBeVisible()
+    await expect(heard(editor)).toContainText(host, { timeout: 10_000 })
+  } finally {
+    await visitor.close()
+    shop.server.close()
+  }
+})
+
 const run = (page: Page) => page.locator('dialog[data-settings-dialog="run-in-cloud"]')
 const cowork = (page: Page) => page.locator('[data-connect-cowork]')
 
@@ -581,7 +654,25 @@ test('BTN-3: Add the button with Cowork: says first which repository is missing,
   const installed = await fakeGithub.installApp(team.org)
   await clientOf(team).call('specs.repositories.connect', { params: at, body: { gitRepositoryId: installed.repositories[0]!.id } })
   await openShown(editor, team, pathOf(team, project.key), cowork(editor))
+  // an agent would build a button that sends nothing: where the application runs is asked first, at the field, and nothing is made
+  await cowork(editor).click()
+  await expect(editor.getByText(words('address.first'))).toBeVisible()
+  await expect(address(editor)).toBeFocused()
+  await expect(editor.locator('[data-connect-later]')).toHaveText(words('address.later'))
+  await expectNoSeriousViolations(editor)
+  expect([(await p.senders()).length, (await clientOf(team).call('specs.workItems.list', { params: at, query: {} })).items.length]).toEqual([0, 0])
+  // said there, with one that is none first: Cowork goes on by itself
+  await address(editor).fill('shop')
+  await address(editor).press('Enter')
+  await expect(editor.getByText(words('address.notAnAddress', { address: 'shop' }))).toBeVisible()
+  await expect(run(editor)).toHaveCount(0)
   await address(editor).fill('shop.example')
+  await address(editor).press('Enter')
+  await expect(run(editor)).toBeVisible({ timeout: 30_000 })
+  await run(editor).getByRole('button', { name: en('cloud.common.cancel') }).click()
+  await expect(run(editor)).toHaveCount(0)
+  expect((await p.senders()).map(({ addresses }) => addresses)).toEqual([['https://shop.example']])
+  await expect(editor.locator('[data-connect-runs-at]')).toHaveText('shop.example')
   // the server takes 3 seconds: the page says that it prepares, and a second press does nothing
   await editor.route('**/work-item', async (route) => {
     await new Promise((done) => setTimeout(done, 3_000))
@@ -624,6 +715,20 @@ test('BTN-3: Add the button with Cowork: says first which repository is missing,
   await expect(run(second)).toBeVisible({ timeout: 30_000 })
   expect(await itemsOf()).toHaveLength(1)
   expect((await itemOf()).description.purpose).toContain('label="Tell us"')
+
+  // somebody who does not know the address yet goes on without it, also with half an address in the field
+  const other = await createProject(team, { name: 'Storefront of tomorrow', key: 'CNHB' })
+  await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: other.id }, body: { gitRepositoryId: installed.repositories[1]!.id } })
+  await openShown(owner, team, pathOf(team, other.key), cowork(owner))
+  await cowork(owner).click()
+  await address(owner).fill('shop')
+  await owner.locator('[data-connect-later]').click()
+  await expect(run(owner)).toBeVisible({ timeout: 30_000 })
+  await run(owner).getByRole('button', { name: en('cloud.common.cancel') }).click()
+  await expect(owner.getByText(words('address.nobodyYet'))).toBeVisible()
+  await expect(owner.locator('[data-connect-later]')).toHaveCount(0)
+  const { senders } = await clientOf(team).call('specs.feedbackSenders.list', { params: { orgId: team.orgId, projectId: other.id } })
+  expect(senders.map(({ name, addresses }) => [name, addresses])).toEqual([['Storefront of tomorrow', []]])
 })
 
 test('BTN-3: a run of Cowork ends with a pull request that shows the button, from the words of the work item alone', async ({ page, org, browser, fakeGithub, scriptedModel }) => {

@@ -25,9 +25,6 @@ import { cut } from '../home-waits/words.ts'
 
 const TESTS_FLAG = 'specs.tests' satisfies FlagKey
 
-/** Designs of parts and pieces of the system whose finished specs are read one by one, for a list of many pages. */
-const DESIGNS_ONE_BY_ONE = 50
-
 type Facts<K extends PageAlertKind> = Omit<Extract<PageAlert, { kind: K }>, 'count' | 'since' | 'mayAct' | 'told'>
 /** One alert of one page, whoever reads it. */
 export type FoundAlert = { [K in PageAlertKind]: Facts<K> & { documentId: string; since: Date; causes: string[] } }[PageAlertKind]
@@ -176,9 +173,8 @@ async function olderThanFinishedSpecs({ tx, projectId, ids }: Question): Promise
   if (designs.length === 0) return []
   const wanted = new Set(designs.map((d) => d.id))
   const ofFeatures = designs.length > 1 && designs.some((d) => d.scope === 'feature') ? await finishedSpecs(tx, { projectId }) : []
-  const alone = designs.length === 1 ? designs : designs.filter((d) => d.scope !== 'feature').slice(0, DESIGNS_ONE_BY_ONE)
-  const rows = [...ofFeatures]
-  for (const { id } of alone) rows.push(...(await finishedSpecs(tx, { designId: id })))
+  const alone = designs.length === 1 ? designs : designs.filter((d) => d.scope !== 'feature')
+  const rows = [...ofFeatures, ...(alone.length === 0 ? [] : await finishedSpecs(tx, { designIds: alone.map((d) => d.id) }))]
   const out: FoundAlert[] = []
   for (const own of Map.groupBy(rows.filter((r) => isBehind(r) && wanted.has(r.designId!)), (r) => r.designId!).values()) {
     const documentId = own[0]!.designId!

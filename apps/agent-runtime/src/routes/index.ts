@@ -31,6 +31,7 @@ import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
+import { knowledgeIndexRoutes } from './knowledge-index.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
@@ -49,6 +50,7 @@ import { qualityRoutes } from './quality.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { repeatRunRoutes } from './repeat-runs.ts'
+import { runQuestionRoutes } from './run-questions.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runRoutes } from './runs.ts'
@@ -101,6 +103,7 @@ export const ROUTES: readonly Route[] = [
   ...sourceRoutes,
   ...pageRoutes,
   ...knowledgeBaseRoutes,
+  ...knowledgeIndexRoutes,
   ...knowledgeQuestionRoutes,
   ...knowledgeSourceRoutes,
   ...memoryRoutes,
@@ -123,6 +126,7 @@ export const ROUTES: readonly Route[] = [
   ...toursRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...runQuestionRoutes,
   ...runPictureRoutes,
   ...actionRoutes,
   ...decisionRoutes,

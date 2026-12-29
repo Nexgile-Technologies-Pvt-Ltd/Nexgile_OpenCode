@@ -15,6 +15,7 @@ import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf } from 
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
+import type { OfInstalledApp } from '../http/sign-ins/settings.ts'
 import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
 
 /** The catalogue: the descriptions by the id of the system. */
@@ -62,6 +63,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     else if (typeof sign_in === 'object' && 'certificate' in sign_in) {
       const { account } = app.sign_in.certificate!
       if (account && sign_in.certificate.user === undefined) say(['sign_in', 'certificate', 'user'], `is missing: ${account.title.en}, such as "${account.example}".`)
+      if (account?.pattern !== undefined && sign_in.certificate.user !== undefined && !new RegExp(account.pattern).test(sign_in.certificate.user)) say(['sign_in', 'certificate', 'user'], `is not in the form that ${app.name} needs: ${account.title.en}, such as "${account.example}".`)
       if (!account && sign_in.certificate.user !== undefined) say(['sign_in', 'certificate', 'user'], `The program works as itself at ${app.name}, so there is no user to name.`)
     }
     for (const { field, message } of fieldProblems(app, fields)) say(['fields', field], message)
@@ -81,7 +83,7 @@ const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn 
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
 export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
-  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn }
+  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp }
   app: AppDescription
   /** By their names in the description. */
   addresses: Readonly<Record<string, string>>
@@ -127,8 +129,10 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
     return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }) } }
   }
   if ('certificate' in signIn) {
-    const { token_url, as, algorithm, certificate_as, audience = token_url, seconds, scope } = app.sign_in.certificate!
+    const { token_url, as, algorithm, certificate_as, audience = token_url, seconds, scope, answer } = app.sign_in.certificate!
     const { client_id, user } = signIn.certificate
+    // the address says for whom the app wants to work, and the statement only who it is
+    if (as === 'bearer') return { oauth: { token_url: at(token_url.replace('${account}', encodeURIComponent(user!))), client_id, signed: { as, algorithm, ...(seconds && { seconds }), answer: answer! } } }
     // the system reads its own address in the token, also when a made-up copy of it answers
     const signed = { as, algorithm, audience: filledLine(audience, { settings: fields }), ...(certificate_as && { certificate_as }), ...(seconds && { seconds }), ...(user !== undefined && { subject: user }) }
     return { oauth: { token_url: at(token_url), client_id, ...(scope !== undefined && { scope: filledLine(scope, { settings: fields }) }), signed } }

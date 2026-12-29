@@ -16,6 +16,10 @@ export interface RepositoriesRemoved {
   installationId: string
   /** Our repository ids, now marked removed. */
   repositoryIds: string[]
+  /** When, as their rows have it. */
+  removedAt: Date
+  /** Who did it in Nexgile; null when it was done at the host, or found by a sync. */
+  byUserId: string | null
   reason: 'detached' | 'uninstalled' | 'removed_from_installation' | 'deleted_on_github' | 'sync'
 }
 

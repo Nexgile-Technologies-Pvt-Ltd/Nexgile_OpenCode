@@ -66,6 +66,13 @@ export const publishBody = ({ rules, areas, forms }: PublishForm): PublishOldSys
 /** What is counted while somebody chooses; null: nothing yet. */
 export const nowBody = ({ rules, areas }: PublishForm): OldSystemNowBody | null => (areas?.length === 0 ? null : { rules, areas: areas && [...areas] })
 
+/** How many areas "all" are, as the files count them: one without a rule, such as a product above its features, is in none of them. */
+export function areasInAll(areas: ReadonlyArray<{ rules: number }>): number {
+  const withRules = areas.filter((a) => a.rules > 0).length
+  // "the only area" would be wrong beside the others
+  return withRules > 1 ? withRules : areas.length
+}
+
 /** The areas whose name has these words. */
 export function areasFound<T extends { title: string }>(areas: readonly T[], words: string): readonly T[] {
   const typed = lowerCase(words.trim())

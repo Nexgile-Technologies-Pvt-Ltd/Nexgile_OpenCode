@@ -40,7 +40,7 @@ beforeAll(async () => {
   if (!there) return
   t = await createTestStore()
   const model = modelHere({ folder, processes: 2 })
-  models = { of: () => ({ model, uses: {} }), again: () => null, sorting: () => sorter, close: async () => void (await Promise.all([model.close(), sorter?.close()])) }
+  models = { of: () => ({ model, uses: {} }), again: () => null, by: () => null, sorting: () => sorter, close: async () => void (await Promise.all([model.close(), sorter?.close()])) }
   if (sorts) sorter = sortingHere({ folder: devModelDir(RANKING_MODEL) })
   const documents = FILES.map((file) => {
     const { parts, notes } = partsOfDocument({ body: readFileSync(join(SET, 'files', file), 'utf8') })

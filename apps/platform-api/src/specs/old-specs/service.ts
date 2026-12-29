@@ -34,6 +34,7 @@ import { inScopes } from '../../knowledge/shared/rule.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { estimateOf } from '../recovery/estimate.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
+import type { RuleWithCode } from '../rule-verdicts/evidence.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { addressesOf, NOWHERE } from './addresses.ts'
@@ -117,19 +118,19 @@ async function openPlan(tx: OrgTx, projectId: string, id: string): Promise<PlanR
 }
 
 /** How far the rules of the code were looked for in the files; null: that direction is switched off. None while the plan has no file to look in. */
-async function rulesOf(tx: OrgTx, plan: PlanRow, rows: readonly FileRow[], viewer: Pick<OldSpecsViewer, 'rulesOn'>, at: Date): Promise<SortedRules['rules'] | null> {
+async function rulesOf(tx: OrgTx, plan: PlanRow, rows: readonly FileRow[], viewer: Pick<OldSpecsViewer, 'rulesOn'>, at: Date, read?: () => Promise<readonly RuleWithCode[]>): Promise<SortedRules['rules'] | null> {
   if (!viewer.rulesOn) return null
-  return rows.every((r) => r.state === 'left_out' || r.state === 'failed') ? [] : (await lookAtRules(tx, plan, rows, at)).rules
+  return rows.every((r) => r.state === 'left_out' || r.state === 'failed') ? [] : (await lookAtRules(tx, plan, rows, at, await read?.())).rules
 }
 type Rules = SortedRules['rules'] | null
 
 const rulesJson = (rules: Rules): OldSpecPlan['rules'] =>
   rules && { all: rules.length, looked: rules.filter((r) => r.state === 'same' || r.state === 'differs' || r.state === 'only_code').length, failed: rules.filter((r) => r.state === 'failed').length }
 
-/** The numbers of a plan for the page of its old system (OLD-1): those of its own page, and what is counted of its differences. */
-export async function comparisonNumbers(tx: OrgTx, plan: PlanRow, viewer: Pick<OldSpecsViewer, 'rulesOn'>, at: Date): Promise<Pick<OldSystemNumbers<'compare'>, 'files' | 'compared' | 'rules' | 'same'> & { kinds: OldSpecKindCounts }> {
+/** The numbers of a plan for the page of its old system (OLD-1): those of its own page, and what is counted of its differences. `read`: the rules of the project with their code. */
+export async function comparisonNumbers(tx: OrgTx, plan: PlanRow, viewer: Pick<OldSpecsViewer, 'rulesOn'>, at: Date, read?: () => Promise<readonly RuleWithCode[]>): Promise<Pick<OldSystemNumbers<'compare'>, 'files' | 'compared' | 'rules' | 'same'> & { kinds: OldSpecKindCounts }> {
   const rows = await readFiles(tx, plan.id)
-  const rules = rulesJson(await rulesOf(tx, plan, rows, viewer, at))
+  const rules = rulesJson(await rulesOf(tx, plan, rows, viewer, at, read))
   const { all, same } = await differencesOf(tx, plan, at)
   return { files: rows.filter((r) => r.state !== 'left_out').length, compared: rows.filter((r) => r.state === 'done').length, rules: rules && { all: rules.all, looked: rules.looked }, kinds: countKinds(all), same }
 }

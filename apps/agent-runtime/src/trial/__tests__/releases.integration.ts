@@ -9,7 +9,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { filesOfReady, READY_IDS } from '@nexgile/agent-spec/app-store'
+import { readPackage } from '@nexgile/agent-spec/files'
 import { verifyRelease } from '@nexgile/agent-spec/release'
+import { examplesOf } from '@nexgile/agent-spec/trial'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { testKey, type TestKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import { sha256 } from '@nexgile/agent-runtime/store'
@@ -116,6 +118,17 @@ describe('every ready project', () => {
 })
 
 describe('one release', () => {
+  test('its made-up systems begin with the rows that its examples need', async () => {
+    const files = await filesOfReady('maker-reviewer')
+    const opened = readPackage(files)
+    if (!opened.ok) throw new Error('maker-reviewer')
+    const { start } = examplesOf(opened.package.model)
+    expect(Object.keys(start)).not.toEqual([])
+    expect(await send(await publish({ files }))).toMatchObject({ ok: true })
+    const [last] = JSON.parse(await readFile(join(folder, 'trial', 'sent.json'), 'utf8')).packages
+    expect(Object.fromEntries(last.systems.map((one: any) => [one.name, one.begins]))).toEqual(start)
+  }, 30_000)
+
   test('sent twice, also at the same moment: it is there once, and the Runtime does not start again for it', async () => {
     const digest = await publish({ files: await filesOfReady('leave-request'), version: '1.1.0' })
     const [first, second] = await Promise.all([send(digest), send(digest)])

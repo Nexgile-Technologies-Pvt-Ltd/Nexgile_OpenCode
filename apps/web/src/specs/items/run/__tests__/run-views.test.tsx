@@ -11,6 +11,7 @@ import { changeProblem } from '../../cloud-run-model'
 import { CloudRunBox, type CloudRunBoxProps } from '../CloudRunBox'
 import { RunOnPage } from '../CloudRunPage'
 import { AT_TESTS, before, cloudRun, FINISHED, finishedRun, notSetUp, NOW, PR_URL, RUN_ID, step, TRIED_STEP, triedLine, triedOut } from './fixtures'
+import { pullRequestHost } from '../run-model'
 
 const noop = () => {}
 const text = (html: string) => textOf(html).replace(/\s+/g, ' ')
@@ -237,6 +238,25 @@ describe('the page of a run', () => {
     expect(viewer).not.toContain('data-run-stop')
     expect(viewer).not.toContain('$')
     expect(text(viewer)).toContain('What is left: read the pull request, and merge it if it is right.')
+  })
+  test('what is left says where: on the Git host, and in the thread for who may open it', () => {
+    const where = (html: string) => [...html.matchAll(/<a href="([^"]*)"[^>]*data-run-merge-(?:host|thread)="[^>]*>([^<]*)</g)].map((m) => m[2])
+    expect(where(page(finishedRun()))).toEqual(['Merge it on GitHub', 'Merge it in its thread'])
+    expect(page(finishedRun())).toMatch(new RegExp(`<a href="${PR_URL}"[^>]*data-run-merge-host="GitHub"`))
+    expect(where(page(finishedRun({ mayOpen: false }), { me: OTHER, allowed: ALLOWED.viewer }))).toEqual(['Merge it on GitHub'])
+    expect(where(page(finishedRun({ threadId: null })))).toEqual(['Merge it on GitHub'])
+    // an address of a host that nobody knows: only the thread, and no line at all without one
+    expect(where(page(finishedRun({ prUrl: 'https://git.acme.test/changes/7' })))).toEqual(['Merge it in its thread'])
+    expect(page(finishedRun({ prUrl: 'https://git.acme.test/changes/7', mayOpen: false }))).not.toContain('data-run-merge=')
+    for (const [url, host] of [
+      ['https://github.acme.test/shop/web/pull/219', 'GitHub'],
+      ['https://gitlab.com/acme/shop/-/merge_requests/5', 'GitLab'],
+      ['https://dev.azure.com/acme/Shop/_git/web/pullrequest/7', 'Azure DevOps'],
+      ['https://bitbucket.org/acme/shop/pull-requests/3', 'Bitbucket'],
+      ['https://bitbucket.acme.test/projects/SHOP/repos/web/pull-requests/3/overview', 'Bitbucket'],
+    ] as const) expect(pullRequestHost(url)).toBe(host)
+    // nothing to merge: a merged one, a closed one, and a run that still works
+    for (const state of ['merged', 'closed']) expect(page(finishedRun(), { links: [{ id: 'x', kind: 'pull_request', ref: { url: PR_URL, state } }] })).not.toContain('data-run-merge')
   })
   test('a merged pull request is not ready for anybody', () => {
     const html = page(finishedRun({ mayAskForChange: false }), { links: [{ id: 'x', kind: 'pull_request', ref: { url: PR_URL, state: 'merged' } }] })

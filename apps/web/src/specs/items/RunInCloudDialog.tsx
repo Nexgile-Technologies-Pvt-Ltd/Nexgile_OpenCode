@@ -10,6 +10,8 @@
  *   0 and at most the maximum), model (CWK-7: Recommended, Strong or Quick, first what the item says; only where they mean
  *   different models), mode (Code, or Read only = `chat`) and "Open a pull request when done".
  * - Open items it waits for are listed as a warning, and the button reads **Start anyway** (`force`).
+ * - On the new screens (`RunInCloudFields`) the button also works without a workspace: it makes one, whose page shows what the
+ *   repository brings along and comes back here, where the run starts by itself (`keepRun`, `keptRun`).
  * - One `Idempotency-Key` per submission (`Submitter`): a retry after a lost answer creates one run.
  * - A refusal is said in words (`createProblem`) with what comes next: **View run** for `run_active`, **Take over and
  *   run** for `assigned_to_other`, **Start anyway** for new open items it waits for.
@@ -18,22 +20,26 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, ModelWord, ProjectModelWords, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
+import { createProblem as workspaceProblem } from '../../cloud/agents/new-workspace'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { nameProps } from '../../shell/display'
+import { serverNow } from '../../server-clock'
+import { navigateShell } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
+import { confirmIn, workspaceMaker } from '../new-workspace'
 import { projectSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { AssumptionList } from './ItemAssumptions'
-import { OddityList } from './ItemOddities'
-import { choiceFor, createProblem, createWorkspaceHref, parseBudget, workspaceAfterRepository, workspacesFor, type CreateProblem } from './cloud-run-model'
-import type { Words } from './model'
+import { choiceFor, createProblem, createWorkspaceHref, forgetRun, isAboutFolded, keepRun, keptRun, parseBudget, runInWorkspaceHref, workspaceAfterRepository, workspacesFor, type CreateProblem } from './cloud-run-model'
+import { runSentences, type Words } from './model'
+import { RunInCloudFields } from './RunInCloudFields'
+import { RunWarnings } from './RunWarnings'
 
 export interface RunFields {
   workspaceId: string
@@ -69,6 +75,17 @@ export function createBody(fields: RunFields, budgetUsd: number, flags: { takeOv
   }
 }
 
+/** The fields as they were when the person pressed the button and a workspace had to be made first. */
+export const fieldsOf = (body: CreateCloudRunBody): RunFields => ({
+  workspaceId: body.workspaceId,
+  repositoryId: body.repositoryId,
+  baseBranch: body.baseBranch ?? '',
+  budget: String(body.budgetUsd),
+  mode: body.mode ?? 'code',
+  openPullRequest: body.openPullRequest ?? true,
+  ...(body.model ? { model: body.model } : {}),
+})
+
 const field = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export interface RunInCloudFormProps {
@@ -96,7 +113,6 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
   const id = useId()
   const repository = options.repositories.find(r => r.id === values.repositoryId) ?? null
   const holding = workspacesFor(options, values.repositoryId)
-  const [fixedHere, changedHere, left] = [oddities.filter(o => o.fixedHere), oddities.filter(o => o.changedHere), oddities.filter(o => !o.fixedHere && !o.changedHere)]
   const newWorkspace = createWorkspaceHref(orgSlug, projectKey, itemKey, repository?.fullName ?? null)
   if (options.repositories.length === 0) {
     return (
@@ -194,45 +210,7 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
         </label>
       )}
 
-      {options.waitsForOpen.length > 0 && (
-        <div className="flex flex-col gap-1 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-waits-for="">
-          <p className="font-medium">{t('specs.cloudRun.dialog.waitsFor')}</p>
-          <ul className="flex flex-col gap-0.5">
-            {options.waitsForOpen.slice(0, 20).map(d => (
-              <li key={d.key} className="flex flex-wrap gap-2">
-                <span className="font-mono">{d.key}</span>
-                <span className="min-w-0 break-words" {...nameProps(d.title, 120)} />
-              </li>
-            ))}
-          </ul>
-          {options.waitsForOpen.length > 20 && <p>{t('specs.cloudRun.dialog.waitsForMore', { count: options.waitsForOpen.length - 20 })}</p>}
-        </div>
-      )}
-      {assumptions.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-assumptions={assumptions.length}>
-          <p className="font-medium">{t('specs.cloudRun.dialog.assumptions')}</p>
-          <AssumptionList orgSlug={orgSlug} projectKey={projectKey} assumptions={assumptions.slice(0, 20)} />
-          {assumptions.length > 20 && <p>{t('specs.cloudRun.dialog.assumptionsMore', { count: assumptions.length - 20 })}</p>}
-        </div>
-      )}
-      {fixedHere.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-fixes={fixedHere.length}>
-          <p className="font-medium">{t('specs.oddities.item.fixes')}</p>
-          <OddityList orgSlug={orgSlug} projectKey={projectKey} oddities={fixedHere} />
-        </div>
-      )}
-      {changedHere.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-changes={changedHere.length}>
-          <p className="font-medium">{t('specs.oddities.item.changes')}</p>
-          <OddityList orgSlug={orgSlug} projectKey={projectKey} oddities={changedHere} />
-        </div>
-      )}
-      {left.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-oddities={left.length}>
-          <p className="font-medium">{t('specs.oddities.item.run')}</p>
-          <OddityList orgSlug={orgSlug} projectKey={projectKey} oddities={left} />
-        </div>
-      )}
+      <RunWarnings orgSlug={orgSlug} projectKey={projectKey} waitsForOpen={options.waitsForOpen} assumptions={assumptions} oddities={oddities} />
     </fieldset>
   )
 }
@@ -266,6 +244,7 @@ type Load = { kind: 'loading' } | { kind: 'ready'; options: CloudRunOptions } | 
 
 export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey, itemKey, model, about, lead, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
   const { t } = useTranslation()
+  const isNew = useNewScreens()
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [values, setValues] = useState<RunFields | null>(null)
@@ -274,6 +253,9 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
   const [busy, setBusy] = useState(false)
   // what the person agreed to after a refusal (taking the item over, starting although it waits), kept for the next try
   const flags = useRef<{ takeOver?: boolean; force?: boolean }>({})
+  /** Back from the page of the workspace that was made for this: what the button was pressed for, once. */
+  const [kept] = useState(() => (preferWorkspaceId && typeof window !== 'undefined' ? keptRun(window.sessionStorage, itemKey, preferWorkspaceId, serverNow())?.body ?? null : null))
+  const [newWorkspace] = useState(() => workspaceMaker(client, orgId))
   const open = useRef(true)
   const params = useMemo(() => ({ orgId, key: itemKey }), [orgId, itemKey])
   const modelWords = useModelWords(client, orgId, projectId)
@@ -293,7 +275,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
       (options) => {
         if (!live) return
         setLoad({ kind: 'ready', options })
-        setValues(v => v ?? initialFields(options, preferWorkspaceId))
+        setValues(v => v ?? (kept && options.workspaces.some(w => w.id === kept.workspaceId) ? fieldsOf(kept) : initialFields(options, preferWorkspaceId)))
       },
       (error) => {
         if (live) setLoad({ kind: 'failed', problem: specsProblem(error) })
@@ -302,12 +284,12 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
     return () => {
       live = false
     }
-  }, [client, params, attempt, preferWorkspaceId])
+  }, [client, params, attempt, preferWorkspaceId, kept])
 
   const options = load.kind === 'ready' ? load.options : null
   const activeRunId = problem?.next === 'view' ? (problem.runId ?? options?.activeRunId ?? null) : (options?.activeRunId ?? null)
   const waits = (options?.waitsForOpen.length ?? 0) > 0
-  const ready = !!options && !!values && values.workspaceId !== '' && values.repositoryId !== '' && !activeRunId
+  const ready = !!options && !!values && (isNew || values.workspaceId !== '') && values.repositoryId !== '' && !activeRunId
 
   async function start(extra: { takeOver?: boolean; force?: boolean } = {}) {
     if (!values || !options || busy) return
@@ -320,16 +302,56 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
     flags.current = { ...flags.current, ...extra, ...(waits ? { force: true } : {}) }
     setBusy(true)
     setProblem(null)
+    if (values.workspaceId === '') return makeWorkspace(values, budget.value, options)
     const outcome = await submitter.submit(createBody(values, budget.value, flags.current))
     if (!open.current || outcome.kind === 'busy') return
     setBusy(false)
     if (outcome.kind === 'done') {
+      forgetRun(window.sessionStorage) // one that waits for a workspace of an earlier press is done with
       onStarted(outcome.value.run)
       return
     }
     const found = createProblem(outcome.error)
     if (!found.silent) setProblem(found)
   }
+
+  /** A workspace for the repository; its page comes back to the item once the person confirmed what the repository brings along. */
+  async function makeWorkspace(chosen: RunFields, budgetUsd: number, { repositories }: CloudRunOptions) {
+    try {
+      const workspaceId = await newWorkspace({ id: chosen.repositoryId, fullName: repositories.find(r => r.id === chosen.repositoryId)?.fullName ?? '' })
+      if (!open.current) return
+      keepRun(window.sessionStorage, { itemKey, body: createBody({ ...chosen, workspaceId }, budgetUsd, flags.current) }, serverNow())
+      navigateShell(confirmIn(orgSlug, workspaceId, runInWorkspaceHref(orgSlug, projectKey, itemKey, workspaceId)))
+    } catch (error) {
+      if (!open.current) return
+      const { key, values: words } = workspaceProblem(error)
+      setProblem({ key, ...(words ? { values: words } : {}) })
+      setBusy(false)
+    }
+  }
+
+  // The button was pressed before the workspace was there, so nobody presses it again. Not when something came up since: that is read first
+  const goesOn = !!kept && ready && values.workspaceId === kept.workspaceId && (!waits || kept.force === true)
+  const wentOn = useRef(false)
+  useEffect(() => {
+    if (kept) forgetRun(window.sessionStorage)
+  }, [kept])
+  useEffect(() => {
+    if (!goesOn || wentOn.current) return
+    wentOn.current = true
+    flags.current = { ...(kept.takeOver ? { takeOver: true } : {}), ...(kept.force ? { force: true } : {}) }
+    void start()
+  })
+
+  const fields: RunInCloudFormProps | null = options && values && !activeRunId ? {
+    orgSlug, projectKey, itemKey, options, values, budgetProblem, busy, modelWords, assumptions, oddities,
+    itemModel: model,
+    onChange: (next) => {
+      setValues(v => (v ? { ...v, ...next } : v))
+      if ('budget' in next) setBudgetProblem(null)
+      if (problem && !problem.next) setProblem(null)
+    },
+  } : null
 
   let actions
   if (activeRunId) {
@@ -369,7 +391,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
       name="run-in-cloud"
       wide
       title={t('specs.cloudRun.dialog.title', { key: itemKey })}
-      description={<>{lead && <p className="mb-2 [overflow-wrap:anywhere]">{lead}</p>}<p>{values?.mode === 'chat' ? t('specs.cloudRun.dialog.descriptionReadOnly') : t(about.key, about.values)}</p></>}
+      description={<>{lead && <p className="mb-2 [overflow-wrap:anywhere]">{lead}</p>}<p>{isNew ? runSentences(about, values).map(one => t(one.key, one.values)).join(' ') : values?.mode === 'chat' ? t('specs.cloudRun.dialog.descriptionReadOnly') : t(about.key, about.values)}</p></>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void start()}
@@ -378,26 +400,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
       {load.kind === 'loading' && <LoadingStatus>{t('specs.cloudRun.dialog.loading')}</LoadingStatus>}
       {load.kind === 'failed' && <SpecsProblemNotice problem={load.problem} onRetry={() => setAttempt(n => n + 1)} />}
       {options && activeRunId && <Notice tone="info"><span data-run-active="">{t('specs.cloudRun.errors.runActive')}</span></Notice>}
-      {options && values && !activeRunId && (
-        <RunInCloudForm
-          orgSlug={orgSlug}
-          projectKey={projectKey}
-          itemKey={itemKey}
-          options={options}
-          values={values}
-          budgetProblem={budgetProblem}
-          busy={busy}
-          itemModel={model}
-          modelWords={modelWords}
-          assumptions={assumptions}
-          oddities={oddities}
-          onChange={(next) => {
-            setValues(v => (v ? { ...v, ...next } : v))
-            if ('budget' in next) setBudgetProblem(null)
-            if (problem && !problem.next) setProblem(null)
-          }}
-        />
-      )}
+      {fields && (isNew ? <RunInCloudFields {...fields} showFolded={isAboutFolded(problem)} /> : <RunInCloudForm {...fields} />)}
       {/* A run that is active and whose id the answer left out can't be opened from here, so the words stay */}
       {problem && !activeRunId && (
         <div data-run-problem={problem.key}>

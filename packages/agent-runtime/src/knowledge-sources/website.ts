@@ -7,7 +7,7 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import type { Files } from '../files/index.ts'
 import type { InsideRules } from '../http/index.ts'
 import {
-  beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, holdReading, keepReadFiles, type NextPage, nextPages, pagesBesideBase, type ReadingRow, restReading, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
+  beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, holdReading, keepReadFiles, type KnownPage, type NextPage, nextPages, pagesBesideBase, type ReadingRow, restReading, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
 } from '../store/index.ts'
 import { isTaken } from './addresses.ts'
 import { AT_ONCE } from './gates.ts'
@@ -168,7 +168,8 @@ class WebsiteReading {
         .filter((page) => (page.hasDocument || page.isLeftOut || !['gone', 'left_out', null].includes(page.result)) && page.depth <= this.depth && !starts.includes(page.address) && this.takes(new URL(page.address)))
         .toSorted((a, b) => Number(b.hasDocument) - Number(a.hasDocument) || a.depth - b.depth || a.place - b.place)
         .slice(0, Math.max(0, this.most - starts.length))
-      const isKnown = ({ mark, stands }: { mark: string | null; stands: string | null }) => !reading.fromNew && mark !== null && stands === mark
+      // without the pages to which it leads, a page is asked for as a whole
+      const isKnown = ({ mark, stands, hasLinks, depth }: Pick<KnownPage, 'mark' | 'stands' | 'hasLinks' | 'depth'>) => !reading.fromNew && mark !== null && stands === mark && (hasLinks || depth >= this.depth)
       const byAddress = new Map(known.map((page) => [page.address, page]))
       const first = starts.slice(0, this.most).map((address) => ({ address, isKnown: byAddress.has(address) && isKnown(byAddress.get(address)!) }))
       await beginPages(tx, source.id, reading.number, { starts: first, again: again.map((page) => ({ address: page.address, isKnown: isKnown(page) })) })
@@ -217,10 +218,10 @@ class WebsiteReading {
         this.lost = []
       }
     } else this.lost = []
-    const { saved, links } = await this.savedOf(page, got, signal)
+    const { saved, links, isAll } = await this.savedOf(page, got, signal)
     const { store } = this.parts
     const { areaId, held, until } = this.work
-    const keep = (what: SavedPage, to: FoundLink[]) => store.inArea(areaId, (tx) => savePage(tx, held, page.address, what, { links: to, most: this.most, until: until() }), 'sources.page')
+    const keep = (what: SavedPage, to: FoundLink[]) => store.inArea(areaId, (tx) => savePage(tx, held, page.address, what, { links: to, isAll, most: this.most, deepest: this.depth, until: until() }), 'sources.page')
     let isIn = false
     try {
       isIn = await keep(saved, links)
@@ -246,7 +247,7 @@ class WebsiteReading {
     }
   }
 
-  private async savedOf(page: NextPage, got: Got, signal: AbortSignal): Promise<{ saved: SavedPage; links: FoundLink[] }> {
+  private async savedOf(page: NextPage, got: Got, signal: AbortSignal): Promise<{ saved: SavedPage; links: FoundLink[]; isAll?: boolean }> {
     const { address, depth, isLeftOut, before } = page
     const url = new URL(address)
     if (got.kind === 'no') return { saved: { said: got.how === 'busy' ? 'broken' : got.how, why: got.why, status: got.status, leadsTo: got.leadsTo ?? null }, links: [] }
@@ -271,6 +272,7 @@ class WebsiteReading {
     const found = read.isEnd ? [] : read.links
     const links = this.linksOf(found, depth + 1)
     const canonical = read.canonical === null ? null : (this.addresses.asWritten(read.canonical)?.href ?? null)
+    const isAll = depth < this.depth || found.length === 0
     if (canonical !== null && canonical !== address) links.unshift(...this.linksOf([canonical], depth))
     if (read.isClosed) return { saved: { said: 'closed', why: 'noindex', status: 200 }, links }
     const words = read.text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
@@ -285,7 +287,7 @@ class WebsiteReading {
     const about = { notes: read.notes, noticed: read.noticed, anchors: read.anchors } as unknown as JsonObject
     const known = { ...said, canonical, digest, mark, changedOn: dateOf(read.changedOn) ?? dateOf(got.modified), file }
     // of what somebody has taken out, nothing is kept that a person can read
-    return { saved: { said: 'page', status: 200, text: isLeftOut ? { ...known, title: null, marks: [], about: {} } : { ...known, title, marks: read.marks, about } }, links }
+    return { saved: { said: 'page', status: 200, text: isLeftOut ? { ...known, title: null, marks: [], about: {} } : { ...known, title, marks: read.marks, about } }, links, isAll }
   }
 
   /** The page stands at another address. That one is as many clicks away. */

@@ -94,6 +94,11 @@ const items = async (projectId: string) => (await w.t.admin`select id, title fro
 const makeItem = (s: { id: string }, who = P.editor) => call(who, 'POST', `${org()}/feedback-senders/${s.id}/work-item`)
 const itemOf = async (id: string) => (await call(P.editor, 'GET', `${org()}/work-items/${id}`)).body as { id: string; key: string; title: string; status: string; version: number; type: string; description: { purpose: string; acceptance: string[] } }
 
+async function flip(key: 'specs.feedback_button' | 'specs.new_screens', on: boolean): Promise<void> {
+  await changeFlag(w.t.db, key, () => ({ enabled: true, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'BTN-3 test' })
+  await w.deps.flags.refresh()
+}
+
 // ---- how the button looks ----
 
 describe('how the button looks', () => {
@@ -167,6 +172,127 @@ describe('heard from', () => {
   })
 })
 
+// ---- an address that is not allowed ----
+
+describe('an application whose people cannot send', () => {
+  /** What a browser asks before it sends, from the address of the page. */
+  const ask = (key: string, origin: string, rest = '') => w.fetch(`${BASE}/api/v1/feedback/${key}${rest}`, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': rest ? 'PUT' : 'POST', 'x-test-ip': `198.52.0.${(++ip % 250) + 1}` } })
+  const refusedOf = async (projectId: string, who = P.editor) => (await sendersOf(projectId, who)).map((x) => [x.refusedFrom, x.refusedAt])
+  const now = () => new Date(w.clock.now).toISOString()
+  const homeOf = async (who: Person, projectId: string) => (await call(who, 'GET', `${org()}/spec-projects/${projectId}/waits?kind=refused_feedback`)).body.items as Array<{ id: string; title: string; from: string; since: string }>
+
+  test('the address stands with the sender for a week, also when the browser only asked, and is gone once it is allowed', async () => {
+    const p = await project()
+    const s = await sender(p.id, { addresses: [] })
+    expect(await refusedOf(p.id)).toEqual([[null, null]])
+    const res = await ask(s.key, 'https://Shop.example')
+    // the browser is told no more than before
+    expect([res.status, res.headers.get('access-control-allow-origin')]).toEqual([204, null])
+    const at = now()
+    expect(await refusedOf(p.id)).toEqual([[SHOP, at]])
+    // everybody who sees the project sees it, as they see where the last message came from
+    expect(await refusedOf(p.id, P.viewer)).toEqual([[SHOP, at]])
+    // it is no message, and no change that somebody made
+    expect([(await sendersOf(p.id))[0]!.updatedAt, (await items(p.id)).length, (await testsOf(p.id)).length]).toEqual([s.updatedAt, 0, 0])
+    expect((await auditRows(w.t.admin, A, 'feedback.sender_changed')).filter((r) => r.target_id === s.id)).toEqual([])
+
+    // `www.` is another address, and does not allow it
+    await change(s, { addresses: ['https://*.shop.example'] })
+    expect(await refusedOf(p.id)).toEqual([[SHOP, at]])
+    const allowed = await change(s, { addresses: ['https://*.shop.example', SHOP] })
+    expect([allowed.body.sender?.refusedFrom, allowed.body.sender?.refusedAt]).toEqual([null, null])
+    expect(await refusedOf(p.id)).toEqual([[null, null]])
+    expect((await send(s.key, { text: 'It arrives.' })).status).toBe(201)
+    expect(await refusedOf(p.id)).toEqual([[null, null]])
+  })
+
+  test('after a week it is told no more; tried again, it is', async () => {
+    const p = await project()
+    const s = await sender(p.id, { addresses: [] })
+    await ask(s.key, SHOP)
+    const ago = (ms: number) => new Date(w.clock.now - FEEDBACK_SENDER_LIMITS.refusedDays * 24 * HOUR + ms)
+    await w.t.admin`update feedback_senders set refused_at = ${ago(1000)} where id = ${s.id}`
+    expect(await refusedOf(p.id)).toEqual([[SHOP, ago(1000).toISOString()]])
+    await w.t.admin`update feedback_senders set refused_at = ${ago(0)} where id = ${s.id}`
+    expect(await refusedOf(p.id)).toEqual([[null, null]])
+    // by then a machine under a desk may take its place
+    await ask(s.key, 'http://localhost:3000')
+    expect(await refusedOf(p.id)).toEqual([['http://localhost:3000', now()]])
+    w.clock.now += MINUTE
+    await ask(s.key, SHOP)
+    expect(await refusedOf(p.id)).toEqual([[SHOP, now()]])
+  })
+
+  test('the last one stands there, written at most every ten seconds; a try from somebody’s own machine hides no real address', async () => {
+    const p = await project()
+    const s = await sender(p.id)
+    await ask(s.key, 'http://localhost:3000')
+    expect(await refusedOf(p.id)).toEqual([['http://localhost:3000', now()]])
+    w.clock.now += 9_000
+    await ask(s.key, 'https://www.shop.example')
+    expect((await refusedOf(p.id))[0]![0]).toBe('http://localhost:3000')
+    w.clock.now += 1_000
+    await ask(s.key, 'https://www.shop.example')
+    const at = now()
+    expect(await refusedOf(p.id)).toEqual([['https://www.shop.example', at]])
+    for (const local of ['http://localhost:3000', 'http://127.0.0.1:8080', 'http://[::1]:5173', 'https://localhost']) {
+      w.clock.now += 20_000
+      await ask(s.key, local)
+      expect([local, await refusedOf(p.id)]).toEqual([local, [['https://www.shop.example', at]]])
+    }
+    // a name that only begins like it is no machine under a desk
+    w.clock.now += 20_000
+    await ask(s.key, 'https://localhost.evil.example')
+    expect((await refusedOf(p.id))[0]![0]).toBe('https://localhost.evil.example')
+  })
+
+  test('nothing is written for an allowed address, our own page, what is no web address, a file, a wrong key and a sender that is off', async () => {
+    const p = await project()
+    const s = await sender(p.id)
+    for (const origin of [SHOP, OURS, 'null', 'chrome-extension://abcdefghijklmnop', 'file://', `https://${'a'.repeat(300)}.example`]) {
+      await ask(s.key, origin)
+      expect([origin, await refusedOf(p.id)]).toEqual([origin, [[null, null]]])
+    }
+    await ask(s.key, 'https://evil.example', `/files/${'a'.repeat(43)}`)
+    await ask(`${s.key.slice(0, -4)}AAAA`, 'https://evil.example')
+    expect(await refusedOf(p.id)).toEqual([[null, null]])
+    await change(s, { enabled: false })
+    await ask(s.key, 'https://evil.example')
+    expect(await refusedOf(p.id)).toEqual([[null, null]])
+    await change(s, { enabled: true })
+    // one that sends without asking is refused, and told of as well; `http` can never be allowed, and somebody should know why
+    expect(codeOf(await send(s.key, { text: 'x' }, { origin: 'http://intranet.example' }))).toEqual([403, 'forbidden'])
+    expect((await refusedOf(p.id))[0]![0]).toBe('http://intranet.example')
+  })
+
+  test('it waits on the home of who may allow it, with the way there, and not for anybody else', async () => {
+    const p = await project()
+    const s = await sender(p.id, { name: 'The shop', addresses: [] })
+    await flip('specs.new_screens', true)
+    await ask(s.key, 'http://localhost:3000')
+    expect(await homeOf(P.editor, p.id)).toEqual([])
+    w.clock.now += MINUTE
+    await ask(s.key, SHOP)
+    const entry = { id: `refused_feedback:${s.id}`, kind: 'refused_feedback', weight: 'stops_others', action: 'decide', title: 'The shop', from: SHOP, senderId: s.id, since: now(), person: null, byAgent: false }
+    for (const who of [P.editor, P.owner]) expect(await homeOf(who, p.id)).toMatchObject([entry])
+    expect(await homeOf(P.viewer, p.id)).toEqual([])
+    expect((await call(P.outsider, 'GET', `${org()}/spec-projects/${p.id}/waits?kind=refused_feedback`)).status).toBe(404)
+    await flip('specs.feedback_button', false)
+    try {
+      expect(await homeOf(P.editor, p.id)).toEqual([])
+    } finally {
+      await flip('specs.feedback_button', true)
+    }
+    // one that is switched off, or the address allowed: nothing waits any more
+    await change(s, { enabled: false })
+    expect(await homeOf(P.editor, p.id)).toEqual([])
+    await change(s, { enabled: true })
+    expect(await homeOf(P.editor, p.id)).toHaveLength(1)
+    await change(s, { addresses: [SHOP] })
+    expect(await homeOf(P.editor, p.id)).toEqual([])
+  })
+})
+
 // ---- the work item ----
 
 describe('the work item for an agent', () => {
@@ -224,6 +350,20 @@ describe('the work item for an agent', () => {
     expect(now.description.purpose).toBe(purpose.replace(lines(s.key, {}), () => lines(next.key, { label: 'Say $& it' })))
     expect(now.description.purpose).not.toContain(s.key)
     expect(now.description.acceptance).toEqual(before.description.acceptance)
+  })
+
+  test('made before anybody said where the application runs: asked for again, it has the address', async () => {
+    const p = await project()
+    const s = await sender(p.id, { addresses: [] })
+    const id = (await makeItem(s)).body.workItem.id as string
+    const before = (await itemOf(id)).description.purpose
+    expect(before).toContain('from these addresses only: none yet.')
+    await change(s, { addresses: [SHOP, 'http://localhost:3000'] })
+    expect((await makeItem(s)).body.made).toBe(false)
+    const { purpose } = (await itemOf(id)).description
+    expect(purpose).toContain(`from these addresses only: \`${SHOP}\`, \`http://localhost:3000\`. So you can send one from \`http://localhost:3000\``)
+    expect(purpose).not.toContain('none yet')
+    expect(purpose.split('\n').length).toBe(before.split('\n').length)
   })
 
   test('once it is done or canceled a new one is made; once it was deleted, too', async () => {
@@ -398,15 +538,11 @@ describe('a test message', () => {
   test('while the switch is off none is taken', async () => {
     const p = await project()
     const s = await sender(p.id)
-    const flip = async (on: boolean) => {
-      await changeFlag(w.t.db, 'specs.feedback_button', () => ({ enabled: true, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'BTN-3 test' })
-      await w.deps.flags.refresh()
-    }
-    await flip(false)
+    await flip('specs.feedback_button', false)
     try {
       expect(codeOf(await send(s.key, { test: true, text: 'Off' }, { origin: OURS }))).toEqual([403, 'feature_disabled'])
     } finally {
-      await flip(true)
+      await flip('specs.feedback_button', true)
     }
     expect(await testsOf(p.id)).toEqual([])
   })

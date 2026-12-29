@@ -59,7 +59,7 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
     },
     {
       what: 'ready', run: readyRun(at), title: 'Cowork built this', chip: 'Ready for you', inBox: ['22 minutes, $2.90 of $5', 'See what was done'],
-      onPage: ['What the agents did', '22 of 22 pass, 5 of them new', 'What is left: read the pull request. Then merge it, or ask for a change.', 'Read pull request 219', 'Ask for a change'],
+      onPage: ['What the agents did', '22 of 22 pass, 5 of them new', 'What is left: read the pull request. Then merge it, or ask for a change.', 'Merge it on GitHub', 'Merge it in its thread', 'Read pull request 219', 'Ask for a change'],
     },
     {
       what: 'tried out in the running application', run: readyRun(at, { steps: withTry(), tries: [triedOut()] }), title: 'Cowork built this', chip: 'Ready for you', inBox: ['29 minutes, $2.90 of $5'],

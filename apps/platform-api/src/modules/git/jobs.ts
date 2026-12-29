@@ -5,7 +5,7 @@
  * - `github.repositories.sync` (payload `{ installation_id, trigger }`): one installation's repository list from
  *   GitHub; a rate limit runs it again at GitHub's reset time;
  * - `github.repositories.sync_all`, every 6 hours: a sync of every attached, unsuspended installation (missed webhooks);
- * - `git.repositories.removed` (payload `{ installation_id, removed_at, reason }`): the `registerRepositoriesRemovedHook`
+ * - `git.repositories.removed` (payload `{ installation_id, removed_at, reason, by_user_id }`): the `registerRepositoriesRemovedHook`
  *   hooks (PLT-07) for the repositories one change marked removed;
  * - `github.deliveries.cleanup`, daily: deletes delivery rows older than 14 days and install attempts that expired
  *   more than a day ago.
@@ -75,7 +75,7 @@ export function registerGitJobs(registry: JobRegistry, git: GitServices): void {
   }
   if (!registry.has(REPOSITORIES_REMOVED_JOB)) {
     registry.register(REPOSITORIES_REMOVED_JOB, {
-      samplePayload: { installation_id: SAMPLE_ID, removed_at: '2026-11-29T12:00:00.000Z', reason: 'detached' },
+      samplePayload: { installation_id: SAMPLE_ID, removed_at: '2026-11-29T12:00:00.000Z', reason: 'detached', by_user_id: SAMPLE_ID },
       maxAttempts: 8,
       async handler(payload, ctx) {
         const installationId = typeof payload.installation_id === 'string' ? payload.installation_id : null
@@ -84,7 +84,8 @@ export function registerGitJobs(registry: JobRegistry, git: GitServices): void {
         if (!installationId || !removedAt || Number.isNaN(removedAt.getTime()) || !ctx.orgId) throw new Error(`${REPOSITORIES_REMOVED_JOB} needs an organisation, installation_id and removed_at`)
         const orgId = ctx.orgId
         const repositoryIds = await ctx.db.withOrg(orgId, (tx) => removedRepositoryIds(tx, installationId, removedAt), { name: 'git.repositories_removed.ids' })
-        await runRepositoriesRemovedHooks({ orgId, installationId, repositoryIds, reason }, { db: ctx.db, log: ctx.log })
+        const byUserId = typeof payload.by_user_id === 'string' ? payload.by_user_id : null
+        await runRepositoriesRemovedHooks({ orgId, installationId, repositoryIds, removedAt, byUserId, reason }, { db: ctx.db, log: ctx.log })
         ctx.log.info('Repositories-removed hooks done', { event: 'git_repositories_removed', installation_id: installationId, repositories: repositoryIds.length, reason })
       },
     })

@@ -44,7 +44,7 @@ interface AskFor {
 /** Starts the job for the design, or null when there is nothing that it could write from. Under the project's lock. */
 async function startJob(tx: OrgTx, design: DesignDocument, ask: AskFor): Promise<string | null> {
   const isFirst = design.scope === 'feature' && (await isUnwritten(tx, design))
-  const finished = await finishedSpecs(tx, { designId: design.id })
+  const finished = await finishedSpecs(tx, { designIds: [design.id] })
   const open = isFirst ? finished : finished.filter(isNotIn)
   if (open.length === 0 && !(isFirst && (await connectedRepositories(tx, design.projectId)).length > 0)) return null
   // the newest ones

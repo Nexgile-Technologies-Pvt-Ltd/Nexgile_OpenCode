@@ -20,6 +20,9 @@
  *
  * BTN-3: a sender knows how its button looks (`look`), which is what its two lines say, and the work item that was made of it for
  * an agent. A message with `test: true` is no feedback: it stands on the page Connect for a day and nowhere else.
+ *
+ * A sender also knows which address tried last and is not on its list (`refusedFrom`), so that somebody hears of an application whose people
+ * cannot send.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -54,6 +57,8 @@ export const FEEDBACK_SENDER_LIMITS = {
   privateChars: 1000,
   /** How long a test message is kept, and how many of the newest a project's page lists. */
   testHours: 24,
+  /** How long an address that was refused is still told of. */
+  refusedDays: 7,
   testsListed: 10,
 } as const
 
@@ -228,6 +233,9 @@ export const FeedbackSender = z.strictObject({
   /** When the last message came, and from which address (`signed`: from an application that signs its messages). */
   lastHeardAt: Timestamp.nullable(),
   lastHeardFrom: z.string().max(300).nullable(),
+  /** The web address that tried last with this key and is not on the list, within `refusedDays`; null when none did, or once it is allowed. */
+  refusedFrom: z.string().max(300).nullable(),
+  refusedAt: Timestamp.nullable(),
   workItem: FeedbackSenderWorkItem.nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,

@@ -30,7 +30,10 @@ export interface FilesOfCaseOptions {
   gives?: JsonObject
   /** What the run has written after that (`writeIn`): with the same name, it is the next version. */
   writes?: Array<{ content: string } & Omit<Writing, 'area'>>
+  /** What the systems said after that about where files are now, `file` counted from 0 among all of them, and what was taken away there (FIL-5). */
+  went?: Array<{ file: number; is: Partial<Placed> & Pick<Placed, 'connection' | 'kind' | 'there'> } | { gone: Pick<Placed, 'connection' | 'kind' | 'there'> }>
 }
+type Placed = Extract<RunEvent, { type: 'file.placed' }>
 
 const real = createPageReader()
 const wasRead = new Map<string, Promise<PageAnswer>>()
@@ -45,17 +48,19 @@ const reader: PageReader = {
 }
 
 /** The run goes on until a test ends it. Its files stand in the order in which they are given here, and after them those that it has written. */
-export async function filesOfCase(program: Program, { area, caseKey, files, gives, writes = [] }: FilesOfCaseOptions): Promise<{ run: string; files: string[] }> {
+export async function filesOfCase(program: Program, { area, caseKey, files, gives, writes = [], went = [] }: FilesOfCaseOptions): Promise<{ run: string; files: string[] }> {
   const startedBy = { kind: 'person' as const, id: 'person-1' }
   const release = { id: await installedRelease(program, {}, area), package: 'refund' }
   const run = await openRun(program, { area, startedBy, release, ...(caseKey !== undefined && { caseKey }) })
   const { caseId } = await scopeOf(program, run, area)
   const ids: string[] = []
+  const names = new Map<string, string>()
   for (const [index, { name, base64, zip, pages, read }] of files.entries()) {
     const bytes = zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
     const file = await handIn(program, name, bytes, { id: startedBy.id, headers: {} }, true, area)
     await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id: file.id, field: `papers.${index + 1}` }], { runId: run, caseId }), 'test')
     ids.push(file.id)
+    names.set(file.id, name)
     if (read) await program.runtime.record.append({ scope: await scopeOf(program, run, area), eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: { type: 'file.read', v: 2, file: file.id, ...read, recognised: null } })
     if (pages === undefined) continue
     const [form, container] = [formOfFile(file), containerOf(file)]
@@ -72,6 +77,16 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
       { type: 'step.finished', v: 1, step, result: 'done', output: gives, problem: null, observationIds: [] },
     ] satisfies RunEvent[])
   }
-  for (const { content, ...more } of writes) ids.push((await writeIn(program, run, content, { area, ...more })).id)
+  for (const { content, ...more } of writes) {
+    const { id, name } = await writeIn(program, run, content, { area, ...more })
+    ids.push(id)
+    names.set(id, name)
+  }
+  await addEvents(program, await scopeOf(program, run, area), went.map((one, at): RunEvent => {
+    const about = { v: 1 as const, requestKey: `put/${at}` }
+    if ('gone' in one) return { type: 'file.taken_away', ...about, ...one.gone }
+    const file = ids[one.file]!
+    return { type: 'file.placed', ...about, file, folder: null, table: null, record: null, name: names.get(file)!, address: null, isNew: true, ...one.is }
+  }))
   return { run, files: ids }
 }

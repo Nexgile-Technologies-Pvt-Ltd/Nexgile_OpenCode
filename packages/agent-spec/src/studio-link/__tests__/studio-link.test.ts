@@ -1,8 +1,9 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
+  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_TESTS_PROBLEMS, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, StudioLinkTestsTaken, StudioLinkTestsWanted, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
+import { GroupsProgressSchema, GroupsReportSchema, ImproveProgressSchema, ImproveReportSchema } from '@nexgile/agent-spec/improve'
 import first from './messages-1.json'
 import second from './messages-2.json'
 import third from './messages-3.json'
@@ -10,6 +11,7 @@ import fourth from './messages-4.json'
 import seventh from './messages-7.json'
 import ninth from './messages-9.json'
 import tenth from './messages-10.json'
+import eleventh from './messages-11.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -310,9 +312,46 @@ describe('a chat with an agent of a draft (CHT-6), the messages of the number 7'
   })
 })
 
+describe('the tests that a Runtime wants again (CNX-2)', () => {
+  const wanted = { id: '0194b6a2-0000-7000-8000-0000000000f9', package: 'refund', version: '1.4.0', digest: 'a'.repeat(64), area: 'try-out' }
+
+  test('are read as they were sent, with no place for the area that wants them or for its models', () => {
+    expect(StudioLinkTestsWanted.parse(wanted)).toEqual(wanted)
+    expect(StudioLinkTestsWanted.parse({ ...wanted, for: 'payouts', models: { main: 'large' } })).toEqual(wanted)
+    for (const wrong of [{ id: '7' }, { package: 'Not a name' }, { version: 'the newest' }, { digest: 'a'.repeat(63) }, { area: '' }]) expect(StudioLinkTestsWanted.safeParse({ ...wanted, ...wrong }).success).toBe(false)
+  })
+
+  test('are ordered, or there is a word for why not, also one of a newer Studio', () => {
+    expect(StudioLinkTestsTaken.parse({ problem: null, more: 1 })).toEqual({ problem: null })
+    for (const problem of [...STUDIO_LINK_TESTS_PROBLEMS, 'something_new']) expect(StudioLinkTestsTaken.parse({ problem, message: 'Because.' })).toEqual({ problem, message: 'Because.' })
+    for (const wrong of [{}, { problem: 'Not a word!' }, { problem: 'no_place', message: 'x'.repeat(5000) }]) expect(StudioLinkTestsTaken.safeParse(wrong).success).toBe(false)
+  })
+})
+
 test('an answer is a result or a word for why there is none, and never both read as a failure with more in it', () => {
   expect(StudioLinkAnswer.safeParse({}).success).toBe(false)
   expect(StudioLinkAnswer.safeParse({ failed: 'because', message: '' }).success).toBe(false)
   expect(StudioLinkAnswer.safeParse({ failed: 'stopped', message: 'x'.repeat(L.messageChars + 1) }).success).toBe(false)
   expect(StudioLinkAnswer.parse({ failed: 'stopped', message: '', result: { secret: 1 } })).toEqual({ failed: 'stopped', message: '' })
+})
+
+describe('what goes wrong, and a change for it (QUA-5), the messages of the number 11', () => {
+  const { groups, improve, own, looking, found, state } = eleventh
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(11)
+    // the first program begins, a person writes it themselves, and the next program goes on
+    for (const order of [groups, improve, { ...improve, improve: { ...improve.improve, ways: 1, own } }, { ...improve, improve: { ...improve.improve, state } }]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect(GroupsProgressSchema.parse(looking)).toEqual(looking)
+    expect(GroupsReportSchema.parse(found)).toEqual(found as never)
+    expect(ImproveProgressSchema.parse({ improve: state })).toEqual({ improve: state } as never)
+    const report = { end: 'all', state, models: { writer: 'careful-1', main: 'careful-1' } }
+    expect(ImproveReportSchema.parse(report)).toEqual(report as never)
+  })
+
+  test('say in which area the work is, and an administrator who allows it stands beside the area for tests', () => {
+    expect(readOrder({ ...groups, from: undefined })).toEqual({ id: groups.id, order: null })
+    const ask = { ...first.ask, link: 11, areas: [{ ...first.ask.areas[0], improves: ['help-desk'] }] }
+    expect(StudioLinkAsk.parse(ask)).toEqual(ask as never)
+    expect(StudioLinkAsk.parse(first.ask).areas[0]).not.toHaveProperty('improves')
+  })
 })

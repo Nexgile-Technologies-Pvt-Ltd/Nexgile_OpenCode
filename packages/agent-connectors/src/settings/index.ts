@@ -57,6 +57,9 @@ export interface ExampleSettings {
   fields?: Record<string, string>
 }
 
+/** It signs in as an app that is installed over there. The system has made its key, and there is no certificate that somebody has to make. */
+export const isInstalled = ({ sign_in: { certificate } }: Pick<AppDescription, 'sign_in'>, way: SignInWay): boolean => way === 'certificate' && certificate?.as === 'bearer'
+
 /** Settings in the right form, to be filled in: each field that has to be there, with its example. Without a way, the one that needs the least before a first try. */
 export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : sign_in.certificate ? 'certificate' : 'person'): ExampleSettings {
   const fields = Object.entries(settings).flatMap(([field, { example, optional }]) => (optional ? [] : [[field, example] as const]))
@@ -90,7 +93,7 @@ export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'setti
     '  kind: app',
     '  settings:',
     `    app: ${app.id}`,
-    `    sign_in: ${sign_in === 'key' ? 'key' : 'service_account' in sign_in ? `{ service_account: { acts_for: [${sign_in.service_account.acts_for.join(', ')}] } }` : `{ ${way}: { ${Object.entries(sign_in[way as keyof typeof sign_in]!).map(([field, value]) => `${field}: ${value}`).join(', ')} } }`}`,
+    `    sign_in: ${sign_in === 'key' ? 'key' : 'service_account' in sign_in ? `{ service_account: { acts_for: [${sign_in.service_account.acts_for.join(', ')}] } }` : `{ ${way}: { ${Object.entries(sign_in[way as keyof typeof sign_in]!).map(([field, value]) => `${field}: ${/^\d+$/.test(String(value)) ? `"${value}"` : value}`).join(', ')} } }`}`,
     ...(lines.length > 0 ? ['    fields:', ...lines] : []),
     `  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' || way === 'service_account' || way === 'certificate' ? 'KEY' : 'SECRET'} }`,
   ].join('\n')

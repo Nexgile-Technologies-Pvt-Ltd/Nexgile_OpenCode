@@ -214,6 +214,8 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
 .item-rest { display: flex; min-width: 0; align-items: flex-start; gap: .375rem; }
 .item-rest > .item-small { margin-block: -.125rem; }
 .item-rest > span > .item-small { vertical-align: middle; }
+/* A line of text is lower than what a finger or a mouse needs to hit; as an inline box it takes no more room */
+.item-rest > span > a:not([data-item-link-url]) { padding-block: .25rem; }
 /* A link that is all there is on its line is as high as a thumb (thumb.css) */
 @media (pointer: coarse) { .item-rest { align-items: center; } }
 

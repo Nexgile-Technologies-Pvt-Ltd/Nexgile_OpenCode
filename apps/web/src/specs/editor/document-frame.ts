@@ -83,6 +83,48 @@ export function onShowTab(show: (tab: SideTab) => void): () => void {
   return () => tabShowers.delete(show)
 }
 
+// ── the panel, and the steps to get started ──────────────────────────────────
+
+/**
+ * Get started (HLP-1) stands at the same side as the panel, and most windows have no room for both. The later one has it: who opens the steps
+ * beside a document folds its panel for them (`isHeld`), until something in the panel is asked for (`isAsked`). Neither is a choice for the
+ * next visit, so neither is kept.
+ */
+export interface PanelRoom {
+  isHeld: boolean
+  isAsked: boolean
+}
+let panelRoom: PanelRoom = { isHeld: false, isAsked: false }
+const roomListeners = new Set<() => void>()
+const subscribeRoom = (listener: () => void): (() => void) => {
+  roomListeners.add(listener)
+  return () => roomListeners.delete(listener)
+}
+const readRoom = () => panelRoom
+
+function setPanelRoom(change: Partial<PanelRoom>): void {
+  const next = { ...panelRoom, ...change }
+  if (next.isHeld === panelRoom.isHeld && next.isAsked === panelRoom.isAsked) return
+  panelRoom = next
+  for (const listener of [...roomListeners]) listener()
+}
+
+export const usePanelRoom = (): PanelRoom => useSyncExternalStore(subscribeRoom, readRoom, readRoom)
+/** The steps were opened, or are gone. */
+export const holdPanel = (isHeld: boolean): void => setPanelRoom(isHeld ? { isHeld, isAsked: false } : { isHeld })
+/** Something in the panel was asked for, or is no longer. */
+export const askPanel = (isAsked: boolean): void => setPanelRoom(isAsked ? { isAsked, isHeld: false } : { isAsked })
+
+/** Which tabs have something to say beside a page: all four beside a `document`, `few` where none is open yet (`TABS_WITHOUT_DOCUMENT`); null: it has no panel. */
+export type PanelOfPage = 'document' | 'few' | null
+
+/**
+ * There is room for the steps beside a page whose window has none for both. Beside a document only while the person wants them there: they do
+ * not come by themselves in the middle of reading, also not when the agent closes. Elsewhere they stay, unless the panel says something.
+ */
+export const isRoomForSteps = (panel: PanelOfPage, choice: Pick<FrameChoice, 'panel' | 'tab'>, { isHeld, isAsked }: PanelRoom): boolean =>
+  panel === null || isHeld || (panel === 'few' && !isAsked && !(choice.panel.isOpen && TABS_WITHOUT_DOCUMENT.includes(choice.tab)))
+
 /**
  * Who asked for something in the panel: the `person`, by a press; the `link` that led to the page and names it (a
  * comment), which is shown over the text too; or the `address`, which only chooses its tab. The last two are no choice

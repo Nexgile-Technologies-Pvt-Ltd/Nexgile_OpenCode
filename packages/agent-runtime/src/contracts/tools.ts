@@ -220,8 +220,12 @@ export interface PlacedFile {
   record?: string
   /** Its name there. */
   name: string
+  /** What the system calls it by, as in the answers of its reads. */
+  there: string
   /** Where a person opens it there. */
   address: string | null
+  /** False: it has taken the place of one with the same name, or it was there already. */
+  isNew: boolean
 }
 
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
@@ -248,6 +252,8 @@ export type ToolOutcome = (
       files?: CameAlong[]
       /** From an action that put a file of the case into a folder or beside a record: where it is now. */
       placed?: PlacedFile
+      /** From an action that took a file away over there: what the system called it by. */
+      takenAway?: string
     }
   /** The system answered no, so nothing was changed. */
   | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)
@@ -291,8 +297,8 @@ export type DocumentOutcome =
 
 /** What a look for the work of one attempt shows. */
 export type FoundWrite =
-  /** `times` above 1: the system did it more than once. `output` and `notes` are as in the answer to the write. */
-  | { kind: 'found'; times: number; output: Json; notes: string[] }
+  /** `times` above 1: the system did it more than once. The rest is as in the answer to the write. */
+  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string }
   /** The answer to the write came after nobody waited for it any more. As every answer, it still has to be shown by the check of the package. */
   | { kind: 'answered'; output: Json; notes: string[]; files?: CameAlong[]; exchange?: Exchange }
   /** The same, and the answer is a no: nothing was changed. */

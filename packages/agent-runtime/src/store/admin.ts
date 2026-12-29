@@ -52,6 +52,11 @@ export async function areaOfRun(tx: AdminTx, runId: string): Promise<string | nu
   return one(await sqlOf(tx)<{ area: string }>`select area_id as area from runs where id = ${runId}`)?.area ?? null
 }
 
+/** The area whose models they are to run with. Null: nobody here has asked for this order. */
+export async function areaOfAskedTests(tx: AdminTx, id: string): Promise<string | null> {
+  return one(await sqlOf(tx)<{ area: string }>`select area_id as area from asked_tests where id = ${id}`)?.area ?? null
+}
+
 export interface PersonRow {
   id: string
   /** The sign-in service, and the person's id there. */
@@ -440,8 +445,22 @@ export async function addStudioLink(tx: AdminTx, link: Pick<StudioLinkRow, 'runt
     values (${link.runtimeId}, ${link.name}, ${link.organization}, ${link.publicKey}, ${link.privateKey}, ${link.keyId}, ${link.pairedBy}, ${link.pairedAt})
     on conflict (only_one) do nothing returning runtime_id`
   if (rows.length === 0) return false
-  await sql`update studio_days set told = 0 where told > 0`
-  await sql`update studio_agent_days set told = 0 where told > 0`
+  await tellDaysAgain(tx)
+  return true
+}
+
+async function tellDaysAgain(tx: AdminTx): Promise<void> {
+  await sqlOf(tx)`update studio_days set told = 0 where told > 0`
+  await sqlOf(tx)`update studio_agent_days set told = 0 where told > 0`
+}
+
+/** Keeps which numbers Studio does not get. When they are others than before, Studio gets every day again, without them or with them. */
+export async function keepBackFromStudio(tx: AdminTx, publicKey: string, numbers: readonly string[]): Promise<boolean> {
+  const rows = await sqlOf(tx)`
+    update studio_link set keeps_back = array(select jsonb_array_elements_text(${JSON.stringify([...numbers].sort())}::text::jsonb))
+    where public_key = ${publicKey} and keeps_back <> array(select jsonb_array_elements_text(${JSON.stringify([...numbers].sort())}::text::jsonb)) returning runtime_id`
+  if (rows.length === 0) return false
+  await tellDaysAgain(tx)
   return true
 }
 
@@ -496,7 +515,8 @@ export async function listStudioCosts(tx: AdminTx, from: string): Promise<Array<
 /** The days that changed since Studio heard of them, the oldest first. */
 export async function listUntoldDays(tx: AdminTx, limit: number): Promise<StudioDay[]> {
   return all(await sqlOf(tx)<StudioDay>`
-    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, started, done, failed, canceled, overdue, trim_scale(round(cost_usd, 6))::text as "costUsd", version
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, started, done, failed, canceled, overdue, trim_scale(round(cost_usd, 6))::text as "costUsd",
+      judged, trim_scale(round(score_sum, 6))::text as "scoreSum", version
     from studio_days where told < version order by studio_days.day, area_id, package limit ${limit}`)
 }
 

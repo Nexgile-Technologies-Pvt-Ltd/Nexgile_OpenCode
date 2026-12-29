@@ -1,5 +1,5 @@
 /**
- * A release in the trial (HST-2, docs/agents/trial-runtime.md; migration 0522_studio_trial_releases.sql). Somebody presses "Try it hosted", and the machine of the trial does what
+ * A release in the trial (HST-2, docs/agents/trial-runtime.md; migration 0527_studio_trial_releases.sql). Somebody presses "Try it hosted", and the machine of the trial does what
  * an operator, an administrator and a developer do in a Runtime of the company: it installs the release, connects what it needs and activates it.
  *
  * - **Only a release that was signed goes there**, as into every Runtime. Whoever has to approve it was asked before; here is no other way.

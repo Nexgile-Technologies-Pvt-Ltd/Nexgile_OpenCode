@@ -13,9 +13,11 @@ import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Meas
 import { KnowledgeSources, SourceKeeper } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
+import type { DocumentSearch } from '@nexgile/agent-runtime/search'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { hostsInside } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import type { CompanyIndexes } from './company-indexes.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { LabelsOfAgents } from './model-labels.ts'
@@ -29,6 +31,8 @@ interface Base {
   store: Store
   files: Files & { office: OpensOldFiles | null }
   search: Pick<SearchInProgram, 'search' | 'ring' | 'models' | 'forModel'>
+  /** The indexes that the company has already (KBS-7). */
+  indexes: CompanyIndexes
   /** Writes the drafts with which a base is searched. */
   models: ModelClient
   labelsOf: LabelsOfAgents
@@ -58,9 +62,10 @@ export interface KnowledgeInProgram {
 
 /** Where a person reads a document of a base in a version, below the address of the Runtime. */
 export const documentPath = ({ areaId, base, name, version }: { areaId: string; base: string; name: string; version: number }): string =>
-  `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}&version=${version}`
+  // what stands in an index of the company has no version here
+  `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}${version === 0 ? '' : `&version=${version}`}`
 
-export function createKnowledge({ settings, areaSettings, store, files, search, models, labelsOf, releases, stops, network, signInOf, clock, log }: Base): KnowledgeInProgram {
+export function createKnowledge({ settings, areaSettings, store, files, search, indexes, models, labelsOf, releases, stops, network, signInOf, clock, log }: Base): KnowledgeInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
@@ -70,13 +75,21 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
     onWithout: (area, base, why, details) => log.info('search_without_draft', { area, base, why, details }),
   })
   const modelOf = (area: string): string | null => search.models.of(area)?.model.name ?? null
-  const connector = createKnowledgeConnector({ store, clock, search: search.search, drafts, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
+  const own = search.search
+  /** Everybody who asks a base asks here: an agent, a person, and a program. */
+  const asks: Pick<DocumentSearch, 'ask'> = {
+    ask(question) {
+      const index = question.shelf.kind === 'base' ? indexes.of(question.areaId, question.shelf.owner) : null
+      return index ? indexes.search.ask(index, question) : own.ask(question)
+    },
+  }
+  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, drafts, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
   const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
   const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files') })
-  const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), ring: () => keeper.ring() })
-  const searching = new BaseSearching({ store, clock, search: search.search, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
-  const measurer = new Measurer({ store, clock, log, search: search.search, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })
+  const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, outside: indexes, ring: () => keeper.ring() })
+  const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
+  const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })
   const ring = () => measurer.ring()
   const hostsOf = new Map(settings.areas.map(({ id, connectionHosts }) => [id, [...hostsInside(settings), ...connectionHosts]]))
   const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [] })
@@ -87,9 +100,9 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   return {
     bases,
     searching,
-    questions: new KnownQuestions({ store, clock, ring }),
-    measurements: new Measurements({ store, clock, ring }),
-    sources: new KnowledgeSources({ store, clock, insideOf, signInOf, ring: () => reader.ring(), onChange }),
+    questions: new KnownQuestions({ store, clock, outside: indexes, ring }),
+    measurements: new Measurements({ store, clock, outside: indexes, ring }),
+    sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, ring: () => reader.ring(), onChange }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: areas.length === 0 ? null : {
       name: 'knowledge',

@@ -4587,6 +4587,20 @@ function studioTrialFixture(request: { state?: 'ready' | 'sleeping'; body?: (tri
   }
 }
 
+/** OBS-5: a fixture of the page over all Runtimes: one of A, with an area that did something. */
+function studioAllRuntimesFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = Bun.randomUUIDv7()
+      const [name, area] = [`a-secret-studio-runtime-${++n}`, `a-secret-area-${n}`]
+      await ctx.world.t.admin`
+        insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${id}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
+      await ctx.world.t.admin`insert into studio_runtime_numbers (org_id, runtime_id, area, day, package, started, done, failed, canceled, overdue, cost_usd, told_at) values (${A(ctx)}, ${id}, ${area}, current_date, 'a-secret-package', 3, 3, 0, 0, 0, 1.5, now())`
+      return { input: { params: { orgId: A(ctx) } }, ids: [id, name, area] }
+    },
+  }
+}
+
 /** STU-10: a fixture of a route about a try of a project of A, which a Runtime of A works on. Its encrypted parts are not readable, for nobody. */
 function studioTryFixture(request: { ofProject?: true; isChat?: true; body?: unknown } = {}): IsolationFixture {
   return {
@@ -4641,6 +4655,55 @@ function studioRoundFixture(request: { of?: 'project' | 'talk'; body?: unknown }
         params: { orgId, projectId: p.projectId, ...(request.of !== 'project' && { roundId }), ...(request.of === 'talk' && { place: '0' }) }, ...(request.body !== undefined && { body: request.body }),
       })
       return { input: make(A(ctx)), ids: [...p.ids, roundId, runtimeId, name, 'secret-area', 'secret-user', 'secret-wish', 'A secret wish', 'a secret message', 'a secret reason'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** QUA-5: a fixture of a route about what goes wrong in the work of a project of A, and about its one change or its one decision. `startsWith`: the rest of a request for a change of its one group. */
+function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | 'decision'; body?: unknown; startsWith?: object } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [lookId, changeId, decisionId, groupId, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), crypto.randomUUID(), Bun.randomUUIDv7()]
+      const name = `a-secret-studio-runtime-${++n}`
+      const db = ctx.world.t.admin
+      const { userId } = ctx.members.A.editor
+      const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
+      // an agent that the change fits
+      const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
+      const files = [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a\ninstructions: |\n  Say a secret sentence to everybody.\n' }]
+      await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => saveStudioVersion(studioEnv(ctx.world.deps), tx, actor, p.projectId, { base: 2, message: '', files, deleted: [] }), { userId })
+      const group = { id: groupId, name: 'a secret group', cause: 'instructions', cases: 3 }
+      const looked = { low_score: 3, mark: 0, repair: 0, said_no: 0, test: 0 }
+      const report = {
+        end: 'all', looked, groups: [{ ...group, from: looked, agent: 'secret-of-a', since: null, last: '2026-12-28' }], alone: 0, waiting: 0, unreadable: 0, costUsd: '0.01', model: 'secret-model',
+      }
+      const edits = [{ do: 'say', agent: 'secret-of-a', text: 'another secret sentence', insteadOf: 'a secret sentence' }]
+      const run = { result: 'good', usd: '0.01', ms: 1 }
+      const state = {
+        cases: [crypto.randomUUID()], before: [{ ...run, result: 'not_good' }], ways: [{ edits, missing: null, why: 'a secret reason', left: null, runs: [run] }], best: 0, tests: [], testsOf: 0, spentUsd: '0.02',
+      }
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
+      for (const [id, kind, result] of [[lookId, 'groups', report], [changeId, 'improve', { end: 'all', state, models: { writer: 'secret-model' } }]] as const) {
+        const [order, answer] = [await seal('studio-order', id, { do: kind, id, link: 11, area: 'secret-area' }), await seal('studio-answer', id, { result })]
+        await db`
+          insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, answer_encrypted, state, tries, created_by, created_at, expires_at, ended_at)
+          values (${id}, ${A(ctx)}, ${runtimeId}, ${kind}, 11, 'secret-area', ${p.projectId}, 1, ${order}, ${answer}, 'done', 1, ${userId}, now(), now(), now())`
+      }
+      await db`insert into studio_wrong_looks (org_id, id, project_id, area, days, usd, looked, cases) values (${A(ctx)}, ${lookId}, ${p.projectId}, 'secret-real-area', 14, 1, 3, 3)`
+      await db`
+        insert into studio_improvements (org_id, id, project_id, area, group_id, ways, usd, ended, verdict, about_encrypted)
+        values (${A(ctx)}, ${changeId}, ${p.projectId}, 'secret-real-area', ${groupId}, 1, 1, 'all', 'better', ${await seal('studio-improve-about', changeId, { group, own: null })})`
+      if (request.of === 'decision' || request.of === 'project') {
+        await db`
+          insert into studio_improve_decisions (org_id, id, project_id, improvement_id, area, group_id, decision, body_encrypted, decided_by, decided_at)
+          values (${A(ctx)}, ${decisionId}, ${p.projectId}, ${changeId}, 'secret-real-area', ${groupId}, 'refused', ${await seal('studio-improve-decision', decisionId, { group, edits, missing: null, reason: 'a secret no' })}, ${userId}, now())`
+      }
+      const body = request.startsWith ? { lookId, group: groupId, ...request.startsWith } : request.body
+      const of: Record<string, string> = { project: {}, order: { orderId: changeId }, change: { changeId }, decision: { decisionId } }[request.of ?? 'change']
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...of }, ...(body !== undefined && { body }) })
+      const ids = [...p.ids, lookId, changeId, decisionId, groupId, runtimeId, name, 'secret-area', 'secret-real-area', 'a secret group', 'a secret sentence', 'another secret sentence', 'a secret reason', 'a secret no', 'secret-model']
+      return { input: make(A(ctx)), ids, mixed: make(B(ctx)) }
     },
   }
 }
@@ -5029,11 +5092,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studioLink.numbers': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
   },
+  'studioLink.now': {
+    exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/all-runtimes/__tests__/all-runtimes.integration.ts)',
+  },
   'studioLink.agents': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
   },
   'studioLink.cases': {
     exempt: 'signed with the key of one Runtime, and kept in a project of its organisation alone (src/studio/case-tests/__tests__/case-tests.integration.ts)',
+  },
+  'studioLink.tests': {
+    exempt: 'signed with the key of one Runtime, and orders the tests of a project of its organisation alone, in that Runtime (src/studio/releases/__tests__/wanted-by-a-runtime.integration.ts)',
   },
   'studioLink.release': {
     exempt: "signed with the key of one Runtime; a release of another organisation is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
@@ -7349,6 +7418,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
     },
   },
+  // OBS-5: all Runtimes with their areas
+  'studio.allRuntimes.get': studioAllRuntimesFixture(),
+  'studio.allRuntimes.csv': studioAllRuntimesFixture(),
   // LIB-1: who answers for them, their folders and tags, and those of other platforms
   'studio.registry.list': studioRegistryFixture(),
   'studio.registry.csv': studioRegistryFixture(),
@@ -7576,6 +7648,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.signing.update': studioSigningFixture({ reportDays: 1 }),
   'studio.tries.list': studioTryFixture({ ofProject: true }),
   'studio.tries.start': studioProjectFixture({ body: { runtimeId: crypto.randomUUID(), area: 'try-out', version: 1, start: { kind: 'workflow', id: 'by-b' }, models: [null], input: {} } }),
+  'studio.improve.allow': studioImproveFixture({ of: 'decision' }),
+  'studio.improve.get': studioImproveFixture(),
+  'studio.improve.look': studioImproveFixture({ of: 'project', body: { runtimeId: Bun.randomUUIDv7(), area: 'finance', days: 14, usd: '1.00' } }),
+  'studio.improve.page': studioImproveFixture({ of: 'project' }),
+  'studio.improve.refuse': studioImproveFixture({ body: { why: 'It is not true.' } }),
+  'studio.improve.start': studioImproveFixture({ of: 'project', startsWith: { version: 1, usd: '1.00', ways: 1 } }),
+  'studio.improve.stop': studioImproveFixture({ of: 'order' }),
+  'studio.improve.take': studioImproveFixture({ body: { newestVersion: 3 } }),
   'studio.rounds.get': studioRoundFixture(),
   'studio.rounds.judge': studioRoundFixture({ of: 'talk', body: { verdict: 'not_good', note: 'It is not.', seen: null } }),
   'studio.rounds.list': studioRoundFixture({ of: 'project' }),

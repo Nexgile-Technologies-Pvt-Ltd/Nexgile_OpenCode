@@ -95,6 +95,7 @@ describe('the kinds', () => {
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
+    runQuestions: [{}, { model: 'fast', money: '0.50' }],
     testsFromCases: [true, false],
     usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }],
     work: [{}, { name: 'Acme agents', colour: '#123abc', sign: 'AG', about: { en: 'The IT team runs this.', any: 'Das macht die IT.' }, contact: 'it-help@acme.test' }, { sign: PNG }],

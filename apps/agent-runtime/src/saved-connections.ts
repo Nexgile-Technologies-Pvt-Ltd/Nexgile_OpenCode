@@ -31,6 +31,7 @@ export interface ConnectionToSave {
   reason: string
   by: string
 }
+export type ConnectionToTry = Pick<ConnectionToSave, 'kind' | 'name' | 'settings' | 'secret' | 'test' | 'replaces' | 'by'>
 export interface ConnectionSaved {
   number: number | null
   /** Another administrator has to agree first. */
@@ -150,27 +151,30 @@ export class SavedConnections {
    * Asks a database with what a person has typed, before any of it is kept. The rules for its settings come first, so nothing is sent to an address
    * that no page may name. Without a secret the one that is kept is tried, when it was given for the same place and the same account.
    */
-  async tryOut(areaId: string, { name, settings, secret, test, replaces, by }: Pick<ConnectionToSave, 'name' | 'settings' | 'secret' | 'test' | 'replaces' | 'by'>): Promise<TriedAnswer> {
+  async tryOut(areaId: string, asked: Omit<ConnectionToTry, 'kind'>): Promise<TriedAnswer> {
+    const may = await this.toTry(areaId, { ...asked, kind: 'sql' })
+    return may.kind === 'ready' ? { kind: 'tried', test: await this.ask(areaId, asked.name, asked.settings, may.secret) } : may
+  }
+
+  /** The secret with which a system can be asked before anything is kept, or what is wrong with the settings or with what somebody has typed. */
+  async toTry(areaId: string, { kind, name, settings, secret, test, replaces, by }: ConnectionToTry): Promise<{ kind: 'ready'; secret: string } | WrongSecret | Refused> {
     const { now, desk, clock, secrets } = this.options
     await now.look()
-    const asked = { kind: 'sql' as const, name, settings }
+    const asked = { kind, name, settings }
     const before = now.of(areaId).all.find((one) => one.name === name)
-    const isSame = before?.kind === 'sql' && Bun.deepEquals(before.settings, settings) && (before.test !== undefined) === test
+    const isSame = before?.kind === kind && Bun.deepEquals(before.settings, settings) && (before.test !== undefined) === test
     if (!isSame) {
       const tried = await desk.wouldBe(areaId, { name: `connections.${name}`, value: this.valueOf(areaId, asked, test), replaces: this.newest(areaId, name, replaces), reason: 'A test', by })
       if (tried.kind === 'refused') return tried
     }
-    let text = ''
     if (secret !== null) {
       const given = await this.toKeep(asked, secret, clock.now())
-      if ('kind' in given) return given
-      text = given.values[0]!.value
-    } else if (partsOf(asked).length > 0) {
-      const holds = before?.kind === 'sql' && before.secret === 'stored' && otherWay(before, { ...before, settings }).length === 0
-      if (!holds || (await this.stateOfSecret(areaId, name)).secret !== 'kept') return { kind: 'wrong_secret', field: `secret.${partsOf(asked).find(({ isRequired }) => isRequired)!.name}`, message: 'is missing' }
-      text = await secrets.read(areaId, name)
+      return 'kind' in given ? given : { kind: 'ready', secret: given.values[0]!.value }
     }
-    return { kind: 'tried', test: await this.ask(areaId, name, settings, text) }
+    if (partsOf(asked).length === 0) return { kind: 'ready', secret: '' }
+    const holds = before?.kind === kind && before.secret === 'stored' && otherWay(before, { ...before, settings }).length === 0
+    if (!holds || (await this.stateOfSecret(areaId, name)).secret !== 'kept') return { kind: 'wrong_secret', field: `secret.${partsOf(asked).find(({ isRequired }) => isRequired)!.name}`, message: 'is missing' }
+    return { kind: 'ready', secret: await secrets.read(areaId, name) }
   }
 
   /** What a database that a page has saved says to a secret that is given alone, before it is kept. Null: nobody asks for this kind, or it is no secret. */

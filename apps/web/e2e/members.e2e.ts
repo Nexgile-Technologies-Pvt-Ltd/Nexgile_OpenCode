@@ -259,6 +259,15 @@ test('several people at once see a spec first: their page leads to it, they may 
   // the project is private: nothing is offered by itself, and the form says what comes with the spec
   const first = page.getByLabel(en('web.settings.invite.start.title'))
   await expect(first).toHaveValue('')
+  // left like this, they would find an empty page: it is said, also in the picture, and not of an administrator
+  await expect(first).toHaveAccessibleDescription(en('web.settings.invite.start.closed'))
+  await expect(page.locator('[data-invite-sees-nothing]')).toBeVisible()
+  await expect(preview).toContainText(en('web.settings.invite.preview.empty'))
+  await expectNoSeriousViolations(page)
+  await roleCard(page, 'admin').click()
+  await expect(page.locator('[data-invite-sees-nothing]')).toHaveCount(0)
+  await expect(preview).toContainText(en('web.settings.invite.preview.nothing'))
+  await roleCard(page, 'editor').click()
   await first.selectOption({ label: en('web.settings.invite.start.option', { name: 'Checkout revamp', place: 'Shop' }) })
   await expect(first).toHaveAccessibleDescription(en('web.settings.invite.start.writes', { place: 'Shop' }))
   await expect(preview).toContainText(en('web.home.welcome.spec.writes'))

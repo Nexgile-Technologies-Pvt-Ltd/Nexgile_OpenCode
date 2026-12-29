@@ -39,7 +39,7 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
 - **Four starts for the specification** (DOC-7): a new chat on the Specs, Product and Design pages, and in their documents, offers
   **A new product**, **What the existing code does**, **Put the specs in order** and **A change or an addition**
   ([spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)). One fills the question box and sends nothing.
-- It is not on the project's **Agent** page, which shows the same chats in full. The page and the drawer share them: a
+- It is not on the project's **Agent** page (**All conversations** with the new screens on), which shows the same chats in full. The page and the drawer share them: a
   chat opened on the Agent page is the one the drawer shows on the project's other pages, so you can start a chat
   there and go on with it beside a work item or a document. Both read the list again each time they open, so a chat
   started in another tab shows too.

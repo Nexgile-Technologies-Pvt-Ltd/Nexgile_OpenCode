@@ -5,6 +5,7 @@
  */
 import type { CreateStoryRunsBody, ModelWord, SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
 import { workspacesFor } from '../items/cloud-run-model'
+import { keepStart, keptStart } from '../new-workspace'
 import { specPlanPath } from '../paths'
 
 /** Who can build a story: an agent in the cloud, one on the person's computer, their own coding agent, somebody else. */
@@ -136,8 +137,6 @@ export function storyRunsBody(stories: readonly Pick<WorkPlanStory, 'id'>[], cho
  * What they pressed Start building for is kept in this tab only: an address alone starts nothing that costs money. */
 
 const KEPT = 'nexgile.build-stories'
-/** A workspace is ready in a minute or two; somebody who comes back an hour later chooses again. */
-export const KEPT_FOR_MS = 60 * 60_000
 /** The plan's query with the workspace that was made for it. */
 export const BUILD_IN_PARAM = 'workspace'
 
@@ -147,20 +146,12 @@ export interface KeptBuild {
   idempotencyKey: string
 }
 
-export function keepBuild(storage: Pick<Storage, 'setItem'>, build: KeptBuild, now: number): void {
-  storage.setItem(KEPT, JSON.stringify({ ...build, at: now }))
-}
+export const keepBuild = (storage: Pick<Storage, 'setItem'>, build: KeptBuild, now: number): void => keepStart(storage, KEPT, build, now)
 
 /** What was kept for this spec and workspace; null when it is somebody else's address, or an old one. */
 export function keptBuild(storage: Pick<Storage, 'getItem'>, specId: string, workspaceId: string, now: number): KeptBuild | null {
-  let kept: (KeptBuild & { at?: unknown }) | null
-  try {
-    kept = JSON.parse(storage.getItem(KEPT) ?? 'null') as typeof kept
-  } catch {
-    return null
-  }
-  if (!kept || kept.specId !== specId || kept.body?.workspaceId !== workspaceId || !Array.isArray(kept.body.stories)) return null
-  if (typeof kept.at !== 'number' || now - kept.at > KEPT_FOR_MS) return null
+  const kept = keptStart(storage, KEPT, now) as Partial<KeptBuild> | null
+  if (!kept?.idempotencyKey || kept.specId !== specId || kept.body?.workspaceId !== workspaceId || !Array.isArray(kept.body.stories)) return null
   return { specId, body: kept.body, idempotencyKey: kept.idempotencyKey }
 }
 

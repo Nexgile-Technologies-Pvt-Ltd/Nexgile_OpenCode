@@ -176,6 +176,15 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     opens: (page) => page.locator('[data-open-point] [data-point-heading]').filter({ hasText: 'Is a basket kept for 30 or for 90 days?' }),
     does: (page) => dismiss(page),
   },
+  refused_feedback: {
+    // BTN-3: the page Connect, with the address that somebody wanted to send from
+    opens: (page) => page.locator('[data-connect-refused="https://shop.example"]'),
+    async does(page) {
+      await page.locator('[data-connect-allow]').click()
+      await expect(page.locator('[data-connect-allowed="https://shop.example"]')).toBeVisible()
+      await expect(page.locator('[data-connect-refused]')).toHaveCount(0)
+    },
+  },
   difference: {
     opens: (page) => page.locator('[data-difference-page] [data-difference-press="code_wrong"]'),
     async does(page) {
@@ -244,7 +253,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)

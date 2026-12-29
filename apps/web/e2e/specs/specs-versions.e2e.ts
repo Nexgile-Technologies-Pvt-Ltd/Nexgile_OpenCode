@@ -16,6 +16,7 @@ import { en } from '../support/session-checks.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, lockDocument, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel, SIDE_PANEL } from './support/side-panel.ts'
+import { openFilters } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -231,6 +232,7 @@ test("the project's history lists its documents' versions, narrows by kind and o
   const page = owner.locator('[data-project-history]')
   await expect(page.locator(`[data-history-row="${named.id}"]`)).toBeVisible()
   await expect(owner.locator('[data-project-tab][aria-current="page"], .project-menu [data-place][aria-current="page"] .project-menu-name')).toHaveText(new RegExp(`^(${en('specs.project.tabs.history')}|${en('specs.menu.tool.history')})$`))
+  await openFilters(owner)
   await page.locator('[data-history-filter="kind"]').selectOption('named')
   await expect(page.locator('[data-history-row]')).toHaveCount(1)
   await expect(page.locator(`[data-history-row="${named.id}"] [data-history-document="${documentId}"]`)).toContainText('Requirements')

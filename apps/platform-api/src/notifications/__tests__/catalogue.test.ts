@@ -253,6 +253,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', runId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.repositories.unread') {
+        // QAL-2: the first of the projects that use the repositories
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', repositories: 1, why: 'removed', mayRepair: false } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.rule_samples.')) {
         // OLD-5: the project of the old system
         const projectId = Bun.randomUUIDv7()

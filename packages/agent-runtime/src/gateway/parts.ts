@@ -4,6 +4,7 @@
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { RulesForFiles } from '../content-checks/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
@@ -184,8 +185,8 @@ export interface FilesToSend {
   of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
   /** What stands in it, for the checks of the content. Null: nobody can read it. */
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
-  /** A rule of the area or of the package holds something back from systems, so a file that nobody can read leaves only when a person says so. */
-  mustBeRead(scope: ActionRequest['scope']): Promise<boolean>
+  /** What the rules of the area and of the package do to a file that goes to a system. */
+  rulesFor(scope: ActionRequest['scope']): Promise<RulesForFiles>
 }
 
 /** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */

@@ -23,6 +23,8 @@ interface RowsProps {
   draft: Draft
   connections: readonly Connection[]
   timeZone: string
+  /** The day of the list of prices that comes with the Runtime. */
+  listDay: string
   isOpen: boolean
   /** It writes texts, and does not make vectors or sort for a search. */
   writes: boolean
@@ -31,7 +33,7 @@ interface RowsProps {
   change(draft: Draft): void
 }
 
-export function ModelRows({ lines, draft, connections, timeZone, isOpen, writes, hasList, change, of }: RowsProps) {
+export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen, writes, hasList, change, of }: RowsProps) {
   const texts = useTexts()
   const { t } = texts
   const { voice } = useConsole()
@@ -110,7 +112,7 @@ export function ModelRows({ lines, draft, connections, timeZone, isOpen, writes,
                 {index + 1}
               </span>
               <div className="min-w-0 ps-6 pe-12 sm:p-0">
-                <Name line={line} connection={connections.find(({ name }) => name === one.connection)} />
+                <Name line={line} connection={connections.find(({ name }) => name === one.connection)} timeZone={timeZone} listDay={listDay} />
               </div>
               <Cell name={names[1]}>{whenText(texts, index, one.when)}</Cell>
               <Cell name={names[2]}>
@@ -135,6 +137,8 @@ export function ModelRows({ lines, draft, connections, timeZone, isOpen, writes,
                   </button>
                   {details === key && (
                     <EditModel
+                      timeZone={timeZone}
+                      listDay={listDay}
                       draft={draft}
                       at={index}
                       line={line}
@@ -165,9 +169,9 @@ const Cell = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 )
 
-function Name({ line: { one, price }, connection }: { line: Line; connection: Connection | undefined }) {
+function Name({ line: { one, price }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
   const texts = useTexts()
-  const more = [whereOf(texts, connection), price && priceText(texts, price), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
+  const more = [whereOf(texts, connection), price && priceText(texts, price, listDay, timeZone), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
   return (
     <>
       <p className="wrap-anywhere">

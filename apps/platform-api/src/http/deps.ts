@@ -51,11 +51,12 @@ import { createPackagePlaces, type PackagePlaces } from '../studio/reading/place
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
+import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
 import { roundKeeper } from '../studio/rounds/told.ts'
 import { systemsKeeper } from '../studio/systems/service.ts'
 import { tablesKeeper } from '../studio/tables/service.ts'
 import { orgRulesHold, studioEnv } from '../studio/env.ts'
-import { reportKeeper } from '../studio/releases/test-runs.ts'
+import { reportKeeper, runTestsFor } from '../studio/releases/test-runs.ts'
 import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
 import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
 import { contentRulesForRuntimes } from '../studio/content-rules/for-runtimes.ts'
@@ -377,6 +378,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
       now,
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
+      testsWanted: (orgId) => 
+        flags.isEnabled('studio.gaps.cnx', { orgId })
+          ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }, tx, runtimeId, wanted)
+          : null,
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
       releases: RELEASES,
       rules: rulesForRuntimes(orgRulesHold(flags)),
@@ -390,6 +395,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
         }),
         simulate: roundKeeper,
+        groups: groupsKeeper,
+        improve: improveKeeper,
         classify: classesKeeper({
           ...studioEnv({ auditSink, db: ownDb, flags, now }),
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),

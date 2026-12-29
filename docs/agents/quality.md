@@ -116,7 +116,7 @@ All of them stand below `/api/v1/areas/<area>`.
 
 **Who reads the words.** A judge says why, and its reason can name a customer. So the words of judges and of people are shown to operators and auditors, as the values of a case are. Builders and administrators get the scores and are told that there are words. The same holds for everybody when something in the run was [read with the access of another person](person-access.md). The own words everybody reads.
 
-A run with a low score becomes a [test in Studio](case-tests.md), so that the same mistake is found before the next release.
+A run with a low score becomes a [test in Studio](case-tests.md), so that the same mistake is found before the next release. Where an administrator allows it, all runs with a low score or a bad mark are [put together by what went wrong](improve.md), and Studio shows a change for each group that was tried with them.
 
 ## What it keeps
 

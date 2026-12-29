@@ -2,8 +2,9 @@
  * What of the page bar (`PageBar.tsx`) stands in its line, and what goes into its menu (UIK-1). Pure: the bar measures how
  * wide its parts are and asks here, so that nothing depends on the width of the window (the agent panel takes some of it).
  *
- * What does not fit leaves in this order: the fact, the people, the second button, the first button. The name and the state
- * never leave; they are cut, and then the menu says them whole.
+ * What does not fit leaves in this order: the fact, the people, the second button, the first button; the main button of the
+ * page counts as the first, wherever in the line it stands. The name and the state never leave; they are cut, and then the
+ * menu says them whole.
  */
 
 /** In CSS pixels, each part as wide as it would like to be; 0 for a part that the page does not have. */
@@ -17,6 +18,7 @@ export interface BarWidths {
   state: number
   fact: number
   people: number
+  /** In the order of `mainFirst`: the last leaves first. */
   actions: readonly number[]
   /** The three dots. */
   menu: number
@@ -44,6 +46,9 @@ export const FACT_MIN = 96
 export const STATE_MAX = 176
 
 /** Everything in the line: what the page draws before it could measure. */
+/** The buttons as they are kept: the main one longest, the others in the order of the line. */
+export const mainFirst = <T,>(buttons: readonly T[], isMain: (button: T) => boolean): T[] => [...buttons.filter(isMain), ...buttons.filter(button => !isMain(button))]
+
 export const wholeBar = (actions: number, hasMenu: boolean): BarFit => ({ title: 'whole', state: 'whole', fact: 'whole', people: true, actions, menu: hasMenu })
 
 export function fitBar(widths: BarWidths, hasMenu: boolean): BarFit {

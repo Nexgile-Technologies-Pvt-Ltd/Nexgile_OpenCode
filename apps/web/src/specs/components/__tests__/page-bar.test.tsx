@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { Bot } from 'lucide-react'
 import { render } from '../../__tests__/fixtures'
 import { PageBar, type PageBarActions, type PageBarProps } from '../PageBar'
-import { FACT_MIN, STATE_MAX, TITLE_MIN, fitBar, type BarFit, type BarWidths } from '../page-bar-fit'
+import { FACT_MIN, STATE_MAX, TITLE_MIN, fitBar, mainFirst, type BarFit, type BarWidths } from '../page-bar-fit'
 
 const WIDTHS: BarWidths = { room: 1200, gap: 8, title: 200, state: 90, fact: 300, people: 60, actions: [120, 140], menu: 28 }
 const at = (room: number, more: Partial<BarWidths> = {}, hasMenu = true) => fitBar({ ...WIDTHS, ...more, room }, hasMenu)
@@ -39,6 +39,13 @@ describe('what stands in the line', () => {
       if (JSON.stringify(order.at(-1)) !== JSON.stringify(now)) order.push(now)
     }
     expect(order).toEqual([[], ['fact'], ['fact', 'people'], ['fact', 'people', 'second'], ['fact', 'people', 'second', 'first']])
+  })
+
+  test('the main button is kept longest, wherever in the line it stands', () => {
+    const [agent, main] = [{ id: 'agent', primary: false }, { id: 'new', primary: true }]
+    for (const line of [[agent, main], [main, agent]]) expect(mainFirst(line, button => button.primary)).toEqual([main, agent])
+    // without one the line itself is the order
+    expect(mainFirst([agent, { id: 'search', primary: false }], button => button.primary).map(button => button.id)).toEqual(['agent', 'search'])
   })
 
   test('the fact is cut before it goes, and never to less than a few words', () => {

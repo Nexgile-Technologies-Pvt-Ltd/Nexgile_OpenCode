@@ -163,7 +163,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
-    const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
+    // some systems give the bytes of a file only to a request that names their word for it
+    const namesType = Object.keys(request.headers ?? {}).some((name) => name.toLowerCase() === 'accept')
+    const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
     return sent(system, { method, url, headers: all, body: ready.body }, given.run, answer, { ...sending, isStore })
   }
 
@@ -180,7 +182,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       const { value, notes } = await valueIn(response, system.name)
-      const refused = isAnswer ? refusedBehind(value, answer?.says_no, run, { system: system.name, headers, at, secrets }) : null
+      const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && !isRead ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
@@ -188,7 +190,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
-      means: (body, status) => meantBy(body, status, refusals, isChange),
+      means: (body, status, headers, now) => meantBy(body, status, refusals, { isChange, headers, now }),
     })
   }
 

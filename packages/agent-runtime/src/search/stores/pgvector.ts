@@ -5,7 +5,7 @@
  * An index is a table or a view here, with its schema or without it. What lies in a column with JSON is named with points: `metadata.source`.
  */
 import { type Filter, type Value, type Writer, written } from './filter.ts'
-import { type FieldKind, flat, type IndexField, type IndexHit, type IndexLook, type IndexPlace, type IndexStore, inRange, kindOf, listOf, mayRead, type Measure, numberOf, numbers, sameKind, type SqlLine, StoreProblem, textOf, wanted } from './store.ts'
+import { type FieldKind, flat, type IndexField, type IndexHit, type IndexLook, type IndexPlace, type IndexStore, inRange, kindOf, listOf, mayRead, type Measure, numberOf, numbers, sameKind, type SqlLine, StoreProblem, textOf, UUID, wanted } from './store.ts'
 
 const TITLE = 'PostgreSQL'
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
@@ -18,8 +18,6 @@ const KINDS: Readonly<Record<string, FieldKind>> = {
 const VECTORS: Readonly<Record<string, string>> = { vector: 'float32', halfvec: 'float16' }
 /** By the operators for which an index was made, the way to compare. */
 const WAYS: Readonly<Record<string, { measure: Measure; sign: string }>> = { cosine: { measure: 'cosine', sign: '<=>' }, l2: { measure: 'euclid', sign: '<->' }, ip: { measure: 'dot', sign: '<#>' } }
-
-const UUID = /^[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}$/i
 
 /** A column, or a way into one with JSON. */
 function placeIn(field: IndexField, beside: (value: unknown) => string): { column: string; path: string[]; text(): string } {
@@ -72,6 +70,15 @@ const MOST_WITHOUT_INDEX = 20_000
 const ONE_BY_ONE = 10_000
 
 const keyOf = (look: IndexLook): string => (look.key === undefined ? 'ctid::text' : `${quoted(look.key)}::text`)
+/** Which row has this id, in the words of its column, so that the index over the ids finds it. Null: no row can have an id like this. */
+function rowOf(look: IndexLook, id: string): string | null {
+  if (look.key === undefined) return /^\(\d{1,9},\d{1,5}\)$/.test(id) ? 'ctid = $1::tid' : null
+  const column = quoted(look.key)
+  const type = look.fields.find(({ name }) => name === look.key)?.type
+  if (type === 'uuid') return UUID.test(id) ? `${column} = $1::uuid` : null
+  if (type !== undefined && /^int[248]$/.test(type)) return /^-?\d{1,18}$/.test(id) ? `${column} = $1::int8` : null
+  return type === 'text' || type === 'varchar' ? `${column} = $1::text` : `${column}::text = $1`
+}
 /** The columns under short names, so that their own can have any sign. */
 const back = (place: IndexPlace, values: unknown[]): { text: string; names: string[] } => {
   const names = wanted(place)
@@ -180,9 +187,11 @@ export const pgvector: IndexStore<SqlLine> = {
     return hits(await line.rows(`select ${text}, ${likeness} from ${table} where ${where} order by ${column} ${by} $1::${type} limit ${most}`, values, signal), names)
   },
   async one(line, place, id, signal) {
+    const row = rowOf(place.look, id)
+    if (row === null) return null
     const values: unknown[] = [id]
     const { text, names } = back(place, values)
-    return hits(await line.rows(`select ${text} from ${tableOf(place.index)} where ${keyOf(place.look)} = $1 limit 1`, values, signal), names)[0] ?? null
+    return hits(await line.rows(`select ${text} from ${tableOf(place.index)} where ${row} limit 1`, values, signal), names)[0] ?? null
   },
   own: {
     atOnce: 500,

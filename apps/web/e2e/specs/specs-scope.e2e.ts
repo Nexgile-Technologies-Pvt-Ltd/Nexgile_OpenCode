@@ -422,7 +422,8 @@ test('who may do what, the settings, and the switch', async ({ browser, specsTea
       await expect(card(page, '1')).toBeVisible()
       await expect(page.locator(writes)).toHaveCount(0)
       await expect(page.locator('[data-scope-settings]')).toHaveCount(0)
-      await expect(page.locator('[data-scope-board]')).toContainText(en('specs.scope.hintRead'))
+      // above the board, on the new screens beside the choice of what it is about
+      await expect(page.locator('[data-scope]').getByText(en('specs.scope.hintRead'))).toBeVisible()
     }
     const eddie = team.people[EDDIE]!.page
     await openBoard(eddie, team, target)

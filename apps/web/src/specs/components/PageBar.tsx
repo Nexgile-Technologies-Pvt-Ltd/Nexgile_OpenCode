@@ -24,7 +24,7 @@ import { initialsOf } from '../../initials'
 import { holdsWords } from '../../shell/find-words'
 import { navigateShell } from '../../shell/router'
 import { PlaceWordContext } from '../help/place-word'
-import { fitBar, wholeBar, type BarFit } from './page-bar-fit'
+import { fitBar, mainFirst, wholeBar, type BarFit } from './page-bar-fit'
 import { RingAround } from './RingAround'
 import { textScale } from './text-scale'
 import { WordTipButton } from './WordTip'
@@ -131,6 +131,8 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   /** The part that had the focus when it left the line. */
   const left = useRef<string | null>(null)
   const buttons = actions.filter(isThere)
+  /** Which leaves last: the main button, wherever in the line it stands. */
+  const byWeight = mainFirst(buttons, action => action.primary === true)
   const hasMenu = groupsOf(menu).length > 0
   const [fit, setFit] = useState<BarFit>(() => wholeBar(buttons.length, hasMenu))
   const measure = useCallback(() => {
@@ -143,7 +145,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
   const faces = people.slice(0, people.length > PAGE_BAR_FACES ? PAGE_BAR_FACES : undefined)
   const more = people.length - faces.length
   // Everything that has a width: what stands in the bar changed, so it is measured again before the page is painted
-  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon])])
+  const drawn = JSON.stringify([title, word?.words.question, state?.label, !!state?.icon, fact, faces.map(p => p.name), more, buttons.map(b => [b.id, b.label, !!b.icon, !!b.primary])])
   useBeforePaint(measure, [measure, drawn])
   useEffect(() => {
     if (!bar.current || typeof ResizeObserver === 'undefined') return
@@ -165,7 +167,8 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
     if (part && bar.current?.querySelector<HTMLElement>(`[data-bar-part="${CSS.escape(part)}"]`)?.dataset.out === '') dots.current?.focus({ preventScroll: true })
   }, [fit])
 
-  const inMenu = buttons.slice(fit.actions)
+  const leaving = byWeight.slice(fit.actions)
+  const inMenu = buttons.filter(action => leaving.includes(action))
   /** What goes on behind a button that is in the menu now: the button of the menu says it for it. */
   const goesOn = inMenu.find(action => action.goesOn)?.goesOn
   const menuWords = goesOn ? `${t('specs.pageBar.more')}. ${goesOn}` : t('specs.pageBar.more')
@@ -206,7 +209,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
             )}
           </ul>
         )}
-        {buttons.map((action, index) => <BarButton key={action.id} action={action} isOut={index >= fit.actions} />)}
+        {buttons.map(action => <BarButton key={action.id} action={action} isOut={leaving.includes(action)} />)}
         {fit.menu && (
           <MoreMenu dots={dots} menu={menu} first={inMenu} isOfPage kept={menuOpen} label={menuWords} goesOn={goesOn !== undefined} data={{ 'data-bar-part': 'menu', 'data-page-bar-menu': '' }}>
             {about.length > 0 && (
@@ -393,7 +396,7 @@ function widthsOf(bar: HTMLElement) {
       state: Math.ceil(part('state')),
       fact: Math.ceil(part('fact')),
       people: Math.ceil(part('people')),
-      actions: [...bar.querySelectorAll<HTMLElement>('[data-bar-action]')].map(button => Math.ceil(button.getBoundingClientRect().width)),
+      actions: mainFirst([...bar.querySelectorAll<HTMLElement>('[data-bar-action]')], button => button.dataset.primary !== undefined).map(button => Math.ceil(button.getBoundingClientRect().width)),
       // also while it is not there; wider for a finger (page-bar.css)
       menu: Math.ceil(part('menu')) || 16 * letters * (window.matchMedia('(pointer: coarse)').matches ? 2.25 : 1.75),
       letters,

@@ -46,6 +46,19 @@ test('the limits with what is left of them, and why it asks', () => {
   ])
 })
 
+test('a file that goes out with something in it that a rule hides, and one that nobody could read', () => {
+  const inFiles = [
+    { file: 'file_1', found: [{ kind: 'iban' as const, count: 2 }, { kind: 'own' as const, by: 'case numbers\nAmount: 1', count: 1 }] },
+    { file: 'file_2', found: [] },
+    { file: 'file_3', found: [], isUnread: true as const },
+  ]
+  expect(shownText({ ...request, askedBy: 'content-check', inFiles }).split('\n').filter((line) => line.includes('oes out'))).toEqual([
+    'Goes out as it is, with something in it that a rule hides or asks about (2 × iban, 1 × case numbers\\nAmount: 1): file_1',
+    'Goes out as it is, with something in it that a rule hides or asks about: file_2',
+    'Goes out although nobody could read it: file_3',
+  ])
+})
+
 test('it was done before, and somebody took it back', () => {
   const takenBack = { attemptId: 'attempt-2', person: 'otto', at: '2027-01-04T09:00:00.000Z' }
   expect(shownText({ ...request, askedBy: 'taken-back-check', takenBack }).split('\n').slice(3, 6)).toEqual([

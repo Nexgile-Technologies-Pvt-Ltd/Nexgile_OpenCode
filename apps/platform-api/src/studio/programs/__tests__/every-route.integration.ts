@@ -36,7 +36,8 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send',
   git: 'git.connect git.disconnect git.decide',
   assistant: `
-    assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse`,
+    assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
+    improve.take improve.refuse improve.allow`,
   settings: 'registry.settings contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */

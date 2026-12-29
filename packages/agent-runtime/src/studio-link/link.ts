@@ -3,13 +3,13 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkOrderKind, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -23,6 +23,8 @@ export type StudioSaying =
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
   | { event: 'studio_rules'; sets: number; budgets: number }
+  /** The settings keep back the cost, and it goes to Studio all the same, for a budget of a unit alone. */
+  | { event: 'studio_cost_counts' }
   | { event: 'studio_content_rules_not_taken'; number: number; why: string }
   | { event: 'studio_numbers_left_out'; lines: number; mostOfDay: number }
   | { event: 'studio_order_taken'; order: string; kind: string; area: string }
@@ -45,6 +47,10 @@ export interface StudioLinkOptions {
   codeOf?(area: string): Promise<StudioLinkArea['code']>
   /** The agents of the packages that are active in an area. */
   agentsOf(area: string): Promise<Array<{ package: string; agent: string }>>
+  /** The budget of money of a whole area, as it is now. Null: it has none. */
+  budgetOf?(area: string): Promise<StudioLinkAreaBudget | null>
+  /** The numbers that the settings keep back from Studio. */
+  keepsBack?: readonly StudioLinkNumber[]
   /** What the settings let Studio order. */
   takes: readonly StudioLinkTakes[]
   runners?: OrderRunners
@@ -81,9 +87,9 @@ const QUICK = 20
 const TELL_EVERY_MS = 5 * MINUTE
 /** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
-/** What the messages take as the code of a trouble or the name of a part. */
 /** They come without a package. */
 const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'fields', 'text', 'classify', 'groups'] satisfies StudioLinkOrderKind[])
+/** What the messages take as the code of a trouble or the name of a part. */
 const WORD = /^[a-z][a-z0-9._-]{0,99}$/
 /** Packages that are active, in all areas of one question together: more would not fit into it. */
 const MOST_ACTIVE = 5000
@@ -104,7 +110,10 @@ export class StudioLink {
   /** What was said last, so that it is said once. */
   private said: { away: { since: Date; at: number } | null; refused: string | null; isClockWrong: boolean; connected: string | null } = { away: null, refused: null, isClockWrong: false, connected: null }
 
-  constructor(private readonly options: StudioLinkOptions) {}
+  constructor(private readonly options: StudioLinkOptions) {
+    this.keptBack = new Set(options.keepsBack)
+    this.keptOfDays = STUDIO_LINK_DAY_NUMBERS.filter((number) => this.keptBack.has(number))
+  }
 
   /** `teller`: of several programs, the one that counts also tells, so that no older number comes after a newer one. */
   start(teller: { readonly isTaken: boolean }): void {
@@ -390,6 +399,20 @@ export class StudioLink {
 
   // ── numbers ────────────────────────────────────────────────────────────────
 
+  private readonly keptBack: ReadonlySet<StudioLinkNumber>
+  /** The lines of a day hold all of them together. */
+  private readonly keptOfDays: readonly StudioLinkDayNumber[]
+
+  private lineOf({ version: _, judged, scoreSum, ...day }: StudioDay): StudioLinkDay {
+    const keptBack = this.keptOfDays
+    const without = (number: StudioLinkDayNumber) => keptBack.includes(number)
+    return {
+      ...day,
+      ...(without('runs') && { started: 0, done: 0, canceled: 0, overdue: 0 }), ...(without('failed') && { failed: 0 }), ...(without('cost') && !this.now.costCounts && { costUsd: '0' }),
+      quality: without('quality') ? null : { judged, sum: scoreSum }, ...(keptBack.length > 0 && { keptBack: [...keptBack] }),
+    }
+  }
+
   /** Tells every day that changed since Studio heard of it. */
   async tellDays(): Promise<void> {
     const { store } = this.options
@@ -397,9 +420,12 @@ export class StudioLink {
       this.over.signal.throwIfAborted()
       const link = await this.open()
       if (!link || link.row.refused !== null) return
+      // when the settings keep back others than before, every day goes out again: what is kept back now goes in Studio, and what is not comes there
+      const kept = [...this.keptBack].map((number) => (number === 'cost' && this.now.costCounts ? 'cost_counts' : number))
+      await store.asAdministrator((tx) => keepBackFromStudio(tx, link.row.publicKey, kept), 'studio.keeps_back')
       const days = await store.asAdministrator((tx) => listUntoldDays(tx, L.numbers), 'studio.days')
       if (days.length === 0) return
-      const leftOut = await link.client.tell(days.map(({ version: _, ...day }): StudioLinkDay => day), this.over.signal)
+      const leftOut = await link.client.tell(days.map((day) => this.lineOf(day)), this.over.signal)
       if (leftOut > 0) this.isLeftOut(leftOut, L.linesOfDay)
       await store.asAdministrator(async (tx) => {
         // paired anew in the meantime: the other place has none of them yet
@@ -408,8 +434,42 @@ export class StudioLink {
     }
   }
 
-  /** Tells what each agent did and whether it answers. A Studio that is older than this message is asked again after an hour. */
+  /** Tells of every area what waits there for people and what is left of its budget, and what the settings keep back. A Studio that is older than this message is asked again after an hour. */
+  async tellNow(): Promise<void> {
+    const { clock, areas, store, budgetOf, say } = this.options
+    const now = clock.now().getTime()
+    if (Math.abs(now - this.now.unknownAt) < SAY_AGAIN_MS) return
+    const link = await this.open()
+    if (!link || link.row.refused !== null) return
+    const told: StudioLinkAreaNow[] = []
+    for (const { id } of areas.slice(0, L.areas)) {
+      this.over.signal.throwIfAborted()
+      const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
+      told.push({ id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null })
+    }
+    const text = JSON.stringify([link.row.publicKey, told])
+    // a budget of a unit can come at any time, and then it counts the cost that is kept back
+    if (this.now.told?.text === text && Math.abs(now - this.now.told.at) < (this.keptBack.has('cost') ? TELL_EVERY_MS : TELL_AGENTS_AGAIN_MS)) return
+    try {
+      const { costCounts = false } = await link.client.tellNow({ keepsBack: [...this.keptBack], areas: told }, this.over.signal)
+      this.now.told = { text, at: now }
+      const counts = this.keptBack.has('cost') && costCounts
+      if (counts && !this.now.costCounts) say({ event: 'studio_cost_counts' })
+      this.now.costCounts = counts
+    } catch (err) {
+      if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
+      this.now.unknownAt = now
+    }
+  }
+  /** `costCounts`: the settings keep back the cost, and a budget of a unit counts it all the same (`StudioLinkNowTold`). */
+  private readonly now: { unknownAt: number; told: { text: string; at: number } | null; costCounts: boolean } = { unknownAt: Number.NEGATIVE_INFINITY, told: null, costCounts: false }
+
+  /**
+   * Tells what each agent did and whether it answers. A Studio that is older than this message is asked again after an hour. The numbers of one
+   * agent would say what those of its area keep back, so they go only together with them.
+   */
   async tellAgents(): Promise<void> {
+    if (this.keptBack.has('agents')) return
     const { store, clock, areas } = this.options
     const { signal } = this.over
     const now = clock.now().getTime()
@@ -419,7 +479,7 @@ export class StudioLink {
         signal.throwIfAborted()
         const link = await this.open()
         if (!link || link.row.refused !== null) return
-        const days = await store.asAdministrator((tx) => listUntoldAgentDays(tx, L.numbers), 'studio.agent_days')
+        const days = this.keptOfDays.some((number) => number !== 'quality') ? [] : await store.asAdministrator((tx) => listUntoldAgentDays(tx, L.numbers), 'studio.agent_days')
         if (days.length === 0) break
         const leftOut = await link.client.tellAgents({ days: days.map(({ version: _, ...day }): StudioLinkAgentDay => day), areas: [] }, signal)
         if (leftOut > 0) this.isLeftOut(leftOut, L.agentLinesOfDay)
@@ -473,8 +533,10 @@ export class StudioLink {
     while (!signal.aborted) {
       let wait = TELL_EVERY_MS
       try {
-        // the one that counts has nothing for a moment after the start
-        if (teller.isTaken) {
+        // the one that counts has nothing for a moment after the start; and what waits here stands in Studio soon after the pairing
+        if (teller.isTaken && (await this.open())) {
+          // first, because its answer says whether the cost of the days may stay here
+          await this.tellNow()
           await this.tellDays()
           await this.tellAgents()
         } else wait = LOOK_MS
@@ -520,6 +582,18 @@ export class StudioLink {
       }
       await pause(clock, wait, signal).catch(() => {})
     }
+  }
+
+  /** Asks for the tests of a package. Null: this Runtime is not connected, or Studio does not know it any more. */
+  async askTests(wanted: StudioLinkTestsWanted): Promise<StudioLinkTestsTaken | null> {
+    const link = await this.open()
+    return link && link.row.refused === null ? link.client.askTests(wanted, this.over.signal) : null
+  }
+
+  /** Whether this Runtime has a Studio that listens to it. */
+  async isConnected(): Promise<boolean> {
+    const link = await this.open()
+    return link !== null && link.row.refused === null
   }
 
   // ── what people hear of it ─────────────────────────────────────────────────

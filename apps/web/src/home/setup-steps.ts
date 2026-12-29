@@ -13,7 +13,7 @@ export interface SetupStep {
   done: boolean
   /** The page of the settings where it is done, and the words of its button. */
   page: string
-  /** The part of that page, `#invite` for the form that invites people. */
+  /** The part of that page: `#invite` for the form that invites people, `#connect` for the one that connects an AI model. */
   part?: string
   action: string
   /** What it is called when it is handed over to a colleague (docs/cloud/setup.md); null for a step that stays here. */
@@ -63,7 +63,7 @@ export function setupSteps(setup: OrgSetup, { personal, role }: { personal: bool
   const { people, git, limits } = setup
   const steps: (Omit<SetupStep, 'handStep' | 'handovers' | 'handed'> | null)[] = [
     {
-      id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', done: setup.aiModel !== 'none',
+      id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', ...(setup.aiModel === 'own' ? {} : { part: '#connect' }), done: setup.aiModel !== 'none',
       state: { key: setup.aiModel === 'own' ? 'web.home.setup.ai.own' : setup.aiModel === 'starter' ? 'web.home.setup.ai.starter' : 'web.home.setup.ai.none' },
       action: setup.aiModel === 'own' ? 'web.home.setup.change' : setup.aiModel === 'starter' ? 'web.home.setup.ai.useOwn' : 'web.home.setup.ai.connect',
     },

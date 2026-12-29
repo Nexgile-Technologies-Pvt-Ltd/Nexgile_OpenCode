@@ -100,6 +100,8 @@ export const StudioUnitRules = z.strictObject({
   writes: z.strictObject({ layer: z.enum(STUDIO_UNIT_RULE_LAYERS), budgetOnly: z.boolean() }).nullable(),
   /** What the models of this place and of all below it cost since the first of this month, in US dollars. */
   costUsd: z.string().max(30),
+  /** Left out: false. A Runtime keeps back what its models cost (OBS-5), so the sum can be too small. */
+  isCostPartly: z.boolean().optional(),
   /** The names of models that connected Runtimes have told, for whoever writes a list. */
   modelsKnown: z.array(z.string()).max(L.models),
   /**

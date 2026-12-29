@@ -46,11 +46,19 @@ export function claimsOf(text: string): Claim[] {
   })
 }
 
-/** "about 500", "rund 30": the source can say it more exactly. */
+/** "about 500", "rund 30": the source can say it more exactly, 512.40 or 28. */
 const ABOUT = /(?:^|[^\p{L}])(?:about|around|roughly|approximately|approx\.?|nearly|almost|circa|ca\.?|etwa|rund|ungefähr|fast|knapp|gut|environ|presque|unos|unas|casi|quasi|ongeveer|bijna)\s*(?:[€$£¥]|[A-Z]{3})?\s*$/iu
 
 /** So far away from it a number may be then. */
 const NEARLY = 0.1
+/** "It is about EUR 121.00": whoever writes the cents means just this amount. */
+const TO_THE_CENT = /[.,]\d{2}$/u
+/** What a number was rounded to: 500 to hundreds, 1.5 to tenths. */
+const roundedTo = (value: number): number => {
+  const text = value.toFixed(8).replace(/\.?0+$/u, '')
+  const decimals = /\.(\d+)$/u.exec(text)
+  return decimals ? 10 ** -decimals[1]!.length : 10 ** /0*$/u.exec(text)![0].length
+}
 
 /** Whether a program may say that a sentence is wrong because no source says this. "Two ways" is a count that the writer has made, and stands in no source. */
 const isExact = ({ kind, isWord, unit }: Fact): boolean => kind !== 'number' || !(isWord && unit === null)
@@ -154,7 +162,7 @@ export class ReadIndex {
     return found.length > 0 || !fact.or ? found : this.sayingIt({ ...fact, year: undefined, ...fact.or }, sentence)
   }
 
-  private sayingIt({ kind, readings, unit, year, groups, inland, start }: Fact, sentence: string): number[] {
+  private sayingIt({ kind, text, readings, unit, year, groups, inland, start }: Fact, sentence: string): number[] {
     const found = new Set<number>()
     if (kind === 'name') return this.withName(readings)
     if (kind === 'number') {
@@ -166,7 +174,7 @@ export class ReadIndex {
         if (unit === null) for (const passage of this.years.get(reading) ?? []) found.add(passage)
       }
       if (found.size === 0 && unit === null && groups?.every((one) => this.said.has(`number:${one}`))) for (const one of this.said.get(`number:${groups.at(-1)!}`)!) found.add(one.passage)
-      if (found.size === 0 && ABOUT.test(sentence.slice(Math.max(0, start - 24), start))) return this.near(Number(readings[0]), unit)
+      if (found.size === 0 && !TO_THE_CENT.test(text) && ABOUT.test(sentence.slice(Math.max(0, start - 24), start))) return this.near(Number(readings[0]), unit)
       return [...found]
     }
     if (kind === 'date') {
@@ -187,10 +195,12 @@ export class ReadIndex {
     return !CURRENCY.test(of) || others === undefined || others.has(of)
   }
 
+  /** The passages with a number that becomes this one when it is rounded. 120 does not become 121, and 140 is not "about 150". */
   private near(value: number, unit: string | null): number[] {
+    const most = Math.min(roundedTo(value) / 2, NEARLY * Math.abs(value))
     const found: number[] = []
     for (const [key, all] of this.said) {
-      if (!key.startsWith('number:') || Math.abs(Number(key.slice(7)) - value) > NEARLY * Math.abs(value)) continue
+      if (!key.startsWith('number:') || Math.abs(Number(key.slice(7)) - value) > most) continue
       for (const one of all) if (this.isSame(one, unit)) found.push(one.passage)
     }
     return found

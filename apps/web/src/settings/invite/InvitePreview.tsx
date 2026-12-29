@@ -5,7 +5,7 @@ import type { InvitableRole, InvitationStartChoice } from '@nexgile/platform-cli
 import { greetingKey } from '../../home/greeting'
 import { invitedLine, WelcomeCard } from '../../home/WelcomeCard'
 
-export function InvitePreview({ name, invitedBy, orgName, role, start, hour }: { name: string | null; invitedBy: string | null; orgName: string; role: InvitableRole; start: InvitationStartChoice | null; hour: number }) {
+export function InvitePreview({ name, invitedBy, orgName, role, start, isEmpty = false, hour }: { name: string | null; invitedBy: string | null; orgName: string; role: InvitableRole; start: InvitationStartChoice | null; /** Nothing here is open to them. */ isEmpty?: boolean; hour: number }) {
   const { t } = useTranslation()
   const id = useId()
   const greeting = greetingKey(hour)
@@ -19,7 +19,7 @@ export function InvitePreview({ name, invitedBy, orgName, role, start, hour }: {
         </div>
         {start
           ? <WelcomeCard kind={start.kind} name={start.name} mayWrite={role !== 'viewer'} role={role} />
-          : <p className="rounded-xl bg-sunken p-4 text-center text-label-sm text-secondary">{t('web.settings.invite.preview.nothing')}</p>}
+          : <p className="rounded-xl bg-sunken p-4 text-center text-label-sm text-secondary">{t(isEmpty ? 'web.settings.invite.preview.empty' : 'web.settings.invite.preview.nothing')}</p>}
       </div>
     </section>
   )

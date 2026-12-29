@@ -5,12 +5,12 @@
 import { createHash } from 'node:crypto'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
-import { EARLIER_SETTINGS } from '../search/index.ts'
+import { EARLIER_SETTINGS, type OutsideOfBases } from '../search/index.ts'
 import {
   addMeasurement, type AreaTx, type BaseRow, endMeasurement, getCompared, getKnownQuestions, getMeasurement, getVersion, hurryMeasurement, listMeasuredOf, listMeasuredShort, listMeasurements, listWorse, type MadeBy, type MeasuredShort, type MeasuredWay, type MeasurementRow, namesOfDocuments, type OtherSettings,
   questionCounts, questionsChangedSince, type SearchSettings, setCompared, type Store,
 } from '../store/index.ts'
-import { baseFor, BaseRefused } from './allowed.ts'
+import { baseFor, BaseRefused, standsOutside } from './allowed.ts'
 import { AMONG, comparedWith, type Numbers, numbersOf } from './known.ts'
 import { actorOf, madeByOf } from './of-version.ts'
 import type { Asker } from './rights.ts'
@@ -62,6 +62,8 @@ export interface MeasuredQuestion {
 export interface MeasurementsParts {
   store: Store
   clock: Pick<Clock, 'now'>
+  /** Which bases are searched in an index of the company. */
+  outside?: Pick<OutsideOfBases, 'of'>
   ring(): void
 }
 
@@ -89,6 +91,8 @@ export class Measurements {
     const { store, clock } = this.parts
     const view = await store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
+      const index = this.parts.outside?.of(areaId, id)
+      if (index) throw standsOutside(index, 'Known questions are measured in bases whose documents lie in the Runtime.')
       const [newest] = await listMeasurements(tx, id, { limit: 1 })
       if (newest?.state === 'open') {
         await hurryMeasurement(tx, id, newest.number)

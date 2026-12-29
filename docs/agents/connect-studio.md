@@ -15,12 +15,15 @@ as before, and tells its numbers when the line is back.
 | its version, whether it is ready, which parts are not | the list of the organisation's [releases](studio-releases.md), and the file of each |
 | the kinds of what operators have to repair there, with a count | "try this draft once in the test area" |
 | the ids of its areas, and of the packages that are active in each | "run the tests of this draft in the test area" |
-| for each day, area and package: runs that started, how runs ended, what the models cost | "nobody waits for this try any more" |
+| for each day, area and package: runs that started, how runs ended, what the models cost, how many runs a judge scored and the sum of the scores | "nobody waits for this try any more" |
 | for each day, area and agent: in how many runs it worked, how many of them failed, what its models cost | |
+| for each area: how many runs wait for a person and since when, and what is left of its budget | |
+| which of these numbers its settings [keep back](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) | |
 | for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models that an area for tests can try, by their names | |
+| "run the tests of this package again in this area for tests", because [the models of another area have changed](models.md#whose-tests-have-to-run-again). It names the package and its active release, and neither that area nor its models | |
 | a [test made of a real case](case-tests.md), with made-up data in the place of people and after two people of the area have agreed | |
 | | [the rules and budgets of units](units.md#in-a-runtime): allowed models and ready connections, content rules, and what a unit may still use this month |
 
@@ -32,7 +35,8 @@ area [switches that off](case-tests.md#switch-it-off).
 **Studio cannot** approve, stop, activate or read anything in a Runtime. There is no message for it. The list says which releases exist, and
 which were taken back. An operator of the Runtime [installs and activates](releases.md#four-ways-to-install) them there. When one was taken
 back, the Runtime lets no new run take it, and an operator can decide otherwise. A draft runs only in an area that the Runtime's own settings mark as one for
-tests, and the settings decide whether the Runtime takes drafts at all. The rules of units can only take something away: they stand beside the
+tests, and the settings decide whether the Runtime takes drafts at all. It works with the models of that area. Only when somebody of another area of this Runtime
+asked for the tests, on the page of the Runtime itself, do they run with the models of theirs. The rules of units can only take something away: they stand beside the
 Runtime's own settings, and the stricter of the two counts. Whether it takes them, its settings decide too.
 
 ## Pair a Runtime
@@ -71,6 +75,8 @@ organisation; each of the two knows only its own half.
 agents that are active and the runs that are open, a clock that is wrong, what an operator has to look at, and the runs of the last 30 days
 with what their models cost. Owners and Admins connect, rename, take a key back and remove there. A Runtime that did not ask for 5 minutes is
 "not heard from".
+
+[All Runtimes](all-runtimes.md) has the numbers of all of them on one page, with who answers for what.
 
 ## A Runtime of a unit
 
@@ -146,7 +152,8 @@ areas:
 | Setting | What it means |
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
-| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `fields`: [say which fields the company has in its systems](#the-fields-of-the-company). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives, and [puts together what went wrong and tries a change for it](improve.md), when an administrator of the area allows that. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `fields`: [say which fields the company has in its systems](#the-fields-of-the-company). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.keepsBack` | Which numbers do not go to Studio: `runs`, `failed`, `cost`, `waiting`, `quality`, `budget`, `agents`. Without it all of them go. [What each word means](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) |
 | `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
@@ -174,6 +181,7 @@ has nothing of the real work:
   the process over its standard input and stand in no file. They cost as in the real work: each case runs three times,
   as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
   Give the area a [budget](budgets.md) for the day, and a key of its own with a limit at the provider.
+  When somebody of an area with real work asked for the tests [on its page](models.md#whose-tests-have-to-run-again), the models, values and keys of that area take the place of these.
 - **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime: with the tests of the example
   `refund`, a Runtime that had little else to do needed 512 MiB. The Helm chart allows 1 GiB for a pod (`resources`). Give it more when the real
   work needs most of that, because a pod that needs more than it may have is killed, with its real work.
@@ -254,6 +262,7 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_away` with `not_studio` | Something else answered, such as a sign-in page of the network |
 | `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the [clock of the database](runtime.md#one-time-for-all-runtimes), which says about the same as that of the server: put both right. The page in Studio shows the same. The Runtime goes on at once when somebody does, however wrong the clock was |
 | `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and of 5,000 agents, and there were more that day. The others are missing in Studio, and complete here |
+| `studio_cost_counts` | `studio.keepsBack` holds back the cost, but a [unit](units.md#in-a-runtime) of this Runtime has a budget, so the cost goes to Studio all the same: it counts for the budget. Who looks at the numbers sees "Kept back" |
 | `studio_rule_unknown` | A [unit](units.md#in-a-runtime) asks the content checks for something that this version does not know, with its name. The rest of the rules hold. Bring the Runtime up to date |
 | `studio_rules_not_read` | The rules of the units could not be read from the database. Those that were read before go on |
 | `studio_content_rules_not_taken` | Studio has a newer version of the [content rules](content-rules.md) that does not hold here. `why` says what is missing: nobody has decided (`undecided`), its file did not come (`away`, `not_found`), or it was [refused](content-rules.md#what-a-runtime-refuses). The version from before holds on |
@@ -274,11 +283,12 @@ run `studio leave` in the copy.
 | `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before. Answers with `leftOut` when a day has more lines than Studio keeps |
 | `POST /api/v1/studio-link/agents` | the numbers of the agents of the last days, and of each area the whole list of its agents: when each worked last, and whether it answers. A list takes the place of the one before. It is told when it changed, and every 6 hours. A Studio that does not know the request answers 404, and is asked again after an hour |
 | `POST /api/v1/studio-link/cases` | a [test from a real case](case-tests.md) that two people agreed to, for the project of its package. Answers with `problem`: null when Studio has it, else `package_unknown`, `full` or `not_usable`. The same one again changes nothing |
+| `POST /api/v1/studio-link/tests` | somebody of the Runtime wants the [tests of a package again](models.md#whose-tests-have-to-run-again). Studio orders them for the newest version of its project, under the `id` of the request, so the Runtime knows them again. Answers with `problem`: null when they are ordered, else `package_unknown`, `tests_running` or `no_place`, with a `message`. The same one again changes nothing. A Studio that does not know the request answers 404 |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
 | `GET /api/v1/studio-link/content-rules/:digest` | the signed file of a version of the content rules |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |
 | `GET /api/v1/studio-link/orders/:orderId/files/:fileId` | a file that somebody handed in for a try, for the Runtime whose order names it |
-| `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is, or the conversations of a round of [simulated users](simulated-users.md) that are over, each as soon as it is |
+| `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is, the conversations of a round of [simulated users](simulated-users.md) that are over, each as soon as it is, or everything that is known of a [change that is tried](improve.md) |
 | `POST /api/v1/studio-link/orders/:orderId/answer` | what came of an order |
 
 - **The messages** are Zod schemas in `packages/agent-spec/src/studio-link`, because both sides may import this package. Studio's side is
@@ -287,8 +297,8 @@ run `studio leave` in the copy.
 - **The Runtime's side** is `packages/agent-runtime/src/studio-link`: `client.ts` signs and sends, `link.ts` asks, tells and holds the orders,
   `days.ts` counts. `src/signs` asks the agents. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
   (`orders.ts`); without one, the Runtime does not say that it takes the kind. The tests of a draft are `studio-tests.ts` of
-  `apps/agent-runtime`, and a round of simulated users is `studio-rounds.ts`: both start its own program (`studio-program.ts`), with the command
-  `test --area` or `simulate --area`. The tables are its `studio-tables.ts`, the fields of a company its `studio-fields.ts`, and a text is its
+  `apps/agent-runtime`, a round of simulated users is `studio-rounds.ts`, and a change for an agent is `studio-improving.ts`: all of them start its own program (`studio-program.ts`), with the command
+  `test --area`, `simulate --area` or `improve`. The tables are its `studio-tables.ts`, the fields of a company its `studio-fields.ts`, and a text is its
   `studio-text.ts`.
 - **The numbers** come from the events of the record, each counted once in the transaction that deletes its note, like those for the
   customer's own [collector](telemetry.md#numbers). They are counted from the first start with `studio.address` on, also before the Runtime is
@@ -300,7 +310,7 @@ run `studio leave` in the copy.
 - **An order** belongs to the program that took it for 90 seconds, and longer as long as each question names it (`busy`). After that it is
   given again, three times at most. Its id is the id of the work in the Runtime, so whoever gets it a second time goes on with the run of
   the first. The first answer counts, and every later one changes nothing. An order for simulated users that is given again also says which
-  conversations are there (`round.done`) and what they have cost (`round.spentUsd`), so that nothing is paid twice.
+  conversations are there (`round.done`) and what they have cost (`round.spentUsd`), and one for a change everything that was tried (`improve.state`), so that nothing is paid twice.
 - **Orders and answers** are encrypted with the organisation's key and deleted after 30 days.
 - **The list of releases is a state and no message**: the Runtime says the digest of the list that it has, and gets the whole one when it is
   another. `releasesChanged(tx)` in `releases.ts` tells the connected Runtimes at once.
@@ -315,8 +325,8 @@ run `studio leave` in the copy.
   `messages-5.json` a try with [pinned answers](try-a-draft.md#pinned-answers), `messages-6.json` a text that somebody tries, `messages-7.json`
   a [chat with an agent](try-a-draft.md#talk-with-an-agent), with whether each area has one (`areas[].chat`), `messages-8.json` a round of
   [simulated users](simulated-users.md), `messages-9.json` the classes of a step with
-  [cases that people have marked](scores.md#are-the-scores-right), and `messages-10.json` the fields of a
-  company. The schemas have to read them for ever.
+  [cases that people have marked](scores.md#are-the-scores-right), `messages-10.json` the fields of a
+  company, and `messages-11.json` what [goes wrong and a change for it](improve.md). The schemas have to read them for ever.
 - **The lock of a text** is `texts.ts` beside the messages: X25519, HKDF-SHA-256 and AES-256-GCM. The Runtime makes its key for it from the one with
   which it signs, so every copy of the program has the same one, and says the public half with each question (`textKey`).
 

@@ -7029,6 +7029,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person declined a test out of a real case. It can still be taken over.',
     sample: { proposalId: '01a2273d-97a2-7000-9e62-918f72541c97' },
   },
+  // QUA-5: changes out of real work. No row holds a word of one
+  'studio.improvement.taken': {
+    targetType: 'studio_project',
+    details: z.strictObject({ changeId: Uuid, version: Count, verdict: z.enum(['better', 'worse', 'same', 'unknown']) }),
+    description: 'A person took a change over that a Runtime had written or tried after real work. `version`: the version of the project that has it. `verdict`: what the tries said (`worse`: a test that passed did not any more).',
+    sample: { changeId: '01a2273d-97a2-7000-9e62-918f72541c97', version: 13, verdict: 'better' },
+  },
+  'studio.improvement.refused': {
+    targetType: 'studio_project',
+    details: z.strictObject({ changeId: Uuid }),
+    description: 'A person said no to a change after real work, and why. It is not proposed again.',
+    sample: { changeId: '01a2273d-97a2-7000-9e62-918f72541c97' },
+  },
+  'studio.improvement.allowed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ decisionId: Uuid }),
+    description: 'A person took a no to a change after real work back, so the same may be proposed again.',
+    sample: { decisionId: '01a2273d-97a2-7000-9e62-918f72541c97' },
+  },
   // STU-8: releases. No row holds what somebody wrote, a file or a key: a key is its public id alone.
   'studio.release.asked': {
     targetType: 'studio_project',
@@ -7226,13 +7245,13 @@ export const AUDIT_ACTIONS = {
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
     details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'fields', 'text', 'simulate', 'classify', 'groups', 'improve']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, a model that says how sure it is of marked cases (`classify`), a look into a test database (`tables`), the question which fields the company has in a system (`fields`), or a round of simulated users (`simulate`).',
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests (also when somebody at the Runtime asked for them, and then the actor is the system `studio-link`), a judge that looks at marked answers, a model that says how sure it is of marked cases (`classify`), a look into a test database (`tables`), the question which fields the company has in a system (`fields`), a round of simulated users (`simulate`), a look at what goes wrong in real work (`groups`), or a change that is tried for it (`improve`).',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {
     targetType: 'studio_runtime',
     details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'fields', 'text', 'simulate', 'classify', 'groups', 'improve']), orderId: Uuid }),
-    description: 'A person stopped a try, a test run, the measuring of a judge or of the scores of a step, a look into a test database or a round of simulated users that a Runtime had not ended.',
+    description: 'A person stopped a try, a test run, the measuring of a judge or of the scores of a step, a look into a test database, a round of simulated users, a look at what goes wrong or a change that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
 
@@ -7428,6 +7447,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ agents: Count }),
     description: 'A person saved the list of agents as a file. `agents`: how many are in it.',
     sample: { agents: 214 },
+  },
+  // OBS-5: how much the Runtimes did, by area. Never a name of one
+  'studio.all_runtimes.exported': {
+    targetType: 'studio_all_runtimes',
+    details: z.strictObject({ days: Count, lines: Count }),
+    description: 'A person saved the numbers of all Runtimes that they may see as a file. `days`: of how many days, `lines`: of how many areas.',
+    sample: { days: 7, lines: 14 },
   },
   // STU-3: ids, counts and cost, and never a word of the chat or of a file
   'studio.assistant.answered': {

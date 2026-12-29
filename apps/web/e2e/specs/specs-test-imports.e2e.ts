@@ -25,7 +25,9 @@ import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { askedChat, callTool, turnClient, turnToken } from './support/turn-tools.ts'
 import { openPanel } from './support/side-panel.ts'
+import { hasTool, pressTool, tool } from './support/own-bar.ts'
 
+const OPEN = '[data-import-cases-open]'
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const OUTSIDER = 'member@acme.test'
@@ -77,13 +79,12 @@ test('an Editor imports test cases of another tool, and again: what changed ther
   const reader = team.people[VIEWER]!.page
   const client = clientOf(team)
   const params = { orgId: team.orgId, projectId: project.id }
-  const open = page.locator('[data-import-cases-open]')
 
   await test.step('a Viewer has no button; a file that is no table is refused, and nothing is stored', async () => {
     await openShown(reader, team, tests(team), reader.locator('[data-tests-empty], [data-place-empty]'))
-    await expect(reader.locator('[data-import-cases-open]')).toHaveCount(0)
+    expect(await hasTool(reader, OPEN)).toBe(false)
     await openShown(page, team, tests(team), page.locator('[data-tests-empty], [data-place-empty]'))
-    await open.press('Enter')
+    await (await tool(page, OPEN)).press('Enter')
     await expect(submit(page)).toBeDisabled()
     await expectNoSeriousViolations(page)
     await choose(page, { name: 'picture.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a0000000d4948445200000001', 'hex') })
@@ -142,7 +143,7 @@ test('an Editor imports test cases of another tool, and again: what changed ther
     await title.press('Enter')
     await expect(page.locator('h1')).toContainText('Voucher of somebody new')
     await openShown(page, team, tests(team), cases(page).first())
-    await open.click()
+    await pressTool(page, OPEN)
     await choose(page, zephyr(ZEPHYR_ROWS))
     await expect(dialog(page).locator('[data-cases-nothing]')).toBeVisible()
     await expect(submit(page)).toBeDisabled()
@@ -159,7 +160,7 @@ test('an Editor imports test cases of another tool, and again: what changed ther
   })
 
   await test.step('1,000 cases with steps in rows of their own, and again', async () => {
-    await open.click()
+    await pressTool(page, OPEN)
     await choose(page, { name: 'many.csv', mimeType: 'text/csv', buffer: Buffer.from(manyCases(1000)) })
     // two of them have the keys of the two that are here
     await expect(count(page, 'created')).toHaveAttribute('data-count', '998')
@@ -170,7 +171,7 @@ test('an Editor imports test cases of another tool, and again: what changed ther
     await expect(page.locator('[data-tests-total]')).toHaveAttribute('data-tests-total', '1000')
     const found = await client.call('specs.testCases.list', { params, query: { q: 'SHOP-T777' } })
     expect(found.items.map((i) => [i.title, i.stepCount])).toEqual([['Order number 777', 3]])
-    await open.click()
+    await pressTool(page, OPEN)
     await choose(page, { name: 'many.csv', mimeType: 'text/csv', buffer: Buffer.from(manyCases(1000, { 777: 'Order with a new name' })) })
     await expect(count(page, 'unchanged')).toHaveAttribute('data-count', '999')
     await submit(page).click()
@@ -182,7 +183,7 @@ test('an Editor imports test cases of another tool, and again: what changed ther
   await test.step('while the switch is off nobody has the button', async () => {
     await whileOff(team, 'specs.test_case_import', async () => {
       await reloadShown(page, team, cases(page).first())
-      await expect(open).toHaveCount(0, { timeout: 3_000 })
+      expect(await hasTool(page, OPEN)).toBe(false)
     })
   })
 })

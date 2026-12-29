@@ -8,6 +8,7 @@ import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } fro
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
+import { began, studioOfModels } from './studio-of-models.ts'
 import { answerOf, invoice, read, summed, talking } from './talk.ts'
 import { atWork } from './work.ts'
 
@@ -1165,6 +1166,28 @@ export const BUTTONS: Record<string, PressedButton> = {
       const at_ = async (): Promise<string> => (await get('models')).roles.find((one: any) => one.role === 'embedding').models[0].test?.at ?? ''
       const before = await at_()
       return { page, button: () => card.getByRole('button', { name: 'Test', exact: true }), shows: () => expect(card.getByRole('listitem')).toContainText(/\d s, works/), count: async () => ((await at_()) === before ? 0 : 1) }
+    },
+  },
+  'the tests of a package, once more': {
+    route: 'models.run_tests',
+    hears: /^The tests are started\./,
+    async open(bench, context) {
+      const me = { id: '', name: 'Pia' }
+      const studio = await studioOfModels(context, 'anvil', () => me)
+      const again = { why: 'other_model', was: 'large-1', message: null } as const
+      studio.usedBy = [{ package: 'refund', title: 'Refunds', version: '1.0.0', agents: [{ id: 'reader', title: 'Reads letters' }], moreAgents: false, tests: { at: '2026-12-01T10:00:00.000Z', again, last: null } }]
+      const { page, id } = await at(bench, context, 'anvil', 'models', ['operator'])
+      me.id = id
+      const used = main(page).getByRole('region', { name: 'Used by' })
+      await settled(page)
+      await used.getByRole('button', { name: 'Run the tests again' }).click()
+      let count = 0
+      const made = (): object => {
+        count += 1
+        const { id, state, at, place, by } = began(studio, 'sandbox', me)
+        return { id, state, at, place, by }
+      }
+      return { page, made, button: () => dialog(page).getByRole('button', { name: 'Run the tests' }), shows: () => expect(used).toContainText('They begin in a moment.'), count: async () => count }
     },
   },
   'the models of a role': {

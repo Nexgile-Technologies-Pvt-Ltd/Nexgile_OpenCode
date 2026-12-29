@@ -59,10 +59,13 @@ import { projectRuleCounts, wordingKey } from '../../rule-certainty.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { oldSystemEnv } from '../env.ts'
+import { factsOf, nextOrFacts } from '../facts.ts'
 import { goOn, OLD_SYSTEM_STEPS_SUBSCRIBER } from '../go-on.ts'
 import { registerOldSystemJobs, watchOldSystems } from '../index.ts'
 import { AFTER_DOCUMENT_MS, OLD_SYSTEM_GO_ON_JOB } from '../queue.ts'
 import { viewOf } from '../service.ts'
+import { listSystems } from '../store.ts'
+import { waitingStep, waitingSystems } from '../waiting.ts'
 
 setDefaultTimeout(120_000)
 
@@ -184,7 +187,21 @@ const view = (res: { status: number; body: unknown }, status: number): OldSystem
   expect([res.status, res.status === status ? null : res.body]).toEqual([status, null])
   return OldSystemView.parse(res.body)
 }
-const get = async (s: Scene, system?: string, who = P.owner): Promise<OldSystemView> => view(await app.call(who, 'GET', `${s.url}${system ? `?system=${system}` : ''}`), 200)
+/** What the home of the project says that waits is the step that all seven say: it reads only as many as it needs. */
+async function homeSaysTheSame(s: Scene): Promise<void> {
+  const env = oldSystemEnv(deps, { orgId: A, userId: P.owner.userId })
+  await inOrg(async (tx) => {
+    for (const system of await listSystems(tx, s.projectId)) {
+      const [little, all] = [await nextOrFacts(env, tx, system), await factsOf(env, tx, system)]
+      for (const who of [P.owner, P.editor]) for (const goesOn of [false, true]) expect(waitingStep(little, { goesOn }, who.userId)).toBe(waitingStep(all, { goesOn }, who.userId))
+    }
+  })
+}
+const get = async (s: Scene, system?: string, who = P.owner): Promise<OldSystemView> => {
+  const answer = view(await app.call(who, 'GET', `${s.url}${system ? `?system=${system}` : ''}`), 200)
+  await homeSaysTheSame(s)
+  return answer
+}
 const post = (s: Scene, body: unknown, who = P.editor, headers?: Record<string, string>) => app.call(who, 'POST', s.url, body, headers)
 const create = async (s: Scene, body: Partial<CreateOldSystemBody> = {}, who = P.editor): Promise<OldSystem> => view(await post(s, { name: `Policies ${SECRET}`, ...body }, who), 201).system!
 const patch = (s: Scene, id: string, body: unknown, who = P.owner) => app.call(who, 'PATCH', `${s.url}/${id}`, body)
@@ -437,7 +454,7 @@ describe('one page with the seven steps', () => {
     const { kinds } = sort
     expect(numbers(now, 'sort')).toEqual({ pieces: sort.all.pieces, sorted: kinds.business.pieces + kinds.mixed.pieces + kinds.technical.pieces, waiting: sort.waiting.pieces, person: sort.person.pieces, businessShare: sort.businessShare!.lines, sortIds: [sortId] })
     expect(numbers(now, 'sort')).toMatchObject({ pieces: 6, sorted: 4, waiting: 1, person: 1, businessShare: 50 })
-    expect(numbers(now, 'read')).toEqual({ files: 2, programs: 2, jobs: 0, lines: 48, unreadable: 0, truncated: false, languages: [{ language: 'COBOL', files: 2, lines: 48 }], repositories: { all: 1, read: 1, failed: 0 } })
+    expect(numbers(now, 'read')).toEqual({ files: 2, programs: 2, jobs: 0, lines: 48, unreadable: 0, truncated: false, unknown: [], languages: [{ language: 'COBOL', files: 2, lines: 48 }], repositories: { all: 1, read: 1, failed: 0 } })
 
     const run = RecoveryRun.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}`)).body)
     const counts = await inOrg((tx) => projectRuleCounts(tx, s.projectId))
@@ -680,6 +697,32 @@ describe('one page with the seven steps', () => {
     })
     expect(refused!.steps.map((x) => x.state)).toEqual(before.system!.steps.map((x) => (x.step === 'read' ? 'unavailable' : x.state)))
     expect(sortId).toBe(before.system!.next!.id!)
+  })
+
+  test('the home asks what waits: while that is the sorting or the writing, the rules with their code are not read', async () => {
+    const s = await scene('alpha')
+    const sortId = await sorted(s, 'alpha', { 'a.cbl': { 'A-1': 'business', 'A-2': null } })
+    await create(s)
+    const looked = async () => {
+      const [read, names]: [OldSystemStepName[], string[]] = [[], []]
+      const env = { ...oldSystemEnv(deps, { orgId: A, userId: P.owner.userId }), beforeStep: (x: OldSystemStepName) => void read.push(x) }
+      const waits = await inOrg((tx) => {
+        const counting = new Proxy(tx, { get: (of, key) => (key === 'named' ? (name: string) => (names.push(name), tx.named(name)) : Reflect.get(of, key)) })
+        return waitingSystems(env, counting, s.projectId, P.owner.userId, () => true)
+      })
+      return { step: waits[0]?.step ?? null, read, withCode: names.filter((n) => n === 'specs.rule_verdicts.rules').length }
+    }
+    expect(await looked()).toEqual({ step: 'sort', read: ['read', 'sort', 'write'], withCode: 0 })
+    await sortAll(sortId)
+    await w.t.admin`update code_sorts set state = 'done', budget_usd = 1, ended_at = now() where id = ${sortId}`
+    const run = await plannedRun(s, 'alpha', ['src/a'])
+    expect(await looked()).toEqual({ step: 'write', read: ['read', 'sort', 'write'], withCode: 0 })
+    // the writing is over: which rules were read beside their code decides
+    await feature(s, 'one', [rule('ONE', 1)], 'alpha')
+    await w.t.admin`update recovery_runs set state = 'done', ended_at = now() where id = ${run.id}`
+    const later = await looked()
+    expect(later.read).toEqual([...OLD_SYSTEM_STEPS])
+    expect(later.withCode).toBeGreaterThan(0)
   })
 
   test('a switch that is off: its step says so, and the system can be made all the same', async () => {

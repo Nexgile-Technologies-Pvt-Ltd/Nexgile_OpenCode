@@ -51,7 +51,7 @@ export function NoModelNote({ orgSlug, helper, mayConnect, children }: MissingMo
         {t('cloud.start.noModel.title')}{' '}
         {children && <>{children} </>}
         {mayConnect
-          ? <ShellLink href={settingsPath(orgSlug, 'ai')} className="font-medium underline underline-offset-2">{t('cloud.start.noModel.connect')}</ShellLink>
+          ? <ShellLink href={settingsPath(orgSlug, 'ai', '#connect')} className="font-medium underline underline-offset-2">{t('cloud.start.noModel.connect')}</ShellLink>
           : helper && <span title={nameProps(helper).title}>{t('cloud.start.noModel.ask', { name: nameProps(helper).children })}</span>}
       </Notice>
     </div>

@@ -6,6 +6,7 @@ import { FirstSystem } from '../OldSystemPage'
 import { CheckedRules, SecondLooks } from '../CheckStep'
 import { inCard, NextStep } from '../NextStep'
 import { DecideButtons, Looks, PieceKind } from '../Pieces'
+import { UnknownKinds } from '../ReadStep'
 import { StepCards } from '../StepCards'
 import { AT, checked, OLIVIA, piece, POLICY, step, steps, STEPS, system, uid } from './fixtures'
 
@@ -41,6 +42,16 @@ describe('the cards', () => {
     const needs = steps(step('write', 'needs_you', { toReview: 2, toReviewBy: OLIVIA }, 'documents_to_review'))
     expect(names(cards({ steps: needs, userId: OLIVIA.id }))[2]).toContain('needs you')
     expect(names(cards({ steps: needs, userId: uid(99) }))[2]).toContain('waits for somebody')
+  })
+})
+
+describe('what was not read', () => {
+  const text = (kinds: Parameters<typeof UnknownKinds>[0]['kinds']) => textOf(render(<UnknownKinds kinds={kinds} />))
+  test('is named with its kinds and their number, because the page would say otherwise that this is all', () => {
+    expect(text([{ ending: '.prg', files: 1_200 }, { ending: '.scx', files: 40 }, { ending: '', files: 3 }, { ending: null, files: 7 }])).toEndWith(
+      '1,250 files were not read, because Nexgile does not know their kind: 1,200 .prg, 40 .scx, 3 without an ending, and 7 of other kinds. If some of them are code of the old system, their rules are missing here.',
+    )
+    expect(text([{ ending: '.prg', files: 1 }])).toEndWith('One file was not read, because Nexgile does not know its kind: 1 .prg. If it is code of the old system, its rules are missing here.')
   })
 })
 

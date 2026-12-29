@@ -11,6 +11,8 @@
  *   try, another list of releases, other rules of the units, or a new version of the organisation's content rules. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes. Those of
  *   each agent too, and the list of an area's agents takes the place of the one before (agents.ts).
+ * - **The tests of a package again** (`tests`, CNX-2): somebody at the Runtime wants them, because the models of an area there are other ones now. It is
+ *   the same order as that of a person on the page of the releases.
  * - **A test out of a real case** (`cases`, QUA-3) becomes a proposal for the project of its package, where a person takes it over
  *   (../case-tests). The same one can come again.
  *
@@ -22,7 +24,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -41,10 +43,12 @@ import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
 import { isFileOfTry } from '../tries/service.ts'
+import { improvingGoesOn, storeGroupsProgress, storeImproveProgress } from '../improve/told.ts'
 import { goingOn, storeRoundProgress } from '../rounds/told.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
+import { forgetNow, storeNow } from './now.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
@@ -90,6 +94,8 @@ export interface StudioLinkDeps {
   contentRules?: ContentRulesForRuntimes
   /** Whether the organisation takes tests out of real cases (`studio.gaps.qua`). Left out: none does. */
   takesCases?(orgId: string): boolean
+  /** Orders the tests that somebody at a Runtime wants again (`studio.gaps.cnx`). Left out, or null: this organisation does not let one do so. */
+  testsWanted?(orgId: string): ((tx: OrgTx, runtimeId: string, wanted: StudioLinkTestsWanted) => Promise<StudioLinkTestsTaken>) | null
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
   keepers: OrderKeepers
   metrics?: { asked(result: 'news' | 'nothing'): void; refused(reason: string): void; answered(kind: string, result: string): void }
@@ -145,8 +151,9 @@ export class StudioLinkService {
         this.requireOn(found.orgId)
         await tx.named('studio.link.pair')`
           update studio_runtimes set code_hash = null, code_expires_at = null, public_key = ${body.publicKey}, paired_at = ${at}, taken_back_at = null, version = ${body.version},
-            link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null
+            link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null, keeps_back = null
           where org_id = ${found.orgId} and id = ${found.id}`
+        await forgetNow(tx, found.orgId, found.id)
         await failLent(tx, found.id, at)
         await this.deps.auditSink.record(
           { action: 'studio.runtime.paired', orgId: found.orgId, actor: { type: 'system', id: 'studio-link' }, target: { type: 'studio_runtime', id: found.id }, outcome: 'success', details: { version: body.version, again: found.again }, ip },
@@ -327,6 +334,7 @@ export class StudioLinkService {
     const text = new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.order))))
     const order = StudioLinkOrder.parse(JSON.parse(text))
     // a program that had it before has done a part of it, perhaps
+    if (order.do === 'groups' || order.do === 'improve') return improvingGoesOn(this.deps, tx, order)
     return order.do === 'simulate' ? goingOn(this.deps, tx, order) : order
   }
 
@@ -435,6 +443,22 @@ export class StudioLinkService {
     return leftOut > 0 ? { leftOut } : {}
   }
 
+  /** What waits in each area, what is left of its budget, and what the Runtime keeps back (OBS-5). */
+  async now(me: SignedIn, said: StudioLinkNow): Promise<StudioLinkNowTold> {
+    const now = this.deps.now()
+    return this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        // whoever keeps back the cost does not take it out of a budget of a unit
+        const costCounts = said.keepsBack.includes('cost') && ((await this.deps.rules?.of(tx, me.runtimeId, now))?.budgets.length ?? 0) > 0
+        await storeNow(tx, me.runtimeId, said, costCounts, new Date(now))
+        return costCounts ? { costCounts } : {}
+      },
+      { name: 'studio.link.now' },
+    )
+  }
+
   /** A test out of a real case, as a proposal for the project of its package. */
   async cases(me: SignedIn, sent: StudioLinkCase): Promise<StudioLinkCaseTaken> {
     const { auditSink: audit, db, logger, now, places, takesCases } = this.deps
@@ -450,6 +474,26 @@ export class StudioLinkService {
     )
     logger.info('A Runtime sent a test out of a real case', { event: 'studio.link.case', org_id: me.orgId, runtime_id: me.runtimeId, result: problem ?? 'kept' })
     return { problem }
+  }
+
+  /** The tests of a package, because the models of an area there are other ones now. */
+  async tests(me: SignedIn, wanted: StudioLinkTestsWanted): Promise<StudioLinkTestsTaken> {
+    const { db, logger, places, testsWanted } = this.deps
+    const order = testsWanted?.(me.orgId)
+    if (!order) throw new ApiError('feature_disabled', 'Studio starts no tests for a Runtime for now.', { details: { flag: 'studio.gaps.cnx' } })
+    // the locked cases of the project are read in the transaction that writes the order
+    const taken = await places.hold({ orgId: me.orgId, userId: null }, () =>
+      db.withOrg(
+        me.orgId,
+        async (tx) => {
+          await this.requireKey(tx, me)
+          return order(tx, me.runtimeId, wanted)
+        },
+        { name: 'studio.link.tests' },
+      ),
+    )
+    logger.info('A Runtime wants the tests of a package again', { event: 'studio.link.tests', org_id: me.orgId, runtime_id: me.runtimeId, result: taken.problem ?? 'ordered' })
+    return taken
   }
 
   // ── orders and releases ────────────────────────────────────────────────────
@@ -507,8 +551,8 @@ export class StudioLinkService {
   async progress(me: SignedIn, orderId: string, progress: OrderProgress): Promise<void> {
     await this.withOrderOf(me, orderId, 'studio.link.progress', async (tx, runtimeId) => {
       if ('talks' in progress) return storeRoundProgress(this.deps, tx, runtimeId, orderId, progress)
-      // no page asks for these yet, so no Runtime has such an order
-      if ('groups' in progress || 'improve' in progress) return
+      if ('groups' in progress) return storeGroupsProgress(tx, runtimeId, orderId, progress)
+      if ('improve' in progress) return storeImproveProgress(this.deps, tx, runtimeId, orderId, progress)
       return storeProgress(this.deps, tx, runtimeId, orderId, progress, new Date(this.deps.now()))
     })
   }

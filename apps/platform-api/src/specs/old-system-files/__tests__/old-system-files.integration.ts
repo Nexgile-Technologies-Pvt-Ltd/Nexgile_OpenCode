@@ -156,6 +156,9 @@ async function published(s: System, body: Partial<PublishOldSystemBody> = {}, wh
   expect(await make()).toEqual([null])
   const p = await get(s, id, who)
   expect([p.state, p.failure]).toEqual(['ready', null])
+  // what the form says before, from the rules without their code, is what the files then hold
+  const { rules, areas } = body
+  expect(await now(s, { ...(rules && { rules }), ...(areas && { areas }) }, who)).toEqual(p.holds!)
   return p
 }
 const objectOf = async (id: string, form: OldSystemForm) => ((await w.t.admin`select object_id as id from old_system_publication_files where publication_id = ${id} and form = ${form}`) as Array<{ id: string }>)[0]!.id

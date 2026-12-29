@@ -16,6 +16,7 @@ import { useChatFiles } from '../../cloud/agents/use-chat-files'
 import { formatList } from '../../format'
 import { takeDraft } from '../../home/draft'
 import { StartLayout } from '../../home/StartLayout'
+import { isAboutOldSystem } from '../../home/suggest-product'
 import { AskForEditor } from '../../pages/AskForEditor'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -28,7 +29,7 @@ import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-conn
 import { useCanConnectSystems, useProjectSystems } from '../knowledge/use-connected-systems'
 import { SPEC_DESCRIPTION_MAX } from '../new-spec-form'
 import { handOverChange } from '../new-change/hand-over'
-import { newSpecPath, specPath, specsHomePath, startChangePath } from '../paths'
+import { newSpecPath, oldSystemPath, specPath, specsHomePath, startChangePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -110,10 +111,11 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     return null
   }
 
-  async function start(event?: FormEvent, number?: number) {
+  /** With `reads` the project goes on with what an old system does: its code is read there, and no page is begun. */
+  async function start(event?: FormEvent, number?: number, reads?: 'oldSystem') {
     event?.preventDefault()
     if (busy || !isRead) return
-    if (text.trim() === '') {
+    if (text.trim() === '' && !reads) {
       setMissing('text')
       return box.current?.focus()
     }
@@ -136,6 +138,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
         const { project: { id, key }, documents } = await starter.prepare(there, onStep)
         sayMissing(documents)
         if (!here.current) return
+        if (reads) return navigateShell(oldSystemPath(org.slug, key))
         handOverChange(id, { text, files: documents.ready.map(file => ({ id: file.id, name: file.name })) })
         return navigateShell(startChangePath(org.slug, key))
       }
@@ -264,6 +267,12 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
               </div>
             )}
           </div>
+          {newScreens && isAboutOldSystem(text) && (
+            <div className="spec-twin" role="status" data-spec-start-old="">
+              <p>{t('specs.start.oldSystem.says')}</p>
+              <button type="button" className="chat-tool" disabled={busy || !isRead} onClick={() => void start(undefined, undefined, 'oldSystem')}>{t('specs.start.oldSystem.go')}</button>
+            </div>
+          )}
           <SpecsProblemNotice problem={problem} />
           {twin && project && (
             <div className="spec-twin" role="alert" data-spec-start-twin={twin.slug}>

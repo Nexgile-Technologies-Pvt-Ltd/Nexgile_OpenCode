@@ -35,6 +35,11 @@ test('what no trial can have is said', async () => {
   expect(trialOf(withBase)).toMatchObject({ obstacles: ['knowledge_base'], systems: [] })
   const agent = 'agents/help-desk.yaml'
   expect(trialOf(read(changed(files, agent, (yaml) => `${yaml}\nmodel_labels: [eu]\n`))).obstacles).toEqual(['model_label'])
+  // by words alone needs no model, and a search by meaning needs one that a trial does not have
+  const search = 'ontology/reads/search-documents.yaml'
+  for (const [by, expected] of [['words', []], ['meaning', ['by_meaning']], ['both', ['by_meaning']]] as const) {
+    expect(trialOf(read(changed(files, search, (yaml) => yaml.replace('limit: 5 }', `limit: 5, by: ${by} }`)))).obstacles).toEqual([...expected])
+  }
   const withCode = { ...read(files), python: { sum: {} } } as unknown as Parameters<typeof trialOf>[0]
   expect(trialOf(withCode).obstacles).toEqual(['code'])
 })

@@ -6,6 +6,8 @@
  *   that is over). A tab that nobody sees reads nothing, and reads at once when the person comes back.
  * - Whether the drawer is open is kept in this browser (`menu/menu-choices.ts`), so it is the same on every page, after a reload and in
  *   a second tab. It hides for a while where something else needs its room: the agent's drawer below 1680 px, a side sheet as long as that needs it.
+ * - Beside a document it waits below 1680 px: the text and its panel come first, and the steps do not come back into a review by themselves.
+ *   The entry in the menu says how many are done, and opens them; the panel then folds, until the person asks for something in it.
  * - When all six are done they are finished: at once when the drawer is closed, else when the person closes it or goes to another page.
  *   From then on nothing is read and the menu has no entry, until the person opens them from Help.
  */
@@ -19,6 +21,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
+import { holdPanel, isRoomForSteps, useFrameChoice, usePanelRoom, type PanelOfPage } from '../editor/document-frame'
 import { useMedia } from '../hooks/use-media'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStepsChoice } from '../menu/menu-choices'
@@ -49,11 +52,13 @@ export interface FirstSteps {
   /** `from`: what gets the focus back. */
   open(from?: Element | null): void
   close(): void
+  /** Closes it for a page that the person goes to, which gets the focus. */
+  leave(): void
   goOn(step: ProjectFirstStep, from: Element | null): void
 }
 
 /** Null: the page is not one of a project, or the person could do none of the steps. `page`: another one asks for the answer again. */
-export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail | null, page: string, client: SpecsClient = platform): FirstSteps | null {
+export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail | null, page: string, panel: PanelOfPage = null, client: SpecsClient = platform): FirstSteps | null {
   const { t } = useTranslation()
   const { session } = useSession()
   const mine = org && project && hasFirstSteps(project) ? { org, project } : null
@@ -65,7 +70,14 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const drawer = useAgentDrawer()
   const isAgentShown = drawer.project !== null && drawer.open && !drawer.folded
   const fitsAgent = useMedia(`(min-width: ${DRAWER_WITH_STEPS_MIN_PX}px)`)
-  const isOpen = mine !== null && choice === 'open' && (fitsAgent || !isAgentShown) && !drawer.sheet
+  const frame = useFrameChoice(session?.user.id ?? null)
+  const hasRoom = isRoomForSteps(panel, frame, usePanelRoom())
+  const isOpen = mine !== null && choice === 'open' && (fitsAgent || (!isAgentShown && hasRoom)) && !drawer.sheet
+  // The panel folds for the steps only as long as they stand there and the person stays with documents
+  const isNoLongerHeld = choice !== 'open' || fitsAgent || isAgentShown || panel === null
+  useEffect(() => {
+    if (isNoLongerHeld) holdPanel(false)
+  }, [isNoLongerHeld])
 
   // ── the answer ──────────────────────────────────────────────────────────────
   const [answer, setAnswer] = useState<{ projectId: string; now: ProjectFirstSteps | null; isFailed: boolean } | null>(null)
@@ -118,19 +130,24 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
 
   // ── what the person does ────────────────────────────────────────────────────
   const openedFrom = useRef<HTMLElement | null>(null)
+  const hasPanel = panel !== null
   const open = useCallback((from: Element | null = null) => {
     openedFrom.current = from instanceof HTMLElement ? from : null
     choose('open')
-    if (window.innerWidth < DRAWER_WITH_STEPS_MIN_PX) makeRoomForSteps()
+    if (window.innerWidth < DRAWER_WITH_STEPS_MIN_PX) {
+      makeRoomForSteps()
+      if (hasPanel) holdPanel(true)
+    }
     // After the menu of a phone is closed, which gives the focus back to its button
     setTimeout(() => focusSoon(() => document.getElementById(FIRST_STEPS_ID)?.querySelector<HTMLElement>('[data-first-steps-title]')))
-  }, [choose])
+  }, [choose, hasPanel])
   const close = useCallback(() => {
     const from = openedFrom.current
     openedFrom.current = null
     choose(isDone ? 'finished' : 'closed')
     focusSoon(() => [from, ...document.querySelectorAll<HTMLElement>('[data-place="getStarted"], [data-project-menu-open], main h1[tabindex]')].find((one) => one?.isConnected && one.getClientRects().length > 0) ?? null)
   }, [choose, isDone])
+  const leave = useCallback(() => choose('closed'), [choose])
   const goOn = (step: ProjectFirstStep, from: Element | null) => {
     if (!mine || !now) return
     const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage') })
@@ -157,5 +174,5 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   }, [isAskedFor, open])
 
   if (!mine) return null
-  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isDone && choice === 'closed'), isShown, retry: ask, open, close, goOn }
+  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isDone && choice === 'closed'), isShown, retry: ask, open, close, leave, goOn }
 }

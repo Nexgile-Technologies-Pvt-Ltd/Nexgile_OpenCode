@@ -21,14 +21,14 @@ export interface OrderProgramsOptions {
   settings: Pick<Settings, 'file' | 'folder'>
   env: Environment
   log: Log
-  /** What the program is told of the models that the area has now, with their keys: one line. */
+  /** What the program is told of the models that an area has now, with their keys: one line. */
   modelsOf(area: string): Promise<string>
   /** The file of the program. */
   program?: string
 }
 /** Writes a file into the folder of the order, which goes with it, and gives its path. */
 export type PutFile = (name: string, content: Uint8Array | string) => Promise<string>
-type Signals = Pick<OrderInput, 'stopped' | 'closing' | 'leaving'>
+export type Signals = Pick<OrderInput, 'stopped' | 'closing' | 'leaving'>
 
 const untilAborted = (signal: AbortSignal): Promise<void> => new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true })))
 
@@ -66,10 +66,13 @@ export class OrderPrograms {
     }
   }
 
-  /** Runs `command` in the area of the order. Each line of its output is one JSON object for `take`. The answer is its exit code. */
-  async run({ id, area }: OrderInput['order'], [command, ...args]: readonly [string, ...string[]], { over, leaving, take }: { over: AbortSignal; leaving: AbortSignal; take(line: unknown): void }): Promise<number> {
+  /**
+   * Runs `command` in the area of the order. Each line of its output is one JSON object for `take`. The answer is its exit code. `withModelsOf`: another
+   * area whose models it takes, because somebody there has asked for it.
+   */
+  async run({ id, area }: OrderInput['order'], [command, ...args]: readonly [string, ...string[]], { over, leaving, take, withModelsOf = area }: { over: AbortSignal; leaving: AbortSignal; take(line: unknown): void; withModelsOf?: string }): Promise<number> {
     const { settings: { folder }, env, log, modelsOf, program = join(import.meta.dir, 'main.ts') } = this.options
-    const models = await modelsOf(area)
+    const models = await modelsOf(withModelsOf)
     const child = Bun.spawn([process.execPath, ...process.execArgv, program, command, '--settings', this.file, '--area', area, '--models-on-input', ...args], { cwd: folder, env: { ...process.env, ...env }, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
     let kill: ReturnType<typeof setTimeout> | undefined
     // it ends with its input, also when this program is killed

@@ -232,7 +232,7 @@ function BudgetDialog(props: RuleDialogProps) {
         ref={field} id={`${id}-usd`} label={t('studio.unit.rule.budget.label')} value={typed} inputMode="decimal" autoComplete="off" autoFocus maxLength={20} error={problem} onChange={(event) => { setTyped(event.target.value); setProblem(null) }} data-rule-budget=""
         hint={budget ? t('studio.unit.rule.budget.hintAbove', { amount: dollars(budget.monthUsd), name: written(budget.of?.name ?? orgName) }) : t('studio.unit.rule.budget.hint')}
       />
-      <p className="text-label-sm" data-rule-used={now.costUsd}>{t('studio.unit.rule.budget.used', { amount: dollars(now.costUsd) })}</p>
+      <p className="text-label-sm" data-rule-used={now.costUsd}>{t('studio.unit.rule.budget.used', { amount: dollars(now.costUsd) })}{now.isCostPartly && ` ${t('studio.unit.tile.partly')}`}</p>
       <SaidHere>{amount !== null && Number(amount) <= used && <p className="rounded-lg border border-[color:var(--warning-solid)] bg-sunken px-3 py-2 text-label-sm" data-rule-used-up="">{t('studio.unit.rule.budget.usedUp')}</p>}</SaidHere>
       <p className="text-label-sm text-secondary">{t('studio.unit.rule.budget.how')}</p>
     </Frame>

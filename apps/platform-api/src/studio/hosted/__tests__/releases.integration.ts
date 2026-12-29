@@ -12,6 +12,8 @@ import { addMember, type Answer, type Person, uniqueEmail } from '../../../../te
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { reportOf } from '../../releases/__tests__/releases-world.ts'
 import { stepTrial } from '../jobs.ts'
+import { sendToTrial } from '../releases.ts'
+import { claimTrial, readTrial, setNext } from '../store.ts'
 import { type TrialsWorld, trialsWorld } from './trials-world.ts'
 
 setDefaultTimeout(60_000)
@@ -137,6 +139,21 @@ describe('the normal way', () => {
     expect(t.w.clock.now).toBe(began)
   })
 
+  test('a release that comes while a program works on the trial does not wait for the next look', async () => {
+    const id = await project()
+    const [release, trial, program] = [await released(id), await t.ready(), crypto.randomUUID()]
+    const began = t.w.clock.now
+    const nextLook = async () => (await t.w.t.admin`select next_at as at from studio_trials where id = ${trial}`)[0].at.getTime() as number
+    await t.w.t.admin`update studio_trials set next_at = ${new Date(began)} where id = ${trial}`
+    await claimTrial(t.w.t.db, program, new Date(began), trial)
+    const later = () => t.w.t.db.withOrg(t.c.orgA.id, async (tx) => setNext(tx, program, (await readTrial(tx, trial))!, new Date(began + 60_000)))
+    await later()
+    expect(await nextLook()).toBe(began + 60_000)
+    await send(id, release.id)
+    await later()
+    expect(await nextLook()).toBe(began)
+  })
+
   test('a newer version takes the place of the active one, says so before, and the older one can come back', async () => {
     const id = await project()
     const first = await released(id)
@@ -258,6 +275,24 @@ describe('nothing goes around the rules', () => {
     expect((await t.w.call(eve, 'GET', trialOf(id, release.id))).status).toBe(404)
     expect((await t.w.call(eve, 'POST', trialOf(id, release.id), {})).status).toBe(404)
     expect((await t.look(A.editor)).release).toMatchObject({ releaseId: release.id })
+    // whoever may only look at the project looks, whatever their role in the organisation is
+    expect((await t.w.call(A.editor, 'POST', `${studio}/projects/${id}/access/people`, { kind: 'person', id: eve.userId, may: 'look' })).status).toBe(200)
+    expect(await offer(id, release.id, eve)).toMatchObject({ maySend: false, sent: { releaseId: release.id } })
+    expect(errorOf(await t.w.call(eve, 'POST', trialOf(id, release.id), {}))).toEqual([403, 'forbidden', 'project_right'])
+  })
+
+  test('nothing is sent from a project that was deleted', async () => {
+    const id = await project()
+    const release = await released(id)
+    await step(A.owner, of(id, `/${release.id}/take-back`), { words: 'Not needed.' })
+    expect((await t.w.call(A.owner, 'DELETE', `${studio}/projects/${id}`)).status).toBe(204)
+    for (const method of ['GET', 'POST']) expect(errorOf(await t.w.call(A.owner, method, trialOf(id, release.id), method === 'POST' ? {} : undefined))).toEqual([404, 'not_found', 'project_deleted'])
+    expect((await t.look()).trial).toBeNull()
+  })
+
+  test('who may not use the trial sends nothing there, whatever a route lets through', async () => {
+    const nothing = {} as never
+    await expect(sendToTrial(nothing, nothing, nothing, { use: false, manage: true, operate: true }, crypto.randomUUID(), crypto.randomUUID())).rejects.toMatchObject({ code: 'forbidden' })
   })
 })
 

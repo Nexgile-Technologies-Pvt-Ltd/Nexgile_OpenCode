@@ -44,6 +44,8 @@
  * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
  *   or without a usable id, the project's urgent fixes that are overdue;
  * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design?view=text#new-code`;
+ * - repositories that cannot be read any more (QAL-2, `specs.repositories.unread`): the Git settings of the organisation, or the project's
+ *   repositories for who may not give the access again,
  * - fixes on release branches (RPO-14, `specs.release_fixes.*`): the list on the project's Releases page,
  *   `/o/<slug>/specs/<KEY>/releases#release-fixes`;
  * - proposed automations (LRN-5, `specs.skill_proposal.*`): the proposal beside the project's Automations page,
@@ -82,7 +84,7 @@
 import { PAGE_ALERT_KINDS } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, automationPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { alertHref, automationPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -239,6 +241,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // RPO-8: new code that no document links
   if (item.type.startsWith('specs.new_code.')) return newCodePath(org.slug, key)
+  // QAL-2: a repository that cannot be read any more: where the access is given again, or, for who may not, the project's repositories
+  if (item.type === 'specs.repositories.unread') return item.payload?.mayRepair === true ? orgGitSettingsPath(org.slug) : projectSettingsPath(org.slug, key, 'repositories')
   // RPO-14: fixes on a release branch that the default branch does not have
   if (item.type.startsWith('specs.release_fixes.')) return releaseFixesPath(org.slug, key)
   // DFT-1: places where code and documents say different things

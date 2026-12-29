@@ -97,7 +97,7 @@ wiki:
   secret: { env: CONFLUENCE_TOKEN }
 ```
 
-The fields and the ways to sign in are the ones of [Jira in the cloud](#jira-in-the-cloud): a service account with an API token or with OAuth 2.0, or an app on whose page somebody agrees. The API to add under "Permissions" is the one of Confluence, and its scopes are the ones under "Granular scopes"..
+The fields and the ways to sign in are the ones of [Jira in the cloud](#jira-in-the-cloud): a service account with an API token or with OAuth 2.0, or an app on whose page somebody agrees. The API to add under "Permissions" is the one of Confluence, and its scopes are the ones under "Granular scopes".
 
 | What the package does | The scopes it needs |
 | --- | --- |
@@ -150,3 +150,65 @@ The key is a personal access token of a person that you make for the agents: you
 | A page already exists with the same title | The title is taken in this space | Take another one, or change the page that is there |
 | The page has version … by now | A colleague was faster | Nothing. The step can read it again and decide anew |
 | There is no space "…" | The key is another one. It stands in the address of the space | "Find spaces" gives the keys |
+
+## GitHub
+
+### Three ways to sign in
+
+```yaml
+code:
+  kind: app
+  settings:
+    app: github
+    sign_in: key
+    actions: [find-issues, read-issue, make-issue, write-comment]
+    only: { make-issue: { repo: [acme/shop] } }            # agents make issues in this repository and in no other one
+  secret: { env: GITHUB_TOKEN }
+  events: { secret: { env: GITHUB_EVENTS } }               # only for events at once, see below
+```
+
+- **A token** is the quickest way. Take a **fine-grained** one of an account that belongs to the work, choose the organisation as its "Resource owner", the repositories that agents may see, and the rights below. The organisation may have to approve it. The Runtime sees the repositories of this one organisation then.
+- **An app that is installed** works as itself, and nobody's account is behind it. Its comments have the name of the app. In the organisation, open "Settings", "Developer settings", "GitHub Apps", make a new one without a webhook, and give it the rights below. "Generate a private key" gives you a file, which is the `secret`. Then install the app for the repositories that agents may see. The address of the page of the installation ends with its number.
+
+  ```yaml
+  sign_in: { certificate: { client_id: Iv23liexample, user: "12345678" } }
+  secret: { file: /run/secrets/github-key }
+  ```
+
+- **The own account of each person**, or one account to which an administrator agrees: the same app, with the address `https://<address of the Runtime>/connect/callback` as its "Callback URL", `client_id` and a client secret. Then agents see and do only what the person may, and never more than the app.
+
+| What the package does | The right of the token or the app |
+| --- | --- |
+| Finds repositories and people | "Metadata": read. Every token has it |
+| Reads issues and comments | "Issues": read |
+| Makes and changes issues, writes comments | "Issues": read and write |
+| Reads files, or writes them | "Contents": read, or read and write |
+| Reads pull requests, their changes and reviews | "Pull requests": read, and "Issues": read |
+| Sees whether the checks pass | also "Checks" and "Commit statuses": read |
+
+GitHub does not tell the Runtime which rights a token has. A missing one shows when an action needs it, and the step then says which one it is.
+
+### What to know
+
+- **A repository and a number name an issue**: `repo: acme/shop`, `issue: 12`. Which repositories an action may change, the settings say with `only`.
+- **The role counts beside the rights.** Everybody who may read a repository can make an issue and comment there. Labels, people, a milestone, a type, a status and fields need the role "Triage". GitHub does not refuse them without it, it leaves them out and says that all is well. So the Runtime looks at the role first, and refuses what would be left out. For an installed app GitHub does not say the role; there the step says afterwards what is missing.
+- **Labels, types, statuses and milestones have to be there.** GitHub would make a new label out of a typing mistake. "See the labels, types and states of a repository" gives those that exist.
+- **The search** wants to know where: up to six `repos`, or all of an `owner`. Otherwise it would find everything that is public. It knows a new or changed issue after some seconds or minutes, gives the first 1,000, and can be asked 30 times in a minute. A question about one repository without words needs no search and is right at once. `query` takes [the language of GitHub](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) and stays one condition beside the others.
+- **Mentions** are `[Mia](mention:<name>)`, with the name with which somebody signs in, and `[the team](mention:<organisation>/<team>)`. GitHub gives them back as `@mia`.
+- **GitHub keeps no mark of ours.** Before a new issue or comment the Runtime writes down what the newest one is. When the answer gets lost, it looks for one that is newer, by its own account, with the same words. Everything else that it changes is found by what is there afterwards.
+- **A comment counts as a change of its issue** at GitHub. So a change that rests on an older read is refused when somebody has only commented.
+- **Files.** Each write is a commit in the branch that the step names, or in the main one. When the branch takes changes by pull request only, GitHub refuses it. A read gives the text of a file, and the file itself up to 50 MB.
+- **Pull requests are to read.** To merge or to approve stays with people.
+- **Starts** ask every five minutes: a new issue, a changed one, one that was closed or opened again, a new comment, a new pull request. When GitHub should tell at once, open "Settings", "Webhooks" of the repository, enter the address that the Console shows, choose **`application/json`** as "Content type", the same secret as in `events` with at least 24 characters, and "Issues", "Issue comments" and "Pull requests" as events. A new value of a status alone starts nothing: GitHub writes it into no history, so nobody could ask for one that was missed.
+
+### When something is refused
+
+| What the step says | What it means | What to do |
+| --- | --- | --- |
+| The sign-in is needed | The token is over, or somebody has taken it away. For an app: another key, or a clock that goes wrong | Make a new one and enter it on the page of the connection |
+| It needs the right "Make and change issues" | The token or the app does not have it. GitHub says "Not Found" for a file or an issue that the account may see and not change | Add the right. For an app, an owner of the organisation has to accept it on the page of the installation |
+| The account may not set "labels" in … | It may only read this repository | Give it the role "Triage" there, or leave the field out |
+| The system does not have this | There is no such repository, issue or file, or the token was not given this repository | Look at the repositories of the token or of the installation |
+| Somebody has changed this issue since it was read | A colleague was faster, or has commented | Nothing. The step can read it again and decide anew |
+| The app is not installed there any more | Somebody has removed the installation, or its number is wrong | Install it again, and write down the new number |
+| It takes no more calls for now | 30 searches or 80 changes in a minute, or the calls of an hour are used up | Nothing. The Runtime waits until GitHub takes calls again |

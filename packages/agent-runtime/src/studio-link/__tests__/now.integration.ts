@@ -1,0 +1,249 @@
+/** What a Runtime tells of its areas beside the numbers of each day, and what its settings keep back (OBS-5), with a database and a made-up Studio on a clock that only the test moves. */
+import { SQL } from 'bun'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { StudioLinkNow, StudioLinkNumbers, type StudioLinkAreaBudget, type StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
+import { addAgentCounts, addStudioCounts, addStudioScore, deleteOldAgentDays, deleteOldStudioDays, putReceivers, type Store } from '../../store/index.ts'
+import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { ManualClock, turn } from '../../testing/manual-clock.ts'
+import { leaveStudio, pairRuntime, StudioLink, type StudioLinkOptions, type StudioSaying } from '../index.ts'
+import { MadeUpStudio } from '../testing/index.ts'
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const address = 'https://studio.example.com'
+const keys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+const DAY = '2027-01-04'
+const LATER = new Date('2027-02-01T00:00:00Z')
+
+let t: TestStore
+let owner: SQL
+let clock: ManualClock
+let studio: MadeUpStudio
+let programs: StudioLink[] = []
+let busy = 0
+beforeAll(async () => {
+  t = await createTestStore({ connections: 10 })
+  owner = new SQL(t.ownerUrl, { max: 1 })
+  await addTestRelease(t.store, 'finance')
+})
+afterAll(async () => {
+  await owner?.end()
+  await t?.drop()
+})
+beforeEach(async () => {
+  clock = new ManualClock(`${DAY}T08:00:00.000Z`)
+  studio = new MadeUpStudio(clock)
+  await leaveStudio(t.store)
+  await t.store.asAdministrator(async (tx) => {
+    await deleteOldStudioDays(tx, '2100-01-01')
+    await deleteOldAgentDays(tx, '2100-01-01')
+  })
+  await owner`delete from questions`
+})
+afterEach(async () => {
+  const ending = Promise.all(programs.map((program) => program.stop(clock.now())))
+  programs = []
+  await ending
+})
+
+const counted = async <T>(work: () => Promise<T>): Promise<T> => {
+  busy++
+  try {
+    return await work()
+  } finally {
+    busy--
+  }
+}
+const store = (): Store => ({ ...t.store, inArea: (area, work, name) => counted(() => t.store.inArea(area, work, name)), asAdministrator: (work, name) => counted(() => t.store.asAdministrator(work, name)) })
+async function settle(): Promise<void> {
+  for (let quiet = 0; quiet < 12; quiet++) {
+    await turn()
+    if (busy > 0) quiet = 0
+  }
+}
+async function pass(ms: number): Promise<void> {
+  const end = clock.now().getTime() + ms
+  for (;;) {
+    await settle()
+    const next = clock.next?.getTime() ?? Number.POSITIVE_INFINITY
+    const now = clock.now().getTime()
+    if (next > end) return clock.advance(end - now)
+    await clock.advance(next - now)
+  }
+}
+function program(keepsBack: readonly StudioLinkNumber[] = [], change: Partial<StudioLinkOptions> = {}) {
+  const [said, errors]: [StudioSaying[], unknown[]] = [[], []]
+  const link = new StudioLink({
+    store: store(), clock, keys, address, fetch: studio.fetch, version: '1.2.3', areas: [{ id: 'finance', forTests: false }, { id: 'sales', forTests: true }], takes: ['releases'], agentsOf: async () => [{ package: 'refunds', agent: 'reader' }],
+    health: async () => ({ ready: true, parts: [] }), say: (one) => said.push(one), onError: (err) => errors.push(err), keepsBack, ...change,
+  })
+  programs.push(link)
+  link.start({ isTaken: true })
+  return { link, errors, events: () => said.map(({ event }) => event) }
+}
+let codes = 0
+async function pair() {
+  const code = `${String(1000 + ++codes)}-CCCC-DDDD-EEEE`
+  studio.codes.set(code, 'Acme GmbH')
+  return pairRuntime({ store: t.store, clock, keys, fetch: studio.fetch, address }, { code, version: '1.2.3', by: 'sam' })
+}
+const count = (ended: 'done' | 'failed' = 'done', costUsd = '0.5') => t.store.inArea('finance', (tx) => addStudioCounts(tx, [{ at: new Date(`${DAY}T07:30:00Z`), package: 'refunds', started: 1, ended, costUsd }]))
+const requests = (path: string) => studio.seen.filter(({ url }) => url.endsWith(path)).map(({ body }) => JSON.parse(body))
+const now = () => [...studio.areasNow.values()][0]
+const day = () => studio.days.get(`${DAY} finance refunds`)
+const LINE = { day: DAY, area: 'finance', package: 'refunds', started: 0, done: 0, failed: 0, canceled: 0, overdue: 0, costUsd: '0' }
+const budget: StudioLinkAreaBudget = { per: 'month', from: '2027-01-01', to: '2027-01-31', usedUsd: '12.5', mostUsd: '100' }
+
+test('it tells what waits in each area and its budget, again only when one of them changed, and after some hours', async () => {
+  await pair()
+  const [open, forTests] = [await addTestRun(t.store, 'finance'), await addTestRun(t.store, 'finance')]
+  await owner`update runs set is_test = true where area_id = 'finance' and id = ${forTests}`
+  const ask = (run: string, key: string, at: string, over: Date | null = null) => owner`
+    insert into questions (area_id, id, run_id, request_key, request, role, state, created_at, next_at, ended_at, ends_at)
+    values ('finance', ${`${run} ${key}`}, ${run}, ${key}, '{}', 'clerk', ${over ? 'withdrawn' : 'open'}, ${new Date(`${DAY}T${at}Z`)}, ${over ? null : LATER}, ${over}, ${LATER})`
+  // two of one run count once, one that was taken back and one of a run for tests do not
+  for (const [run, key, at, over] of [[open, 'a', '06:00:00'], [open, 'b', '05:00:00'], [open, 'c', '01:00:00', LATER], [forTests, 'a', '02:00:00']] as const) await ask(run, key, at, over)
+  let used = '12.5'
+  const one = program([], { budgetOf: async (area) => (area === 'finance' ? { ...budget, usedUsd: used } : null) })
+  await pass(MINUTE)
+  expect(now()).toMatchObject({ keepsBack: [], areas: [{ id: 'finance', waiting: { runs: 1, since: `${DAY}T05:00:00.000Z` }, budget }, { id: 'sales', waiting: { runs: 0, since: null }, budget: null }] })
+  const first = requests('/now').length
+  await pass(HOUR)
+  expect(requests('/now')).toHaveLength(first)
+  used = '13'
+  await pass(5 * MINUTE)
+  expect(requests('/now')).toHaveLength(first + 1)
+  expect(now()!.areas[0]!.budget!.usedUsd).toBe('13')
+  // a Studio that came back from a backup
+  studio.areasNow.clear()
+  await pass(7 * HOUR)
+  expect(now()!.areas).toHaveLength(2)
+  for (const body of requests('/now')) expect(StudioLinkNow.safeParse(body).success).toBe(true)
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('a Runtime that is paired while it works tells its numbers within seconds, and not minutes later', async () => {
+  const { errors } = program()
+  await pass(7 * MINUTE)
+  expect(studio.seen).toEqual([])
+  await count()
+  await pair()
+  await pass(6_000)
+  expect(requests('/now')).toHaveLength(1)
+  expect(day()).toMatchObject({ started: 1, done: 1 })
+  expect(errors).toEqual([])
+})
+
+test('what judges said stands with the day; what is kept back is marked, and the number is not there', async () => {
+  await pair()
+  // a program that tells Studio nothing keeps no scores for it
+  await t.store.asAdministrator((tx) => putReceivers(tx, ['studio'], clock.now()))
+  await count('failed')
+  await count('done')
+  await t.store.inArea('finance', async (tx) => {
+    await addStudioScore(tx, { day: DAY, package: 'refunds', score: '4' })
+    await addStudioScore(tx, { day: DAY, package: 'refunds', score: '2.5' })
+  })
+  program()
+  await pass(MINUTE)
+  expect(day()).toEqual({ ...LINE, started: 2, done: 1, failed: 1, costUsd: '1', quality: { judged: 2, sum: '6.5' } })
+
+  const expected = {
+    runs: { started: 0, done: 0, failed: 1, costUsd: '1' }, failed: { failed: 0, started: 2, done: 1 }, cost: { costUsd: '0', started: 2 }, quality: { quality: null, started: 2 },
+  }
+  for (const [word, line] of Object.entries(expected)) {
+    await Promise.all(programs.splice(0).map((one) => one.stop(clock.now())))
+    studio.seen.length = 0
+    program([word as StudioLinkNumber])
+    // every day goes out again, because the settings changed: what is kept back now goes there too
+    await pass(MINUTE)
+    expect([word, day()]).toEqual([word, expect.objectContaining({ ...line, keptBack: [word] })])
+    for (const body of requests('/numbers')) expect(StudioLinkNumbers.safeParse(body).success).toBe(true)
+  }
+  // and back again: nothing is kept
+  await Promise.all(programs.splice(0).map((one) => one.stop(clock.now())))
+  program()
+  await pass(MINUTE)
+  expect(day()).toEqual({ ...LINE, started: 2, done: 1, failed: 1, costUsd: '1', quality: { judged: 2, sum: '6.5' } })
+}, 120_000)
+
+test('what waits, the budget and the agents kept back: none of them leaves, and nothing says how much it was', async () => {
+  await pair()
+  await count()
+  await t.store.inArea('finance', (tx) => addAgentCounts(tx, { calls: [{ at: new Date(`${DAY}T07:30:00Z`), package: 'refunds', agent: 'reader', costUsd: '0.5' }], ends: [] }))
+  const one = program(['waiting', 'budget', 'agents'], { budgetOf: async () => budget })
+  await pass(7 * HOUR)
+  expect(now()).toEqual({ keepsBack: ['waiting', 'budget', 'agents'], areas: [{ id: 'finance', waiting: null, budget: null }, { id: 'sales', waiting: null, budget: null }] })
+  expect(requests('/agents')).toEqual([])
+  expect(studio.seen.some(({ body }) => body.includes('12.5'))).toBe(false)
+  expect(day()).toMatchObject({ started: 1, costUsd: '0.5' })
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('of a cost that is kept back the numbers of the agents say nothing either', async () => {
+  await pair()
+  await t.store.inArea('finance', (tx) => addAgentCounts(tx, { calls: [{ at: new Date(`${DAY}T07:30:00Z`), package: 'refunds', agent: 'reader', costUsd: '0.75' }], ends: [] }))
+  program(['cost'])
+  await pass(HOUR)
+  expect(studio.agentDays.size).toBe(0)
+  expect(studio.agents.get('finance')).toMatchObject([{ agent: 'reader' }])
+  expect(studio.seen.some(({ body }) => body.includes('0.75'))).toBe(false)
+}, 60_000)
+
+test('a budget of a unit counts the cost: it goes there with its mark, the log says so once, and it stays here again within minutes after that budget is gone', async () => {
+  await pair()
+  await count('done', '0.7')
+  const one = program(['cost'])
+  await pass(MINUTE)
+  expect(day()).toMatchObject({ costUsd: '0', keptBack: ['cost'] })
+  studio.countsCost = true
+  await pass(6 * MINUTE)
+  expect(day()).toMatchObject({ costUsd: '0.7', keptBack: ['cost'] })
+  await pass(HOUR)
+  expect(one.events().filter((event) => event === 'studio_cost_counts')).toHaveLength(1)
+  studio.countsCost = false
+  await pass(6 * MINUTE)
+  expect(day()).toMatchObject({ costUsd: '0', keptBack: ['cost'] })
+}, 60_000)
+
+test('a Studio that is older than this message: the days and the agents go as before, what is kept back stays here all the same, and it is asked again after an hour', async () => {
+  await pair()
+  studio.knowsNow = false
+  await count('done', '0.7')
+  const one = program(['cost'])
+  await pass(3 * HOUR)
+  expect(requests('/now').length).toBeGreaterThanOrEqual(3)
+  expect(requests('/now').length).toBeLessThanOrEqual(4)
+  expect(day()).toMatchObject({ started: 1, costUsd: '0', keptBack: ['cost'] })
+  studio.knowsNow = true
+  await pass(66 * MINUTE)
+  expect(now()).toMatchObject({ keepsBack: ['cost'] })
+  expect([one.errors, one.events()]).toEqual([[], ['studio_connected']])
+}, 60_000)
+
+test('Studio is away for a day: nothing fails, and then what is true now arrives, not what was', async () => {
+  await pair()
+  let used = '1'
+  const one = program([], { budgetOf: async () => ({ ...budget, usedUsd: used }) })
+  studio.does = 'away'
+  for (let hour = 0; hour < 24; hour++) {
+    used = String(hour)
+    await pass(HOUR)
+  }
+  studio.does = 'work'
+  await pass(6 * MINUTE)
+  expect(requests('/now').filter(({ areas }) => areas[0].budget.usedUsd !== '23').length).toBeGreaterThan(0)
+  expect(now()!.areas[0]!.budget!.usedUsd).toBe('23')
+  expect(one.errors).toEqual([])
+}, 60_000)
+
+test('no text is in what goes out: every string is a word, an id, a day, a time or a number', async () => {
+  await pair()
+  await count()
+  program([], { budgetOf: async () => budget })
+  await pass(HOUR)
+  const strings = (value: unknown): string[] => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [])
+  const all = ['/now', '/numbers', '/agents'].flatMap((path) => requests(path).flatMap(strings))
+  expect(all.length).toBeGreaterThan(10)
+  for (const text of all) expect(text).toMatch(/^(?:[a-z][a-z0-9-]{0,63}|\d{4}-\d\d-\d\d(?:T[\d:.]+Z)?|\d{1,12}(?:\.\d{1,6})?)$/)
+}, 60_000)

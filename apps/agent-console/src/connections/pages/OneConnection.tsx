@@ -30,7 +30,7 @@ type Now = Parameters<SavedPageProps['children']>[1]
 const FORM = { path: 'connections/change', load: async () => (await import('./ChangeOne.tsx')).ChangeOne }
 const ACCOUNT = { path: 'connections/account', load: async () => (await import('./AccountOf.tsx')).AccountOf }
 /** Tools and skills are chosen on a page of their own, so nobody changes these here. */
-const HAS_WHOLE_PAGE: readonly string[] = ['a2a', 'mcp']
+const HAS_WHOLE_PAGE: readonly string[] = ['a2a', 'index', 'mcp']
 
 export function OneConnection({ area, me, name, all, above, list }: OneConnectionProps) {
   const { t } = useTexts()

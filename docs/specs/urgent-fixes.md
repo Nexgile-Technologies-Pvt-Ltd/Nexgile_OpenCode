@@ -10,7 +10,8 @@ nothing about how code is deployed. Whether a fix made on a release branch is al
 
 ## Recording one
 
-**Urgent fix** is on the project's home, on its **Work items** page and on each work item, for Editors and above.
+**Urgent fix** is on the project's home, on its **Work items** page and on each work item, for Editors and above. With the new screens on it is behind the three
+dots of the pages **Requirements**, **Work** and of an item, and a button on the page of the urgent fixes.
 
 - One line says what was fixed (at most 300 characters). That is enough.
 - The **pull request** is optional: the address of a pull request on GitHub, Azure DevOps or Bitbucket or a merge request on GitLab, in a

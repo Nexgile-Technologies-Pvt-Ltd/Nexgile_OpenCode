@@ -34,6 +34,8 @@ export const MISTAKES = {
   amount: { name: 'Wants to pay back more than was paid', cause: 'instructions', fix: 'Never pay back more than the invoice says.' },
   /** Somebody has to let it go again by hand. */
   calls: { name: 'Stops before its answer is ready', cause: 'limit', fix: '' },
+  /** In a conversation, in German and in Polish. Only a world `withTalk` has it. */
+  asks: { name: 'Fragt nach dem Gerät, das schon genannt wurde', cause: 'instructions', fix: 'Lies zuerst, was vorher im Gespräch geschrieben wurde.' },
   /** No text repairs it. */
   code: { name: 'No document says what a code of the shop means', cause: 'document', fix: '' },
 } as const
@@ -98,6 +100,21 @@ steps:
   - { id: booked, title: It was looked at, kind: end, result: looked-at }
 deadline: 10d
 `
+/** People talk with it, and it does not listen. */
+export const ADVISOR = `id: advisor
+title: Berät Kunden
+role: Du berätst Kunden zu ihren Geräten.
+instructions: |
+  Antworte in der Sprache der Nachricht.
+model: main
+mode: read
+tools: [read:get-invoice]
+input: { type: object, properties: {} }
+output: { type: object, properties: { answer: { type: string, maxLength: 2000 } }, required: [answer] }
+budget: { money: { amount: "0.50", currency: EUR } }
+max_model_calls: 3
+chat: { open_to: [role:finance-lead], time_zone: Europe/Berlin, keep: 30d, max_turns: 20, budget: { money: { amount: "1.00", currency: EUR } } }
+`
 /** Of the tests of the example, these are enough: each of them starts a run with business systems of its own. */
 const TESTS = ['small-refund', 'large-refund', 'not-paid-yet', 'unknown-customer']
 
@@ -130,6 +147,15 @@ function writes(told: string, letter: string): JsonObject {
   return { answer: `${thanks}We are glad to hear from you.` }
 }
 
+/** What the agent says in a conversation. Each message of the person is one of `asked`. */
+function advises({ system, asked }: Asked): ScriptAnswer {
+  const isPolish = /lampa|lampę/i.test(asked.join(' '))
+  const isNamed = /Lampe|lampa|lampę/i.test(asked.join(' '))
+  const listens = /was vorher im Gespräch/.test(system)
+  if (isNamed && (listens || /Lampe|lampa|lampę/i.test(asked.at(-1)!))) return { says: asked.length === 1 ? (isPolish ? 'Co się z nią dzieje?' : 'Was ist mit ihr?') : isPolish ? 'Proszę wyłączyć lampę i włączyć ją po minucie.' : 'Schalten Sie Ihre Lampe aus und nach einer Minute wieder ein.' }
+  return { says: isPolish ? 'Jakie to urządzenie?' : 'Welches Gerät haben Sie?' }
+}
+
 /** Looks at the invoice, and books what it was asked for. */
 function books({ system, input, answers }: Asked): ScriptAnswer {
   const { invoiceId, amount } = input as { invoiceId: string; amount: string }
@@ -138,7 +164,7 @@ function books({ system, input, answers }: Asked): ScriptAnswer {
   return { says: { booked: false } }
 }
 
-const mistakeIn = (text: string): Mistake | null => (/until when|which day|by when/i.test(text) ? 'day' : /device|phone|laptop/i.test(text) ? 'device' : /more than|too much/i.test(text) ? 'amount' : /by hand/i.test(text) ? 'calls' : /code/i.test(text) ? 'code' : null)
+const mistakeIn = (text: string): Mistake | null => (/schon gesagt|już o tym/i.test(text) ? 'asks' : /until when|which day|by when/i.test(text) ? 'day' : /device|phone|laptop/i.test(text) ? 'device' : /more than|too much/i.test(text) ? 'amount' : /by hand/i.test(text) ? 'calls' : /code/i.test(text) ? 'code' : null)
 /** The numbers and the texts of the cases in a question about groups. */
 const casesIn = (text: string) => [...text.slice(text.indexOf('The cases:')).matchAll(/^(\d+)\. (.*)$/gm)].map(([, n, says]) => ({ n: Number(n), says: says! }))
 const groupsIn = (text: string) => [...text.slice(0, text.indexOf('The cases:')).matchAll(/^\d+\. (.*) \(\w+\)$/gm)].map(([, name]) => name!)
@@ -166,7 +192,8 @@ export class ImproveWorld {
   waysOf: (mistake: Mistake, asked: string) => WaysOf | string = (mistake) => ({ ways: [goodWay(mistake)] })
   allowsMore: (text: string) => boolean = (text) => /every refund|without an approval/i.test(text)
 
-  constructor() {
+  /** `withTalk`: people talk with an agent there too. */
+  constructor(private readonly withTalk = false) {
     this.model.script = async (asked) => {
       const { system, asked: said, model } = asked
       if (system.startsWith('You make an agent better')) {
@@ -185,6 +212,7 @@ export class ImproveWorld {
       if (system.startsWith('You check the work of another program')) return { says: isRight(said[0]!) }
       if (model === 'made-up-judge') return { says: /by the 14th|glad to hear|steps for|do not know/.test(said[0]!) ? { level: 5, reason: 'It says what to do.' } : { level: 2, reason: 'It does not say until when the customer has to pay.' } }
       if (system.includes('Read the invoice, then book')) return books(asked)
+      if (system.includes('Du berätst Kunden')) return advises(asked)
       if (system.includes('answer the letters of customers')) {
         const letter = String(asked.input.letter)
         // it looks again and again, until it is told to stop
@@ -199,9 +227,15 @@ export class ImproveWorld {
     return { ...this.t.env, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk }
   }
 
-  settings(change: (text: string) => string = (text) => text): Settings {
+  /** The settings as a file has them. */
+  text(change: (text: string) => string = (text) => text): string {
     let text = ''
     this.t.settings((sound) => (text = change(sound)))
+    return text
+  }
+
+  settings(change?: (text: string) => string): Settings {
+    const text = this.text(change)
     const file = join(this.t.folder, `runtime-${crypto.randomUUID()}.yaml`)
     writeFileSync(file, text)
     return readSettings(file, this.env)
@@ -218,7 +252,7 @@ export class ImproveWorld {
     const quality = { letters: { package: PACKAGE, agent: 'writer', judges: [{ judge: 'says-the-day' }], percent: 100, atMost: 200, money: '5.00' } }
     this.t = await createInstallation((text) => `${text
       .replace('https://studio.example.com', `${this.server.url}\n  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }`)
-      .replace('    name: Finance\n', `    name: Finance\n    features: [quality]\n    improvesIn: try-out\n    quality: ${JSON.stringify(quality)}\n    connections:\n${ledgerly('')}`)}
+      .replace('    name: Finance\n', `    name: Finance\n    features: [quality${this.withTalk ? ', chat' : ''}]\n    improvesIn: try-out\n    quality: ${JSON.stringify(quality)}\n    connections:\n${ledgerly('')}`)}
   try-out:
     name: Tests
     timeZone: Europe/Berlin
@@ -381,7 +415,7 @@ releases:
 export function goodWay(mistake: Mistake): WaysOf['ways'][number] {
   if (mistake === 'code') return { why: 'All of them ask what a code means, and nothing that the agent can read says it.', missing: { kind: 'document', what: 'Write down what each code of the shop means.' } }
   if (mistake === 'calls') return { why: 'The answers were not ready after the last call of the model.', edits: [{ do: 'limit', agent: 'writer', limit: 'max_model_calls', to: 6 }] }
-  return { why: 'In all of them the agent was never told to look at it.', edits: [{ do: 'say', agent: mistake === 'amount' ? 'refund-booker' : 'writer', text: MISTAKES[mistake].fix }] }
+  return { why: 'In all of them the agent was never told to look at it.', edits: [{ do: 'say', agent: mistake === 'amount' ? 'refund-booker' : mistake === 'asks' ? 'advisor' : 'writer', text: MISTAKES[mistake].fix }] }
 }
 
 function groupsOf(text: string): JsonObject {
@@ -397,6 +431,6 @@ function groupsOf(text: string): JsonObject {
 /** Whether the mistake that the question names is there. */
 function isRight(text: string): { reason: string; yes: boolean } {
   const mistake = (Object.keys(MISTAKES) as Mistake[]).find((one) => text.includes(`“${MISTAKES[one].name}”`))
-  const yes = { day: () => /by the 14th/.test(text), device: () => /that you have/.test(text), amount: () => !/wanted_and_was_not_allowed/.test(text), calls: () => /glad to hear/.test(text), code: () => false }[mistake ?? 'code']()
+  const yes = { day: () => /by the 14th/.test(text), device: () => /that you have/.test(text), amount: () => !/wanted_and_was_not_allowed/.test(text), calls: () => /glad to hear/.test(text), asks: () => /Ihre Lampe aus|wyłączyć lampę/.test(text), code: () => false }[mistake ?? 'code']()
   return { yes, reason: yes ? 'It is not there.' : 'It is there.' }
 }

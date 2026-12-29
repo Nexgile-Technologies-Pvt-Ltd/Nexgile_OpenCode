@@ -119,6 +119,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'storage.purge',
       'storage.sweep',
       'storage.usage',
+      'studio.all_runtimes',
       'studio.git',
       'studio.registry',
       'studio.runtimes',

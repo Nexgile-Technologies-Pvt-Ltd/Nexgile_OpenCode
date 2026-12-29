@@ -235,7 +235,7 @@ function Examples({ examples, filled, isOff, onFill }: { examples: readonly Exam
         </select>
         <Button type="button" disabled={isOff} onClick={() => onFill(chosen)}>{t('starts.form.example.fill')}</Button>
       </div>
-      {filled && <p className="text-label" data-example={filled.id}>{t('starts.form.example.filled', { title: visible(filled.title) })}</p>}
+      {filled && <p className="text-label wrap-anywhere" data-example={filled.id}>{t('starts.form.example.filled', { title: visible(filled.title) })}</p>}
     </div>
   )
 }

@@ -349,6 +349,7 @@ test('AC11: actions registered for the selection and the toolbar show where they
       id: 'e2e.selection',
       labelKey: 'specs.editor.mode.suggesting',
       placement: 'selection',
+      place: 'selection',
       visible: () => !w.__hide,
       run: (ctx: { selection: { text: string } | null }) => void w.__ran.push(ctx.selection?.text ?? ''),
     })

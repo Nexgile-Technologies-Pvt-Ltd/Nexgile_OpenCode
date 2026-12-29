@@ -25,7 +25,7 @@ async function asked(kind: string, afterMs: number, agentId: string | null) {
     log: { warn() {} },
   } as unknown as ConstructorParameters<typeof Systems>[0]
   const tool = { kind: 'read', id: 'orders', connection: { name: 'shop', kind, access: 'service' }, operation: {}, input: { type: 'object', properties: {} }, output: { type: 'string' }, own: null, inTries: null, use: null } as unknown as PreparedRead
-  const asking = { scope: { areaId: 'sales', caseId: 'case-1', runId: 'run-1', releaseDigest: 'a'.repeat(64) }, requestKey: 'read/1', agentId, accounts: new Map([['shop', 'shop']]), onlyForTests: false, signal: new AbortController().signal, note: async () => {}, sends: async () => {} }
+  const asking = { scope: { areaId: 'sales', caseId: 'case-1', runId: 'run-1', releaseDigest: 'a'.repeat(64) }, requestKey: 'read/1', agentId, accounts: new Map([['shop', 'shop']]), onlyForTests: false, signal: new AbortController().signal, note: async () => {}, sends: async () => {}, tellsPlace: async () => {} }
   let outcome: unknown
   void new Systems(parts).read(asking, tool, {}, null).then((seen) => (outcome = seen))
   await settle()

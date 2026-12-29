@@ -102,6 +102,16 @@ describe('what no source says, a program finds', () => {
     ['It happened in 2025.', ['2025']],
   ])('wrong: %s', (sentence, missing) => expect(missingIn(sentence)).toEqual(missing))
 
+  test('behind "about" a number may be rounded, and it may be no other one', () => {
+    const some = new ReadIndex([{ title: 'a', parts: [{ place: '', text: 'It is EUR 120.00 for 28 days, 1,480 pieces at 1.46 kg and 870 boxes.' }] }])
+    for (const right of ['It takes about 30 days.', 'It takes about 28 days.', 'Das sind rund 1.500 Stück.', 'That is almost 900 boxes.', 'That is about 1.5 kg each.']) expect([right, missingIn(right, some)]).toEqual([right, []])
+    for (const [wrong, what] of [
+      // "about" is no roundness here: these are the cents of an invoice
+      ['It is about EUR 121.00.', 'EUR 121.00'], ['It is about EUR 124.00.', 'EUR 124.00'], ['It is about 120.50 euros.', '120.50 euros'],
+      ['It is about EUR 121.', 'EUR 121'], ['It is about EUR 130.', 'EUR 130'], ['It takes about 29 days.', '29 days'], ['It takes about 20 days.', '20 days'], ['That is almost 1,490 pieces.', '1,490 pieces'], ['That is about 1.4 kg each.', '1.4 kg'], ['That is almost 800 boxes.', '800'],
+    ] as const) expect([wrong, missingIn(wrong, some)]).toEqual([wrong, [what]])
+  })
+
   test('a German noun is no wrong name, a name beside a known one is', () => {
     const some = new ReadIndex([{ title: 'Brief', parts: [{ place: '', text: 'Der Beitrag von Petra Weber ist bezahlt.' }] }])
     expect(missingIn('Der Betrag ist bei uns, und die Webers wissen es.', some)).toEqual([])
@@ -180,7 +190,7 @@ describe('a number that differs from its source by one digit is always found, wi
         const random = randomFrom(seed * 7 + kind)
         const { source, answer } = write(random)
         const read = new ReadIndex([{ title: 'a', isData: source.startsWith('{'), parts: [{ place: '', text: source.startsWith('{') ? source : `The case says ${source} and nothing else.` }] }])
-        const put = (value: string): string[] => claimsOf(random.pick(around).replace('{}', () => value)).flatMap((claim) => read.missing(claim))
+        const put = (value: string): string[] => claimsOf(random.pick(kind === 0 ? [...around, 'It is about {}.', 'Das sind rund {}.'] : around).replace('{}', () => value)).flatMap((claim) => read.missing(claim))
         expect({ seed, source, answer, missing: put(answer) }).toEqual({ seed, source, answer, missing: [] })
         const wrong = wrongDigit(answer, random)
         const found = put(wrong)

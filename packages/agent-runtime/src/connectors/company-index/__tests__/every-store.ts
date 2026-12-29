@@ -244,7 +244,8 @@ export function everyStore({ store, about = 0.005, what, without = {}, open }: A
       const [first] = await near()
       const one = (id: string) => lines.with(store, around(), (it, line, signal) => it.one(line, place, id, signal))
       expect((await one(first!.id))?.values[place.fields.text]).toBe(parts[0]!.text)
-      expect(await one('00000000-0000-4000-8000-999999999999')).toBeNull()
+      // a link can hold anything where the id stands, also what no part of this store could be called
+      for (const id of ['00000000-0000-4000-8000-999999999999', '7', '-1', '99999999999999999999', 'refunds.md#2', "x' or 1=1 --", '../../other', '{"$ne": null}', '"', 'ü 漢字', 'a'.repeat(600)]) expect([id, await one(id)]).toEqual([id, null])
     })
 
     test('an index that is not there, and a wrong secret, each with a sentence', async () => {

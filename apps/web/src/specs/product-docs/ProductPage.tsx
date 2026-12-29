@@ -24,10 +24,12 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { Boxes } from 'lucide-react'
+import { Boxes, Plus } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectDocPath } from '../paths'
@@ -79,6 +81,7 @@ export interface ProductListsProps {
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, settingUp, setUpProblem, onSetUp, onNew, onRetry, download }: ProductListsProps) {
   const { t, i18n } = useTranslation()
+  const newScreens = useNewScreens()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.productDocs.page.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
@@ -107,9 +110,11 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
     const docs = items.filter((doc) => doc.kind === kind)
     const id = `product-docs-${kind}`
     return (
-      <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-product-section={kind}>
-        <h2 id={id} className="text-label-lg font-semibold">{t(kind === 'product' ? 'specs.productDocs.page.productTitle' : 'specs.productDocs.page.steeringTitle')}</h2>
-        <p className="text-label-sm text-foreground/70">{t(kind === 'product' ? 'specs.productDocs.page.productHint' : 'specs.productDocs.page.steeringHint')}</p>
+      <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-2 ${newScreens ? '' : `${SPECS_PANEL} p-4 sm:p-5`}`} data-product-section={kind}>
+        <div className={newScreens ? 'flex min-w-0 flex-wrap items-baseline gap-x-3' : 'contents'}>
+          <h2 id={id} className="text-label-lg font-semibold">{t(kind === 'product' ? 'specs.productDocs.page.productTitle' : 'specs.productDocs.page.steeringTitle')}</h2>
+          <p className="text-label-sm text-foreground/70">{t(kind === 'product' ? 'specs.productDocs.page.productHint' : 'specs.productDocs.page.steeringHint')}</p>
+        </div>
         {docs.length === 0 ? (
           <>
             <p className="text-label-sm text-foreground/70">{t('specs.productDocs.page.noneOfKind')}</p>
@@ -167,17 +172,26 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
       </section>
     )
   }
+  const always = <p className="text-label-sm" data-always-chars={total}>{t('specs.productDocs.page.alwaysChars', { count: total, chars: formatNumber(total, { locale }) })}</p>
   return (
     <div className="flex flex-col gap-6" data-product-lists="">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-label-sm" data-always-chars={total}>{t('specs.productDocs.page.alwaysChars', { count: total, chars: formatNumber(total, { locale }) })}</p>
-        <div className="flex flex-wrap items-start gap-2">
-          {download}
-          {mayCreate && <PrimaryButton onClick={onNew} data-new-project-doc="">{t('specs.productDocs.page.newDocument')}</PrimaryButton>}
+      {!newScreens && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {always}
+          <div className="flex flex-wrap items-start gap-2">
+            {download}
+            {mayCreate && <PrimaryButton onClick={onNew} data-new-project-doc="">{t('specs.productDocs.page.newDocument')}</PrimaryButton>}
+          </div>
         </div>
-      </div>
+      )}
       {list('product')}
       {list('steering')}
+      {newScreens && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          {always}
+          {download}
+        </div>
+      )}
       {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
     </div>
   )
@@ -237,8 +251,13 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
     }
   }
 
+  const own: OwnInBar = {
+    fact: t('specs.productDocs.page.fact'),
+    // a project without a document has the button in its empty place
+    action: mayCreate && state.status === 'ready' && state.items.length > 0 && { id: 'new', label: t('specs.productDocs.page.newDocument'), icon: Plus, data: { 'data-new-project-doc': '' }, onSelect: () => setCreating(true) },
+  }
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="product" title={t('specs.productDocs.page.title')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="product" title={t('specs.productDocs.page.title')} own={own}>
       {!seesLess(project) && <GoalsLink client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} />}
       <ProductLists
         orgSlug={org.slug}

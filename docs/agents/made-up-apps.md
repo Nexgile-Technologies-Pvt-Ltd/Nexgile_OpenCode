@@ -882,6 +882,51 @@ It follows these documents, read on 2026-12-28: [developer.atlassian.com/server/
 | `POST /_dev/confluence_data_center/approvals` | { "space": "OPS", "on"?: false }: each page of the space needs an approval before it is published |
 | `POST /_dev/confluence_data_center/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "events"?: ["page_created"] }: an administrator enters a webhook. An empty address: there is none any more |
 
+### GitHub
+
+`github`, at `/api.github.com`, `/github.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that ended or is unknown | 401 Bad credentials | [docs.github.com](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api) |
+| A call without the header "User-Agent" | 403 | [docs.github.com](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#user-agent-required) |
+| A call outside the rights of the token | 403 Resource not accessible | [docs.github.com](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#resource-not-accessible) |
+| A repository that this account may not see, or a file that it may not change | 404 Not Found | [docs.github.com](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#404-not-found-for-an-existing-resource) |
+| Labels, people, a milestone, a type or a status of an account that may only read | nothing: the answer is a success, and they are left out | [docs.github.com](https://docs.github.com/en/rest/issues/issues#create-an-issue) |
+| A type, a milestone, a status or the value of a field that is not there | 422 Validation Failed | [docs.github.com](https://docs.github.com/en/rest/issues/issues#create-an-issue) |
+| A file that somebody has changed since, or a change that does not say which one it replaces | 409, 422 | [docs.github.com](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents) |
+| A file in a branch that takes a change by a pull request only | 409 | [docs.github.com](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) |
+| A search with more than 256 characters, more than five AND, OR and NOT, or in a repository that this account may not see | 422 | [docs.github.com](https://docs.github.com/en/rest/search/search#limitations-on-query-length) |
+| More than 30 searches in a minute | 403 with X-RateLimit-Reset | [docs.github.com](https://docs.github.com/en/rest/search/search#rate-limit) |
+| More than 80 changes in a minute | 403 with Retry-After | [docs.github.com](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits) |
+| A code or a refresh token that was used before, or a wrong secret | 200 with "error" | [docs.github.com](https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors) |
+| A statement of the app with a wrong key, or that holds longer than ten minutes | 401 | [docs.github.com](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app) |
+| The list of the repositories of a person, for the installed app | 403 | [docs.github.com](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) |
+
+It does not play: discussions, projects, releases, workflows and packages; a review or a merge by a call; the points of a question in GraphQL; emoji that people give, and texts as HTML; a commit with several files by a call; GitHub Enterprise Server, which an address of its own has.
+
+It follows these documents, read on 2026-12-28: [docs.github.com/en/rest/issues/issues](https://docs.github.com/en/rest/issues/issues), [docs.github.com/en/rest/search/search](https://docs.github.com/en/rest/search/search), [docs.github.com/en/rest/repos/contents](https://docs.github.com/en/rest/repos/contents), [docs.github.com/en/rest/pulls/pulls](https://docs.github.com/en/rest/pulls/pulls), [docs.github.com/en/graphql/overview/about-the-graphql-api](https://docs.github.com/en/graphql/overview/about-the-graphql-api), [docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app), [docs.github.com/en/webhooks/webhook-events-and-payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/github/issue` | `{ "title": "…", "repository"?: "acme/shop", "text"?, "person"?: "eddie", "kind"?: "Bug", "status"?, "assignees"?: [], "labels"?: [], "milestone"?, "fields"?: {}, "parent"?: "acme/shop#1" }` makes an issue as a person. A repository is one of acme/shop, acme/handbook, acme/payroll, mia/notes |
+| `POST /_dev/github/change` | `{ "issue": "acme/shop#2", "person"?: "eddie", "title"?, "text"?, "state"?: "open" or "completed" or "not_planned" or "duplicate", "status"?: "In review", "kind"?, "assignees"?: [], "labels"?: [], "milestone"?, "fields"?: { "Points": 3, "Customer": null } }` changes an issue as a person |
+| `POST /_dev/github/comment` | `{ "issue": "acme/shop#2", "text": "…", "person"?: "mia" }` comments on an issue or a pull request as a person |
+| `POST /_dev/github/delete` | `{ "issue": "acme/shop#3" }` deletes an issue |
+| `POST /_dev/github/file` | `{ "path": "README.md", "text": "…" or null, "repository"?: "acme/shop", "branch"?, "person"?: "eddie", "times"?: 5000 }` writes a file as a person, or deletes it. "times" repeats the text |
+| `POST /_dev/github/pull` | `{ "title": "…", "from": "round", "repository"?: "acme/shop", "text"?, "person"?: "eddie", "draft"?: true }` asks to take a branch over |
+| `POST /_dev/github/merge` | `{ "pull": "acme/shop#5", "person"?: "adam" }` takes a pull request over |
+| `POST /_dev/github/review` | `{ "pull": "acme/shop#5", "verdict": "APPROVED", "text"?, "person"?: "adam" }` says what somebody thinks of a pull request: APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED or PENDING |
+| `POST /_dev/github/check` | `{ "pull": "acme/shop#5", "name": "tests", "result": "success" or null }` says how a check of the last commit went. null: it runs |
+| `POST /_dev/github/guard` | { "repository": "acme/shop", "branch"?: "main", "on"?: false }: the branch takes a change by a pull request only |
+| `POST /_dev/github/role` | `{ "person": "mia", "role": "READ" or "TRIAGE" or "WRITE" or "MAINTAIN" or "ADMIN" or null, "repository"?: "acme/shop" }` gives a person a role in a repository, or takes it away |
+| `POST /_dev/github/rights` | { "issues"?: "read", "contents"?: "none", "pulls"?, "checks"? }: what the tokens of the app may do from now on. What is not named may be done |
+| `POST /_dev/github/app_key` | nothing: an administrator makes a private key of the app, and the answer has it |
+| `POST /_dev/github/webhook` | { "request_url": "http://127.0.0.1:…", "secret": "…", "repository"?: "acme/shop" }: an administrator enters a webhook. An empty address: there is none any more |
+| `POST /_dev/github/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/github/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/github/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

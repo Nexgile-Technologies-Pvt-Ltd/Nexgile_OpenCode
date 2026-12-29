@@ -33,9 +33,9 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  */
 export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
 
-/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), and the one about a trial only where there can be one (HST-1). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && type === 'studio.trial.ends'))
+/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), the one about a trial only where there can be one (HST-1), and the week of all Runtimes only where their page is (OBS-5). */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && type === 'studio.trial.ends') && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly'))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -335,6 +335,10 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const date = day(textOf(payload, 'endsAt')?.slice(0, 10), locale)
     return date ? { key: 'web.notifications.inbox.trialEnds', values: { date } } : null
   },
+  'studio.all_runtimes.weekly': ({ from, to }, { locale }) => {
+    const [first, last] = [day(from, locale), day(to, locale)]
+    return first && last ? { key: 'web.notifications.inbox.weekOfAllRuntimes', values: { from: first, to: last } } : null
+  },
   'handover.passed_on': (payload, { somebody }) => {
     // of several somebody was asked for, a no says which one it is about
     const connectionName = payload.kind === 'declined' ? textOf(payload, 'connectionName') : null
@@ -367,6 +371,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.controls.went_back': counting('web.notifications.email.specs.controls.went_back.subject'),
   'specs.drift.differences_waiting': counting('web.notifications.email.specs.drift.differences_waiting.subject', 'differences'),
   'specs.drift.person_left': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.drift.person_left.subject', values: { name: personName(payload.personName, somebody), projectKey: textOf(payload, 'projectKey') ?? '' } }),
+  'specs.repositories.unread': counting('web.notifications.email.specs.repositories.unread.subject', 'repositories'),
   'specs.release_fixes.missing': counting('web.notifications.email.specs.release_fixes.missing.subject', 'fixes'),
   'specs.standards.exception_requested': exceptionDetail('web.notifications.email.specs.standards.exception_requested.subject'),
   'specs.standards.exception_decided': (payload, words) => exceptionDetail(payload.decision === 'approved' ? 'web.notifications.email.specs.standards.exception_approved.subject' : 'web.notifications.email.specs.standards.exception_rejected.subject')(payload, words),

@@ -20,6 +20,8 @@ export interface VectorModels {
    * was kept beside the vectors. Null: it cannot be asked any more.
    */
   again(areaId: string, name: string, uses: JsonObject): VectorModel | null
+  /** A model that somebody has named, such as the one that made the vectors of an index outside. Null: the area has no such connection, or its rules do not allow it. */
+  by(areaId: string, uses: JsonObject): VectorModel | null
   /**
    * The model that sorts for the area. When nobody named one, the small one on this machine, for an area whose vectors are made here too: its
    * files come with them. Null: there is none, and the first order holds.
@@ -121,6 +123,7 @@ export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = 
       // the address behind the connection can be another one now, and then its vectors are of another model
       return model?.name === name ? model : null
     },
+    by: (areaId, uses) => find(areaId, uses as unknown as Uses),
     async close() {
       await Promise.all([...onThisMachine.values(), ...sortingOnThisMachine.values()].map((one) => one.close()))
     },

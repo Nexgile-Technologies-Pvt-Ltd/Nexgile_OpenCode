@@ -12,6 +12,7 @@
  * - Where an existing connection leads and how it signs in changes only with a second administrator, also over "take away" and "make anew".
  * - A stored secret was given for one server. It is deleted before the connection leads to another one.
  */
+import { resolveSrv } from 'node:dns/promises'
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
@@ -33,7 +34,7 @@ const NO_AREA: OfArea = { connections: [], connectionHosts: [], features: [], mc
 
 const nameIt = (kind: string): string => `Whoever runs the Runtime can name the host in the settings file, under "${kind === 'mcp' ? 'mcpServers.hosts' : 'connectionHosts'}" of the area`
 const WORDS: Record<NotOutside, (kind: string) => string> = {
-  not_encrypted: (kind) => (kind === 'sql' ? 'has to be "verify" for a database outside of the network of the Runtime: the certificate is what proves that it is the right one' : 'has to begin with "https:"'),
+  not_encrypted: (kind) => (kind === 'sql' || kind === DATABASE ? 'has to be "verify" for a database outside of the network of the Runtime: the certificate is what proves that it is the right one' : 'has to begin with "https:"'),
   inside: (kind) => `leads into the network of the Runtime. ${nameIt(kind)}`,
   unknown: (kind) => `leads to a host that nobody knows here. Look whether it is written right. ${nameIt(kind)}`,
 }
@@ -51,15 +52,22 @@ export function notOffered(address: string, { offered, others, hosts }: McpServe
 export interface ServerRules {
   /** What an address says by itself. `kind` of the connection, `mcp` without it. */
   check(areaId: string, address: string, kind?: string): string | null
-  /** Also where its name leads now. */
-  look(areaId: string, address: string, kind?: string): Promise<string | null>
+  /** Also where its name leads now. `servers`: it stands for the machines that are listed in the DNS under this other name. */
+  look(areaId: string, address: string, kind?: string, servers?: string): Promise<string | null>
 }
+/** An index of the company that is a database. In the words of the rules it is one. */
+const DATABASE = 'database'
+const inWords = (kind: string, { encryptedBy }: Pick<NamedAddress, 'encryptedBy'>): string => (kind === 'index' && encryptedBy ? DATABASE : kind)
+
+/** Every address of the machines that are listed under this name. One that leads nowhere makes all of it unknown. */
+export type AskServers = (name: string) => Promise<string[]>
+const askServers: AskServers = async (name) => (await resolveSrv(name)).map((one) => one.name)
 
 export const addressesOf = ({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>): NamedAddress[] => kindOfPages(kind).addresses(settings)
 const isProblem = (one: { path: string[]; message: string | null }): one is { path: string[]; message: string } => one.message !== null
 
 /** Which addresses a page of an area may name. */
-export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'development'>, ask: LookUp = lookUp, isOverProxy: NonNullable<Reach['isOverProxy']> = (host) => overProxy(host)): ServerRules {
+export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'development'>, ask: LookUp = lookUp, isOverProxy: NonNullable<Reach['isOverProxy']> = (host) => overProxy(host), serversOf: AskServers = askServers): ServerRules {
   const byId = new Map(areas.map((area) => [area.id, area]))
   const reachOf = (areaId: string, kind: string): Reach => {
     const { connectionHosts, mcpServers } = byId.get(areaId) ?? NO_AREA
@@ -68,7 +76,10 @@ export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'de
   const words = (problem: NotOutside | null, kind: string): string | null => problem && WORDS[problem](kind)
   return {
     check: (areaId, address, kind = 'mcp') => words(whyNotOutside(address, reachOf(areaId, kind)), kind),
-    look: async (areaId, address, kind = 'mcp') => words(await whereItLeads(address, reachOf(areaId, kind), ask), kind),
+    async look(areaId, address, kind = 'mcp', servers) {
+      const leads: LookUp = servers === undefined ? ask : async () => (await Promise.all((await serversOf(servers)).map((name) => ask(name)))).flat()
+      return words(await whereItLeads(address, reachOf(areaId, kind), leads), kind)
+    },
   }
 }
 
@@ -119,8 +130,9 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
   const ofFile = new Map(areas.map(({ id, connections }) => [id, Object.fromEntries(connections.map((one) => [one.name, one]))]))
   const NONE = {}
   /** What an address says by itself. `offered`: the list of servers to which it has to belong. */
-  const problemOf = (id: string, { path, address, encryptedBy }: NamedAddress, kind: string, offered: McpServersSettings | null): { path: string[]; message: string | null } => {
+  const problemOf = (id: string, { path, address, encryptedBy }: NamedAddress, of: string, offered: McpServersSettings | null): { path: string[]; message: string | null } => {
     if (address === null) return { path, message: 'is not the name or the address of one machine' }
+    const kind = inWords(of, { ...(encryptedBy && { encryptedBy }) })
     const message = (offered && notOffered(address, offered)) ?? rules.check(id, address, kind)
     // the host is right, and only the line to it is open
     const isOpenLine = message !== null && encryptedBy !== undefined && address.startsWith('http:') && rules.check(id, address.replace(/^http:/, 'https:'), kind) === null
@@ -159,7 +171,7 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
     isNoSecret: (path) => (path.length === 1 && path[0] === 'secret') || path[0] === 'secrets' || (path[0] === 'settings' && ((path[1] === 'functions' && path[3] === 'secrets') || (path[1] === 'skills' && path.length === 3))),
     looser: (from, to) => [...otherWay(from, to), ...allowsMore(from, to), ...(to.test !== undefined && from.test === undefined ? [{ path: ['test'], message: 'lets tests and drafts reach it' }] : [])],
     async look(id, value) {
-      return (await Promise.all(addressesOf(value).map(async ({ path, address }) => ({ path, message: address === null ? null : await rules.look(id, address, value.kind) })))).filter(isProblem)
+      return (await Promise.all(addressesOf(value).map(async ({ path, address, servers, ...one }) => ({ path, message: address === null ? null : await rules.look(id, address, inWords(value.kind, one), servers) })))).filter(isProblem)
     },
     needs(id, would, _now, key) {
       const own = would[key]

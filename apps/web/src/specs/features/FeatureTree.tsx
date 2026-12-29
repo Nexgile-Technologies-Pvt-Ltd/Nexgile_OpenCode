@@ -13,7 +13,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListSearch } from '../components/ListSearch'
+import { LineSearch, ListSearch } from '../components/ListSearch'
 import { ChevronDown, ChevronRight, FileText, Keyboard } from 'lucide-react'
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type MoveFeatureBody } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -367,13 +367,13 @@ const VIEW_KEYS: Record<FeatureView, string> = {
 }
 
 /** The view (Tree, A-Z, Recently edited) and the title filter, above the tree. */
-export function FeatureTreeControls({ view, filter, onView, onFilter, compact = false }: { view: FeatureView; filter: string; onView(view: FeatureView): void; onFilter(filter: string): void; compact?: boolean }) {
+export function FeatureTreeControls({ view, filter, onView, onFilter, compact = false, isLine = false }: { view: FeatureView; filter: string; onView(view: FeatureView): void; onFilter(filter: string): void; compact?: boolean; /** In the line of the page's tabs: the names of the two are only read out. */ isLine?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className={`flex flex-wrap items-end gap-3 ${compact ? 'flex-col items-stretch gap-2' : ''}`} data-feature-tree-controls="">
+    <div className={isLine ? 'flex min-w-0 flex-wrap items-center gap-2' : `flex flex-wrap items-end gap-3 ${compact ? 'flex-col items-stretch gap-2' : ''}`} data-feature-tree-controls="">
       <fieldset className="flex flex-col gap-1">
-        <legend className={compact ? 'sr-only' : 'text-label-sm font-medium'}>{t('specs.features.tree.views')}</legend>
+        <legend className={compact || isLine ? 'sr-only' : 'text-label-sm font-medium'}>{t('specs.features.tree.views')}</legend>
         <div data-specs-segments="compact" className="inline-flex flex-wrap border border-border">
           {(Object.keys(VIEW_KEYS) as FeatureView[]).map((v) => (
             <label key={v} className={`cursor-pointer px-2 py-1 text-center text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${view === v ? 'bg-accent-solid text-on-accent' : 'text-foreground/80 hover:bg-foreground/5'}`}>
@@ -383,19 +383,31 @@ export function FeatureTreeControls({ view, filter, onView, onFilter, compact = 
           ))}
         </div>
       </fieldset>
-      <div className={`flex flex-col gap-1 ${compact ? '' : 'min-w-[min(12rem,100%)] flex-1'}`}>
-        <label htmlFor={`${id}-filter`} className={compact ? 'sr-only' : 'text-label-sm font-medium'}>
-          {t('specs.features.tree.filter')}
-        </label>
-        <ListSearch
+      {isLine ? (
+        <LineSearch
           id={`${id}-filter`}
+          label={t('specs.features.tree.filter')}
           value={filter}
           maxLength={200}
-          placeholder={compact ? t('specs.features.tree.filter') : undefined}
+          placeholder={t('specs.features.tree.filter')}
           onChange={(event) => onFilter(event.target.value)}
           data-feature-filter=""
         />
-      </div>
+      ) : (
+        <div className={`flex flex-col gap-1 ${compact ? '' : 'min-w-[min(12rem,100%)] flex-1'}`}>
+          <label htmlFor={`${id}-filter`} className={compact ? 'sr-only' : 'text-label-sm font-medium'}>
+            {t('specs.features.tree.filter')}
+          </label>
+          <ListSearch
+            id={`${id}-filter`}
+            value={filter}
+            maxLength={200}
+            placeholder={compact ? t('specs.features.tree.filter') : undefined}
+            onChange={(event) => onFilter(event.target.value)}
+            data-feature-filter=""
+          />
+        </div>
+      )}
     </div>
   )
 }

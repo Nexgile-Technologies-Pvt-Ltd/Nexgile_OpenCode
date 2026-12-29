@@ -32,8 +32,12 @@ width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. 
 **`menuOpen`** is a ref for a page whose bar is replaced while it loads, such as a document whose editor brings its own: a menu
 that somebody opened before stays open.
 
-**What has no room** goes into the menu, with the same words: first the fact, then the people, the second button, the first button.
-The name and the state stay; when they are cut, the menu says them whole. The bar measures itself and not the window, because the
+**A page without a bar of its own** (test runs, demands, releases and the other smaller tools) gives `ProjectFrame` only what is its own, in
+`own`: a `state`, a `fact`, the main button as `action` and everything else as `entries` of the menu. The frame adds the name, the search and
+**Ask the agent**. The page then has no heading, no sentence about itself and no row of buttons: it begins with its content.
+
+**What has no room** goes into the menu, with the same words: first the fact, then the people, the second button, the first button. The main
+button of the page stays longest, wherever in the line it stands. The name and the state stay; when they are cut, the menu says them whole. The bar measures itself and not the window, because the
 agent's drawer takes room from the page. No page has to do anything for that, and none should hide a part by the width of the window.
 
 **The same menu elsewhere.** `MoreMenu` of the same file is the menu alone, for a place with a line of its own, such as the
@@ -43,6 +47,17 @@ agent's drawer takes room from the page. No page has to do anything for that, an
 
 **For tests:** `[data-page-bar]`, `[data-bar-action="<id>"]` for a button, `[data-page-bar-menu]` for the three dots,
 `[data-bar-entry="<id>"]` for an entry. `data` gives a button or an entry a name of your own, such as one that older tests know.
+
+## The line above a list
+
+One line stands between the bar and a list: which list it is, the search, and **Filters**. `FilterFold`
+(`apps/web/src/specs/components/FilterFold.tsx`) makes it: what people choose most is given as its children, the other filters as `fields`.
+They are folded behind the button, which says how many of them are set, with **Clear filters** beside it while one is. `after` stands at
+the end of the line: how many there are, or their order. `LineSearch` (`ListSearch.tsx`) is the search for that line; its name is read out,
+not drawn. `besideTabs` of `ProjectFrame` puts the line beside the lists of a project (Specs, Features, Product).
+
+**For tests:** `[data-filters-open]` is the button, with the number of the filters that are set; `[data-filter-fields]` holds the folded
+ones. `apps/web/e2e/specs/support/own-bar.ts` opens the menu or the filters where a test needs what is in there, on both kinds of screens.
 
 ## Cards, chips, counters, empty pages and tips
 

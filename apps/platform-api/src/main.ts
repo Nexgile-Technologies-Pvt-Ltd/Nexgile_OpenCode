@@ -276,6 +276,7 @@ import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
 import { closePackageReading } from './studio/reading/index.ts'
+import { registerAllRuntimesWeekly } from './studio/all-runtimes/weekly.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
 import { registerStudioUnitLeavers } from './studio/units/alone.ts'
@@ -313,6 +314,7 @@ import { exportEnv } from './specs/repo-sync/routes.ts'
 import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
 import { registerRepoSyncPushes } from './specs/repo-sync/pushes.ts'
 import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
+import { followUnread, registerUnreadNotice } from './specs/repo-sync/unread-notice.ts'
 import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
 import { privacyMetricsFor } from './privacy/metrics.ts'
@@ -1147,6 +1149,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRuntimeJobs(registry)
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
+    // OBS-5: the email of each Monday about all Runtimes, for those who want it
+    registerAllRuntimesWeekly(registry, () => ({
+      db, now: deps.now, notifier: deps.notifier, logger: deps.logger, places: deps.packagePlaces, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.obs', { orgId }),
+    }))
     registerStudioExportPart((tx, c, value) => deps.keys.decryptForOrg(tx, c, value))
     // HST-1: the Runtimes for trials; before the rows of a deleted organisation go, its trial is taken away where it runs
     if (config.trials) {
@@ -1325,6 +1331,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-13: which documents of specs a push to the default branch changed, for the status line of the spec's page
     const removeRepoSyncPushes = registerRepoSyncPushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     deps.lifecycle.onShutdown('specs.repo_sync.pushes', async () => removeRepoSyncPushes())
+    // QAL-2: who looks after a project hears that a repository of it cannot be read any more
+    registerUnreadNotice(registry, () => ({ db, notifier: createSpecsNotifier(deps.notifier), logger }))
+    const removeUnread = followUnread({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now })
+    deps.lifecycle.onShutdown('specs.repositories.unread', async () => removeUnread())
     // STU-11: the same for the folders of Studio's projects, on every branch
     const removeStudioPushes = registerStudioGitPushes({ bus: deps.git.bus, db, queue: deps.git.queue, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) })
     deps.lifecycle.onShutdown('studio.git.pushes', async () => removeStudioPushes())

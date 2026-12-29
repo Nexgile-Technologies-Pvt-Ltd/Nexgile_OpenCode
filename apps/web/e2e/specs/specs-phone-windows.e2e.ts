@@ -26,7 +26,7 @@ const MENUS = '[aria-haspopup="menu"], [aria-haspopup="dialog"], [aria-haspopup=
 /** The lines in the menu of a document that open a window. */
 const DOCUMENT_LINES = ['Share', 'Reopen', 'Name this version', 'Ask another project', 'Approval settings', 'Choose quality targets', 'AI behaviour', 'Insert a shared requirement', 'For other projects', 'Download as Word or PDF', 'Rename', 'Move to another folder']
 
-/** The pages with menus, and the words of buttons in them that open a window. */
+/** The pages with menus, and the words of buttons in them, or of entries in the menu of their bar, that open a window. */
 const pagesOf = (shop: BigProject): Record<string, readonly string[]> => ({
   '/requirements': ['Copy project', 'Set up folders'],
   [`/s/${shop.specs[0]!.slug}/requirements`]: [],
@@ -131,7 +131,13 @@ test('on a phone every menu and window is made for a thumb, stays in the window,
       await windows.look(`${path}: ${words}`)
     }
     for (const words of buttons) {
-      await page.locator('#main').getByRole('button', { name: words, exact: true }).or(page.locator('#main button').filter({ hasText: new RegExp(`^${words}$`) })).filter({ visible: true }).first().click()
+      const button = page.locator('#main').getByRole('button', { name: words, exact: true }).or(page.locator('#main button').filter({ hasText: new RegExp(`^${words}$`) })).filter({ visible: true })
+      // what the page has no button for is an entry in the menu of its bar
+      if ((await button.count()) > 0) await button.first().click()
+      else {
+        await page.locator('[data-page-bar-menu]').filter({ visible: true }).click()
+        await page.getByRole('menuitem', { name: words, exact: true }).click()
+      }
       await windows.look(`${path}: ${words}`)
     }
   }

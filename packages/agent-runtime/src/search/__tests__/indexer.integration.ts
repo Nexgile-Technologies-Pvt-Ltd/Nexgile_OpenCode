@@ -6,7 +6,7 @@ import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { systemClock } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
-import { listTroubles, takeSearchWork } from '../../store/index.ts'
+import { addSearchDocument, addShelfModel, type AreaTx, listTroubles, takeSearchWork, takeShelf } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { madeUpModels, madeUpVectorModel, type MadeUpVectorsOptions, ManualClock } from '../../testing/index.ts'
 import { DocumentSearch, SearchIndexer, type SearchIndexerParts, type ShelvedDocument, VectorProblem } from '../index.ts'
@@ -115,6 +115,49 @@ describe('a release', () => {
     await once(indexer)
     expect(await counts()).toMatchObject({ shelves: 1, vectors: 3, work: 0 })
   })
+})
+
+test('a document that comes at the same moment as the model gets its vectors, whichever of the two is first', async () => {
+  const at = new Date()
+  const uses = { connection: 'made-up', model: 'm' }
+  const document = (id: string) => ({ id, name: id, title: 'Refund', digest: id, about: {}, parts: [{ place: '', text: 'The refund is 80 euros.', length: 5, words: ['refund'] }] })
+  for (const first of ['document', 'model'] as const) {
+    const [shelf, id] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await t.store.inArea('finance', (tx) => takeShelf(tx, 'base', first, { id: shelf, at }))
+    const works = { document: (tx: AreaTx) => addSearchDocument(tx, shelf, document(id), at), model: async (tx: AreaTx) => void (await addShelfModel(tx, shelf, { model: 'm', uses }, at)) }
+    const [begun, mayEnd] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const one = t.store.inArea('finance', async (tx) => {
+      await works[first](tx)
+      begun.resolve()
+      await mayEnd.promise
+    })
+    await begun.promise
+    let isOver = false
+    const other = t.store.inArea('finance', works[first === 'document' ? 'model' : 'document']).then(() => void (isOver = true))
+    await Bun.sleep(150)
+    expect([first, isOver]).toEqual([first, false])
+    mayEnd.resolve()
+    await Promise.all([one, other])
+    expect([first, await owner`select document_id::text as id, model from search_work where shelf_id = ${shelf}::uuid`]).toEqual([first, [{ id, model: 'm' }] as never])
+  }
+})
+
+test('a model that a shelf has already waits for nobody', async () => {
+  const [shelf, at] = [Bun.randomUUIDv7(), new Date()]
+  await t.store.inArea('finance', async (tx) => {
+    await takeShelf(tx, 'base', 'rules', { id: shelf, at })
+    await addShelfModel(tx, shelf, { model: 'm', uses: {} }, at)
+  })
+  const [begun, mayEnd] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const long = t.store.inArea('finance', async (tx) => {
+    await addSearchDocument(tx, shelf, { id: Bun.randomUUIDv7(), name: 'a', title: 'A', digest: 'a', about: {}, parts: [] }, at)
+    begun.resolve()
+    await mayEnd.promise
+  })
+  await begun.promise
+  expect(await t.store.inArea('finance', (tx) => addShelfModel(tx, shelf, { model: 'm', uses: {} }, at))).toBe(false)
+  mayEnd.resolve()
+  await long
 })
 
 describe('several programs, and one that is stopped', () => {

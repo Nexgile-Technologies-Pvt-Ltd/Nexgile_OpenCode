@@ -271,7 +271,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
         <div role="status" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
-              <span className="min-w-0 wrap-anywhere">{done.words}</span>
+              <span className="min-w-0 wrap-anywhere">{done.words}</span>{' '}
               {done.key && openKey && openText !== keyText(done.key) && <span className="text-secondary" data-map-next="">{t('studio.map.done.next')}</span>}
               {following && <ShellLink href={hrefOf(following)} onClick={() => { move(); setDone(null) }} className={LINK} data-map-follow={keyText(following)}>{t('studio.map.done.follow', { title: written(followingTitle || following.id) })}</ShellLink>}
               {done.key && openText !== keyText(done.key) && <ShellLink href={hrefOf(done.key)} onClick={() => { move(); setDone(null) }} className={LINK}>{t('studio.map.done.again')}</ShellLink>}

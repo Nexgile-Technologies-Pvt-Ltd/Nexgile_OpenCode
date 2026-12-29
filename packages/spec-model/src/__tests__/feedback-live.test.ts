@@ -25,8 +25,8 @@ describe('the message', () => {
 
   test('not known which of the two: words that are right for both', () => {
     expect(liveDraft(about({ kind: null, title: 'Prices change on the last page' }))).toEqual({
-      subject: 'Done: Prices change on the last page',
-      words: 'You wrote to us about this: Prices change on the last page.\n\nIt is done since 12 January, with version 4.12. Thank you for telling us.',
+      subject: 'Solved: Prices change on the last page',
+      words: 'You wrote to us about this: Prices change on the last page.\n\nIt is solved since 12 January, with version 4.12. Thank you for telling us.',
     });
   });
 

@@ -9,7 +9,7 @@ import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { ServiceName } from '../../../../../../../infra/dev/fake-apps/core.ts'
-import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
+import type { CallMemory, Json, JsonObject, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
 
 /** An action with its input. */
@@ -42,6 +42,8 @@ export interface DeskSystem {
   madeWith?: 'PATCH'
   /** The field of its output with the number of what was made. */
   number: string
+  /** It keeps no mark of ours, so what was there before is written down before the call. */
+  writesDown?: true
   /** A title is there only once, so a second one is refused over there. */
   isUnique?: true
   /** How many records have this title over there. */
@@ -80,8 +82,11 @@ export function deskTests(system: DeskSystem): void {
   /** Two that begin in the same second are not told apart by a system that keeps no mark of ours. */
   const attempt = (index: number) => attemptOf(index, new Date(time.getTime() - (1 - index) * 1_000))
   const later = (ms = 0) => { time = new Date(time.getTime() + ms) }
+  /** What each attempt has written down. */
+  const kept = new Map<string, JsonObject>()
+  const memoryOf = (attemptId: string): CallMemory => ({ get known() { return kept.get(attemptId) ?? null }, write: async (value) => void kept.set(attemptId, value) })
   const callOf = ([action, input]: Asked, more: Partial<ToolCall> = {}): ToolCall => ({
-    areaId: 'office', connection: 'mine', operation: { app: id, action, version: app.actions[action]!.version }, input, outputSchema: null, forPerson: null,
+    ...(app.actions[action]!.changes && { memory: memoryOf(more.attemptId ?? attempt(1)) }), areaId: 'office', connection: 'mine', operation: { app: id, action, version: app.actions[action]!.version }, input, outputSchema: null, forPerson: null,
     attemptId: app.actions[action]!.changes ? attempt(1) : null, key: app.actions[action]!.repeat === 'key' ? 'run-1/one' : null, expectVersion: null, timeoutMs: 20_000, ...more,
   })
   const ask = (asked: Asked, more: Partial<ToolCall> = {}): Promise<ToolOutcome> => (app.actions[asked[0]]!.changes ? connector.write(callOf(asked, more)) : connector.read(callOf(asked, more)))
@@ -98,6 +103,7 @@ export function deskTests(system: DeskSystem): void {
   beforeEach(async () => {
     time = START
     apps.reset()
+    kept.clear()
     secret = typeof system.secret === 'string' ? system.secret : await system.secret(apps)
     connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: system.signIn ?? 'key', made_up: apps.url, ...(system.fields && { fields: system.fields }) }, secret }) })
   })
@@ -119,7 +125,7 @@ export function deskTests(system: DeskSystem): void {
         }
         const found = await connector.findWrite!(wants)
         expect(found).toMatchObject({ kind: 'found', times: 1 })
-        expect((found as { output: JsonObject }).output[system.number]).toBeString()
+        expect(String((found as { output: JsonObject }).output[system.number] ?? '')).not.toBe('')
       } else expect(await connector.write(wants)).toMatchObject({ kind: 'done' })
       expect(system.count(state(), 'One case')).toBe(1)
     })
@@ -137,6 +143,10 @@ export function deskTests(system: DeskSystem): void {
       const wants = callOf(system.make('One case'))
       await good(system.make('One case'), { attemptId: attempt(0), key: 'run-1/zero' })
       later(system.missingKnownMs)
+      if (system.writesDown) {
+        apps.fault({ fault: 'error_500', service, method: 'POST' })
+        await connector.write(wants)
+      }
       if (app.actions[system.make('x')[0]]!.repeat === 'look' && !system.isUnique) expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
       const second = await ask(system.make('One case'))
       expect([second.kind, system.count(state(), 'One case')]).toEqual(system.isUnique ? ['refused', 1] : ['done', 2])

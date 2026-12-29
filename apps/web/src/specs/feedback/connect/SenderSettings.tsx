@@ -12,9 +12,9 @@ import { FEEDBACK_SENDER_LIMITS, SENDER_LANGUAGES, SENDER_PICTURES, SENDER_POSIT
 import { formatDate, formatLanguageName } from '../../../format'
 import { DangerButton, SecondaryButton } from '../../../pages/page-parts'
 import { SPECS_FIELD, SPECS_LABEL } from '../../components/specs-styles'
+import { AddressField } from './AddressField'
 import { colorOf, hostOf, isDevelopmentAddress, isSelector, withAddress, wordsOrNone, type Draft, type Words } from './model'
 import { Chip, SMALL_BUTTON, WordsField } from './parts'
-import { AddressField } from './TwoLines'
 
 const POSITION_KEYS: Readonly<Record<(typeof SENDER_POSITIONS)[number], string>> = { left: 'specs.feedback.connect.settings.left', right: 'specs.feedback.connect.settings.right' }
 const PICTURE_KEYS: Readonly<Record<(typeof SENDER_PICTURES)[number], string>> = { drawn: 'specs.feedback.connect.settings.pictureDrawn', off: 'specs.feedback.connect.settings.pictureOff' }

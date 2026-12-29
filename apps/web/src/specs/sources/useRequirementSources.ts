@@ -35,11 +35,16 @@ export const FOLLOW_DEBOUNCE_MS = 400
 
 export type SourcesEditor = Pick<Editor, 'state' | 'view' | 'on' | 'off' | 'isDestroyed'>
 
-/** The places of the document as it is in `editor` now. */
-export function placesIn(editor: Pick<SourcesEditor, 'state'>, kind: string): PlacedAnchor[] {
+let last: { doc: SourcesEditor['state']['doc']; kind: string; placed: readonly PlacedAnchor[] } | null = null
+
+/** The places of the document as it is in `editor` now, read once for each state of it: numbers, sources, findings and comments all ask. */
+export function placesIn(editor: Pick<SourcesEditor, 'state'>, kind: string): readonly PlacedAnchor[] {
   const doc = editor.state.doc
-  const serialized = serializedDoc(doc)
-  return placeAnchors(sourceAnchorsOf(serialized.markdown, kind), { doc, ...serialized })
+  if (last?.doc !== doc || last.kind !== kind) {
+    const serialized = serializedDoc(doc)
+    last = { doc, kind, placed: placeAnchors(sourceAnchorsOf(serialized.markdown, kind), { doc, ...serialized }) }
+  }
+  return last.placed
 }
 
 /** Puts the caret at a place of the text and brings it into view; nothing when the text has no such place. */
@@ -149,7 +154,7 @@ export function followSources(editor: SourcesEditor, store: SourcesStore, kind: 
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let marked = ''
-  let read: { doc: unknown; placed: PlacedAnchor[] } | null = null
+  let read: { doc: unknown; placed: readonly PlacedAnchor[] } | null = null
 
   const show = (marks: readonly SourceMark[]) => {
     const drawn = editor.isDestroyed ? undefined : sourceMarksKey.getState(editor.state)

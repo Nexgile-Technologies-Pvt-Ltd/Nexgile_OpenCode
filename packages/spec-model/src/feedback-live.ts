@@ -75,7 +75,8 @@ export function liveDraft(m: LiveMessageAbout): LiveDraft {
   const draft = (begins: string, words: string): LiveDraft => ({ subject: cut(`${begins}: ${title}`, LIVE_MESSAGE_LIMITS.subjectChars), words });
   if (m.kind === 'bug') return draft('Fixed', `You told us about this: ${title}.\n\n${thanks('It is fixed', m)}`);
   if (m.kind === 'wish') return draft('It is there', `You asked us for this: ${title}.\n\n${thanks('It is there', m)}`);
-  return draft('Done', `You wrote to us about this: ${title}.\n\n${thanks('It is done', m)}`);
+  // a theme has the name of what people miss or suffer from: "Done: people are signed out" would say the opposite
+  return draft('Solved', `You wrote to us about this: ${title}.\n\n${thanks('It is solved', m)}`);
 }
 
 /** What goes out by itself: nothing in it was read by a person first. */

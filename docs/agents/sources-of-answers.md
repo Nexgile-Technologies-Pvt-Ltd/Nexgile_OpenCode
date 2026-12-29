@@ -70,7 +70,7 @@ An answer has sentences where it has text: a field of the type `text` without a 
 
 ## How a sentence is held against the sources
 
-1. **A program looks for each number, each day, each amount, each code and each name of the sentence in the sources.** It knows that "€ 1,290.00" and "1.290 EUR" are the same, and "4 May" and "2026-05-04". What no source says is wrong, without a model. So a number that differs from its source by one digit is always found.
+1. **A program looks for each number, each day, each amount, each code and each name of the sentence in the sources.** It knows that "€ 1,290.00" and "1.290 EUR" are the same, and "4 May" and "2026-05-04". What no source says is wrong, without a model. So a number that differs from its source by one digit is always found. Only behind a word such as "about" may a number be a rounded one: "about 30 days" for 28, and not "about 29", nor an amount with other cents.
 2. **A model reads the other sentences together with the sources, in one question.** For each sentence it names the passages that say it, and says yes or no. It is told that a wish of the customer is no promise of the company, that a part of a sentence is not enough, and that a condition may not be left out. The sources can be in another language than the answer.
 3. **The program looks into the passages that the model has named.** The numbers of the sentence have to stand there, and not in some other place. When they do not, the model looks once more, and then its yes no longer counts.
 

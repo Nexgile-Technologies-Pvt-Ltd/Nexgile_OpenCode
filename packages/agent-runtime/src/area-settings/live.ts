@@ -7,7 +7,7 @@
  */
 import type { Clock } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaTx, getSettingsNumberOfRun, listNewestSettings, listOlderSettings, listSettingNumbers, renewSettingsOfRun, type SettingRow, type Store } from '../store/index.ts'
+import { type AreaTx, getSettingsNumberOfRun, listNewestSettings, listOlderSettings, listSettingNumbers, listSettingsAfter, renewSettingsOfRun, type SettingRow, type Store } from '../store/index.ts'
 import { isOfFileAlone, kindOf, type NamedKind, type SettingKind, type SettingKinds, type SettingProblem, type SettingReading, type ValueOf, withChange, withoutChange } from './kinds.ts'
 import { checkSeal } from './seal.ts'
 
@@ -114,6 +114,12 @@ export class LiveSettings<Kinds extends SettingKinds> {
   /** The newest changes from the Console, also those that do not hold, by their names. */
   stored(areaId: string): ReadonlyMap<string, StoredSetting> {
     return this.areas.get(areaId)?.stored ?? new Map()
+  }
+
+  /** The changes of the names that begin like this, after the number `after`, the oldest first, and only those that this Runtime has sealed. `last`: the number to go on after. Null: there are no more. */
+  async changesAfter(areaId: string, startsWith: string, after: number, limit = 500): Promise<{ rows: SettingRow[]; last: number | null }> {
+    const rows = await this.options.store.inArea(areaId, (tx) => listSettingsAfter(tx, startsWith, after, limit), 'settings.changes')
+    return { rows: rows.filter((row) => checkSeal(this.options.keys, areaId, row) === 'right'), last: rows.at(-1)?.number ?? null }
   }
 
   /** The number of the newest change that this copy of the program has seen. 0: there was none. */

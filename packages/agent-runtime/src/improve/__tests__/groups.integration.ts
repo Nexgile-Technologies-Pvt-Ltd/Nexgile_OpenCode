@@ -31,6 +31,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await clear()
   asked.length = 0
+  same = () => []
 })
 
 async function clear(): Promise<void> {
@@ -73,6 +74,8 @@ const groups = ({ text }: Asked): Json => {
     return { cases: its.map(({ n }) => n), ...(at >= 0 ? { group: at + 1 } : { name, cause: topic === 'code' ? 'document' : 'instructions' }) }
   }) }
 }
+/** Which of the groups with these names are the same one. */
+let same: (names: string) => number[][] = () => []
 let model: (asked: Asked, nth: number) => Json | string | ModelAnswer | Promise<ModelAnswer> = groups
 const models: ModelClient = {
   highestCost: async () => ({ kind: 'cost', usd: '0.01', model: { connection: 'house', model: 'large', version: null } }) as never,
@@ -80,7 +83,7 @@ const models: ModelClient = {
     signal?.throwIfAborted()
     const one = { instructions, text: messages.map((message) => ('text' in message ? message.text : '')).join('\n') }
     asked.push(one)
-    const said = await (instructions.includes('names of groups') ? { same: [] } : model(one, asked.length))
+    const said = await (instructions.includes('names of groups') ? { same: same(one.text) } : model(one, asked.length))
     return typeof said === 'object' && said !== null && 'kind' in said ? (said as ModelAnswer) : answer(said as Json)
   },
 }
@@ -129,6 +132,25 @@ describe('the groups', () => {
     expect(casesIn(asked[1]!.text)).toHaveLength(2)
     expect(seen.groups).toMatchObject([{ id: first!.id, cases: 4 }])
     expect(seen.alone).toBe(1)
+  })
+
+  test('that two questions side by side have called differently become one, with the name of the larger one', async () => {
+    const NAMES = ['Steps for another device than the one in the ticket', 'Explains some machine that nobody has']
+    model = ({ text }) => {
+      const its = casesIn(text).map(({ n }) => n)
+      return { groups: [{ cases: its, name: NAMES[its.length === 40 ? 0 : 1]!, cause: 'instructions' }] }
+    }
+    await saidNo(Array.from({ length: 60 }, (_, at) => `The ticket ${'abcdefghij'[at % 10]}${'klmnop'[Math.floor(at / 10)]} says Mac, and the steps are for Windows.`))
+    // numbers that are not there, one twice, and one that is alone
+    let names = ''
+    same = (text) => {
+      names = text
+      return [[2, 1, 2], [1, 9], [0], []]
+    }
+    const seen = await look()
+    expect(names.split('\n')).toEqual([`1. ${NAMES[0]} (instructions)`, `2. ${NAMES[1]} (instructions)`])
+    expect(short(seen)).toEqual([[NAMES[0]!, 60]])
+    expect((await look()).groups).toEqual(seen.groups)
   })
 
   test('of failed tests go with the tests that fail now', async () => {

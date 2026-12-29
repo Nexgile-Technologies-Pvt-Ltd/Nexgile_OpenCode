@@ -134,9 +134,10 @@ function Row({ area, app, connection, isAsking, test }: { area: string; app: App
 }
 const DAY_MS = 24 * 60 * 60_000
 
-export function Whose({ connection: { ready: { way, people, actsFor } } }: { connection: Connected }) {
+export function Whose({ connection: { ready: { way, isInstalled, people, actsFor } } }: { connection: Connected }) {
   const { t } = useTexts()
   if (way === 'service_account') return <span>{t('connections.whose.service_account', { count: actsFor!.length })}</span>
+  if (isInstalled) return <span>{t('connections.whose.installed')}</span>
   return <span>{way === 'person' ? people ? t('connections.whose.people', { count: people }) : t('connections.whose.nobody') : t(way === 'area' ? 'connections.whose.area' : `connections.whose.${way}`)}</span>
 }
 

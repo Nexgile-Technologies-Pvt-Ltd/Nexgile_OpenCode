@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Schema } from '@tiptap/pm/model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { openAgentDrawer, resetAgentDrawer, setAgentProject, setAgentSeat, toggleAgentDrawer, agentDrawerSnapshot } from '../../agent/chat/drawer-state'
-import { chooseFrame, chooseInFrame, FIRST_CHOICE, fitFrame, keepFirstChoice, MARGIN_FROM_REM, PANEL_FOLDS_UNDER_PX, PANEL_WIDTH, PHONE_UNDER_PX, readChoice, resetFrameChoice, roomOfText, stopAfter, TEXT_MIN_PX, TREE_FOLDS_UNDER_PX, TREE_WIDTH, type FrameChoice, type FrameFit } from '../document-frame'
+import { askPanel, chooseFrame, chooseInFrame, FIRST_CHOICE, fitFrame, holdPanel, isRoomForSteps, keepFirstChoice, MARGIN_FROM_REM, PANEL_FOLDS_UNDER_PX, PANEL_WIDTH, PHONE_UNDER_PX, readChoice, resetFrameChoice, roomOfText, stopAfter, TEXT_MIN_PX, TREE_FOLDS_UNDER_PX, TREE_WIDTH, type FrameChoice, type FrameFit } from '../document-frame'
 import { DocumentFrame, InFrame } from '../DocumentFrame'
 import { firstHeadingOf } from '../presence'
 import { placeUnderTitle } from '../under-title'
@@ -263,6 +263,55 @@ describe('the frame', () => {
     setAgentSeat({ top: 0, left: 0, width: 296, height: 600 })
     toggleAgentDrawer()
     expect(agentDrawerSnapshot().open).toBe(false)
+  })
+})
+
+describe('Get started and the panel, where there is no room for both', () => {
+  afterEach(() => {
+    holdPanel(false)
+    askPanel(false)
+  })
+  const none = { isHeld: false, isAsked: false }
+  const panel = () => render(<DocumentFrame label="Saved basket" tree={<p>tree</p>}><p>the text</p></DocumentFrame>).match(/<aside[^>]*data-frame-part="panel"[^>]*>/g)!.find((one) => one.includes('data-place'))!
+
+  test('beside a document the steps do not come by themselves, whatever was chosen for the panel', () => {
+    for (const tab of ['comments', 'connections', 'history'] as const) {
+      for (const isOpen of [true, false]) {
+        expect(isRoomForSteps('document', { ...choice({}, { isOpen }), tab }, none), `${tab} ${isOpen}`).toBe(false)
+        expect(isRoomForSteps('document', { ...choice({}, { isOpen }), tab }, { isHeld: true, isAsked: false }), `${tab} ${isOpen}, opened there`).toBe(true)
+      }
+    }
+  })
+
+  test('on a page without a panel they always stay; where no document is open yet, unless the panel has something to say', () => {
+    expect(isRoomForSteps(null, FIRST_CHOICE, { isHeld: false, isAsked: true })).toBe(true)
+    expect(isRoomForSteps('few', FIRST_CHOICE, none)).toBe(true)
+    expect(isRoomForSteps('few', { ...FIRST_CHOICE, tab: 'history' }, none)).toBe(true)
+    expect(isRoomForSteps('few', { ...FIRST_CHOICE, tab: 'connections' }, none)).toBe(false)
+    expect(isRoomForSteps('few', { ...choice({}, { isOpen: false }), tab: 'connections' }, none)).toBe(true)
+    expect(isRoomForSteps('few', FIRST_CHOICE, { isHeld: false, isAsked: true })).toBe(false)
+    expect(isRoomForSteps('few', { ...FIRST_CHOICE, tab: 'connections' }, { isHeld: true, isAsked: false })).toBe(true)
+  })
+
+  test('the panel folds while the person has the steps there, and is as it was afterwards', () => {
+    const before = panel()
+    expect(before).toContain('data-place="beside"')
+    holdPanel(true)
+    expect(panel()).toContain('data-place="edge"')
+    expect(panel()).toContain('hidden=""')
+    holdPanel(false)
+    expect(panel()).toBe(before)
+  })
+
+  test('the later one has the room: a comment that a link names takes it from the steps, and they take it back when they are opened', () => {
+    holdPanel(true)
+    askPanel(true)
+    expect(panel()).toContain('data-place="beside"')
+    holdPanel(true)
+    expect(panel()).toContain('data-place="edge"')
+    // what was asked for has gone meanwhile: that changes nothing for the steps
+    askPanel(false)
+    expect(panel()).toContain('data-place="edge"')
   })
 })
 

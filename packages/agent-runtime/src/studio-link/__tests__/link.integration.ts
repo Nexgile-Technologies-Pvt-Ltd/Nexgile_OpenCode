@@ -165,8 +165,8 @@ test('a day without Studio: nothing fails, it is said once an hour, few requests
   await pass(6 * MINUTE)
   expect(one.said.at(-1)).toEqual({ event: 'studio_back', awaySeconds: expect.any(Number) })
   expect([...studio.days.values()]).toEqual([
-    { day: '2027-01-04', area: 'finance', package: 'refunds', started: 3, done: 3, failed: 0, canceled: 0, overdue: 0, costUsd: '1.5' },
-    { day: '2027-01-05', area: 'finance', package: 'invoices', started: 1, done: 1, failed: 0, canceled: 0, overdue: 0, costUsd: '0.5' },
+    { day: '2027-01-04', area: 'finance', package: 'refunds', started: 3, done: 3, failed: 0, canceled: 0, overdue: 0, costUsd: '1.5', quality: { judged: 0, sum: '0' } },
+    { day: '2027-01-05', area: 'finance', package: 'invoices', started: 1, done: 1, failed: 0, canceled: 0, overdue: 0, costUsd: '0.5', quality: { judged: 0, sum: '0' } },
   ])
   expect(one.errors).toEqual([])
   expect(await troubles('finance')).toEqual([])

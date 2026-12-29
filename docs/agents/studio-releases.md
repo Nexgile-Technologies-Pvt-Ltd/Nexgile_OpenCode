@@ -224,6 +224,8 @@ three times and sends its report.
   that is silent that it is away.
 - **One at a time:** a project has one run of its tests. Whoever starts a second one reads that the first one runs, and everybody with the
   right to edit can stop it. An answer that comes after that changes nothing.
+- **From the Runtime too:** after a change of a model, an operator there can [start the tests again](models.md#whose-tests-have-to-run-again), always of the newest version. The page says that somebody at
+  this Runtime started them. Studio does not know the person: the record of the Runtime has the name, and the [audit log](../cloud/audit-log.md) says which Runtime it was.
 - **What the report is about:** the version that ran. When the project was changed meanwhile, the newest version still needs its tests.
 - **Studio believes nothing in it because it came from a Runtime.** It goes the same way as a file: the files, the test set and the results of
   the rules are looked at again. A report that proves nothing about the version is not kept, and the page says why.

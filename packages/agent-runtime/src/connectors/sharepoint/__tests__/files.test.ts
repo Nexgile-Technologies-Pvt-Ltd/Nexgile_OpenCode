@@ -35,7 +35,7 @@ describe('a file in a folder of a library', () => {
     expect([kept.sha256, kept.by, notes]).toEqual([sha256(BYTES), 'mia', []])
     const address = `${CONTRACTS}/Claims/2026/Bild%201%20%E2%80%93%20%C3%BC.png`
     expect(output).toEqual({ id: kept.id, name: 'Bild 1 – ü.png', type: 'image/png', size: BYTES.length, folder: 'Claims/2026', address, changed_at: expect.stringMatching(/Z$/), sha256: sha256(BYTES), is_new: true })
-    expect(placed).toEqual({ file: ID, folder: 'Claims/2026', name: 'Bild 1 – ü.png', address })
+    expect(placed).toEqual({ file: ID, folder: 'Claims/2026', name: 'Bild 1 – ü.png', there: kept.id, address, isNew: true })
 
     const known = done(await library.read(callOf({ files_in: 'claims/2026', limit: 10 }, {}, { outputSchema: list({ id: text, name: text, folder: text }) })))
     expect([known.output, known.files] as unknown).toEqual([[{ id: kept.id, name: 'Bild 1 – ü.png', folder: 'claims/2026' }], undefined])
@@ -113,7 +113,8 @@ describe('a name that is there already', () => {
     expect(files()).toEqual([['Claims/2026/Letter.txt', 100, 1]])
     expect(await named(library.write(put({ name: 'Letter.txt', when_there: 'rename' }, with_(200))))).toEqual(['Letter (2).txt', true, ['A file with the name "Letter.txt" was there, so this one is called "Letter (2).txt".']])
     expect(await named(library.write(put({ name: 'Letter.txt', when_there: 'rename' }, with_(200))))).toEqual(['Letter (2).txt', false, expect.anything()])
-    expect(await named(library.write(put({ name: 'Letter.txt', when_there: 'replace' }, with_(300))))).toEqual(['Letter.txt', true, []])
+    const replaced = done(await library.write(put({ name: 'Letter.txt', when_there: 'replace' }, with_(300))))
+    expect([(replaced.output as JsonObject)['name'], replaced.notes, replaced.placed?.isNew]).toEqual(['Letter.txt', [], false])
     expect(files()).toEqual([['Claims/2026/Letter (2).txt', 200, 1], ['Claims/2026/Letter.txt', 300, 2]])
     expect(await library.write(put({ when_there: 'both' }))).toMatchObject({ kind: 'refused', code: 'bad_operation' })
   })
@@ -173,7 +174,7 @@ describe('when it goes wrong', () => {
     expect(await library.write(put({ when_there: 'replace' }, { memory: kept }))).toMatchObject({ kind: 'not_known', code: 'connection_lost' })
     expect(kept.written).toEqual([{ name: 'Bild 1 – ü.png', before: null }])
     const again = put({ when_there: 'replace' }, { memory: memory(kept.written[0]!) })
-    expect(await library.findWrite!(again)).toMatchObject({ kind: 'found', times: 1, output: { name: 'Bild 1 – ü.png', is_new: true } })
+    expect(await library.findWrite!(again)).toMatchObject({ kind: 'found', times: 1, output: { name: 'Bild 1 – ü.png', is_new: true }, placed: { file: ID, folder: 'Claims/2026', isNew: true } })
     const before = world.asked.length
     expect(await named(library.write(again))).toEqual(['Bild 1 – ü.png', true, []])
     expect(world.asked.slice(before).filter((asked) => asked.startsWith('PUT') || asked.startsWith('POST'))).toEqual([])

@@ -39,8 +39,9 @@ describe.each(EXAMPLES)('the places of "$name"', ({ workflow, files, picture }) 
       expect({ key, length: its.steps.length, at, before: its.steps[at - 1]?.id ?? '' }).toEqual({ key, length: lane.steps.length + 1, at: after ? lane.steps.indexOf(after) + 1 : 0, before: after?.id ?? '' })
     }
   })
-  test('over which a step can be pulled are the ones of "Move to…" and those inside itself, and each says what the command says', () => {
-    for (const step of picture.steps) {
+  // One test for each step: "everything" grows with every new kind of step, and all of them together took longer than a test may
+  for (const step of picture.steps) {
+    test(`over which "${step.key}" can be pulled are the ones of "Move to…" and those inside itself, and each says what the command says`, () => {
       const around = placesAround(picture, step)
       const others = placesFor(picture, step)
       expect(around.filter((place) => others.some(({ key }) => key === place.key))).toEqual(others)
@@ -50,10 +51,10 @@ describe.each(EXAMPLES)('the places of "$name"', ({ workflow, files, picture }) 
         expect({ step: step.key, place: place.key, said: check(place.where) }).toEqual({ step: step.key, place: place.key, said: done.ok ? null : done.problem })
         if (!others.some(({ key }) => key === place.key)) expect(done).toMatchObject({ ok: false, problem: { code: 'into_itself' } })
       }
-    }
-  })
-  test('of a step leave out where it stands, and what is inside of it', () => {
-    for (const step of picture.steps) {
+    })
+  }
+  for (const step of picture.steps) {
+    test(`beside "${step.key}" leave out where it stands, and what is inside of it`, () => {
       const others = placesFor(picture, step)
       const inside = picture.steps.filter(({ key }) => key.startsWith(`${step.key}.`))
       expect(others.some(({ after }) => after === step || inside.includes(after!))).toBe(false)
@@ -65,8 +66,8 @@ describe.each(EXAMPLES)('the places of "$name"', ({ workflow, files, picture }) 
         if (!done.ok) expect(done.problem.code).toBe('too_early')
         else expect(done.change.size).toBeGreaterThan(0)
       }
-    }
-  })
+    })
+  }
   test('one up and one down stay in the list, and end at its ends', () => {
     for (const step of picture.steps) {
       const { steps } = laneOf(picture, step)!

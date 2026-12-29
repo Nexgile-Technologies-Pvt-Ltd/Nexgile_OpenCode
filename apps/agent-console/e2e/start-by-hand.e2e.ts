@@ -303,3 +303,73 @@ test('in German, on a phone, in the dark: nothing is wider than the page, and al
   await expectAccessible(page)
   await context.close()
 })
+
+const LONG_TITLE = `Größe <b>مرحبا بالعالم</b> 🏭 ${'Donaudampfschifffahrt'.repeat(6)}`
+const EXAMPLES = [
+  { id: 'broken', title: 'Two parts arrived broken', input: { order: 'B-2', pieces: 2, refund: '1250.50', day: '2027-05-03', reason: 'broken', customer: { id: 'c-2', mail: 'c@example.test' }, parts: [{ name: 'Lid', isBack: true }, { name: 'Cup', isBack: false }], words: ['urgent'], size: 'XL', parcel: 12 } },
+  { id: 'late', title: LONG_TITLE, input: { order: 'L-3', customer: { id: 'c-3' }, parts: [{ name: 'Lamp' }] } },
+]
+
+test('in a Runtime for trials an example fills the form in: that of the address, or another one, and the person changes what they like', async ({ context, bench }) => {
+  await bench.tell('starts', { area: 'stage', ...FULL, examples: EXAMPLES })
+  const page = await open(bench, context, 'stage')
+  await page.goto(`${bench.address}/areas/stage/starts/orders.returns.desk?example=broken`)
+  const box = page.locator('[data-examples="3"]')
+  const chosen = box.getByRole('combobox', { name: 'Take an example' })
+  const part = (number: number) => page.getByRole('group', { name: `Part ${number}` })
+  await expect(box.locator('[data-example="broken"]')).toHaveText('The form holds the example “Two parts arrived broken”. Look at it, and start the run.')
+  await expect(chosen).toHaveValue('broken')
+  await expect(page.getByLabel('order')).toHaveValue('B-2')
+  await expect(page.getByLabel('What the customer gets back')).toHaveValue('1250.50')
+  await expect(page.getByLabel('Day')).toHaveValue('2027-05-03')
+  await expect(page.getByRole('radio', { name: 'broken' })).toBeChecked()
+  await expect(part(2).getByLabel('Name')).toHaveValue('Cup')
+  await expect(part(2).getByRole('radio', { name: 'No' })).toBeChecked()
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+
+  // another one, by the keyboard: nothing of the one before stays, and its name is shown as it was typed
+  await chosen.focus()
+  await chosen.selectOption('late')
+  await expect(page.getByLabel('order')).toHaveValue('B-2')
+  await page.keyboard.press('Tab')
+  await expect(box.getByRole('button', { name: 'Fill it in' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(box.locator('[data-example="late"]')).toContainText(LONG_TITLE)
+  await expect(page.getByRole('status').filter({ hasText: 'The form holds the example' })).toHaveCount(1)
+  await expect(page.getByLabel('order')).toHaveValue('L-3')
+  await expect(page.getByLabel('Day')).toHaveValue('')
+  await expect(part(2)).toHaveCount(0)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // what goes to the Runtime is what stands in the form
+  await page.getByLabel('order').fill('L-4')
+  await settled(page)
+  await startButton(page).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('L-4')
+  const { events } = await (await page.request.get(`${bench.address}/api/v1/areas/stage/runs/${page.url().split('/').at(-1)}/events`)).json()
+  expect(events[0].event.input).toEqual({ ...EXAMPLES[1]!.input, order: 'L-4' })
+
+  // an address with an example that is not there any more: the form is empty, and the examples are there
+  await page.goto(`${bench.address}/areas/stage/starts/orders.returns.desk?example=gone`)
+  await expect(box).toBeVisible()
+  await expect(box.locator('[data-example]')).toHaveCount(0)
+  await expect(page.getByLabel('order')).toHaveValue('')
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+  await expect(page.getByRole('combobox', { name: 'Ein Beispiel nehmen' })).toBeVisible()
+})
+
+test('an area that is no trial has no examples, also when an address asks for one', async ({ context, bench }) => {
+  await bench.tell('starts', { area: 'backstage', ...FULL, examples: EXAMPLES })
+  const page = await open(bench, context, 'backstage')
+  await page.goto(`${bench.address}/areas/backstage/starts/orders.returns.desk?example=broken`)
+  await expect(startButton(page)).toBeVisible()
+  await expect(page.locator('[data-examples]')).toHaveCount(0)
+  await expect(page.getByLabel('order')).toHaveValue('')
+})

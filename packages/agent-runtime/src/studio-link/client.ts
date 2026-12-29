@@ -4,8 +4,8 @@
  */
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
-  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold, textKeysOf,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkPair, type TextKeys, type OrderProgress,
+  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkNowTold, StudioLinkPaired, StudioLinkTestsTaken, StudioLinkTold, textKeysOf,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type StudioLinkTestsWanted, type TextKeys, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import type { Clock } from '../contracts/index.ts'
@@ -182,12 +182,24 @@ export class StudioClient {
     return told.data?.leftOut ?? 0
   }
 
+  /** What waits in each area, what is left of its budget, and what the Runtime keeps back. An older Studio knows no such message: `not_found`. */
+  async tellNow(now: StudioLinkNow, signal?: AbortSignal): Promise<StudioLinkNowTold> {
+    return StudioLinkNowTold.safeParse(json(await this.signed('POST', '/now', { body: JSON.stringify(now), ...(signal && { signal }) }))).data ?? {}
+  }
+
   /** Gives a test out of a real case. Null: Studio has it, also when it had it before. An older Studio knows no such message: `not_found`. */
   async giveCase(one: StudioLinkCase, signal?: AbortSignal): Promise<string | null> {
     const taken = StudioLinkCaseTaken.safeParse(json(await this.signed('POST', '/cases', { body: JSON.stringify(one), ...(signal && { signal }) })))
     // a page of a proxy that says 200 has not taken it
     if (!taken.success) throw new StudioAway('not_studio')
     return taken.data.problem
+  }
+
+  /** Asks for the tests of a package. The same one twice orders them once. An older Studio knows no such message: `not_found`. */
+  async askTests(wanted: StudioLinkTestsWanted, signal?: AbortSignal): Promise<StudioLinkTestsTaken> {
+    const taken = StudioLinkTestsTaken.safeParse(json(await this.signed('POST', '/tests', { body: JSON.stringify(wanted), ...(signal && { signal }) })))
+    if (!taken.success) throw new StudioAway('not_studio')
+    return taken.data
   }
 
   /** The file of a release that stands in Studio's list. The caller checks its bytes and its signature. */

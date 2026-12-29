@@ -119,6 +119,41 @@ function taskListBlocks(list: ProseMirrorNode, listPos: number, lines: readonly 
   return out
 }
 
+/** The textblocks of a block that holds one line or many, each with the text its line is found by. */
+interface ReadBlock {
+  blocks: readonly Textblock[]
+  /** Its textblocks with their text as the Markdown holds it, in their order. */
+  written: () => ReadonlyArray<{ block: Textblock; text: string }>
+  /** The textblocks with exactly this text, in their order. */
+  withText: (text: string) => ReadonlyArray<{ block: Textblock }>
+  /** How many lines of the block before this one hold the same text. */
+  earlier: (line0: number) => number
+}
+
+/** Reads a block once for all findings in it: a list of 400 rules has a finding, a source or a number for each of them. */
+function readBlock(top: PlacedBlock, textOfLine: (line0: number) => string): ReadBlock {
+  const blocks = textblocksOf(top.node, top.pos)
+  let written: Array<{ block: Textblock; text: string }> | null = null
+  let byText: Map<string, Array<{ block: Textblock; text: string }>> | null = null
+  const seen = new Map<string, number>()
+  const before: number[] = []
+  const read = () => (written ??= blocks.map((block) => ({ block, text: comparable(writtenText(block.node)) })))
+  return {
+    blocks,
+    written: read,
+    withText: (text) => (byText ??= Map.groupBy(read(), (one) => one.text)).get(text) ?? [],
+    earlier: (line0) => {
+      for (let line = top.line + before.length; line <= line0; line++) {
+        const text = textOfLine(line)
+        const count = seen.get(text) ?? 0
+        before.push(count)
+        seen.set(text, count + 1)
+      }
+      return before[line0 - top.line]!
+    },
+  }
+}
+
 /** Places the findings of one document (`file` the open document's kind) on `input.doc`. */
 export function placeFindings(findings: readonly SpecCheckFinding[], input: PlacementInput): PlacedFinding[] {
   const lines = input.markdown.split('\n').map((line) => line.replace(/\r$/, ''))
@@ -138,22 +173,32 @@ export function placeFindings(findings: readonly SpecCheckFinding[], input: Plac
     }
     return found
   }
+  const texts = new Map<number, string>()
+  const textOfLine = (line0: number): string => {
+    const text = texts.get(line0) ?? comparable(lineContent(lines[line0]!).text)
+    texts.set(line0, text)
+    return text
+  }
+  const readBlocks = new Map<PlacedBlock, ReadBlock>()
+  const readOf = (top: PlacedBlock): ReadBlock => {
+    const block = readBlocks.get(top) ?? readBlock(top, textOfLine)
+    readBlocks.set(top, block)
+    return block
+  }
   return findings.map((finding) => {
     const line0 = finding.line - 1
     const top = line0 >= 0 && line0 < lines.length ? blockAt(line0) : null
     if (!top) return { ...finding, from: null, to: null }
-    const blocks = textblocksOf(top.node, top.pos)
+    const block = readOf(top)
+    const { blocks } = block
     if (blocks.length === 0) return { ...finding, from: top.pos, to: top.pos + top.node.nodeSize }
     const { text, offset } = lineContent(lines[line0]!)
-    const wanted = comparable(text)
-    // the same text earlier in this block (two items alike): take the same occurrence among the textblocks
-    let earlier = 0
-    if (wanted) for (let l = top.line; l < line0; l++) if (comparable(lineContent(lines[l]!).text) === wanted) earlier++
+    const wanted = textOfLine(line0)
     let match: Textblock | undefined
     if (wanted) {
-      const written = blocks.map((b) => ({ block: b, text: comparable(writtenText(b.node)) }))
-      const exact = written.filter((w) => w.text === wanted)
-      match = (exact[earlier] ?? exact[0] ?? written.find((w) => w.text.includes(wanted)))?.block
+      // the same text earlier in this block (two items alike): take the same occurrence among the textblocks
+      const exact = block.withText(wanted)
+      match = (exact[block.earlier(line0)] ?? exact[0] ?? block.written().find((w) => w.text.includes(wanted)))?.block
     }
     // the n-th line of the block for a block of one line per textblock (a heading, a list of one-line items)
     match ??= blocks[Math.min(line0 - top.line, blocks.length - 1)]!

@@ -1,4 +1,5 @@
 /** Why a person is asked for a yes, what was read before, and whether it can be undone: on the page of the approval and in a conversation. */
+import { replacedText } from '../../runs/replaced.ts'
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -26,9 +27,13 @@ export function WhyAsked({ view }: { view: Approval }) {
   const { t } = texts
   return (
     <Section title={t('inbox.why')}>
-      <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>
+      {/* what stands in a file says it better than that something was found */}
+      {!(view.askedBy === 'content-check' && view.inFiles.length > 0) && <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>}
       {view.hasOpenDocuments && view.askedBy !== 'documents-check' && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
       {view.isCalculated && view.askedBy !== 'calculation-check' && <p className="mt-1 break-words">{t('inbox.why.calculated')}</p>}
+      {view.inFiles.map((file) => (
+        <InFile key={file.id} file={file} />
+      ))}
       {view.checks.map((check) => (
         <CompanyCheck key={check.name} {...check} />
       ))}
@@ -39,6 +44,14 @@ export function WhyAsked({ view }: { view: Approval }) {
       )}
     </Section>
   )
+}
+
+/** What the check of the content found in a file that goes out. In a file nothing is hidden, so whoever says yes sends it too. */
+function InFile({ file: { name, found, isUnread } }: { file: Approval['inFiles'][number] }) {
+  const { t, language } = useTexts()
+  const about = { name: name === null ? t('inbox.why.file.noName') : visible(name) }
+  const what = found.length === 0 ? null : replacedText(found, { t, list: (all) => new Intl.ListFormat(language).format(all) })
+  return <p className="mt-1 break-words">{isUnread ? t('inbox.why.file.unread', about) : what === null ? t('inbox.why.file.holds', about) : t('inbox.why.file.found', { ...about, what })}</p>
 }
 
 /** What a server of the company said, in its words. They come from outside of the Runtime. */

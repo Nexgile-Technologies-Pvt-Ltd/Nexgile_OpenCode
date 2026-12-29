@@ -6,8 +6,9 @@ import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { Asking, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { type Connection, type Draft, keyOf, MOST_MODELS, moved, type OneModel, REASONS, type StepInReason, withModel, withoutModel } from '../draft.ts'
+import { dayIn, momentIn } from '../../ui/time.ts'
 import type { Line } from '../standing.ts'
-import { whereOf } from '../words.ts'
+import { amountsOf, whereOf } from '../words.ts'
 
 /** As the settings take it: `3`, `2.50`. */
 const PRICE = /^\d{1,9}(?:\.\d{1,9})?$/
@@ -66,11 +67,12 @@ function When({ written, change, wrong, isFirst }: PartProps & { isFirst: boolea
   )
 }
 
-/** `listed`: what the list that comes with the Runtime says about this model. */
-function Price({ written, change, wrong, listed }: PartProps & { listed: { input: string; output: string } | null }) {
-  const { t } = useTexts()
+/** `listed`: what the list that comes with the Runtime says about this model, and of which day that list is. `saved`: who has written the price that is saved, and when. */
+function Price({ written, change, wrong, listed, saved }: PartProps & { listed: { input: string; output: string; day: string } | null; saved: string | null }) {
+  const texts = useTexts()
+  const { t, language } = texts
   return (
-      <Choices field="price" label={t('models.price.label')} hint={listed ? t('models.price.listed', listed) : t('models.price.hint')} error={wrong.price ?? null}>
+      <Choices field="price" label={t('models.price.label')} hint={listed ? t('models.price.listed', { ...amountsOf(texts, listed), day: dayIn(language, listed.day) }) : t('models.price.hint')} error={wrong.price ?? null}>
         <div className="flex flex-wrap gap-3">
           {(['input', 'output'] as const).map((name) => (
             <label key={name} className="min-w-0 flex-1 basis-32 text-label">
@@ -79,6 +81,7 @@ function Price({ written, change, wrong, listed }: PartProps & { listed: { input
             </label>
           ))}
         </div>
+        {saved !== null && <p className="mt-1 text-label text-secondary wrap-anywhere">{saved}</p>}
       </Choices>
   )
 }
@@ -117,19 +120,26 @@ interface EditProps {
   line: Line
   connection: Connection | undefined
   hasList: boolean
+  timeZone: string
+  /** The day of the list of prices that comes with the Runtime. */
+  listDay: string
   change(draft: Draft): void
   /** Where the focus goes: to the handle of the model in this place. Null: the browser gives it back. */
   close(to: number | null): void
 }
 
-export function EditModel({ draft, at, line: { one, known }, connection, hasList, change, close }: EditProps) {
-  const { t } = useTexts()
+export function EditModel({ draft, at, line: { one, known, price }, connection, hasList, timeZone, listDay, change, close }: EditProps) {
+  const { t, language } = useTexts()
   const { voice } = useConsole()
   const { written, change: write, wrongOf, pricesOf, knownAsOf, seesOf } = useWritten({ sees: one.sees === undefined ? 'list' : one.sees ? 'yes' : 'no', when: one.when, knownAs: one.knownAs ?? '', input: one.prices?.input ?? '', output: one.prices?.output ?? '' })
   const [place, setPlace] = useState(at)
   const [wrong, setWrong] = useState<Wrong>({})
   const goesTo = useRef<number | null>(null)
   const count = draft.models.length
+  // the list was asked for the name that is saved
+  const listed = written.knownAs.trim() === (known?.knownAs ?? '') ? (known?.listed ?? null) : null
+  const changed = price?.from === 'settings' && written.input === price.input && written.output === price.output ? price.changed : null
+  const savedBy = changed && t('models.price.savedBy', { who: visible(changed.by.name ?? t('shell.somebody')), at: momentIn(language, Date.parse(changed.at), timeZone) })
   const done = (): void => {
     const { prices: before, knownAs: _, sees: _before, ...rest } = one
     const prices = pricesOf()
@@ -176,7 +186,7 @@ export function EditModel({ draft, at, line: { one, known }, connection, hasList
       )}
       {hasList && hasOwnNames(connection, one) && <KnownAs written={written} change={write} />}
       {hasList && <When written={written} change={write} wrong={wrong} isFirst={place === 0} />}
-      {hasList && <Price written={written} change={write} wrong={wrong} listed={known?.price?.from === 'list' ? known.price : null} />}
+      {hasList && <Price written={written} change={write} wrong={wrong} listed={listed ? { ...listed, day: listDay } : null} saved={savedBy} />}
       {hasList && <Pictures written={written} change={write} known={known?.sees?.from === 'list' ? known.sees.pictures : null} />}
       {hasList && count > 1 && (
         <Button
@@ -278,7 +288,7 @@ export function NewModel({ label, title, place, offBecause = null, connections, 
       </Field>
       {hasNames && <KnownAs written={written} change={write} />}
       {place !== null && <When written={written} change={write} wrong={wrong} isFirst={place === 'first'} />}
-      <Price written={written} change={write} wrong={wrong} listed={null} />
+      <Price written={written} change={write} wrong={wrong} listed={null} saved={null} />
       <Pictures written={written} change={write} known={null} />
     </ReasonDialog>
   )

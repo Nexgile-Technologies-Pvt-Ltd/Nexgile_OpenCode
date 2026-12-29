@@ -100,15 +100,15 @@ interface FinishedSpecRead extends FinishedSpecRow {
  * The finished specs of features, or those that an update of the design was queued for, the newest finish first. Those without a design
  * that somebody wrote are left out.
  */
-export async function finishedSpecs(tx: OrgTx, of: { projectId: string; featureId?: string | undefined } | { designId: string }): Promise<FinishedSpecRow[]> {
-  const isDesign = 'designId' in of
+export async function finishedSpecs(tx: OrgTx, of: { projectId: string; featureId?: string | undefined } | { designIds: readonly string[] }): Promise<FinishedSpecRow[]> {
+  const isDesign = 'designIds' in of
   const pairs = isDesign
     ? tx.fragment`
         select d.id as design_id, d.design_feature_id as feature_id, p.spec_id from spec_documents d
         join lateral (
           select l.spec_id from spec_feature_links l where l.org_id = d.org_id and l.document_id = d.design_feature_id
           union select q.spec_id from spec_design_updates q where q.org_id = d.org_id and q.document_id = d.id) p on true
-        where d.org_id = ${tx.orgId} and d.id = ${of.designId}`
+        where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(of.designIds)}::uuid[])`
     : tx.fragment`
         select d.id as design_id, l.document_id as feature_id, l.spec_id from spec_feature_links l
         left join spec_documents d on d.org_id = l.org_id and d.design_feature_id = l.document_id and d.deleted_at is null

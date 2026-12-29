@@ -45,7 +45,7 @@ const CHANGE = { right: 'data:read_write', title: { en: 'Read and change tasks a
 const DELETE = { right: 'data:delete', title: { en: 'Delete tasks', de: 'Aufgaben löschen' } }
 
 /** Of a connection that nobody has used, with settings that allow everything. */
-const ALL = { allows: { actions: null, starts: null, only: {} }, actsFor: null, people: null, usedAt: null, fields: {}, isMadeUp: true }
+const ALL = { isInstalled: false, allows: { actions: null, starts: null, only: {} }, actsFor: null, people: null, usedAt: null, fields: {}, isMadeUp: true }
 
 test('from no account to one that may do everything, and each time it is known what is missing', async () => {
   expect(await ready.list('finance')).toEqual([{ connection: 'to-dos', app: 'todoist', system: 'Todoist', way: 'area', account: { state: 'none', agreedBy: null, connectedAt: null }, look: null, lacks: null, ...ALL }])
@@ -82,6 +82,12 @@ describe('a key that somebody made over there', () => {
     expect(await one()).toMatchObject({ way: 'key', account: null, look: null })
     expect(await ready.look('finance', 'to-dos')).toMatchObject({ way: 'key', account: null, look: { problem: null, account: { name: 'Mia Member' } }, lacks: null })
     expect(await needs('delete-task')).toEqual([])
+  })
+
+  test('an app that is installed over there is told from a program with a certificate', async () => {
+    await w.put('code', { app: 'github', sign_in: { certificate: { client_id: 'the-app', user: '4711' } }, made_up: w.apps.url })
+    await w.put('pages', { app: 'salesforce', sign_in: { certificate: { client_id: 'the-app', user: 'bot@acme.test' } }, fields: { site: 'acme' }, made_up: w.apps.url })
+    expect(await Promise.all(['code', 'pages', 'to-dos'].map(async (name) => ((found) => [found.way, found.isInstalled])(await one(name))))).toEqual([['certificate', true], ['certificate', false], ['key', false]])
   })
 
   test('one that is wrong or missing: the page says so, and so does the need of a release', async () => {

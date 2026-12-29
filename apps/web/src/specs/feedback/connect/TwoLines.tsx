@@ -7,50 +7,10 @@ import { useTranslation } from 'react-i18next'
 import { Copy, Send, Settings2 } from 'lucide-react'
 import type { FeedbackSender, FeedbackTest } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
-import { SPECS_FIELD, SPECS_LABEL } from '../../components/specs-styles'
 import type { FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
-import { aboutTest, heardFrom, hostOf, hoursLeft, type Words } from './model'
+import { aboutTest, heardFrom, hostOf, hoursLeft } from './model'
 import { Card, Chip, CodeBlock, SMALL_BUTTON } from './parts'
-
-/** Where the application runs. Without an address nothing is taken from it. */
-export function AddressField({ label, hint, typed, problem, busy = false, onType, onAdd }: { label: string; hint: string; typed: string; problem: Words | null; busy?: boolean; onType(typed: string): void; onAdd(): void }) {
-  const { t } = useTranslation()
-  const id = useId()
-  return (
-    <form
-      className="flex min-w-0 flex-col gap-1.5"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        onAdd()
-      }}
-    >
-      <label htmlFor={id} className={SPECS_LABEL}>{label}</label>
-      <div className="flex min-w-0 flex-wrap gap-2">
-        <input
-          id={id}
-          type="text"
-          inputMode="url"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder={t('specs.feedback.connect.address.example')}
-          value={typed}
-          onChange={(event) => onType(event.target.value)}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={`${id}-hint${problem ? ` ${id}-problem` : ''}`}
-          className={`${SPECS_FIELD} flex-1 basis-40`}
-          data-connect-address=""
-        />
-        <SecondaryButton type="submit" className="rounded-lg !px-3 !text-label-sm" disabled={busy} data-connect-address-add="">{t('specs.feedback.connect.address.add')}</SecondaryButton>
-      </div>
-      {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive wrap-anywhere">{t(problem.key, problem.values)}</p>}
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{hint}</p>
-    </form>
-  )
-}
 
 export interface TwoLinesProps {
   /** Null while the project has none. */
@@ -62,11 +22,10 @@ export interface TwoLinesProps {
   /** The last time of asking for news failed. */
   isOld: boolean
   mayChange: boolean
-  busy: 'lines' | 'live' | 'test' | 'address' | null
+  busy: 'lines' | 'live' | 'test' | null
   copied: 'yes' | 'byHand' | null
   tested: boolean
   problem: FeedbackProblem | null
-  address: { typed: string; problem: Words | null }
   areSettingsOpen: boolean
   settings: ReactNode
   onCopy(): void
@@ -74,8 +33,6 @@ export interface TwoLinesProps {
   onTest(): void
   onSettings(): void
   onSwitchOn(): void
-  onAddress(typed: string): void
-  onAddAddress(): void
 }
 
 export function TwoLines(props: TwoLinesProps) {
@@ -83,7 +40,7 @@ export function TwoLines(props: TwoLinesProps) {
   const id = useId()
   const { sender, tests, now, busy, mayChange } = props
   const heard = sender && heardFrom(sender, now, i18n.language, t('specs.feedback.desk.live.justNow'))
-  const needsAddress = mayChange && (sender?.addresses.length ?? 0) === 0
+  const hasNoAddress = (sender?.addresses.length ?? 0) === 0
   const press = (what: NonNullable<TwoLinesProps['busy']>) => ({ className: SMALL_BUTTON, disabled: busy === what, 'aria-busy': busy === what || undefined })
   return (
     <Card
@@ -106,7 +63,6 @@ export function TwoLines(props: TwoLinesProps) {
           </span>
         </Notice>
       )}
-      {needsAddress && <AddressField label={t('specs.feedback.connect.address.where')} hint={t('specs.feedback.connect.address.whereHint')} typed={props.address.typed} problem={props.address.problem} busy={busy === 'address'} onType={props.onAddress} onAdd={props.onAddAddress} />}
       <CodeBlock label={t('specs.feedback.connect.lines.code')} code={props.lines.join('\n')} codeRef={props.codeRef} data-connect-lines="" />
       {mayChange && !sender && <p className="text-label-sm text-foreground/70">{t('specs.feedback.connect.lines.keyComes')}</p>}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -124,7 +80,7 @@ export function TwoLines(props: TwoLinesProps) {
       </div>
       {props.isOld && <p role="status" className="text-label-sm text-foreground/70" data-connect-old="">{t('specs.feedback.connect.heard.old')}</p>}
       <p role="status" className="text-label-sm empty:hidden" data-connect-copied={props.copied ?? undefined}>
-        {props.copied === 'yes' ? t(needsAddress ? 'specs.feedback.connect.lines.copiedNoAddress' : 'specs.feedback.connect.lines.copied') : props.copied ? t('specs.feedback.connect.copy.byHand') : ''}
+        {props.copied === 'yes' ? t(hasNoAddress ? 'specs.feedback.connect.lines.copiedNoAddress' : 'specs.feedback.connect.lines.copied') : props.copied ? t('specs.feedback.connect.copy.byHand') : ''}
       </p>
       <FeedbackProblemNotice problem={props.problem} />
       {props.areSettingsOpen && mayChange && sender && <div id={`${id}-settings`} className="@container border-t border-border pt-4">{props.settings}</div>}

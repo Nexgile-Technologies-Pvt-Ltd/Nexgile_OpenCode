@@ -42,6 +42,8 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${project}/open-points/OP-${wait.number}`
     case 'proposed_point':
       return `${project}/open-points${wait.number === null ? '?state=proposed' : `/OP-${wait.number}`}`
+    case 'refused_feedback':
+      return `${project}/feedback/connect?sender=${enc(wait.senderId)}`
     case 'difference':
       return `${project}/differences/${wait.number}`
     case 'meeting':

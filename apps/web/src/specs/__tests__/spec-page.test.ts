@@ -24,6 +24,27 @@ describe('the spec page', () => {
     expect(defaultDocumentKind(spec({ documents: [] }))).toBeNull()
   })
 
+  test('who only reads gets the last document that somebody has written, not the empty headings of the one that waits', () => {
+    const of = (approved: readonly string[], written: readonly string[], more = {}) => {
+      const one = spec({ workflow: { approvals: Object.fromEntries(approved.map(kind => [kind, at])), ...more } })
+      return { ...one, documents: one.documents.map(d => ({ ...d, revision: written.includes(d.kind) ? 4 : 1 })) }
+    }
+    expect(defaultDocumentKind(of(['requirements'], ['requirements']), false)).toBe('requirements')
+    expect(defaultDocumentKind(of(['requirements'], ['requirements']))).toBe('design')
+    expect(defaultDocumentKind(of(['requirements'], ['requirements', 'design']), false)).toBe('design')
+    expect(defaultDocumentKind(of(['requirements', 'design'], ['requirements', 'design']), false)).toBe('design')
+    // a later one that is written before its turn is not what the others wait for
+    expect(defaultDocumentKind(of([], ['requirements', 'tasks']), false)).toBe('requirements')
+    expect(defaultDocumentKind(of([], []), false)).toBe('requirements')
+    expect(defaultDocumentKind(of(['design'], ['design'], { flow: 'design-first', designLevel: 'high-level' }), false)).toBe('design')
+    expect(defaultDocumentKind(of(['requirements', 'design', 'tasks'], ['requirements', 'design', 'tasks']), false)).toBe('requirements')
+    expect(defaultDocumentKind(of([], ['design'], { flow: 'quick' }), false)).toBe('requirements')
+    expect(defaultDocumentKind(spec({ documents: [] }), false)).toBeNull()
+    // the design is agreed meanwhile: they stay with what they read
+    expect(shownDocumentKind('requirements', of(['requirements', 'design'], ['requirements', 'design']), false, false)).toBe('requirements')
+    expect(shownDocumentKind(null, of(['requirements'], ['requirements']), false, false)).toBe('requirements')
+  })
+
   test("stays on the document it opened on when somebody else's approval arrives, and goes on after one's own", () => {
     const approved = spec({ workflow: { approvals: { requirements: at } } })
     expect(shownDocumentKind(null, spec(), false)).toBe('requirements')

@@ -2022,7 +2022,19 @@ The base tables:
   tenant convention: the trial that an organisation has, from the press to the proof of its end, with the keys of its machine encrypted with the organisation's
   key; the SHA-256 of what lets a browser in; and what a call of a model that is under way costs at most. `studio_trials_open()` says how many there are in
   the whole installation. Expand only.
-- `0522_studio_trial_releases.sql` (HST-2, [a release in the trial](../agents/trial-runtime.md#from-a-release-to-the-first-answer)) adds `studio_trial_releases`: which
+- `0522_feedback_refused.sql` (QAL-1, [../specs/feedback.md](../specs/feedback.md#connect)) adds `refused_from` and `refused_at` to
+  `feedback_senders`: the web address that tried last to send with the sender's key and is not on its list. Expand only.
+- `0523_studio_improve.sql` (QUA-5, [better from what went wrong](../agents/improve.md#in-studio)) adds, on the tenant convention with `project_access`,
+  `studio_wrong_looks` and `studio_improvements`: a look at what goes wrong most in the real work of an agent, and a change that a connected Runtime
+  tries for one group of it, each beside its row in `studio_runtime_orders`, with which they go after 30 days. `studio_improve_decisions`: which change a
+  person took over or refused, and why. It stays with the project, because what was refused does not come back. What is about a group is encrypted with the
+  organisation's key. `studio_runtime_orders.kind` takes `groups` and `improve`. Expand only.
+- `0524_studio_all_runtimes.sql` (OBS-5, [../agents/all-runtimes.md](../agents/all-runtimes.md)) adds `studio_runtime_areas` on the tenant convention:
+  what waits for people in an area of a connected Runtime, and what is left of its budget. `studio_runtime_numbers` gets what judges said of a day
+  and which numbers the Runtime keeps back, `studio_runtimes` which it keeps back now. Expand only.
+- `0526_studio_orders_by_runtime.sql` (CNX-2, [../agents/models.md](../agents/models.md#whose-tests-have-to-run-again)) adds `by_runtime` to
+  `studio_runtime_orders`: somebody at a Runtime asked for these tests, so nobody of the organisation started them. Expand only.
+- `0527_studio_trial_releases.sql` (HST-2, [a release in the trial](../agents/trial-runtime.md#from-a-release-to-the-first-answer)) adds `studio_trial_releases`: which
   release somebody sent to the trial, how far it is there, and what it needs. It goes with the trial, the release and the project. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database

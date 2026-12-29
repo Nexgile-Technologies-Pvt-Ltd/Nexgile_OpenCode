@@ -3,7 +3,7 @@
  * checks the answer; what it says stands beside the field, in the words of the page.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { answerOf, fieldsOf, type FormField, type Written } from '@nexgile/agent-spec/answers'
+import { answerOf, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -34,6 +34,8 @@ export interface QuestionFormProps {
   /** Null: it stands in something that has a title and a border of its own. */
   title: string | null
   fields: readonly FormField[]
+  /** Whether a field is asked, after what stands in the others. Without it, all are. */
+  isShown?: ((name: string, written: Written) => boolean) | undefined
   /** What was given before, in this browser or in another one. */
   given: readonly Given[]
   /** `mine`: this person has answered. `late`: somebody else has, or it is over. */
@@ -50,14 +52,15 @@ export interface QuestionFormProps {
   onTaken(isDeclined: boolean): Promise<void> | void
 }
 
-export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; view: Question; at: number | null; refresh(): Promise<void> }) {
+export function AnswerForm({ place, view, fields, isShown, at, refresh }: Pick<QuestionFormProps, 'fields' | 'isShown'> & { place: InboxPlace; view: Question; at: number | null; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const params = { area: place.area.id, question: view.id }
   return (
     <QuestionForm
       title={t('inbox.question.form')}
-      fields={fieldsOf(view.form, view.details)}
+      fields={fields}
+      isShown={isShown}
       given={view.files}
       is={view.answeredBy === place.me.name ? 'mine' : view.state === 'open' ? 'open' : 'late'}
       mayAnswer={view.you.may}
@@ -71,7 +74,7 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   )
 }
 
-export function QuestionForm({ title, fields, given, is, mayAnswer, at, refresh, answer: ask, decline, give: hand, onTaken }: QuestionFormProps) {
+export function QuestionForm({ title, fields: all, isShown, given, is, mayAnswer, at, refresh, answer: ask, decline, give: hand, onTaken }: QuestionFormProps) {
   const texts = useTexts()
   const { t } = texts
   const { state, send } = useSend(refresh)
@@ -80,6 +83,7 @@ export function QuestionForm({ title, fields, given, is, mayAnswer, at, refresh,
   // the file that was given last for a field is the one that is chosen, also after the page was loaded again
   const [files, setFiles] = useState<Record<string, Given>>(() => Object.fromEntries(given.map((file) => [file.field, file])))
   const [written, setWritten] = useState<Written>({})
+  const fields = isShown ? all.filter(({ name }) => isShown(name, written)) : all
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [said, setSaid] = useState<string | null>(null)
   /** Null: the answer itself was sent last. */

@@ -24,6 +24,7 @@ import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-
 import { expectNoProjectTab, expectProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { waitsAtHome } from './support/waits.ts'
+import { pressTool } from './support/own-bar.ts'
 
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
@@ -274,7 +275,11 @@ test('two sets go out in one step; what people differ on is an open point, what 
   })
 
   await test.step('one answer is settled with a reason; then nothing is left to decide', async () => {
-    await openAnswers(eddie, team, target, '?show=to_settle')
+    // the list says that an answer waits, in plain sight, and leads there
+    await openList(eddie, team, target)
+    await eddie.locator('[data-sets-answers]').click()
+    await expect(eddie).toHaveURL(/\/answers\?show=to_settle$/)
+    await expect(eddie.locator('[data-answers] [data-answers-of]').first()).toBeVisible()
     await settle(eddie, WHO, 'settled').click()
     const nothing = dialog(eddie, 'answers-settled')
     await nothing.locator('[data-settled-save]').click()
@@ -289,6 +294,10 @@ test('two sets go out in one step; what people differ on is an open point, what 
     await openAnswers(eddie, team, target)
     await expect(answersOf(eddie, WHO)).toContainText('It is in the process of dispatch already')
     await expect(answersOf(eddie, DAYS).locator('[data-answers-suggestion]')).toBeVisible()
+    // nothing waits: all the answers are one press away still
+    await openList(eddie, team, target)
+    await pressTool(eddie, '[data-sets-answers="0"]')
+    await expect(eddie).toHaveURL(/\/question-sets\/answers/)
   })
 })
 

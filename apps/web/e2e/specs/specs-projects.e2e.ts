@@ -65,6 +65,7 @@ import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, documentCalled, expect, HAS_NEW_SCREENS, openInbox, openShown, openSpec, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { homeSays, waitsAtHome, wayFromHome } from './support/waits.ts'
 import { openPanel } from './support/side-panel.ts'
+import { openFilters } from './support/own-bar.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -181,6 +182,8 @@ async function showFeatures(page: Page): Promise<void> {
 
 async function expectRole(page: Page, key: string, role: SpecsRole): Promise<void> {
   await expect(page.locator(`[data-project-page="${key}"]`)).toBeVisible()
+  // the frame is there before the project is read: only then it is clear which screens these are
+  await expect(featuresPlace(page).or(page.locator(`[data-project-page="${key}"] [data-role]`)).first()).toBeVisible()
   if (await featuresPlace(page).isVisible()) await expect(page.locator(`[data-project-page="${key}"] [data-role]`)).toHaveCount(0)
   else await expect(page.locator(`[data-project-page="${key}"] [data-role]`).first()).toHaveAttribute('data-role', role)
 }
@@ -313,6 +316,7 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   const row = editor.page.locator('[data-spec-row="dark-mode-toggle"]')
   await expect(row.locator('[data-spec-phase]')).toHaveText(waiting)
   // the filter above the list calls it the same, and finds it by that
+  await openFilters(editor.page)
   const phaseFilter = editor.page.locator('[data-filter="phase"]')
   await expect(phaseFilter.locator('option[value="requirements"]')).toHaveText(waiting)
   await phaseFilter.selectOption({ label: waiting })

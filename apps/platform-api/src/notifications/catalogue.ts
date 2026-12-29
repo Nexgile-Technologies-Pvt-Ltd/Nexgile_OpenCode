@@ -59,6 +59,8 @@ const Id = z.uuid()
 /** A display value people wrote (a title, a name): one line, at most 200 characters. */
 const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
+const Counted = z.number().int().min(0)
+const Dollars = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/)
 
 /**
  * The six thread notices of PLT-15's runner events share one payload (RUN-08 sends the event; WEB-15 builds the link).
@@ -1394,6 +1396,23 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // QAL-2: repositories that cannot be read any more since one moment (the GitHub App suspended, uninstalled or taken away, a repository deleted,
+  // a connection removed): to the Owners and Admins of the projects that use them, once, with how many. `projectId`, `projectKey`: the first of
+  // their projects; `elsewhere`: how many more of them. `mayRepair`: whether they may give the access again.
+  'specs.repositories.unread': {
+    category: 'specs',
+    owner: 'QAL-2',
+    payload: z.strictObject({
+      projectId: Id,
+      projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+      repositories: z.number().int().min(1),
+      why: z.enum(['removed', 'suspended']),
+      elsewhere: z.number().int().min(1).optional(),
+      mayRepair: z.boolean(),
+    }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // RPO-14: fixes of release branches that the default branch does not have after a day (counts only, never a branch or a
   // commit): to the project's Owners and Admins.
   'specs.release_fixes.missing': {
@@ -1672,6 +1691,19 @@ export const NOTIFICATION_TYPES = {
     owner: 'HST-1',
     payload: z.strictObject({ trialId: Id, endsAt: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
+  },
+  // OBS-5 (#2051): each Monday, what the agents of all Runtimes did in the week before, for those who want it. Counts only, of what the reader may see.
+  'studio.all_runtimes.weekly': {
+    category: 'agents',
+    owner: 'OBS-5',
+    payload: z.strictObject({
+      from: z.iso.date(), to: z.iso.date(), runtimes: z.number().int().positive(), notReached: Counted,
+      // null: no Runtime says it
+      runs: Counted.nullable(), runsBefore: Counted.nullable(), failed: Counted.nullable(), costUsd: Dollars.nullable(), costBefore: Dollars.nullable(),
+      /** Areas that do not say one of the three. */
+      without: Counted, nobody: Counted, behind: Counted,
+    }),
+    defaults: { inApp: false, email: false },
   },
 } as const satisfies Record<string, NotificationTypeSpec>
 

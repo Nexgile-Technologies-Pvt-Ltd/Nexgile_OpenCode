@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { LOCALES } from '../../i18n/all.ts'
 import { makeTexts } from '../../i18n/index.ts'
 import type { Connection, Role } from '../draft.ts'
-import { canText, numberIn, problemText, roleUse, secondsIn, valueNames, whenText, whereOf } from '../words.ts'
+import { canText, numberIn, priceText, problemText, roleUse, secondsIn, valueNames, whenText, whereOf } from '../words.ts'
 
 const en = makeTexts('en', LOCALES.en)
 const de = makeTexts('de', LOCALES.de)
@@ -47,4 +47,17 @@ test('what a role is for', () => {
     'no agent uses it yet', 'used by 1 agent', 'used by 6 agents', 'judges answers in tests, and looks for subjects in texts', 'used by 2 agents', 'steps in for “main” when it is away', 'is not asked any more, because “main” has a list of its own', 'makes the numbers with which the search finds texts by their meaning',
     'reads what a search has found once more, and puts the best first', 'writes a possible answer before a search, for knowledge bases that want one',
   ])
+})
+
+test('a price says where it comes from and of which day it is, and nothing of it is rounded', () => {
+  const price = { input: '2.50', output: '10', from: 'list' as const, changed: null }
+  // 23:30 in the evening in UTC is the next day in Berlin
+  const changed = { at: '2026-12-27T23:30:00.000Z', by: { id: 'p-1', name: 'Ada' } }
+  const both = (one: Parameters<typeof priceText>[1]) => [en, de].map((texts) => priceText(texts, one, '2026-12-21', 'Europe/Berlin'))
+  expect(both(price)).toEqual(['USD 2.50 in, 10.00 out (list of 21 Dec 2026)', 'USD 2,50 Eingabe, 10,00 Ausgabe (Liste vom 21.12.2026)'])
+  expect(both({ ...price, from: 'settings', changed })).toEqual(['USD 2.50 in, 10.00 out (changed by hand, 28 Dec 2026)', 'USD 2,50 Eingabe, 10,00 Ausgabe (von Hand geändert, 28.12.2026)'])
+  expect(both({ ...price, from: 'settings' })).toEqual(['USD 2.50 in, 10.00 out (settings file)', 'USD 2,50 Eingabe, 10,00 Ausgabe (Einstellungsdatei)'])
+  expect(both({ ...price, input: '0.0375', output: '123456789.123456789', from: 'new' })).toEqual(['USD 0.0375 in, 123,456,789.123456789 out (not saved yet)', 'USD 0,0375 Eingabe, 123.456.789,123456789 Ausgabe (noch nicht gespeichert)'])
+  expect(both({ ...price, input: '0', output: '0.00' })).toEqual(['costs nothing (list of 21 Dec 2026)', 'kostet nichts (Liste vom 21.12.2026)'])
+  expect(both({ ...price, input: '0' })[0]).toBe('USD 0.00 in, 10.00 out (list of 21 Dec 2026)')
 })

@@ -80,7 +80,7 @@ export interface ApiRoutes {
           bases?: boolean
           alerts?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
       }>
       version: string
       development: boolean
@@ -460,7 +460,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -520,6 +520,7 @@ export interface ApiRoutes {
           app: string
           system: string
           way: "key" | "program" | "certificate" | "area" | "person" | "service_account"
+          isInstalled: boolean
           account: {
             state: "none" | "ready" | "over" | "taken_back"
             agreedBy: {
@@ -824,6 +825,7 @@ export interface ApiRoutes {
         app: string
         system: string
         way: "key" | "program" | "certificate" | "area" | "person" | "service_account"
+        isInstalled: boolean
         account: {
           state: "none" | "ready" | "over" | "taken_back"
           agreedBy: {
@@ -5104,6 +5106,12 @@ export interface ApiRoutes {
         forTests: boolean
         keepDays: number
         state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+        index: {
+          use: "read" | "write"
+          store: string
+          title: string
+          index: string | null
+        } | null
         inUse: number
         latest: number
         documents: number
@@ -5171,6 +5179,12 @@ export interface ApiRoutes {
       forTests: boolean
       keepDays: number
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      index: {
+        use: "read" | "write"
+        store: string
+        title: string
+        index: string | null
+      } | null
       inUse: number
       latest: number
       documents: number
@@ -5226,6 +5240,12 @@ export interface ApiRoutes {
       forTests: boolean
       keepDays: number
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      index: {
+        use: "read" | "write"
+        store: string
+        title: string
+        index: string | null
+      } | null
       inUse: number
       latest: number
       documents: number
@@ -5293,6 +5313,12 @@ export interface ApiRoutes {
       forTests: boolean
       keepDays: number
       state: "empty" | "reads" | "waits" | "unreadable" | "ready"
+      index: {
+        use: "read" | "write"
+        store: string
+        title: string
+        index: string | null
+      } | null
       inUse: number
       latest: number
       documents: number
@@ -6474,7 +6500,224 @@ export interface ApiRoutes {
       notSorted: string | null
       draft: string | null
       notDrafted: string | null
+      outside: {
+        title: string
+        index: string
+        said: Array<string>
+      } | null
       ms: number
+    }
+  }
+  /** Where a knowledge base is searched, for the page that connects an index of the company: what is connected now, the stores with what each of them asks for, and the models that can have made the vectors. No secret is in the answer. */
+  'knowledge_bases.index': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      connection: string
+      now: {
+        kind: string
+        from: "file" | "page"
+        change: number | null
+        settings: Record<string, unknown>
+        test: boolean
+        parts: Array<{
+          name: string
+          isRequired: boolean
+          isLong: boolean
+        }>
+        secret: "kept" | "missing" | "none" | "elsewhere"
+        missing: Array<string>
+        certificate: {
+          name: string | null
+          issuer: string | null
+          from: string
+          until: string
+        } | null
+        certificateProblem: string | null
+        endsAt: string | null
+        oldUntil: string | null
+        mayGoOn: boolean
+        eventSecret: {
+          state: "kept" | "missing" | "elsewhere"
+          endsAt: string | null
+          oldUntil: string | null
+        } | null
+        isInFile: boolean
+        takeOver: {
+          problem: string | null
+        } | null
+        lastTest: {
+          ok: boolean
+          version: string | null
+          steps: Array<{
+            question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+            state: "yes" | "no" | "not_tested"
+            code?: string
+            message: string
+            ms?: number
+            count?: number
+          }>
+          warnings: Array<string>
+          code?: string
+          message?: string
+          old?: {
+            works: boolean
+            until: string | null
+          }
+          at: string
+          by: {
+            id: string
+            name: string | null
+          } | null
+          goodAt: string | null
+          refusedSince: string | null
+        } | null
+        waiting: number
+        timeZone: string
+      } | null
+      whyNot: "has_documents" | "only_in_file" | null
+      documents: number
+      stores: Array<{
+        store: "pgvector" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "neptune" | "neptune-analytics"
+        title: string
+        example: string
+        fields: Array<{
+          name: string
+          type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+          isRequired: boolean
+          choices?: Array<string>
+          least?: number
+          most?: number
+          longest?: number
+          usual?: string | number
+          fields?: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+          }>
+        }>
+        signIn: Array<{
+          way: "key" | "password" | "certificate" | "machine" | "oauth" | "aws" | "none"
+          hasUser: boolean
+          fields: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+            }>
+          }>
+          parts: Array<{
+            name: string
+            isRequired: boolean
+            isLong: boolean
+          }>
+        }>
+      }>
+      models: {
+        area: string | null
+        connections: Array<string>
+      }
+    }
+  }
+  /** From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. The way back is to take this setting away. */
+  'knowledge_bases.save_index': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      replaces: number | null
+      secretEndsAt?: string | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
+  /** Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them. Nothing is kept, and nothing is written there. */
+  'knowledge_bases.test_index': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      replaces: number | null
+    }
+    answer: {
+      ok: boolean
+      code: string | null
+      message: string | null
+      found: {
+        parts: number | null
+        fields: Array<{
+          name: string
+          kind: "text" | "texts" | "number" | "day" | "yes" | "vector" | "other" | "unknown"
+          size: number | null
+        }>
+        read: number
+        matched: Array<{
+          ours: "text" | "vector" | "title" | "address" | "rights" | "date"
+          field: string | null
+          kind: "text" | "texts" | "number" | "day" | "yes" | "vector" | "other" | "unknown" | null
+          size: number | null
+          filled: number
+          problem: "not_there" | "other_kind" | "not_found_by" | "hidden" | "other_size" | "no_words" | "no_address" | "no_time" | "empty" | null
+          isUsable: boolean
+        }>
+        rights: "groups" | "emails" | "roles" | null
+        readers: {
+          read: number
+          known: number
+        } | null
+        can: {
+          words: "ranked" | "found" | null
+          meaning: boolean
+        }
+        model: {
+          name: string | null
+          size: number | null
+          problem: "no_model" | "away" | "late" | "kept" | "no_vector" | null
+          tried: number
+          found: number
+          fits: boolean | null
+        } | null
+        questions: {
+          asked: number
+          found: number
+          ms: number | null
+        }
+      } | null
     }
   }
   /** The questions of a knowledge base whose answer is known, or the drafts of a model that nobody has looked at, the newest first. For the owner, the editors and an administrator. */
@@ -9456,6 +9699,42 @@ export interface ApiRoutes {
         agents: number
         agentIds: Array<string>
         packages: Array<string>
+        usedBy: Array<{
+          package: string
+          title: string
+          version: string
+          agents: Array<{
+            id: string
+            title: string
+          }>
+          moreAgents: boolean
+          tests: {
+            at: string | null
+            again: {
+              why: "no_report" | "other_model" | "other_values" | "other"
+              was: string | null
+              message: string | null
+            } | null
+            last: {
+              id: string
+              state: "waiting" | "running" | "passed" | "failed" | "not_run"
+              by: {
+                id: string
+                name: string | null
+              }
+              at: string
+              endedAt: string | null
+              place: string
+              version: string | null
+              sameFiles: boolean | null
+              asNow: boolean | null
+              tests: number | null
+              right: number | null
+              why: string | null
+              message: string | null
+            } | null
+          } | null
+        }>
         labels: Array<string>
         thinking: "off" | "low" | "medium" | "high"
         temperature: number | null
@@ -9481,6 +9760,17 @@ export interface ApiRoutes {
             input: string
             output: string
             from: "settings" | "list"
+            changed: {
+              at: string
+              by: {
+                id: string
+                name: string | null
+              }
+            } | null
+          } | null
+          listed: {
+            input: string
+            output: string
           } | null
           contextTokens: number | null
           sees: {
@@ -9543,6 +9833,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -9588,6 +9889,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -9633,6 +9945,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -9735,6 +10058,17 @@ export interface ApiRoutes {
           } | null
         } | null
       }>
+      priceList: {
+        version: string
+        day: string
+      }
+      tests: {
+        studio: "on" | "none" | "not_taken" | "not_connected"
+        places: Array<{
+          id: string
+          name: string
+        }>
+      }
     }
   }
   /** Tests a model with three small questions, with the connection, the key and the values of the body: whether it answers, calls a tool, answers in a shape, sends its words while it writes them, and reads a picture. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
@@ -9790,6 +10124,27 @@ export interface ApiRoutes {
           at: string
         }>
       } | null
+    }
+  }
+  /** Starts the tests of a package again, with the models that this area has now: Studio orders them for the newest version of its project, they run in the area for tests `place` of this Runtime, and the report goes to Studio. Nothing here changes by itself: a release with the new report does. */
+  'models.run_tests': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      package: string
+      place: string
+    }
+    answer: {
+      id: string
+      state: "waiting" | "running" | "passed" | "failed" | "not_run"
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      place: string
     }
   }
   /** Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it. */
@@ -12831,6 +13186,89 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** Your conversation of today about the runs of the area: what you have asked, the first question first, and the answers. Nobody else reads it, and at midnight in the area it is deleted. */
+  'run_questions.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      questions: Array<{
+        id: string
+        text: string
+        filter: Record<string, string>
+        askedAt: string
+        state: "works" | "answered" | "failed" | "stopped"
+        reason: "no_model" | "no_price" | "model_not_allowed" | "no_money" | "area_stopped" | "model_stopped" | "model_away" | "too_slow" | "no_answer" | "held_back" | "not_proven" | "rights_changed" | "interrupted" | null
+        calls: number
+        costUsd: string
+        answer: {
+          language: string
+          sentences: Array<string>
+          cannot: "future" | "other_area" | "person" | "not_runs" | null
+          leftOut: number
+          filters: Array<Record<string, string>>
+          shown: Array<string>
+          facts: Array<{
+            id: string
+            kind: "count" | "calls" | "share" | "ms" | "usd" | "times" | "day" | "moment" | "run" | "release"
+            value: number | string
+            name: string | null
+            filter: Record<string, string>
+          }>
+          runs: Array<{
+            id: string
+            caseKey: string
+            subject: string | null
+          }>
+        } | null
+      }>
+      model: string
+      hasModel: boolean
+      money: string
+      spentUsd: string
+      canChange: boolean
+      change: number | null
+    }
+  }
+  /** Asks something about the runs of the area. A model answers with tools that only read, and only what you may see. The answer comes into the list: ask for it again. One question after the other, so while one is answered this is refused with the reason `busy`. */
+  'run_questions.ask': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      id: string
+      text: string
+      filter?: Record<string, string>
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Deletes your conversation of today with its answers, and stops a question that is still answered. */
+  'run_questions.forget': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Stops your question while it is answered. What the model has cost until then stays counted. */
+  'run_questions.stop': {
+    params: {
+      area: string
+      question: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      stopped: boolean
+    }
+  }
   /** The workflow of a run as its release has it, for a picture: its steps with their titles, and which one stands in which. How each step went say the events of the run (`runs.events`). */
   'runs.picture': {
     params: {
@@ -13312,6 +13750,16 @@ export interface ApiRoutes {
       }>
       hasOpenDocuments: boolean
       isCalculated: boolean
+      inFiles: Array<{
+        id: string
+        name: string | null
+        found: Array<{
+          kind: string
+          by: string | null
+          count: number
+        }>
+        isUnread: boolean
+      }>
       takenBack: {
         person: string | null
         at: string
@@ -13643,6 +14091,16 @@ export interface ApiRoutes {
         }>
         hasOpenDocuments: boolean
         isCalculated: boolean
+        inFiles: Array<{
+          id: string
+          name: string | null
+          found: Array<{
+            kind: string
+            by: string | null
+            count: number
+          }>
+          isUnread: boolean
+        }>
         takenBack: {
           person: string | null
           at: string
@@ -13949,6 +14407,16 @@ export interface ApiRoutes {
         }>
         hasOpenDocuments: boolean
         isCalculated: boolean
+        inFiles: Array<{
+          id: string
+          name: string | null
+          found: Array<{
+            kind: string
+            by: string | null
+            count: number
+          }>
+          isUnread: boolean
+        }>
         takenBack: {
           person: string | null
           at: string
@@ -14253,6 +14721,16 @@ export interface ApiRoutes {
         }>
         hasOpenDocuments: boolean
         isCalculated: boolean
+        inFiles: Array<{
+          id: string
+          name: string | null
+          found: Array<{
+            kind: string
+            by: string | null
+            count: number
+          }>
+          isUnread: boolean
+        }>
         takenBack: {
           person: string | null
           at: string
@@ -16063,6 +16541,9 @@ knowledge_bases.settings GET ~/knowledge-bases/{base}/settings *
 knowledge_bases.set_settings PATCH ~/knowledge-bases/{base}/settings *
 knowledge_bases.stop_rebuild DELETE ~/knowledge-bases/{base}/settings/rebuild *
 knowledge_bases.search POST ~/knowledge-bases/{base}/search *
+knowledge_bases.index GET ~/knowledge-bases/{base}/index administrator
+knowledge_bases.save_index PUT ~/knowledge-bases/{base}/index administrator
+knowledge_bases.test_index POST ~/knowledge-bases/{base}/index/test administrator
 knowledge_bases.questions GET ~/knowledge-bases/{base}/questions *
 knowledge_bases.add_question POST ~/knowledge-bases/{base}/questions *
 knowledge_bases.mark_part PUT ~/knowledge-bases/{base}/questions/mark *
@@ -16139,6 +16620,7 @@ settings.approve POST ~/settings/proposals/{proposal}/approve administrator
 settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
 models.list GET ~/models builder,operator,auditor,administrator
 models.test POST ~/models/test operator,administrator
+models.run_tests POST ~/models/release-tests operator,administrator
 models.test_search POST ~/models/roles/{role}/test operator,administrator
 models.connection GET ~/models/connections/{connection} administrator
 models.save_connection PUT ~/models/connections/{connection} administrator
@@ -16205,6 +16687,10 @@ run_views.list GET ~/run-views *
 run_views.add POST ~/run-views *
 run_views.change PUT ~/run-views/{view} *
 run_views.delete DELETE ~/run-views/{view} *
+run_questions.list GET ~/run-questions *
+run_questions.ask POST ~/run-questions *
+run_questions.forget DELETE ~/run-questions *
+run_questions.stop POST ~/run-questions/{question}/stop *
 runs.picture GET ~/runs/{run}/picture *
 runs.step_input GET ~/runs/{run}/step-input *
 actions.get GET ~/actions/{action} operator,auditor

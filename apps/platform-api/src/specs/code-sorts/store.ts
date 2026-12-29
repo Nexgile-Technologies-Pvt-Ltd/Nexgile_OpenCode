@@ -3,7 +3,7 @@
  * Whoever changes a sorting or something below it holds the row of the sorting.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CODE_SORT_LIMITS, type CodePieceDecider, type CodePieceState, type CodeSortKind, type CodeSortPause, type CodeSortReading, type CodeSortState } from '@nexgile/platform-client'
+import { CODE_SORT_LIMITS, type CodePieceDecider, type CodePieceState, type CodeSortKind, type CodeSortPause, type CodeSortReading, type CodeSortState, type CodeSortUnknown } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import type { CodeRepositoryAddress } from '../rule-evidence/rows.ts'
@@ -39,6 +39,8 @@ export interface RepositoryRow {
   files: number
   unreadable: number
   truncated: boolean
+  /** Files of kinds that nothing reads, by their ending. */
+  unknown: CodeSortUnknown[]
   readAt: Date | null
 }
 
@@ -153,7 +155,7 @@ export async function deleteSortRow(tx: OrgTx, id: string): Promise<void> {
 
 const REPOSITORY = (tx: OrgTx) => tx.fragment`
   x.id, x.sort_id as "sortId", x.project_id as "projectId", x.repository_id as "repositoryId", c.git_repository_id as "gitRepositoryId", g.full_name as "fullName", x.state, x.error, x.commit_sha as "commitSha",
-  x.files, x.unreadable, x.truncated, x.read_at as "readAt"
+  x.files, x.unreadable, x.truncated, x.unknown_files as "unknown", x.read_at as "readAt"
   from code_sort_repositories x join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id`
 
 /** Adds the connections that are in no sorting yet; answers their rows' ids, fewer than asked for when one is in another. */
@@ -192,7 +194,7 @@ export async function sortedConnections(tx: OrgTx, gitRepositoryId: string): Pro
 
 export async function writeRepository(tx: OrgTx, r: RepositoryRow): Promise<void> {
   await tx.named('specs.code_sorts.repository_update')`
-    update code_sort_repositories set state = ${r.state}, error = ${r.error}, commit_sha = ${r.commitSha}, files = ${r.files}, unreadable = ${r.unreadable}, truncated = ${r.truncated}, read_at = ${r.readAt}
+    update code_sort_repositories set state = ${r.state}, error = ${r.error}, commit_sha = ${r.commitSha}, files = ${r.files}, unreadable = ${r.unreadable}, truncated = ${r.truncated}, unknown_files = (${{ v: r.unknown }}::jsonb) -> 'v', read_at = ${r.readAt}
     where org_id = ${tx.orgId} and id = ${r.id}`
 }
 

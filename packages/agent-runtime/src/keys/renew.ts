@@ -13,8 +13,8 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedSecret, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedSecret, type EncryptedWebhookSecret, getStudioLink, type KeyUse, listAreas, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putOutsideLink, putQuestionKey, putSettingSeal, putStoredSecret, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedQuestions, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeOutsideLinks, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -142,6 +142,10 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
         if (checkSeal(keys, areaId, row) !== 'right') throw new CannotDecrypt('The Runtime has not made this change')
         return { ...row, ...sealSetting(keys, areaId, row) }
       },
+    })
+    await inArea(areaId, 'run_question', (tx, after: string | null) => takeEncryptedQuestions(tx, { ...from, after }), {
+      cursor: ({ id }) => id, id: ({ id }) => id, put: each(putQuestionKey),
+      anew: (row) => ({ ...row, ...anew(['run_question', areaId, row.id], row) }),
     })
     await inArea(areaId, 'outside_link', (tx, after: string | null) => takeOutsideLinks(tx, { ...from, after: after ?? '' }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putOutsideLink),

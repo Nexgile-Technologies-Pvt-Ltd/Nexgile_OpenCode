@@ -19,7 +19,9 @@ number is the same in all of these places.
   uninstalled, its connection was removed, the App is suspended on GitHub, or the Git host refuses the access token. Owners and Admins of the organisation
   have the link to the Git settings, everybody else reads who can repair it. The differences stay in the list, can be answered, and go on with the next
   push once it can be read again. An empty list then says that nobody can say now whether both say the same. Only taking the repository out of the
-  project (project settings, Repositories) ends its differences.
+  project (project settings, Repositories) ends its differences. When an access ends, the Owners and Admins of the project and of the organisation
+  get one message ten minutes later, in the app and by email, unless it is back by then (`specs.repositories.unread`,
+  [notifications](../cloud/notifications.md)).
 - **Four views**, each with its number: **Waits for me**, **Open** (all that wait, whomever they wait for), **Decided** and **Gone** (it ended by
   itself). Differences of a pull request that is not merged yet wait for nobody and are not in them.
 - **Cards**: the designs that are behind the code, the requirements, and documents that contradict each other. **Group by** makes cards

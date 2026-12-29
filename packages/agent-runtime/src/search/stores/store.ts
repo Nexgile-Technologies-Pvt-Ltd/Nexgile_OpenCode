@@ -162,6 +162,22 @@ export class StoreProblem extends Error {
   }
 }
 
+/** Something that ended a question on its way. The message is a whole sentence for people, and holds no value and no secret. */
+export class IndexAway extends Error {
+  override readonly name = 'IndexAway'
+  constructor(
+    readonly code: string,
+    message: string,
+    /** It can work in a moment. */
+    readonly mayPass: boolean,
+  ) {
+    super(message)
+  }
+}
+
+/** What is done with one store on its line, whichever protocol it speaks. */
+export type Work<T> = <Line>(store: IndexStore<Line>, line: Line, signal: AbortSignal) => Promise<T>
+
 /** One request to a store that speaks HTTP. */
 export interface StoreRequest {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD' | 'PATCH'
@@ -201,6 +217,8 @@ export const numbers = (vector: ArrayLike<number>): number[] => Array.from(vecto
 type Loose = Record<string, unknown>
 export const loose = (value: unknown): Loose => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Loose) : {})
 export const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+export const UUID = /^[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}$/i
+
 export const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : null)
 export const numberOf = (value: unknown): number | null => {
   const read = typeof value === 'string' && value.trim() !== '' ? Number(value) : value

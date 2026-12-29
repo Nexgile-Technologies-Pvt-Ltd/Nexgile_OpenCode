@@ -19,14 +19,15 @@ export const WordsSchema = inBoth(line(200))
 export type Words = z.infer<typeof WordsSchema>
 const SearchWordsSchema = inBoth(z.array(line(60)).max(40)).describe('Words that people use for it, beside those of the title.')
 
-const address = line(2_000).refine((value) => /^https:\/\/[^\s/?#]+/.test(value.replace(/\$\{settings\.\w+\}/g, 'x')), { error: 'Write a full address that begins with "https:".' })
+const address = line(2_000).refine((value) => /^https:\/\/[^\s/?#]+/.test(value.replace(/\$\{(?:settings\.\w+|account)\}/g, 'x')), { error: 'Write a full address that begins with "https:".' })
 const link = address.describe('An address for a person.')
+const isPattern = (value: string): boolean => { try { return new RegExp(value) instanceof RegExp } catch { return false } }
 
 const SettingSchema = z.strictObject({
   title: WordsSchema,
   example: line(200),
   /** What the value has to look like. It stands in an address, so by default it is one part of the name of a host. */
-  pattern: line(200).refine((value) => { try { return new RegExp(value) instanceof RegExp } catch { return false } }, { error: 'This is no pattern.' }).optional(),
+  pattern: line(200).refine(isPattern, { error: 'This is no pattern.' }).optional(),
   optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand nowhere but in "event" of a start.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
 
@@ -70,21 +71,25 @@ const ServiceAccountSchema = z.strictObject({
   from: link.describe('How an administrator makes one.'),
   page: link.describe('Where an administrator enters what it may do in the name of people.'),
 })
-/** A program shows who it is with a token that its own key has signed, so no secret goes over the line (RFC 7523). The system knows the certificate of this key. */
+/** A program shows who it is with a token that its own key has signed, so no secret goes over the line (RFC 7523). The system knows the certificate of this key, or has made it. */
 const CertificateSignInSchema = z
   .strictObject({
     token_url: address,
-    as: z.enum(['client', 'grant']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there.'),
+    as: z.enum(['client', 'grant', 'bearer']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there. "bearer": it goes in the header, nothing is in the body, and the system makes the key itself. So an app works that somebody has installed over there.'),
     algorithm: z.enum(['RS256', 'PS256', 'ES256']),
     certificate_as: z.enum(['x5t', 'x5t#S256', 'x5c']).describe('How the token names the certificate, for a system that finds the key by it.').optional(),
     audience: address.describe('For whom the token is. Without it, for the address that gives the access.').optional(),
     seconds: z.int().min(30).max(3600).describe('How long the token holds, for a system that takes no longer ones.').optional(),
-    account: z.strictObject({ title: WordsSchema, example: line(200) }).describe('Only for "grant": what the settings call the account, as "user".').optional(),
+    account: z.strictObject({ title: WordsSchema, example: line(200), pattern: line(200).refine(isPattern, { error: 'This is no pattern.' }).optional() }).describe('For "grant" and "bearer": what the settings call the account, as "user". The address of a "bearer" has it as ${account}.').optional(),
+    answer: z.strictObject({ token: PlaceSchema, ends_at: PlaceSchema.describe('Where the time stands at which it ends.') }).describe('Only for "bearer": where the token stands in the answer, which has words of its own.').optional(),
     scope: line(500).optional(),
     told_in: z.enum(['scope', 'nowhere']).optional(),
     page: link.describe('Where an administrator gives the certificate to the program, when this is another page than "rights_page".').optional(),
   })
-  .refine(({ as, account }) => (as === 'grant') === (account !== undefined), { error: 'A "grant" is for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
+  .refine(({ as, account }) => (as !== 'client') === (account !== undefined), { error: 'A "grant" and a "bearer" are for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
+  .refine(({ as, audience, scope, certificate_as }) => as !== 'bearer' || [audience, scope, certificate_as].every((one) => one === undefined), { error: 'A "bearer" says only who the app is: it has no "audience", no "scope" and no "certificate_as".', path: ['as'] })
+  .refine(({ as, answer }) => (as === 'bearer') === (answer !== undefined), { error: 'Say with "answer" where a "bearer" finds its token. The others get it as OAuth 2.0 has it.', path: ['answer'] })
+  .refine(({ as, token_url }) => (as === 'bearer') === token_url.includes('${account}'), { error: 'The address of a "bearer" has the account in it, as ${account}. No other one has.', path: ['token_url'] })
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
@@ -100,6 +105,17 @@ export const MEANINGS = ['not_allowed', 'not_possible', 'not_found', 'sign_in_ne
 export type Meaning = (typeof MEANINGS)[number]
 const MeaningsSchema = z.record(line(200), z.enum(MEANINGS)).describe('What its codes mean here.')
 
+/** A good status with a refusal in the answer. */
+const SaysNoSchema = z.strictObject({
+  at: PlaceSchema.describe('Where the refusal stands. ${run.uuid} can be a name in it.'),
+  yes: line(200).describe('The value there that means yes. With it, an answer without this place is no yes either. Without it, anything there is a refusal.').optional(),
+  status: PlaceSchema.describe('Where the status of the refusal stands, behind "at".').optional(),
+  code: PlaceSchema.describe('Where its code stands, behind "at". Without it, what stands at "at" is the code.').optional(),
+  codes: MeaningsSchema.optional(),
+  words: PlaceSchema.describe('Where its words for a person stand, behind "at".').optional(),
+})
+export type SaysNo = z.infer<typeof SaysNoSchema>
+
 /** A bad status with a code that says more than the status: 403 for a day whose calls are used up. */
 const RefusalsSchema = z.strictObject({
   code: PlaceSchema.describe('Where the code stands in the answer.'),
@@ -112,19 +128,14 @@ const RefusalsSchema = z.strictObject({
   }).refine(({ code, status }) => (code === undefined) !== (status === undefined), { error: 'Name a code or a status.' })).max(10).describe('When one code or one status means two things: the words that tell them apart.').optional(),
   statuses: z.record(z.string().regex(/^4\d\d$/, 'A status is a number such as "409".'), z.enum(MEANINGS)).describe('What a status means here when its code says nothing.').optional(),
   details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}". Without it, what stands there is the text itself.').optional() })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
+  says_no: SaysNoSchema.describe('For a system that answers every question of one kind with a good status, such as in GraphQL: it holds where an answer has no "says_no" of its own, and for each question of a function.').optional(),
+  resets: z.array(z.strictObject({
+    header: HeaderNameSchema,
+    in: z.enum(['seconds', 'milliseconds']).describe('The header has the time as that many since 1970.'),
+    while: z.strictObject({ header: HeaderNameSchema, is: line(100) }).describe('Only when this header says this, such as that no call is left.').optional(),
+  })).min(1).max(3).describe('Headers with the time at which a limit ends, for a system that does not send "Retry-After".').optional(),
 })
 export type Refusals = z.infer<typeof RefusalsSchema>
-
-/** A good status with a refusal in the answer. */
-const SaysNoSchema = z.strictObject({
-  at: PlaceSchema.describe('Where the refusal stands. ${run.uuid} can be a name in it.'),
-  yes: line(200).describe('The value there that means yes. With it, an answer without this place is no yes either. Without it, anything there is a refusal.').optional(),
-  status: PlaceSchema.describe('Where the status of the refusal stands, behind "at".').optional(),
-  code: PlaceSchema.describe('Where its code stands, behind "at". Without it, what stands at "at" is the code.').optional(),
-  codes: MeaningsSchema.optional(),
-  words: PlaceSchema.describe('Where its words for a person stand, behind "at".').optional(),
-})
-export type SaysNo = z.infer<typeof SaysNoSchema>
 
 /** Some systems always give a next page, and say beside it whether anything is on it. */
 const goesOn = {

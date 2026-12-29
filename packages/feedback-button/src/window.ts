@@ -85,7 +85,14 @@ function makeWindow(env: WindowEnv): FeedbackWindow {
     const [target] = event.composedPath()
     if (!dialog || !(target instanceof Node) || !dialog.contains(target)) return
     event.stopPropagation()
-    if (event.type === 'keydown' && target instanceof HTMLCanvasElement) keysOfCanvas?.(event as KeyboardEvent)
+    if (event.type !== 'keydown') return
+    const { key, repeat, isComposing, ctrlKey, metaKey } = event as KeyboardEvent
+    if (target instanceof HTMLCanvasElement) keysOfCanvas?.(event as KeyboardEvent)
+    // Enter sends from the last field, as in every form; from the words, where it begins a line, it needs Ctrl or ⌘
+    else if (key === 'Enter' && !repeat && !isComposing && (target instanceof HTMLInputElement || (target instanceof HTMLTextAreaElement && (ctrlKey || metaKey)))) {
+      event.preventDefault()
+      void send()
+    }
   }
   const KEYS = ['keydown', 'keyup', 'keypress']
   let t: Words = en
@@ -151,7 +158,7 @@ function makeWindow(env: WindowEnv): FeedbackWindow {
     const wrong = (field: string) => (problem?.field === field ? { 'aria-invalid': 'true', 'aria-describedby': 'problem' } : {})
     const words = h('textarea', { rows: 3, maxlength: MOST_TEXT, 'aria-labelledby': 'title', 'aria-required': 'true', dir: 'auto', oninput: () => (text = words.value), ...wrong('text') })
     words.value = text
-    const address = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, placeholder: t.email, 'aria-label': t.email, oninput: () => (email = address.value), ...wrong('email') })
+    const address = h('input', { type: 'email', autocomplete: 'email', maxlength: 254, enterkeyhint: 'send', placeholder: t.email, 'aria-label': t.email, oninput: () => (email = address.value), ...wrong('email') })
     address.value = email
     const wait = busy ? { 'aria-disabled': 'true' } : {}
     show(

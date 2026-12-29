@@ -21,6 +21,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { pressTool, toolOrMenu } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -311,8 +312,8 @@ test('a list of the organisation: made once, used by a project, and changed only
   }
 
   // a project uses it, and answers for itself
-  await openShown(page, team, demandsPath(team, 'SHO'), page.locator('[data-control-list-choose]'))
-  await page.locator('[data-control-list-choose]').click()
+  await openShown(page, team, demandsPath(team, 'SHO'), toolOrMenu(page, '[data-control-list-choose]'))
+  await pressTool(page, '[data-control-list-choose]')
   await expectNoSeriousViolations(page, { include: '[data-settings-dialog="use-control-list"]' })
   await dialog(page, 'use-control-list').locator('[data-control-list-use]').click()
   await expect(dialog(page, 'use-control-list')).toHaveCount(0)

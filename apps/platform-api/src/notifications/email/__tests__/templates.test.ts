@@ -46,6 +46,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // DFT-5: one that waits has its own page; one where nobody knows who left, or only pages
   one('specs.drift.differences_waiting', { ...SAMPLE_PAYLOADS['specs.drift.differences_waiting'], differences: 1, number: 12 }, ctx)
   for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
+  // QAL-2: both reasons, of one and of many, for who may give the access again and for who asks
+  for (const some of [{ why: 'suspended', repositories: 3, mayRepair: false }, { why: 'removed', repositories: 2, elsewhere: 1 }, { why: 'suspended', elsewhere: 4 }] as const) one('specs.repositories.unread', { ...SAMPLE_PAYLOADS['specs.repositories.unread'], ...some }, ctx)
   for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   // docs/cloud/setup.md: each step that can be handed over, with and without the name of whoever did
@@ -210,6 +212,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('studio.note.named', { ...SAMPLE_PAYLOADS['studio.note.named'], actorName: null }, { ...ctx, detail })
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
     one('studio.trial.ends', SAMPLE_PAYLOADS['studio.trial.ends'], { ...ctx, detail })
+    // OBS-5: a first week, one without a run, and numbers that no Runtime tells
+    const week = SAMPLE_PAYLOADS['studio.all_runtimes.weekly']
+    for (const more of [{ runsBefore: null, costBefore: null, notReached: 0, without: 1 }, { runs: 0, failed: 0, runtimes: 1, without: 2 }, { runs: null, failed: null, costUsd: null, nobody: 0, behind: 0 }]) one('studio.all_runtimes.weekly', { ...week, ...more }, { ...ctx, detail })
     for (const personName of ['Kim Example', null]) one('studio.unit.no_administrator', { ...SAMPLE_PAYLOADS['studio.unit.no_administrator'], personName }, { ...ctx, detail })
     for (const part of ['project', 'folder', 'file'] as const) {
       for (const type of ['studio.lock.asked', 'studio.lock.ended'] as const) one(type, { ...SAMPLE_PAYLOADS[type], part, actorName: part === 'folder' ? null : 'Ada Admin' }, { ...ctx, detail })
@@ -296,6 +301,17 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
     expect(digest.text).toContain(`${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}`)
     expect(digest.text).not.toContain('/o/')
   })
+})
+
+test('the email on Mondays says each number that is there, and none that no Runtime tells (OBS-5)', () => {
+  const lines = (more: object) => renderEmail('studio.all_runtimes.weekly', { ...SAMPLE_PAYLOADS['studio.all_runtimes.weekly'], ...more }, ctxRecording().ctx).text.split('\n').filter((line) => /^\W*(Runs|Failed|Cost|Runtimes|\d+ )/.test(line)).map((line) => line.replace(/^\W+/, ''))
+  expect(lines({})).toEqual([
+    'Runs: 128,402 (the week before: 114,600)', 'Failed: 1,797 (1.4 of 100 runs)', 'Cost: $4,310.20 (the week before: $3,990.00)', 'Runtimes: 3, not reached now: 1',
+    '2 agents that nobody answers for', '1 package that is not everywhere the newest',
+  ])
+  expect(lines({ runs: 0, runsBefore: null, failed: 0, costUsd: null, costBefore: null, runtimes: 1, notReached: 0, nobody: 0, behind: 0, without: 1 })).toEqual([
+    'Runs: 0', 'Failed: 0', 'Runtimes: 1, and it is heard', '1 area does not tell all of these numbers, so they are without it',
+  ])
 })
 
 test('an invitation to a whole project says project; one to a document says document (SGN-10)', () => {

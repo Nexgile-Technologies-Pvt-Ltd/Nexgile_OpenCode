@@ -370,6 +370,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_class_cases.marked_by',
     'studio_class_measurements.created_by',
     'studio_judge_answers.added_by',
+    'studio_improve_decisions.decided_by',
     'studio_judge_answers.marked_by',
     'studio_judge_measurements.created_by',
     'studio_judge_versions.written_by',

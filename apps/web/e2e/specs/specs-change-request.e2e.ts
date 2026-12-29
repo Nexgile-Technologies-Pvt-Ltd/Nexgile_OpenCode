@@ -29,6 +29,7 @@ import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { expectOpenTab, projectTabs } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, createSpec, documentCalled, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
+import { hasTool, pressTool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -136,7 +137,7 @@ test('the whole way: a reopen is stopped, the request says what it touches, it i
   await openShown(owner, team, changes(team), owner.locator('[data-changes-empty="none"]'))
   await expectOpenTab(owner, 'changes')
   await expect(owner.locator('[data-change-required-on]')).toHaveCount(0)
-  await owner.locator('[data-change-settings-open]').click()
+  await pressTool(owner, '[data-change-settings-open]')
   const settings = dialogOf(owner, 'change-request-settings')
   await expect(settings.locator('[data-change-required]')).toBeFocused()
   await expectNoSeriousViolations(owner, { include: '[data-settings-dialog="change-request-settings"]' })
@@ -471,7 +472,7 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
 
   // ---- the Viewer: the list, the quarter, the fix beside them, the file; no button that changes something ----
   await openShown(viewer, team, changes(team), viewer.locator('[data-changes-list="2"]'))
-  await expect(viewer.locator('[data-change-new-open], [data-change-settings-open]')).toHaveCount(0)
+  expect(await hasTool(viewer, '[data-change-new-open], [data-change-settings-open]')).toBe(false)
   await expect(viewer.locator('[data-change-urgent-fix="open"]')).toContainText('Refunds were paid twice')
   await expect(viewer.locator('[data-change-quarters="1"]')).toContainText('4.5')
   await viewer.locator('[data-change-filter="draft"]').click()
@@ -480,7 +481,7 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
   await viewer.locator('[data-change-filter="done"]').click()
   await expect(viewer.locator('[data-changes-empty="filter"]')).toBeVisible()
   const download = viewer.waitForEvent('download')
-  await viewer.locator('[data-change-export]').click()
+  await pressTool(viewer, '[data-change-export]')
   expect((await download).suggestedFilename()).toMatch(/\.csv$/)
   await expectNoSeriousViolations(viewer)
   await fits(viewer)

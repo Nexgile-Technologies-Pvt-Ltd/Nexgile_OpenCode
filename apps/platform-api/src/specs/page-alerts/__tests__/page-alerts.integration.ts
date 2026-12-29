@@ -19,8 +19,10 @@ import { changeFlag } from '../../../flags/store.ts'
 import { materializeInTx } from '../../collab/materialize.ts'
 import { catchUpDocumentFacts } from '../../document-facts.ts'
 import { aComment, aDifference, aSuggestion, type WaitsFor } from '../../home-waits/__tests__/world.ts'
+import { writeQueued } from '../../feature-designs/store.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { alertsReader, findAlerts } from '../read.ts'
 import { agreed, aChangedSource, aTestCase, cause, DESIGN, leftAlone, pageOfKind, PLAN, REQUIREMENTS, written, type AlertPage } from './world.ts'
 
 setDefaultTimeout(120_000)
@@ -311,6 +313,40 @@ describe('the eight kinds', () => {
     expect(await alertsOf(design!)).toEqual(NOTHING)
     await inA((tx) => materializeInTx(tx, { audit: w.deps.auditSink } as never, { documentId: design!, markdown: '# Checkout: how it works inside\n\n## Overview\n\nOne page takes the card.\n', actorUserId: P.mia.userId, maxBytes: 1_000_000 }), P.mia)
     expect(one(await alertsOf(design!), 'design_behind')).toMatchObject({ because: 'finished_specs', count: 1, spec: { title: 'Checkout by card', slug: expect.any(String) }, source: null })
+  })
+
+  test('60 parts of a system, read at once: each says the specs that were finished for it, and no other one', async () => {
+    const p = await newProject()
+    const [card, voucher] = [await newPage(p, 'Checkout by card'), await newPage(p, 'Voucher')]
+    const [first, second] = [new Date(w.clock.now + DAY), new Date(w.clock.now + 2 * DAY)]
+    for (const [page, at] of [[card, first], [voucher, second]] as const) {
+      await agreed(w.t.admin, page.specId, ['requirements', 'design'], at)
+      await w.t.admin`update specs set finished_at = ${at}, finish_count = 1 where id = ${page.specId}`
+    }
+    const parts = await inA(async (tx) => {
+      const ids: string[] = []
+      for (let i = 0; i < 60; i++) {
+        const { id } = await createProjectDoc(tx, sctx, by(P.mia), p, { kind: 'system_design', name: `part-${i}`, title: `Part ${i}`, scope: 'service' } as never)
+        await materializeInTx(tx, { audit: w.deps.auditSink } as never, { documentId: id, markdown: `# Part ${i}\n\n## Overview\n\nDoes its part.\n`, actorUserId: P.mia.userId, maxBytes: 1_000_000 } as never)
+        ids.push(id)
+      }
+      return ids
+    }, P.mia)
+    // the first ten are of nothing, the next ten of both, the others of one
+    const of = (i: number) => (i < 10 ? [] : i < 20 ? [voucher, card] : [i % 2 === 0 ? card : voucher])
+    for (const page of [card, voucher]) await inA((tx) => writeQueued(tx, { projectId: p, specId: page.specId, finish: 1, designIds: parts.filter((_, i) => of(i).includes(page)), at: second }))
+    // no agent wrote them in
+    await w.t.admin`update spec_design_updates set state = 'not_updated', reason = 'agent_unavailable' where project_id = ${p}`
+    const statements: string[] = []
+    const { items, missing } = await inA((tx) => {
+      const counting = new Proxy(tx, { get: (t, key) => (key === 'named' ? (name: string) => (statements.push(name), t.named(name)) : Reflect.get(t, key)) })
+      return findAlerts({ logger: w.deps.logger }, counting, p, parts, alertsReader(w.deps, A, { userId: P.mia.userId, seesPart: false }), new Set(['design_behind']))
+    }, P.mia)
+    expect(missing).toEqual([])
+    const said = new Map(items.map((a) => [a.documentId, a]))
+    expect(parts.map((id) => said.get(id)?.causes ?? [])).toEqual(parts.map((_, i) => of(i).map((page) => `${page.specId}:1`)))
+    expect(said.get(parts[10]!)).toMatchObject({ since: first, spec: { title: 'Voucher' } })
+    expect(statements.filter((name) => name === 'specs.feature_designs.finished_specs')).toHaveLength(1)
   })
 })
 

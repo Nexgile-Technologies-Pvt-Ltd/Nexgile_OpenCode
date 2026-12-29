@@ -22,7 +22,7 @@ You can make the token on your account page too, under **API tokens**, and choos
 
 | A token may | What it opens |
 | --- | --- |
-| `studio:read` | Look: projects, versions and their files, the map, tests, tries, reports, releases, the library, the app store and the Runtimes |
+| `studio:read` | Look: projects, versions and their files, the map, tests, tries, reports, releases, the library, the app store, the Runtimes and [the page over all of them](all-runtimes.md), also as a file for a table |
 | `studio:write` | Make a project, save a version, draw a branch, start tests and tries, bring files in, write judges, shared texts and notes |
 | `studio:release` | Ask for a release, follow it to a Runtime, and withdraw what was asked for |
 
@@ -51,6 +51,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Approve or refuse a version of a [skill](skills.md) | Every project can take it, and somebody has to have looked at it |
 | Connect a Runtime or a repository, and choose a side when both were changed | It opens a way to another system |
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |
+| Take over or refuse a change that a Runtime wrote after [what went wrong](improve.md). A program can let one be tried | The same |
 | Say what holds for all agents of the organisation, such as its content rules, and take the file with them | It holds for everybody |
 
 ## Files that are no text
