@@ -50,6 +50,8 @@ The first index of a base holds at once. Later, a second administrator has to ag
 
 Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
 
+**Try it on your machine.** `bun run agents:dev --features=knowledge,settings` also starts a made-up Qdrant, Azure AI Search and OpenSearch with the handbook of a help desk, cut into parts already. http://127.0.0.1:4167/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
+
 The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test` and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
 
 ## Read an index that is there already
