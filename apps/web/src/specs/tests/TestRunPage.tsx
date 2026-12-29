@@ -773,7 +773,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   }, [client, org.orgId, project.id, runId, setNow])
 
   const loadList = useCallback(
-    async (f: ExecutionFilters, shown = () => 0) => {
+    async (f: ExecutionFilters, shown: () => number = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {

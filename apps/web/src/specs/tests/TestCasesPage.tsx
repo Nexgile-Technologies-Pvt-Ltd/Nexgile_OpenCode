@@ -610,7 +610,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   }
 
   const load = useCallback(
-    async (f: CaseFilters, shown = () => 0) => {
+    async (f: CaseFilters, shown: () => number = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {

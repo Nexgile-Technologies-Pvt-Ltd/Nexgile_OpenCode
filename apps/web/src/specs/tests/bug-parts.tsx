@@ -90,7 +90,7 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
   const execution = scope.execution
 
   const load = useCallback(
-    async (f: BugFilters, shown = () => 0) => {
+    async (f: BugFilters, shown: () => number = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {

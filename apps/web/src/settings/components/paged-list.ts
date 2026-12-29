@@ -16,7 +16,8 @@ export interface PageAnswer<T> {
   nextCursor: string | null
 }
 
-export type FetchPage<T, P extends PageAnswer<T> = PageAnswer<T>> = (cursor: string | undefined) => Promise<P>
+/** `& PageAnswer<T>`: so that the items' type is known from what the page answers. */
+export type FetchPage<T, P extends PageAnswer<T> = PageAnswer<T>> = (cursor: string | undefined) => Promise<P & PageAnswer<T>>
 
 export interface PagedListSnapshot<T, P extends PageAnswer<T> = PageAnswer<T>> {
   items: readonly T[]
@@ -135,7 +136,7 @@ export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
 
   private async read(reading: Reading, generation: number): Promise<void> {
     try {
-      let page = await this.fetchPage(undefined)
+      let page: P = await this.fetchPage(undefined)
       for (let pages = 1; pages < MAX_REFRESH_PAGES && generation === this.generation; pages += 1) {
         const cursor = page.nextCursor
         if (cursor === null || page.items.length >= reading.want) break

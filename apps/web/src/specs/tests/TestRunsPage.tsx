@@ -253,7 +253,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const rights = testsRights(list.allowed)
 
   const load = useCallback(
-    async (f: RunFilters, shown = () => 0) => {
+    async (f: RunFilters, shown: () => number = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {

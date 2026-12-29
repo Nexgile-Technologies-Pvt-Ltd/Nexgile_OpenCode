@@ -44,6 +44,7 @@ import { createSuggestStore, type SuggestStore } from './suggest-store'
 import { ThemeOptions } from './ThemeOptions'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
 import { readAsLong } from '../tests/model'
+import { useAgain } from '../tests/use-again'
 import { serverNow } from '../../server-clock'
 import { useNow } from '../../shell/use-now'
 
@@ -337,7 +338,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   }, [client, org.orgId, project.id])
 
   const load = useCallback(
-    async (f: InboxFilters, shown = 0) => {
+    async (f: InboxFilters, shown: () => number = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
@@ -366,12 +367,11 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   useEffect(loadThemes, [loadThemes])
 
   // as long as it was: whoever is far down in it stays there
-  const long = useRef(0)
-  long.current = list.items.length
+  const again = useAgain(list, (rows) => void load(filters, rows))
   const reloadAll = useCallback(() => {
-    void load(filters, long.current)
+    again()
     loadThemes()
-  }, [filters, load, loadThemes])
+  }, [again, loadThemes])
   useAppliedFeedback(org.orgId, reloadAll)
 
   const suggest = useSuggestStore(client, org.orgId, project.id, reloadAll)
@@ -382,6 +382,8 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     if (!list.next || list.more) return
     const n = read.current
     setList((current) => ({ ...current, more: true }))
+    // the list is read again right now: it reads this page too
+    if (list.status === 'loading') return
     try {
       const page = await client.call('specs.feedback.list', { params, query: listQueryOf(filters, list.next, INBOX_PAGE_SIZE) })
       if (n !== read.current) return
