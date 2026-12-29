@@ -276,6 +276,37 @@ describe('the states', () => {
       [{ status: 'canceled', errorCode: 'canceled' }, { state: 'stopped' }],
     ] as const) expect([of, await find(`document_job:${await aJob(sql(), o, of)}`)]).toEqual([of, expect.objectContaining(expected as object)] as never)
   })
+
+  test('QAL-1: a job that left nothing is told until its page is approved, or until it is begun anew; one that left something stays', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const spec = await aSpec(sql(), { orgId: A, projectId: p, title: 'Pay later' })
+    const kind = ((await sql()`select kind from spec_documents where id = ${spec.documentId}`) as Array<{ kind: string }>)[0]!.kind
+    const told = async (jobs: Record<string, string>) => {
+      const { items } = await listOf(P.mia, p)
+      return Object.keys(jobs).filter((name) => items.some((i) => i.id === `document_job:${jobs[name]}`))
+    }
+    const ago = (minutes: number) => ({ spec, at: o.now - minutes * MINUTE })
+    const jobs = {
+      failed: await aJob(sql(), o, { ...ago(9), status: 'failed', errorCode: 'no_document' }),
+      stopped: await aJob(sql(), o, { ...ago(8), status: 'canceled', kind: 'draft' }),
+      ofAnother: await aJob(sql(), o, { ...ago(7), status: 'failed', errorCode: 'timeout', kind: 'analyze_requirements' }),
+      good: await aJob(sql(), o, { ...ago(6), status: 'succeeded', suggestions: 2, kind: 'check_against_code' }),
+    }
+    expect(await told(jobs)).toEqual(['failed', 'stopped', 'ofAnother', 'good'])
+    // somebody asked for the same once more: what became of that is what counts
+    const again = await aJob(sql(), o, { ...ago(2), status: 'running' })
+    expect(await told({ ...jobs, again })).toEqual(['stopped', 'ofAnother', 'good', 'again'])
+    await sql()`update agent_jobs set status = 'failed', error_code = 'timeout', instruction = null, finished_at = now() where id = ${again}`
+    expect(await told({ ...jobs, again })).toEqual(['stopped', 'ofAnother', 'good', 'again'])
+    // the page was written in another way, and everybody agreed to it
+    const approve = (phase: string) => sql()`update specs set workflow = jsonb_set(workflow, '{approvals}', ${{ [phase]: { approvedAt: iso(o.now), by: P.mia.userId } }}::jsonb) where id = ${spec.id}`
+    await approve('design')
+    expect(await told({ ...jobs, again })).toEqual(['stopped', 'ofAnother', 'good', 'again'])
+    await approve(kind)
+    expect(await told({ ...jobs, again })).toEqual(['good'])
+    expect((await listOf(P.mia, p)).total).toBe(1)
+  })
 })
 
 describe('what is told, and what is not', () => {

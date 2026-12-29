@@ -352,6 +352,7 @@ what it works on, at which step it is, since when, and what it waits for; press 
 - What waits for a person is first, then what runs, then what waits by itself (for a place, for another item, for the next day), then what ended. You
   see five, and a button such as **7 more** opens the rest in its place.
 - What ended says its result: the pull request, the recording, the suggestions, or in one sentence why it stopped, with **Try again** if you may start it.
+  Work on a document that left nothing behind is no longer told once somebody began it anew, or once the document is approved.
 - The box follows by itself, without a reload.
 - **Your chats are yours.** An answer of the agent in a chat is in the box of the person who asked and in nobody else's, not even as a number.
   Somebody with access to a part of the project, and a guest, have no such box: runs belong to the whole project.

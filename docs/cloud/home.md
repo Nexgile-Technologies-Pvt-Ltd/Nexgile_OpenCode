@@ -41,7 +41,7 @@ wait for, then what you can read later.
 | A part of a spec to approve | Whoever was asked, and their [deputy](../specs/deputies.md) | The document |
 | A Studio release to approve or to sign | Whoever may do it, never the person who wrote it | The releases of the agent |
 | Questions somebody sent | Whoever they were sent to | The questions |
-| A finished pull request | Whoever gave the agent the task; for 30 days, without a work item for 3 | The pull request at the Git host |
+| A finished pull request | Whoever gave the agent the task; until it is merged or closed, for 30 days at most, without a work item for 3 | The pull request at the Git host |
 | New answers in a conversation | Whoever takes part in it | The document |
 
 ### Agents at work
