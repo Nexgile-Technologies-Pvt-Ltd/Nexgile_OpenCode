@@ -18,7 +18,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { expectFocusInSight, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 import { TryRuntime, value } from './support/tries.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -193,13 +193,7 @@ test('with the keyboard alone, on a phone and at twice the size', async ({ page,
   /** Goes on to the next control, which has to be seen, and takes the choice that begins with these letters. */
   const next = async () => {
     await page.keyboard.press('Tab')
-    const isSeen = () => page.evaluate(() => {
-      const box = document.activeElement!.getBoundingClientRect()
-      const at = document.elementFromPoint(box.x + box.width / 2, box.y + Math.min(box.height / 2, 10))
-      return at !== null && (document.activeElement!.contains(at) || at.contains(document.activeElement) || at.closest('label')?.contains(document.activeElement!) === true)
-    })
-    // a message of the test beside this one, such as an approval of the same owner, lies over the end of the page for some seconds
-    await expect.poll(isSeen, { message: await page.evaluate(() => document.activeElement!.outerHTML.slice(0, 200)), timeout: 15_000 }).toBe(true)
+    await expectFocusInSight(page)
   }
   for (const [letters, chosen] of [['lines', '${steps.order.output.lines}'], [en('studio.form.value.whole').slice(0, 6), '${steps.prices.output}'], ['part', 'part'], ['number', 'number']] as const) {
     await next()

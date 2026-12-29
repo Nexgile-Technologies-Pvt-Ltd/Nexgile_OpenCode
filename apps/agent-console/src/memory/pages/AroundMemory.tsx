@@ -88,7 +88,7 @@ function Drawn({ growth, counts, agent }: { growth: Growth; counts: Growth['coun
             <tbody>
               {agents.map((one) => (
                 <tr key={one.agent}>
-                  <th scope="row" className="px-2 py-1 text-start font-normal break-all">{one.agent}</th>
+                  <th scope="row" className="px-2 py-1 text-start font-normal wrap-anywhere">{one.agent}</th>
                   {cell(one.entries)}
                   {cell(one.used)}
                 </tr>

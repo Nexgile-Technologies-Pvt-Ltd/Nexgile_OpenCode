@@ -381,6 +381,35 @@ test('with the keyboard alone, from signing in to the next question', async ({ b
   await expect(messages(page).getByText(ENDS)).toBeVisible()
 })
 
+test('on a phone nothing that the keyboard is on lies behind the field, which grows with what is written, and writing moves nothing', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-one', name: 'Phone' })
+  await say(page, 'The first one')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await bench.tell('longTalk', { area: 'desk-one', conversation: page.url().split('/').at(-1), turns: 12 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(messages(page).getByText('Answer 12.')).toBeInViewport()
+  await field(page).fill('One line\nand another\nand a third\nand a fourth')
+  const seen = () => page.evaluate(() => {
+    const on = document.activeElement!
+    const box = on.getBoundingClientRect()
+    const at = document.elementFromPoint(box.x + box.width / 2, box.y + Math.min(box.height / 2, 10))
+    return (at !== null && (on.contains(at) || at.contains(on))) || `behind: ${on.outerHTML.slice(0, 160)}`
+  })
+  for (const [key, steps] of [['Shift+Tab', 24], ['Tab', 16]] as const) {
+    for (let step = 0; step < steps; step++) {
+      await page.keyboard.press(key)
+      await expect.poll(seen).toBe(true)
+    }
+  }
+  // somebody reads further above and writes on: what they read stays where it is
+  await field(page).evaluate((one: HTMLElement) => one.focus({ preventScroll: true }))
+  await page.evaluate(() => window.scrollTo(0, 300))
+  const top = await page.evaluate(() => window.scrollY)
+  await page.keyboard.type(' and more')
+  expect(await page.evaluate(() => window.scrollY)).toBe(top)
+})
+
 test('the first word on a slow phone network is there within a second and a half', async ({ bench, browser, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium can be slowed down')
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' })

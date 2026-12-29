@@ -9,6 +9,7 @@ import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.t
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { entriesOf } from '../entries.ts'
 import type { Opened } from '../held.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
@@ -63,6 +64,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const agent = visible(about.agentTitle)
   const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} text="chat.stop" />
   const [isSummaryOpen, setSummaryOpen] = useState(false)
+  const bar = useKeptBar()
   const isBeside = useIsWide(BESIDE)
   const [source, setSource] = useState<Opened | null>(null)
   const mark = useRef<HTMLElement | null>(null)
@@ -94,7 +96,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
             </li>
           ))}
         </ol>
-        <div className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
+        <div ref={bar} data-kept-bar className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
           {summary && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-label text-secondary">
               <p className="min-w-0">{t('chat.summary.first', { count: summary.messages })}{summary.by === 'person' && ` ${t('chat.summary.yours')}`}</p>

@@ -402,7 +402,7 @@ function Act({ one: { at, person, act, values }, area, run, words, times }: { on
             {value !== null && does !== 'key' && <p className="break-words">{t('computers.with', { value: visible(value) })}</p>}
             {says && <p className="break-words">{visible(says)}</p>}
             {refused.length > 0 && <p className="break-words">{t('computers.refused', { sites: refused.join(', ') })}</p>}
-            {page && <p className="break-all text-secondary">{[visible(page.title), visible(page.address)].filter((text) => text !== '').join(' · ')}</p>}
+            {page && <p className="wrap-anywhere text-secondary">{[visible(page.title), visible(page.address)].filter((text) => text !== '').join(' · ')}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               {([['computers.before', before], ['computers.after', picture]] as const).map(([name, shot]) => shot && (
                 <figure key={name} className="min-w-0">

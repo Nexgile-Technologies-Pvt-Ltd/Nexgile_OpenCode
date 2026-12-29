@@ -7,6 +7,7 @@ import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -21,7 +22,6 @@ const table = (page: Page) => main(page).getByRole('table', { name: 'Connections
 const row = (page: Page, name: string) => table(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
 const listed = (page: Page, name: string) => table(page).getByRole('link', { name, exact: true })
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** No word stands over the edge of its box, and nothing scrolls to the side. */
 async function nothingIsCut(page: Page): Promise<void> {
   await fits(page)

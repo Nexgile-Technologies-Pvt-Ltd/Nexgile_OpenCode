@@ -120,7 +120,7 @@ export function TableLook({ area, file: { id, name } }: { area: string; file: Pi
                       {row.number}
                     </th>
                     {row.cells.map((cell, column) => (
-                      <td key={column} className="max-w-80 border-s border-subtle px-2 py-1 align-top wrap-anywhere">
+                      <td key={column} className="max-w-80 border-s border-subtle px-2 py-1 align-top break-words">
                         {cell === null ? <abbr title={t('made.table.notCalculated')}>=</abbr> : <bdi>{visible(cell)}</bdi>}
                       </td>
                     ))}

@@ -2,10 +2,10 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const field = (page: Page) => page.getByLabel('In your own words, or the number of a customer')
 const row = (page: Page, text: string) => main(page).getByRole('row').filter({ hasText: text })
 const search = async (page: Page, words: string): Promise<void> => {

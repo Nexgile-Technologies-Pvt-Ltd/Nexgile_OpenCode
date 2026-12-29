@@ -22,9 +22,14 @@
     -webkit-text-size-adjust: 100%;
   }
 
-  /* On the pages for employees a bar stays at the top, and the field of a conversation at the bottom: what takes the focus must not lie under them */
+  /* On the pages for employees a bar stays at the top: what takes the focus must not lie under it */
   html.at-work {
-    scroll-padding-block: 4.5rem 9rem;
+    scroll-padding-top: 4.5rem;
+  }
+
+  /* The same for a bar that stays at the bottom, such as the field of a conversation, which grows with what is written (ui/use-kept-bar.ts) */
+  html[data-has-kept-bar] :is(a, button, input, select, textarea, summary, [tabindex]):not([data-kept-bar] *) {
+    scroll-margin-bottom: var(--kept-bar, 0);
   }
 
   body {

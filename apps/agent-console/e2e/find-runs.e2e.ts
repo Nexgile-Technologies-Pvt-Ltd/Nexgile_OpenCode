@@ -5,6 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -13,7 +14,7 @@ const rows = (page: Page): Locator => main(page).getByRole('region', { name: 'Li
 const chart = (page: Page, name: RegExp): Locator => main(page).getByRole('img', { name })
 const asked = (page: Page): Record<string, string> => Object.fromEntries(new URL(page.url()).searchParams)
 const noSideways = async (page: Page): Promise<void> => {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 /** So many runs in the last seven days, the newest one has the case `LETTER-1`. The reads got slow two days ago. */
 async function filled(bench: Bench, area: string, count: number, more: object = {}): Promise<void> {

@@ -11,7 +11,9 @@
 .studio-steps a[aria-current] b { font-weight: 650; }
 .studio-steps a:focus-visible { border-radius: .375rem; outline: 2px solid var(--product-studio); outline-offset: 2px; }
 @media (max-width: 40rem) {
-  .studio-steps ol { gap: .25rem; }
+  /* Each step is as wide as its word at least, so "Procedure" is not broken at 320 pixels while "Try it" has room to spare */
+  .studio-steps ol { grid-template-columns: repeat(5, minmax(min-content, 1fr)); gap: .25rem; }
+  .studio-steps b { overflow-wrap: break-word; }
   .studio-steps a { flex-direction: column; gap: .25rem; padding: .125rem 0 .375rem; font-size: .75rem; line-height: 1rem; text-align: center; }
 }
 

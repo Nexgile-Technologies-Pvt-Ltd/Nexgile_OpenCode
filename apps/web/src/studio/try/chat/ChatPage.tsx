@@ -23,6 +23,7 @@ import { useGap } from '../../gaps'
 import type { StudioClient } from '../../home-store'
 import { Segments } from '../../judges/parts'
 import { usePress, useStillAt } from '../../meanwhile'
+import { useKeptBar } from '../../kept-bar'
 import { useOnce } from '../../once'
 import { studioProjectPath } from '../../paths'
 import { toldByPackage } from '../../edit/texts-known'
@@ -117,6 +118,7 @@ const COLUMNS: readonly string[] = ['', '', 'min-[60rem]:grid-cols-2', 'min-[60r
 
 export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, takesModels, read, version, mayEdit, mayManageRuntimes, isApart, desk, heading, hrefOf, onMove, onArrived, onReload, onTestMade }: ChatPageProps) {
   const { t } = useTranslation()
+  const barRef = useKeptBar()
   const { model } = read.package
   const isNew = chatId === NEW_CHAT
   const most = takesModels ? STUDIO_TRY_LIMITS.chatModels : 3
@@ -350,7 +352,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
           </>
         )}
         {mayTalk && (
-          <div className="sticky bottom-0 z-10 -mx-4 flex min-w-0 flex-col gap-2 bg-background px-4 pt-1 pb-2 sm:-mx-8 sm:px-8 min-[70rem]:static min-[70rem]:mx-0 min-[70rem]:px-0 min-[70rem]:pb-0" data-chat-below="">
+          <div ref={barRef} data-kept-bar="" className="sticky bottom-0 z-10 -mx-4 flex min-w-0 flex-col gap-2 bg-background px-4 pt-1 pb-2 sm:-mx-8 sm:px-8 min-[70rem]:static min-[70rem]:mx-0 min-[70rem]:px-0 min-[70rem]:pb-0" data-chat-below="">
             {talker && inTheWay === null && (
               <div className={`min-w-0 flex-wrap items-center gap-2 text-label-sm sm:flex ${isNew ? 'flex' : 'hidden'}`} role="group" aria-label={t('studio.try.chat.proposals')}>
                 <span aria-hidden="true" className="text-secondary">{t('studio.try.chat.proposals')}</span>

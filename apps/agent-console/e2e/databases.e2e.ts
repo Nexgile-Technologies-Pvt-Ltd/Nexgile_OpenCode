@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -15,7 +16,6 @@ const field = (page: Page, name: string) => main(page).getByLabel(name, { exact:
 const secret = (page: Page, part: string) => field(page, `${part}, never shown again`)
 const found = (page: Page) => main(page).getByLabel('What the test found')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').filter({ hasText: words })).toHaveCount(1)
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 interface Login {
   settings: Record<string, string | number>
@@ -250,10 +250,11 @@ test('the Runtime makes a mistake, answers after five seconds, and the sign-in e
   await page.unroute(isTry)
 
   // signed out in the middle: the page asks for the sign-in, and the form is there afterwards
-  await page.route(isTry, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  // every answer says so: one of another request that is fine would close the window again
+  await page.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
   await button(page, 'Test now').click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(isTry)
+  await page.unroute(/\/api\//)
   await page.keyboard.press('Escape')
   await everythingStands()
 

@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -11,7 +12,7 @@ const card = (page: Page): Locator => main(page).locator('[data-repeat-card]')
 const again = (page: Page, id: string): Locator => main(page).locator(`[data-again="${id}"]`)
 const button = (within: Page | Locator, name: string): Locator => within.getByRole('button', { name, exact: true })
 const noSideways = async (page: Page): Promise<void> => {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 async function open(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[] = ['operator', 'auditor']): Promise<Page> {
   await bench.signInAs(context, 'Olga', { [area]: roles })

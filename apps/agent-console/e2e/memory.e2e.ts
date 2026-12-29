@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 
 const open = async (bench: Bench, context: BrowserContext, path = 'memory', roles = ['operator']): Promise<Page> => {
@@ -11,7 +12,6 @@ const open = async (bench: Bench, context: BrowserContext, path = 'memory', role
   return page
 }
 const customer = (): string => `C-${crypto.randomUUID().slice(0, 8)}`
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test('an operator finds what an agent remembers about a customer, corrects one entry, deletes another and then all', async ({ context, bench }) => {
   const [who, other] = [customer(), customer()]

@@ -10,6 +10,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { useKeptBar } from '../kept-bar'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { entryName, ownerWords } from './entry-words'
@@ -32,6 +33,7 @@ export interface TogetherPageProps {
 
 export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onApproved }: TogetherPageProps) {
   const { t } = useTranslation()
+  const barRef = useKeptBar()
   const { orgId, projectId } = params
   const [read, setRead] = useState<ReadonlyMap<string, StudioMapEntry>>(new Map())
   /** Why nothing was approved, and why an entry could not be read. */
@@ -144,7 +146,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
         })}
       </ul>
       {items.length > 0 && (
-        <div className="sticky bottom-0 -mx-4 -mb-4 border-t border-border bg-background px-4 py-3">
+        <div ref={barRef} data-kept-bar="" className="sticky bottom-0 -mx-4 -mb-4 border-t border-border bg-background px-4 py-3">
           <PrimaryButton onClick={() => void approve()} disabled={!isRead || busy || blocked.length > 0} data-approve-together="">{t('studio.map.together.approve', { count: items.length })}</PrimaryButton>
         </div>
       )}

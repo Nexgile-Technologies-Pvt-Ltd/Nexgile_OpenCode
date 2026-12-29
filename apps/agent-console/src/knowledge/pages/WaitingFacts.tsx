@@ -8,6 +8,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { factsPath } from '../address.ts'
 import type { FactsView } from '../facts.ts'
 import { makerName, type OneBase } from '../words.ts'
@@ -80,6 +81,7 @@ interface Decided {
 /** What one document says, in its order. */
 function OfDocument({ area, base, view, document }: { area: string; base: OneBase; view: FactsView; document: string }) {
   const texts = useTexts()
+  const bar = useKeptBar()
   const { t, language } = texts
   const { client, address } = useConsole()
   const id = useId()
@@ -200,7 +202,7 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
               ))}
             </ul>
             {state === 'draft' && facts.length > 0 && view.may.decide && (
-              <div role="group" aria-label={t('bases.facts.chosen')} className="mt-3 flex sm:sticky sm:bottom-0 flex-wrap items-center gap-3 rounded-lg border bg-paper px-4 py-3">
+              <div ref={bar} data-kept-bar role="group" aria-label={t('bases.facts.chosen')} className="mt-3 flex sm:sticky sm:bottom-0 flex-wrap items-center gap-3 rounded-lg border bg-paper px-4 py-3">
                 <Button look="main" disabled={act.isBusy || chosen.length === 0} onClick={() => decide(chosen, 'draft', 'approved')}>
                   {t('bases.facts.approve', { count: chosen.length })}
                 </Button>

@@ -2,11 +2,11 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const region = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const costAt = (bench: Bench, area: string, asked = '') => `${bench.address}/areas/${area}/cost${asked}`
 /** `2026-12-25` in Tokyo, where these areas are, so many days ago. */
 const dayAgo = (days: number) => new Date(Date.now() + 9 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10)

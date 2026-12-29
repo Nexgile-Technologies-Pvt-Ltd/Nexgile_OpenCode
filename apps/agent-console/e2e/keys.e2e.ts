@@ -2,6 +2,7 @@
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
@@ -9,7 +10,6 @@ const main = (page: Page) => page.getByRole('main')
 const keys = (page: Page) => page.getByRole('region', { name: 'Access keys of programs' })
 const row = (page: Page, name: string) => keys(page).getByRole('listitem').filter({ hasText: name })
 const form = (page: Page) => page.getByRole('form', { name: 'Make an access key' })
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const dayAfter = (days: number): string => {
   const at = new Date()
   at.setDate(at.getDate() + days)

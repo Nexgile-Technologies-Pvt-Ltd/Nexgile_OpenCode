@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { newName, valueOf } from '../src/quality/form.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -15,7 +16,6 @@ const entry = (page: Page, name: string) => main(page).getByRole('listitem').fil
 const ofRun = (page: Page) => main(page).getByRole('region', { name: 'How good was it?' })
 /** Whoever does not see the page hears it. */
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** `21 Dec`, so many days before today in Tokyo, where these areas are. */
 const dayAgo = (ago: number, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }, language = 'en-GB'): string => new Intl.DateTimeFormat(language, { ...options, timeZone: 'Asia/Tokyo' }).format(Date.now() - ago * 86_400_000)
 

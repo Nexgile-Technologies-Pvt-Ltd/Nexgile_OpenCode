@@ -64,12 +64,12 @@ export function ToldTable({ area, entries, timeZone, label }: { area: string; en
             </RowName>
             <Cell of="reached">
               {reachedOf(texts, one.messages).map(({ text, tone }) => (
-                <span key={text} className={`block max-sm:inline max-sm:after:content-['._'] max-sm:last:after:content-none ${tone === 'bad' ? 'font-medium text-destructive' : ''}`}>
+                <span key={text} className={`block @max-xl:inline @max-xl:after:content-['._'] @max-xl:last:after:content-none ${tone === 'bad' ? 'font-medium text-destructive' : ''}`}>
                   {text}
                 </span>
               ))}
             </Cell>
-            <Cell className="max-sm:mt-1">
+            <Cell className="@max-xl:mt-1">
               <Pill tone={state.tone}>{state.text}</Pill>
             </Cell>
           </Row>

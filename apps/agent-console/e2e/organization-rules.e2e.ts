@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
 const AREA = 'assembly'
@@ -17,7 +18,6 @@ const RULES = {
   checks: { 'export-control': { places: ['to_system'], away: 'stop' }, 'azure-content-safety': { places: ['input'] }, 'model-armor': { places: ['input'] } },
   models: { names: ['made-up*'], labels: ['eu'] },
 }
-const isWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const picture = async (page: Page, name: string, of: Page | Locator = page): Promise<void> => {
   if (process.env.PICTURES) await of.screenshot({ path: `${process.env.PICTURES}/rules-${name}.png`, ...(of === page && { fullPage: true }) })
 }
@@ -80,7 +80,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       await expect(main.locator('dt', { hasText: 'Project names' })).toHaveText(['Project names ' + words.mark, 'Project names (2) '])
       await expect(main.locator('dt', { hasText: 'Takeovers' })).toContainText(words.mark)
       await expect(main.locator('dt, label', { hasText: 'Export control' })).toContainText(words.mark)
-      await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
+      await fits(page)
       await expectAccessible(page)
       await picture(page, `read-${locale}-${width}`)
       await context.close()
@@ -167,7 +167,7 @@ test('whether versions of Studio come in: yes and no, each with a reason, with t
     await expect(rules).toContainText('What Acme approves in Studio holds here within a minute.')
     await expect(rules).toContainText('Reason: “We follow the organization 🧾”')
     await expect(rules.getByRole('button', { name: 'Take the rules from Studio', exact: true })).toHaveCount(0)
-    await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
+    await fits(page)
     await rules.getByRole('button', { name: 'Do not take the rules from Studio' }).click()
     await dialog.getByRole('textbox').fill('We look at them first')
     await dialog.getByRole('button', { name: 'Do not take them' }).click()

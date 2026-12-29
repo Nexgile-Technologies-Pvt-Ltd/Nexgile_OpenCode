@@ -137,7 +137,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
                     {sinceIn(language, changed, now, timeZone)}
                   </time>
                 </Cell>
-                <Cell className="max-sm:pt-1.5">
+                <Cell className="@max-xl:pt-1.5">
                   <Pill tone={state.tone}>{state.text}</Pill>
                 </Cell>
               </Row>

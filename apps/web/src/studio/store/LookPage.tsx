@@ -66,7 +66,10 @@ export function Part({ name, title, children }: { name: string; title: string; c
   )
 }
 
-/** A line that opens. What is in it is made when somebody opens it: a project can have hundreds of files. */
+/**
+ * A line that opens. What is in it is made when somebody opens it: a project can have hundreds of files.
+ * The title and what it is about are one text: as two boxes beside each other, a long second one left the title one letter in a line.
+ */
 function Fold({ name, title, about, isWanted = false, children }: { name: string; title: string; about?: string | undefined; isWanted?: boolean; children(): ReactNode }) {
   const [isOpen, setIsOpen] = useState(isWanted)
   const fold = useRef<HTMLDetailsElement>(null)
@@ -78,7 +81,7 @@ function Fold({ name, title, about, isWanted = false, children }: { name: string
   }, [isWanted])
   return (
     <details ref={fold} open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)} className="min-w-0 scroll-mt-4" data-store-fold={name}>
-      <summary className={`${SUMMARY} justify-start`}><span dir="auto" className="min-w-0 wrap-anywhere">{title}</span>{about && <span dir="auto" className="min-w-0 font-normal text-secondary wrap-anywhere">{about}</span>}</summary>
+      <summary className={SUMMARY}><span dir="auto" className="min-w-0 wrap-anywhere">{title}{about && <bdi className="ms-2 font-normal text-secondary">{about}</bdi>}</span></summary>
       {isOpen && <div className="min-w-0 px-1 pt-3 pb-1 text-label-sm">{children()}</div>}
     </details>
   )

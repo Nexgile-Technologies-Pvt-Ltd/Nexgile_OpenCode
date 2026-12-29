@@ -6,6 +6,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, type GivenBase, type GivenText, madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -713,7 +714,6 @@ const LOOKS: Record<string, { path: string; open?(page: Page): Promise<unknown> 
   'the drafts of a model, and the wish for more': { path: '/test/questions?state=draft', open: (page) => button(page, 'Let a model write drafts').click() },
   'a measurement, and what a question has found': { path: '/test/NUMBER', open: (page) => main(page).getByText('What it found').first().click() },
 }
-const fits = (page: Page): Promise<void> => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 for (const [name, { path, open }] of Object.entries(LOOKS)) {
   test(`${name}: good to read in the light and in the dark, on a phone, at two hundred percent and in German`, async ({ page, context, bench }) => {
     test.slow()

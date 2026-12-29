@@ -138,7 +138,7 @@ function Results({ one, data }: { one: ModelOfCatalogue; data: Catalogue }) {
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <Table
-            look="box"
+            look="many"
             label={t('models.choose.tests')}
             columns={[
               { id: 'package', name: t('models.choose.tests.package'), className: 'w-2/5' }, { id: 'right', name: t('models.choose.tests.right') }, { id: 'cost', name: t('models.choose.tests.cost') },

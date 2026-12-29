@@ -15,6 +15,7 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { useIsWide } from '../../ui/use-is-wide.ts'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { addressOf, BAD, type Beside, type Filter, filterOf, isMore, queryOf, withFields, withTime } from '../filter.ts'
 import { timesIn } from '../times.ts'
@@ -211,10 +212,11 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
 function Compare({ area, compared, onNone }: { area: string; compared: ReadonlyMap<string, ListedRun>; onNone(): void }) {
   const { t } = useTexts()
   const ids = [...compared.keys()]
+  const bar = useKeptBar()
   return (
     <Said when={ids.length} className="sticky bottom-2 z-10 mt-3 empty:hidden">
       {ids.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-floating px-4 py-2 text-label shadow-elev-2">
+        <div ref={bar} data-kept-bar className="flex flex-wrap items-center gap-3 rounded-lg border bg-floating px-4 py-2 text-label shadow-elev-2">
           <p className="font-semibold">{t('runs.find.chosen', { count: ids.length })}</p>
           {ids.length === 2 ? (
             <LinkButton look="main" to={areaPath(area, 'runs', 'compare', ids[0]!, ids[1]!)}>

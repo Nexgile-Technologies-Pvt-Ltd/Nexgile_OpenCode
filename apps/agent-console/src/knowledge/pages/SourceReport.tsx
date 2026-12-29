@@ -180,7 +180,7 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
           </span>
         )}
       </RowName>
-      <Cell className="leading-6 max-sm:pt-2">
+      <Cell className="leading-6 @max-xl:pt-2">
         <Pill tone={GROUP_TONES[group]}>{groupName({ t }, group, isThere)}</Pill>
         {why !== null && (
           <p className="mt-1">
@@ -220,7 +220,7 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
           </div>
         )}
       </Cell>
-      <Cell of="version" className={change === null ? 'max-sm:hidden' : 'max-sm:pt-1.5'}>
+      <Cell of="version" className={change === null ? '@max-xl:hidden' : '@max-xl:pt-1.5'}>
         {change !== null && (
           <>
             <Link to={basePath(area.id, base.id, 'versions', { from: change - 1, to: change })} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
@@ -269,11 +269,11 @@ function Readings({ area, base, source }: Pick<OfSource, 'area' | 'base'> & { so
                   <span className="font-medium">{momentIn(language, Date.parse(reading.begunAt), base.timeZone)}</span>
                   <span className="block text-secondary">{reading.by === null || reading.by.kind === 'system' ? t('bases.sources.reading.itself') : t('bases.sources.reading.by', { who: makerName(texts, reading.by) })}</span>
                 </RowName>
-                <Cell className="max-sm:pt-1.5">
+                <Cell className="@max-xl:pt-1.5">
                   {reading.state !== 'open' && reading.state !== 'done' && <p className={reading.state === 'failed' ? 'font-medium text-destructive' : ''}>{whyOfReading(texts, reading, isOfSystem(source))}</p>}
                   {what(reading) !== '' && <p>{what(reading)}</p>}
                 </Cell>
-                <Cell of="version" className={reading.change === null ? 'max-sm:hidden' : 'max-sm:pt-1.5'}>
+                <Cell of="version" className={reading.change === null ? '@max-xl:hidden' : '@max-xl:pt-1.5'}>
                   {reading.change !== null && (
                     <Link to={basePath(area.id, base.id, 'versions', { from: reading.change - 1, to: reading.change })} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
                       {t('bases.version.short', { version: reading.change })}

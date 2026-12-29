@@ -2,6 +2,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { saidIn } from './support/said.ts'
 
@@ -13,7 +14,6 @@ interface Asked {
 }
 
 const PHONE = { width: 390, height: 844 }
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** No other test has asked at this address. */
 const address = (): string => `jonas-${crypto.randomUUID().slice(0, 8)}@weber.test`
 const ask = (bench: Bench, email: string, more: object = {}): Promise<Asked> => bench.tell('outsider', { area: 'envoy', ...more, person: { email, ...(more as { person?: object }).person } })

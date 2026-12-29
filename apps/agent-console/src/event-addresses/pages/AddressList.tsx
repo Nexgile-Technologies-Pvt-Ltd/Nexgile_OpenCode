@@ -19,7 +19,7 @@ export function AddressList({ data, area, asked }: { data: Addresses; area: stri
   return (
     <Table
       label={t('addresses.title')}
-      look="box"
+      look="many"
       columns={[
         { id: 'address', name: t('addresses.column.address'), className: 'w-[27%]' },
         { id: 'sign', name: t('addresses.form.sign'), className: 'w-[21%]' },

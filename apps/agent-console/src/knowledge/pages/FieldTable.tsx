@@ -40,11 +40,11 @@ export function FieldTable({ about, fields, found, wrong, choose }: FieldTablePr
         const { tone, text } = matched && found ? foundText(texts, matched, found) : { tone: 'none' as const, text: known ? kindText(texts, known) : '' }
         return (
           <Row key={ours} data-ours={ours}>
-            <RowName className="align-middle max-sm:font-medium">{t(`bases.index.our.${ours}`)}</RowName>
-            <Cell of="field" className="align-middle max-sm:mt-1">
+            <RowName className="align-middle @max-xl:font-medium">{t(`bases.index.our.${ours}`)}</RowName>
+            <Cell of="field" className="align-middle @max-xl:mt-1">
               <FieldOfIndex ours={ours} chosen={field} fields={fields} error={wrong.get(`fields.${ours}`) ?? null} choose={(name) => choose(ours, name)} />
             </Cell>
-            <Cell className="align-middle max-sm:mt-1">{text !== '' && <Pill tone={tone}>{text}</Pill>}</Cell>
+            <Cell className="align-middle @max-xl:mt-1">{text !== '' && <Pill tone={tone}>{text}</Pill>}</Cell>
           </Row>
         )
       })}

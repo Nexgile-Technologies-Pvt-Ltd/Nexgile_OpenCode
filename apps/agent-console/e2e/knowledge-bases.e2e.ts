@@ -7,13 +7,13 @@ import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, type GivenBase, handIn, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const AREA = BASE_AREA
 const main = (page: Page) => page.getByRole('main')
 const NAME = 'rules/late orders & more'
 const text = (percent: number) => `# Late delivery\n\nAn order that comes more than ten days late is refunded with ${percent} percent of its price.`
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 /** A base of its own for the test: version 1 says 20 percent, version 2 says 30. */
 async function baseOf(bench: Bench, needsApproval = false): Promise<{ id: string; address(version: number | null): string }> {

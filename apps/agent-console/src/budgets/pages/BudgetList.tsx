@@ -52,27 +52,27 @@ export function BudgetList({ area, budgets, timeZone, settings, onPick }: Budget
       {found.length === 0 ? (
         <p className="text-label">{t('budgets.found', { count: 0 })}</p>
       ) : (
-        // a phone is too narrow for four columns: they stand below each other there, and the roles say that it is a table all the same
-        <div data-tour-at="budgets" className="overflow-hidden rounded-lg border bg-paper">
-          <table role="table" aria-label={t('budgets.title')} className="w-full table-fixed border-collapse text-start text-label max-sm:block">
-            <thead role="rowgroup" className="max-sm:sr-only">
+        // where there is no room for four columns, such as on a phone, they stand below each other, and the roles say that it is a table all the same
+        <div data-tour-at="budgets" className="@container overflow-hidden rounded-lg border bg-paper">
+          <table role="table" aria-label={t('budgets.title')} className="w-full table-fixed border-collapse text-start text-label @max-xl:block">
+            <thead role="rowgroup" className="@max-xl:sr-only">
               <tr role="row" className="text-secondary">
                 {(['for', 'limit', 'used', 'end'] as const).map((column) => (
-                  <th key={column} role="columnheader" scope="col" className={`px-3 py-2 text-start font-normal ${column === 'used' ? 'sm:w-2/6' : ''}`}>
+                  <th key={column} role="columnheader" scope="col" className={`px-3 py-2 text-start font-normal ${column === 'used' ? '@xl:w-2/6' : ''}`}>
                     {t(`budgets.column.${column}`)}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody role="rowgroup" className="max-sm:block">
+            <tbody role="rowgroup" className="@max-xl:block">
               {shown.map(({ budget, name }) => {
                 const isOpen = open === budget.id
                 const part = highestOf(budget)
                 const isStopped = budget.atEnd !== 'warn' && partsOf(budget).some(({ hasNothingFree }) => hasNothingFree)
                 return (
                   <Fragment key={budget.id}>
-                    <tr role="row" data-budget={budget.id} className="border-t border-subtle first:border-t-0 align-top max-sm:block max-sm:px-3 max-sm:py-3">
-                      <th role="rowheader" scope="row" className={`px-3 py-3 text-start font-normal max-sm:block max-sm:p-0 ${CELL}`}>
+                    <tr role="row" data-budget={budget.id} className="border-t border-subtle first:border-t-0 align-top @max-xl:block @max-xl:px-3 @max-xl:py-3">
+                      <th role="rowheader" scope="row" className={`px-3 py-3 text-start font-normal @max-xl:block @max-xl:p-0 ${CELL}`}>
                         <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? `${id}-${budget.id}` : undefined} onClick={() => setOpen(isOpen ? null : budget.id)} className="inline-flex min-h-6 max-w-full items-baseline gap-1.5 text-start font-medium underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center">
                           <span aria-hidden className={`w-2 shrink-0 text-center text-secondary motion-safe:transition-transform ${isOpen ? 'rotate-90' : ''}`}>
                             ›
@@ -81,19 +81,19 @@ export function BudgetList({ area, budgets, timeZone, settings, onPick }: Budget
                         </button>
                         {budget.for === 'agent' && <span className="block ps-3.5 text-secondary wrap-anywhere">{visible(budget.packageTitle ?? budget.package ?? '')}</span>}
                       </th>
-                      <td role="cell" className={`px-3 py-3 max-sm:block max-sm:p-0 max-sm:ps-3.5 ${CELL}`}>{limitIn(texts, budget, part?.subject === null ? part.limit : (budget.each?.limit ?? budget.limit))}</td>
-                      <td role="cell" className={`px-3 py-3 max-sm:block max-sm:px-0 max-sm:py-1.5 max-sm:ps-3.5 ${CELL}`}>
+                      <td role="cell" className={`px-3 py-3 @max-xl:block @max-xl:p-0 @max-xl:ps-3.5 ${CELL}`}>{limitIn(texts, budget, part?.subject === null ? part.limit : (budget.each?.limit ?? budget.limit))}</td>
+                      <td role="cell" className={`px-3 py-3 @max-xl:block @max-xl:px-0 @max-xl:py-1.5 @max-xl:ps-3.5 ${CELL}`}>
                         <Bar part={part} />
                         <span className={`mt-1 block wrap-anywhere ${isStopped ? 'font-medium text-destructive' : 'text-secondary'}`}>{stateOf(texts, budget, timeZone)}</span>
                       </td>
-                      <td role="cell" className={`px-3 py-3 max-sm:block max-sm:p-0 max-sm:ps-3.5 ${CELL}`}>
-                        <span className="sm:hidden text-secondary">{t('budgets.column.end')}: </span>
+                      <td role="cell" className={`px-3 py-3 @max-xl:block @max-xl:p-0 @max-xl:ps-3.5 ${CELL}`}>
+                        <span className="@xl:hidden text-secondary">{t('budgets.column.end')}: </span>
                         {t(`budgets.end.${budget.atEnd}`)}
                       </td>
                     </tr>
                     {isOpen && (
-                      <tr role="row" className="max-sm:block">
-                        <td role="cell" colSpan={4} id={`${id}-${budget.id}`} className="px-3 pt-0 pb-4 max-sm:block sm:ps-6.5">
+                      <tr role="row" className="@max-xl:block">
+                        <td role="cell" colSpan={4} id={`${id}-${budget.id}`} className="px-3 pt-0 pb-4 @max-xl:block @xl:ps-6.5">
                           <Depth area={area} budget={budget} timeZone={timeZone} settings={settings} onPick={onPick} />
                         </td>
                       </tr>

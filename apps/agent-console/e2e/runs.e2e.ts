@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidByFrame } from './support/said.ts'
 
 type Event = { type: string; v: 1; [name: string]: unknown }
@@ -19,7 +20,7 @@ const open = async (page: Page, bench: Bench, run: string, depth = ''): Promise<
 const story = (page: Page) => page.getByRole('main').locator('ol > li')
 const reader = (bench: Bench, context: BrowserContext, role = 'auditor') => bench.signInAs(context, `Rita ${role}`, { finance: [role] })
 const noSideways = async (page: Page): Promise<void> => {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 
 test('a run that waits for an action worker names it, in a read and in a step of code, in both languages', async ({ page, context, bench }) => {

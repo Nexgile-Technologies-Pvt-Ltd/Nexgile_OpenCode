@@ -25,6 +25,7 @@ import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { LockedSave, useLockEnd } from '../locks/SaveCopy'
 import { notNow } from '../not-now'
+import { useKeptBar } from '../kept-bar'
 import { studioProjectPath } from '../paths'
 import { saveAs } from '../save-as'
 import { lockedOf, studioProblem } from '../studio-errors'
@@ -325,7 +326,8 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
 
   const [message, setMessage] = useState('')
   const [isRefused, setRefused] = useState(false)
-  const bar = useRef<HTMLFormElement>(null)
+  const bar = useRef<HTMLFormElement | null>(null)
+  const barRef = useKeptBar(bar)
   const news = useRef<HTMLParagraphElement>(null)
   const decide = useRef<HTMLHeadingElement>(null)
   const save = async (after?: () => void) => {
@@ -517,7 +519,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
         </aside>
       </div>
       {isChanged && mayEdit && (
-        <form ref={bar} onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar="">
+        <form ref={barRef} data-kept-bar="" onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar="">
           <p role="status" className={`self-center font-medium ${isRefused && errors > 0 ? 'text-destructive' : ''}`} data-save-words="">{errors > 0 ? t('studio.tables.save.notRight', { count: errors }) : table.both.length > 0 ? t('studio.tables.save.decide', { count: table.both.length }) : state === 'approved' ? t('studio.tables.save.again') : t('studio.tables.save.changed')}</p>
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1 min-[50rem]:flex-row min-[50rem]:items-center min-[50rem]:gap-2">
             <label htmlFor={`${id}-message`} className="shrink-0 text-secondary">{t('studio.code.message')}</label>

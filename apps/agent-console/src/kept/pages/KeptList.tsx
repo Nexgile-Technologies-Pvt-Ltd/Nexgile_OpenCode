@@ -13,8 +13,8 @@ import { momentIn } from '../../ui/time.ts'
 import { inOneLine, keptName, workflowName } from '../words.ts'
 import { MemoryTabs } from './MemoryTabs.tsx'
 
-const COLUMNS = { workflow: 'sm:w-3/12', name: 'sm:w-4/12', value: 'sm:w-3/12', changed: 'sm:w-2/12' } as const
-const CELL = 'px-3 py-2.5 align-top wrap-anywhere max-sm:block max-sm:border-0 max-sm:p-0'
+const COLUMNS = { workflow: '@xl:w-3/12', name: '@xl:w-4/12', value: '@xl:w-3/12', changed: '@xl:w-2/12' } as const
+const CELL = 'px-3 py-2.5 align-top wrap-anywhere @max-xl:block @max-xl:border-0 @max-xl:p-0'
 
 export function KeptList({ area }: { area: AreaOfMe }) {
   const texts = useTexts()
@@ -60,10 +60,10 @@ export function KeptList({ area }: { area: AreaOfMe }) {
       <KnownPart known={known}>
         {data?.values.length === 0 && <Notice>{nothing}</Notice>}
         {data && data.values.length > 0 && (
-          // a phone is too narrow for four columns: they stand below each other there, and the roles say that it is a table all the same
-          <div className="max-w-4xl overflow-hidden rounded-lg border bg-paper">
-            <table role="table" aria-label={t('keeps.title')} className="w-full table-fixed border-collapse text-start text-label max-sm:block">
-              <thead role="rowgroup" className="max-sm:sr-only">
+          // where there is no room for four columns, such as on a phone, they stand below each other, and the roles say that it is a table all the same
+          <div className="@container max-w-4xl overflow-hidden rounded-lg border bg-paper">
+            <table role="table" aria-label={t('keeps.title')} className="w-full table-fixed border-collapse text-start text-label @max-xl:block">
+              <thead role="rowgroup" className="@max-xl:sr-only">
                 <tr role="row" className="text-secondary">
                   {(Object.keys(COLUMNS) as (keyof typeof COLUMNS)[]).map((column) => (
                     <th key={column} role="columnheader" scope="col" className={`px-3 py-2 text-start font-normal ${COLUMNS[column]}`}>
@@ -72,9 +72,9 @@ export function KeptList({ area }: { area: AreaOfMe }) {
                   ))}
                 </tr>
               </thead>
-              <tbody role="rowgroup" className="max-sm:block">
+              <tbody role="rowgroup" className="@max-xl:block">
                 {data.values.map((one) => (
-                  <tr key={one.id} role="row" className="border-t border-subtle max-sm:block max-sm:space-y-1 max-sm:px-3 max-sm:py-3 max-sm:first:border-t-0">
+                  <tr key={one.id} role="row" className="border-t border-subtle @max-xl:block @max-xl:space-y-1 @max-xl:px-3 @max-xl:py-3 @max-xl:first:border-t-0">
                     <td role="cell" className={CELL}>
                       {workflowName(one)}
                     </td>
@@ -87,7 +87,7 @@ export function KeptList({ area }: { area: AreaOfMe }) {
                       <bdi>{inOneLine(texts, one)}</bdi>
                     </td>
                     <td role="cell" className={`text-secondary ${CELL}`}>
-                      <span className="sm:hidden">{t('keeps.column.changed')}: </span>
+                      <span className="@xl:hidden">{t('keeps.column.changed')}: </span>
                       {momentIn(language, Date.parse(one.changedAt))}
                     </td>
                   </tr>

@@ -133,7 +133,7 @@ function OneArrival({ area, address, arrival, asked, isOpen, mayAct, onTaken }: 
           <None text={t('addresses.run.none')} />
         )}
       </Cell>
-      <Cell className="sm:text-end max-sm:mt-2">
+      <Cell className="@xl:text-end @max-xl:mt-2">
         {mayAct && outcome === 'refused' && hasMessage ? (
           <TakeAgain area={area} address={address.id} arrival={arrival.id} label={t('addresses.again.of', names)} onTaken={onTaken} />
         ) : (

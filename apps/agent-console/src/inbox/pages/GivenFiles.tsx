@@ -32,7 +32,7 @@ export function byName(text: string, name: (id: string, at: number) => ReactNode
 }
 
 /** Whoever gave the file chose its name, so it does not look like the words around it. */
-export const FileName = ({ name }: { name: string }) => <bdi className="font-semibold break-all">{visible(name)}</bdi>
+export const FileName = ({ name }: { name: string }) => <bdi className="font-semibold wrap-anywhere">{visible(name)}</bdi>
 
 /** The area of this page: of whoever runs the agents, and also of an employee, who answers on the page for employees. */
 function useArea(): string | null {
@@ -86,7 +86,7 @@ export function FileLink({ area, file: { id, name }, children }: { area: string;
   const { address } = useConsole()
   return (
     // a page of its own: when the file is lost, the page that says so does not take the place of a half-written answer
-    <a href={address.base + addressOf('files.content', { area, file: id })} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center break-all underline underline-offset-2 pointer-coarse:min-h-11">
+    <a href={address.base + addressOf('files.content', { area, file: id })} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center wrap-anywhere underline underline-offset-2 pointer-coarse:min-h-11">
       {children ?? <bdi>{visible(name)}</bdi>}
     </a>
   )

@@ -109,7 +109,7 @@ export function People({ area, me, asked, go }: PeopleProps) {
           {data?.people.map((person) => (
             <li key={person.id} className="px-4 py-3">
               <p className="font-medium break-words">{visible(person.name)}</p>
-              {person.email && <p className="text-label break-all text-secondary">{person.email}</p>}
+              {person.email && <p className="text-label wrap-anywhere text-secondary">{person.email}</p>}
               <ul className="my-2 space-y-2">
                 {person.roles.map((given) => (
                   <li key={`${given.role} ${given.source}`} data-role={given.role} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">

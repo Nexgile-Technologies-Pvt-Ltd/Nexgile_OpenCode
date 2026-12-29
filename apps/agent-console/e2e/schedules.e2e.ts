@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits as hasRoom } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -14,7 +15,7 @@ const next = (page: Page) => main(page).getByRole('list', { name: 'The next five
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
 /** The page does not scroll sideways, no field sticks out of its box, and no word of a button is broken in two. */
 async function fits(page: Page): Promise<void> {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await hasRoom(page)
   expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right).map((one) => one.getAttribute('aria-label') ?? one.outerHTML.slice(0, 80)))).toEqual([])
   expect(await page.evaluate(() => [...document.querySelectorAll('main table :is(button, a[aria-label])')].flatMap((one) => [...one.childNodes]).flatMap((text) => {
     if (!(text instanceof Text)) return []

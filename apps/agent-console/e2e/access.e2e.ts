@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
 const part = (page: Page) => page.getByRole('region', { name: 'Values of the cases in traces' })
@@ -30,7 +31,7 @@ test('an administrator lets the values into the traces with a reason and for a t
   await page.goto(`${bench.address}/areas/sales/access`)
   await expect(part(page)).toContainText('hold no values of the cases')
   await page.setViewportSize({ width: 320, height: 640 })
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
   await page.goto(`${bench.address}/areas/finance/access`)
   await part(page).getByRole('button', { name: 'Take the values out again now' }).dblclick()
   await expect(reason).toBeVisible()
@@ -81,7 +82,7 @@ test('somebody has left: an administrator takes every role away, after a second 
   await page.keyboard.press('Enter')
   await expect(gina.getByRole('button', { name: 'Take every role away' })).toBeFocused()
   await page.setViewportSize({ width: 320, height: 640 })
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
   await page.keyboard.press('Enter')
   await expect(gina).toHaveCount(0)
   await expect(saidIn(people(page))).toContainText('Gina who leaves has no role in this area any more.')
@@ -180,7 +181,7 @@ test('an administrator gives somebody their first role with a reason and takes i
   await expect(nora).toContainText(/Auditor.*since .*, given by Olaf of the roles.*“Checks the books of the year\. رقم <b>”/s)
   await expectAccessible(page)
   await page.setViewportSize({ width: 320, height: 640 })
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
   await page.setViewportSize({ width: 1280, height: 900 })
   await nora.getByRole('button', { name: 'Take back: Auditor of Nora without a role' }).click()
   const take = page.getByRole('dialog', { name: 'Take the role “Auditor” back from Nora without a role?' })
@@ -218,7 +219,7 @@ test('an administrator gives somebody their first role with a reason and takes i
   await page.goBack()
   await expect(table.getByRole('row')).toHaveCount(2)
   await page.setViewportSize({ width: 320, height: 640 })
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
   await expectAccessible(page)
 })
 

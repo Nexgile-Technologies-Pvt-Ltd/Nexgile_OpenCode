@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { momentIn } from '../src/ui/time.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
 const region = (page: Page, name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
@@ -10,7 +11,6 @@ const rows = (page: Page, name: string) => region(page, name).getByRole('listite
 const ALL = 'The channels of this area'
 const WHO = 'Who is who'
 const OWN = 'Your own links'
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString()
 const somebody = async (bench: Bench, name: string, area: string): Promise<string> => (await bench.tell('person', { name, roles: { [area]: ['approver'] } })).id
 /** No other test has written to a bot of `lagoon` under these names. */

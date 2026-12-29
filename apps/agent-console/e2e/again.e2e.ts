@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -9,7 +10,6 @@ const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const dialog = (page: Page) => page.getByRole('dialog')
 const again = (page: Page) => main(page).getByRole('button', { name: 'Try the step again' })
 const state = (page: Page) => main(page).locator('dl > div').filter({ hasText: 'State' }).locator('dd')
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 /** Each test has an area of its own. */
 async function open(bench: Bench, context: BrowserContext, area: string, runId: string, roles = ['operator'], name = 'Otto Meyer'): Promise<Page> {
@@ -162,7 +162,7 @@ test('a run inside a run: the page says which one comes first, and offers its ow
   await around.setViewportSize({ width: 320, height: 800 })
   const read = main(around).getByText('“Read an invoice” was read.').last()
   await expect.poll(() => read.evaluate((words) => words.getClientRects().length <= 2 && words.getBoundingClientRect().height < 60)).toBe(true)
-  await expect.poll(() => around.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(around)
 })
 
 test('the last day of what a step needs was over: the page says what helps, and a run goes on with the later day of a new version (#1680)', async ({ context, bench }) => {

@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -9,7 +10,6 @@ const region = (page: Page, name: string) => main(page).getByRole('region', { na
 const dialog = (page: Page) => page.getByRole('dialog')
 /** Without the list of changes in the dialog of one of them. */
 const active = (page: Page) => region(page, 'What works now').locator('> ul > li')
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const LIMIT = (max: string) => `{ sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: day, for: agent }`
 
 async function open(bench: Bench, context: BrowserContext, area: string, path = '', roles = ['operator'], name = 'Otto Meyer'): Promise<Page> {

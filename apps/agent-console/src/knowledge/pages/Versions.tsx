@@ -69,7 +69,7 @@ function VersionList(of: OfBase) {
               const { number, state, by, at, decision, isGone, documents } = version
               return (
                 <Row key={number} data-version={String(number)}>
-                  <RowName className="tabular-nums max-sm:font-medium">
+                  <RowName className="tabular-nums @max-xl:font-medium">
                     <span className="sm:hidden">{t('bases.version.column')} </span>
                     {number}
                   </RowName>
@@ -92,10 +92,10 @@ function VersionList(of: OfBase) {
                       </Link>
                     )}
                   </Cell>
-                  <Cell className="max-sm:pt-1.5">
+                  <Cell className="@max-xl:pt-1.5">
                     <Pill tone={VERSION_TONES[state]}>{t(`bases.version.state.${state}`)}</Pill>
                   </Cell>
-                  {may.change && <Cell className="max-sm:pt-2">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
+                  {may.change && <Cell className="@max-xl:pt-2">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
                 </Row>
               )
             })}

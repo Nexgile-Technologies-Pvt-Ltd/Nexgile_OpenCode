@@ -51,7 +51,7 @@ export function WhoMay(of: OfBase) {
         <Table label={t('bases.who', { title: visible(base.title) })} columns={[{ id: 'who', name: t('bases.who.column'), className: 'sm:w-2/5' }, { id: 'may', name: t('bases.may.column') }]}>
           {allowedIn(base).map((one) => (
             <Row key={one.who} data-who={one.who}>
-              <RowName className="max-sm:font-medium">{whoText(texts, one)}</RowName>
+              <RowName className="@max-xl:font-medium">{whoText(texts, one)}</RowName>
               <Cell>{t(one.who === 'administrator' && one.may?.search ? 'bases.may.administratorReads' : one.who === 'owner' && one.may?.give ? 'bases.may.ownerGives' : MAY[one.who])}</Cell>
             </Row>
           ))}

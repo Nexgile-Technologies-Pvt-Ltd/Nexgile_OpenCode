@@ -2,12 +2,12 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { answerOf, invoice, read, talking } from './support/talk.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 /** The page is arranged anew a moment after the window has another size. */
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const drawn = async (picture: Locator) => {
   await picture.scrollIntoViewIfNeeded()
   await expect.poll(() => picture.evaluate((one: HTMLImageElement) => (one.complete ? one.naturalWidth : 0))).toBeGreaterThan(100)
@@ -169,7 +169,7 @@ test('in a conversation the chart and the table stand below the answer, and the 
     await main(page).getByText('Export', { exact: true }).click()
     const entry = page.getByRole('link', { name: 'To read (Markdown)' })
     await expect(entry).toBeInViewport({ ratio: 1 })
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await fits(page)
     await page.keyboard.press('Escape')
     await expect(entry).toBeHidden()
   }

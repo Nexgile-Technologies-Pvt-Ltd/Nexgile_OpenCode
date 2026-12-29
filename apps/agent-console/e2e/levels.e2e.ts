@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
@@ -10,7 +11,6 @@ const toggle = (page: Page) => card(page).getByRole('switch')
 const dialog = (page: Page) => page.getByRole('dialog')
 const cells = (page: Page) => card(page).getByRole('table').getByRole('row')
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const SMALL = { connection: 'in-our-network', model: 'small', prices: { input: '0.10', output: '0.40' } }
 /** As it is kept: the places of the prices for long questions are there too. */
 const KEPT = { ...SMALL, prices: { ...SMALL.prices, above: [] } }

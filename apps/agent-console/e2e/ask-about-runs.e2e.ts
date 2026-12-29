@@ -5,6 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 const panel = (page: Page): Locator => main(page).getByRole('region', { name: 'Ask about runs' })
@@ -15,7 +16,7 @@ const rows = (page: Page): Locator => main(page).getByRole('region', { name: 'Li
 /** So many the page says that there are: `257 runs`. */
 const shown = async (page: Page): Promise<string> => (await main(page).getByText(/^[\d,]+ runs?$/).textContent())!
 const noSideways = async (page: Page): Promise<void> => {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 /** So many runs in the last seven days. The reads got ten times slower two days ago. */
 async function filled(bench: Bench, area: string, count = 280, more: object = {}): Promise<void> {

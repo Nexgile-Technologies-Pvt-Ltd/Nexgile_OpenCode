@@ -145,7 +145,7 @@ function Row({ tone, title, pill, look }: { tone: Tone; title: string; pill: str
   return (
     <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-t border-subtle px-4 py-2 text-label-lg first:border-t-0">
       <Dot tone={tone} />
-      <span className="min-w-0 flex-1 break-words">{title}</span>
+      <span className="min-w-0 flex-1 basis-32 break-words">{title}</span>
       <Pill tone={look}>{pill}</Pill>
     </div>
   )
@@ -168,7 +168,7 @@ function Job({ job, plan, canStop, ...rest }: JobProps) {
       <details open={isShown} onToggle={(event) => setShown(event.currentTarget.open)} data-job={job.id} data-state={stateOfJob(job)}>
         <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-label-lg hover:bg-fill-hover">
           <Dot tone={TONES[state]} />
-          <span className="min-w-0 flex-1 break-words">{visible(job.title)}</span>
+          <span className="min-w-0 flex-1 basis-32 break-words">{visible(job.title)}</span>
           <Pill tone={PILLS[TONES[state]]}>{pill}</Pill>
         </summary>
         {isShown && (
@@ -226,7 +226,7 @@ function Worker({ worker, plan, canStop, area, run, words, times, ask, at }: Omi
     <li data-worker={number} className="rounded-lg border border-subtle bg-paper px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Dot tone={isBroken ? 'plain' : WORKER_TONES[worker.state]} />
-        <span className="min-w-0 flex-1 break-words">
+        <span className="min-w-0 flex-1 basis-32 break-words">
           <span className="font-medium">{name}</span>
           {part && <span> · {visible(part)}</span>}
           <span className="block text-secondary">{line.join(' · ')}</span>

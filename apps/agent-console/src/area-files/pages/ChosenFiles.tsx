@@ -7,6 +7,7 @@ import { type Console, useAnswer, useConsole, useTexts } from '../../state/conso
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { caseToHold, type ListedFile, namesOf, whatBecame, whyStays } from '../look.ts'
 import { Refused } from './Refused.tsx'
 
@@ -47,6 +48,7 @@ interface Became {
 
 export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenProps) {
   const texts = useTexts()
+  const bar = useKeptBar()
   const { t } = texts
   const { client, address } = useConsole()
   const id = useId()
@@ -110,6 +112,8 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
     <section
       aria-labelledby={`${id}-title`}
       data-tour-at="chosen"
+      ref={bar}
+      data-kept-bar
       className={`min-w-0 flex-1 basis-80 rounded-lg border bg-sunken px-4 py-4 ${none ? '' : 'sticky bottom-2 z-10 self-start shadow-elev-2'}`}
     >
       {asked.map((ids, index) => (

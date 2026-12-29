@@ -108,9 +108,9 @@ function NotStopped({ failure: { error, isHeard }, command }: { failure: Failure
     <div className="space-y-2 rounded-lg border-2 border-destructive bg-destructive-tint px-4 py-3">
       <p className="text-label-lg font-semibold">{t(isUnsure ? 'agents.stop.unsure' : 'agents.stop.failed')}</p>
       <p className="text-label">{t(why())}</p>
-      {!wasSignedOut && error?.requestId && <p className="text-label break-all text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
+      {!wasSignedOut && error?.requestId && <p className="text-label wrap-anywhere text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
       <p className="text-label">{t('agents.stop.failed.server')}</p>
-      <code className="block font-mono text-mono-ui break-all whitespace-pre-wrap select-all">{command}</code>
+      <code className="block font-mono text-mono-ui wrap-anywhere whitespace-pre-wrap select-all">{command}</code>
     </div>
   )
 }

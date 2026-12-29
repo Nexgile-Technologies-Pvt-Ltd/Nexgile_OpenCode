@@ -1,6 +1,7 @@
 /** After the database came back from a backup: what everybody sees, and the operator who opens the area again (SHP-2, docs/agents/restore.md). */
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidByFrame } from './support/said.ts'
 
 const BANNER = 'After a restore, no action leaves this area'
@@ -54,7 +55,7 @@ test('others only read it, on a phone and in German too', async ({ browser, benc
   const banner = page.getByRole('region', { name: 'Nach einer Wiederherstellung verlässt keine Aktion diesen Bereich' })
   await expect(banner).toContainText('Bei 2 Aktionen kann niemand sagen, ob sie geschehen sind.')
   await expect(banner.getByRole('button')).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
   await expectAccessible(page)
   await context.close()
 })

@@ -69,16 +69,16 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, organiza
           <p>{t('content.notPossible.then')}</p>
         </Notice>
       )}
-      <div className="mt-4 rounded-lg border bg-paper">
+      <div className="@container mt-4 rounded-lg border bg-paper">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 pt-3">
           <h3 id="personal" className="font-medium">
             {t('content.personal')}
           </h3>
           <p className="text-label text-secondary">{t('content.personal.count', { count: PERSONAL.length })}</p>
         </div>
-        {/* a phone is too narrow for three columns: the lines stand below each other there, and the roles say that it is a table all the same */}
-        <table role="table" aria-labelledby="personal" className="mt-1 w-full border-collapse text-start max-sm:block">
-          <thead role="rowgroup" className="max-sm:sr-only">
+        {/* where there is no room for three columns, such as on a phone, the lines stand below each other, and the roles say that it is a table all the same */}
+        <table role="table" aria-labelledby="personal" className="mt-1 w-full border-collapse text-start @max-xl:block">
+          <thead role="rowgroup" className="@max-xl:sr-only">
             <tr role="row" className="text-label text-secondary">
               {(['kind', 'where', 'what'] as const).map((column) => (
                 <th key={column} role="columnheader" scope="col" className="border-0 px-4 py-1.5 text-start font-normal">
@@ -87,19 +87,19 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, organiza
               ))}
             </tr>
           </thead>
-          <tbody role="rowgroup" className="max-sm:block">
+          <tbody role="rowgroup" className="@max-xl:block">
             {lines.map(({ kinds, rules }) =>
               rules.map(({ rule, at, isOfOrganization }, index) => (
-                <tr key={`${kinds[0]}/${rule}/${isOfOrganization}`} role="row" className={`max-sm:block max-sm:px-4 max-sm:py-2 ${index === 0 ? 'border-t border-subtle' : 'max-sm:pt-0'}`}>
+                <tr key={`${kinds[0]}/${rule}/${isOfOrganization}`} role="row" className={`@max-xl:block @max-xl:px-4 @max-xl:py-2 ${index === 0 ? 'border-t border-subtle' : '@max-xl:pt-0'}`}>
                   {index === 0 && (
-                    <th role="rowheader" scope="rowgroup" rowSpan={rules.length} className="min-w-0 border-0 px-4 py-2 text-start align-top font-normal wrap-anywhere max-sm:block max-sm:p-0">
+                    <th role="rowheader" scope="rowgroup" rowSpan={rules.length} className="min-w-0 border-0 px-4 py-2 text-start align-top font-normal wrap-anywhere @max-xl:block @max-xl:p-0">
                       {kindsInWords(texts, kinds, true)}
                     </th>
                   )}
-                  <td role="cell" className="border-0 px-4 py-2 align-top text-secondary sm:w-52 max-sm:inline max-sm:p-0 max-sm:pe-2">
+                  <td role="cell" className="border-0 px-4 py-2 align-top text-secondary @xl:w-40 @4xl:w-52 @max-xl:inline @max-xl:p-0 @max-xl:pe-2">
                     {at.length === count ? t('content.allTexts') : placesOf(at)}
                   </td>
-                  <td role="cell" className="border-0 px-4 py-2 align-top max-sm:inline-block max-sm:p-0 sm:w-52">
+                  <td role="cell" className="border-0 px-4 py-2 align-top @max-xl:inline-block @max-xl:p-0 @xl:w-40 @4xl:w-52">
                     <span className={`inline-block rounded-md px-2 py-0.5 text-label font-medium ${rule === 'hide' && at.length < count ? LOOKS.ask : LOOKS[rule]}`}>{t(wordsOf(rule, at, count))}</span>
                     {isOfOrganization && (
                       <>

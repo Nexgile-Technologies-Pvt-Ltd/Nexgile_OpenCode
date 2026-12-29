@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -10,7 +11,6 @@ const table = (page: Page) => main(page).getByRole('table', { name: /^(January|F
 const row = (page: Page, name: string) => table(page).getByRole('row').filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) })
 const by = (page: Page, name: string) => main(page).getByRole('radio', { name, exact: true })
 const box = (page: Page) => main(page).getByRole('region', { name: 'For finance programs' })
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** `2026-12-25` in Tokyo, where these areas are, so many days ago. */
 const dayAgo = (days: number) => new Date(Date.now() + 9 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10)
 const thisMonth = () => dayAgo(0).slice(0, 7)

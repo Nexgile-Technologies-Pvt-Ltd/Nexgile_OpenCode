@@ -1,0 +1,35 @@
+/** Whether a page has room in its window: nothing beside it, and no word that is broken because its box is too narrow. */
+import { expect, type Page } from '@playwright/test'
+
+/**
+ * Words of up to 14 letters, and numbers, that stand in more than one line. A box that is too narrow for "Finance" shows it as six lines, and nothing is wide
+ * for it. What breaks anywhere on purpose (code, addresses, a name of many letters) is no such word.
+ */
+const brokenWords = (): string[] => {
+  const found: string[] = []
+  /** Such as the head of a table whose rows stand below each other. */
+  const isForEarsOnly = (box: Element | null): boolean => box !== null && (getComputedStyle(box).clipPath === 'inset(50%)' || isForEarsOnly(box.parentElement))
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  for (let node = texts.nextNode() as Text | null, looked = 0; node && looked < 5000; node = texts.nextNode() as Text | null) {
+    const box = node.parentElement
+    if (!box || node.data.trim() === '' || box.closest('script, style, svg, pre, code, textarea, details:not([open]) > :not(summary)')) continue
+    const { fontSize, visibility } = getComputedStyle(box)
+    const { width, height } = box.getBoundingClientRect()
+    if (visibility !== 'visible' || width < 3 || height < 1.8 * Number.parseFloat(fontSize)) continue
+    for (const { 0: word, index } of node.data.matchAll(/(?<![^\s“”„‘’(])(?:\p{L}{3,14}|\d[\d.,]{1,12}\d)(?=[,.;:!?]*(?:[\s“”’)]|$))/gu)) {
+      looked++
+      range.setStart(node, index)
+      range.setEnd(node, index + word.length)
+      const lines = new Set([...range.getClientRects()].filter((part) => part.width > 0).map((part) => Math.round(part.top)))
+      if (lines.size > 1 && !isForEarsOnly(box)) found.push(`"${word}" stands in ${lines.size} lines of "${node.data.trim().slice(0, 60)}"`)
+    }
+  }
+  return found.slice(0, 5)
+}
+
+/** The page changes a moment after its window does, so this waits for it. */
+export async function fits(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing is beside the window').toBeLessThanOrEqual(0)
+  await expect.poll(() => page.evaluate(brokenWords), 'no word is broken in its middle').toEqual([])
+}

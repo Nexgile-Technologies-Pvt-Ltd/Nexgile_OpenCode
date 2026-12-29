@@ -5,12 +5,12 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const card = (page: Page, name = 'Web search') => main(page).getByRole('list', { name: /^(Ready connections|Fertige Verbindungen)$/ }).getByRole('link', { name: new RegExp(`${name} `) })
 const field = (page: Page, label: string) => main(page).getByLabel(label, { exact: true })
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 async function looksRight(page: Page): Promise<void> {
   const before = page.viewportSize()!
   for (const colorScheme of ['dark', 'light'] as const) {

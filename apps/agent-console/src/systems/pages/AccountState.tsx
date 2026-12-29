@@ -72,7 +72,7 @@ function ActsFor({ addresses, words }: { addresses: readonly string[]; words: 'c
       <p>{t(words, { count: addresses.length })}</p>
       <ul ref={list} className="list-disc ps-5">
         {(isCut ? addresses.slice(0, FIRST_ADDRESSES) : addresses).map((one) => (
-          <li key={one} tabIndex={-1} className="break-all">
+          <li key={one} tabIndex={-1} className="wrap-anywhere">
             {visible(one)}
           </li>
         ))}

@@ -18,7 +18,7 @@ export function SystemSources({ area, base, sources }: Pick<OfBase, 'area' | 'ba
   return (
     <Table
       label={t('bases.sources.systems')}
-      look="box"
+      look="many"
       columns={[
         { id: 'source', name: t('bases.sources.column.source'), className: '@4xl:w-[19%]' },
         { id: 'what', name: t('bases.sources.column.place'), className: '@4xl:w-[27%]' },

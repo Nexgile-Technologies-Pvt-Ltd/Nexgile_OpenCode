@@ -3,6 +3,7 @@ import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page, Req
 import { readFile } from 'node:fs/promises'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test, TOO_LARGE_FOR_NGINX } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 
@@ -36,7 +37,6 @@ const field = (page: Page, name: string): Locator => page.getByRole('group', { n
 const row = (page: Page, name: string): Locator => page.getByRole('listitem').filter({ hasText: name })
 const choose = (page: Page, name: string, files: Chosen | Chosen[]) => field(page, name).locator('[data-chooser]').setInputFiles(files)
 const clean = (page: Page, name: string) => expect(row(page, name)).toContainText('No virus found')
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const isPiece = (request: Request): boolean => request.method() === 'PATCH' && /\/files\/file-/.test(request.url())
 
 /** Files that a person drags from another program over this part of the page. */

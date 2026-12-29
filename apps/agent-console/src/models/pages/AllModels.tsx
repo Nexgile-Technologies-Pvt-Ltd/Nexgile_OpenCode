@@ -75,7 +75,7 @@ export function AllModels({ area, known, list, settings }: PartOfCatalogue) {
                 <p className="rounded-lg border bg-paper px-4 py-6 text-secondary">{t('models.choose.nothing')}</p>
               ) : (
                 <Table
-                  look="box"
+                  look="many"
                   label={t('models.choose.title')}
                   columns={[
                     { id: 'pick', name: t('models.choose.column.pick'), isUnseen: true, className: 'w-12' }, { id: 'model', name: t('models.column.model'), className: 'w-[30%]' }, { id: 'price', name: t('models.choose.column.price') },

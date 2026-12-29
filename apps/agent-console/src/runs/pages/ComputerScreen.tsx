@@ -15,7 +15,7 @@ export function Frame({ title, address, tabs = 1, children }: { title: string; a
     <figure className="mt-4 overflow-hidden rounded-xl border-8 border-(--text) bg-(--text)">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 rounded-t-md border-b border-subtle bg-sunken px-3 py-1.5 text-label">
         <span className="font-semibold break-words">{visible(title)}</span>
-        <span className="min-w-0 break-all text-secondary">{visible(address)}</span>
+        <span className="min-w-0 wrap-anywhere text-secondary">{visible(address)}</span>
         {tabs > 1 && <span className="text-secondary">{t('computers.tabs', { count: tabs })}</span>}
       </div>
       {children}
@@ -64,7 +64,7 @@ export function WouldPress({ fields, says, to }: Pick<NonNullable<Seen['asks']>,
         </dl>
       )}
       {says.map((line, nth) => <p key={nth} className="mt-1 break-words">{t('computers.asks.says', { text: visible(line) })}</p>)}
-      {to && <p className="mt-1 break-all text-secondary">{visible(to)}</p>}
+      {to && <p className="mt-1 wrap-anywhere text-secondary">{visible(to)}</p>}
     </>
   )
 }

@@ -12,7 +12,8 @@ import { wayWords } from '../tables/ways'
 /** Rows that are drawn at once. */
 const LINES = 50
 const HEAD = 'px-3 py-2 text-start text-label-sm font-medium text-secondary whitespace-nowrap'
-const CELL = 'px-3 py-2 text-start align-top text-label wrap-anywhere'
+/** Each column keeps room for a word, so on a phone the table is read sideways and no word is broken. */
+const CELL = 'min-w-28 px-3 py-2 text-start align-top text-label wrap-anywhere'
 
 export function Rows({ rule }: { rule: Rule }) {
   const { t } = useTranslation()

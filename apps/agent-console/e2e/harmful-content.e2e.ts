@@ -2,8 +2,8 @@
 import type { Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
-const isWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const card = (page: Page): Locator => page.getByRole('region', { name: /^(Harmful content|Verletzende Inhalte)$/ })
 const picture = async (page: Page, name: string): Promise<void> => {
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/harm-${name}.png`, fullPage: true })
@@ -49,7 +49,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       await expect(rules.getByRole('combobox')).toHaveCount(0)
       await expect(rules.getByRole('button')).toHaveCount(0)
       if (role === 'administrator') await expect(rules).toContainText(locale === 'en-GB' ? 'Only the settings file of this installation changes this.' : 'Das ändert nur die Einstellungsdatei dieser Installation.')
-      await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
+      await fits(page)
       await expectAccessible(page)
       await picture(page, `read-more-${locale}-${width}`)
       await context.close()
@@ -122,7 +122,7 @@ test('to let more through needs a second administrator: they read what changes a
   await expect(other).toContainText('Ada asked for it on')
   await expect(other).toContainText('We lose too many letters')
   await expect(other).toContainText('Threats: Ask a person. Until now: What comes in: Stop from “low”.')
-  await expect.poll(() => isWide(theirs)).toBeLessThanOrEqual(0)
+  await fits(theirs)
   await expectAccessible(theirs)
   await picture(theirs, 'agree-390')
   await other.getByRole('button', { name: 'Agree' }).click()

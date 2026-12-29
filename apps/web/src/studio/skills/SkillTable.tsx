@@ -8,7 +8,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import { useFirstNew } from '../first-new'
 import { UnitMark } from '../units/parts'
-import { Badge } from './parts'
+import { Badge, PHONE_BODY, PHONE_CELL, PHONE_HEAD, PHONE_NAME, PHONE_ROW, PHONE_TABLE, VersionWord } from './parts'
 import { holds, ownerName } from './skill-words'
 
 /** Lines that are drawn at once. */
@@ -42,8 +42,8 @@ function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: numbe
   /** Nothing of it was ever approved, and nothing waits any more. */
   const isRefused = version === null && waiting === null
   return (
-    <tr className={`group relative border-t border-border ${isShown ? 'bg-accent-tint' : 'hover:bg-sunken'} focus-within:bg-accent-tint`} data-skill-row={id} data-skill-name={skill.name}>
-      <th scope="row" className="min-w-0 px-2 py-3 text-start align-top font-normal">
+    <tr role="row" className={`group relative border-t border-border ${PHONE_ROW} ${isShown ? 'bg-accent-tint' : 'hover:bg-sunken'} focus-within:bg-accent-tint`} data-skill-row={id} data-skill-name={skill.name}>
+      <th role="rowheader" scope="row" className={`min-w-0 px-2 py-3 text-start align-top font-normal ${PHONE_NAME}`}>
         {/* The whole row is the link, and its name is the title alone */}
         <ShellLink href={href} dir="auto" aria-current={isShown ? 'true' : undefined} className="text-label font-semibold outline-none wrap-anywhere after:absolute after:inset-0 group-hover:text-accent focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset">{written(title)}</ShellLink>
         {waiting !== null && source !== 'hand' && <span className="mt-1 block"><Badge look="plain" data-skill-source={source}>{t(source === 'zip' ? 'studio.skills.source.zip' : 'studio.skills.source.git')}</Badge></span>}
@@ -52,8 +52,8 @@ function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: numbe
         {waiting !== null && <span className="block text-label-sm text-secondary" data-skill-waits={waiting}>{version === null ? t('studio.skills.waits') : t('studio.skills.waitsNewer', { version: formatNumber(waiting) })}</span>}
         {isRefused && <span className="block text-label-sm text-secondary" data-skill-refused="">{t('studio.skills.isRefused')}</span>}
       </th>
-      <td className="px-2 py-3 align-top text-label tabular-nums">{isRefused ? <span className="text-secondary"><span aria-hidden="true">—</span><span className="sr-only">{t('studio.skills.noVersion')}</span></span> : formatNumber(version ?? waiting!)}</td>
-      <td className="px-2 py-3 align-top text-label"><UsedBy skill={skill} all={all} /></td>
+      <td role="cell" className={`px-2 py-3 align-top text-label tabular-nums ${PHONE_CELL}`}><VersionWord />{isRefused ? <span className="text-secondary"><span aria-hidden="true">—</span><span className="sr-only">{t('studio.skills.noVersion')}</span></span> : formatNumber(version ?? waiting!)}</td>
+      <td role="cell" className={`px-2 py-3 align-top text-label ${PHONE_CELL}`}><UsedBy skill={skill} all={all} /></td>
     </tr>
   )
 }
@@ -65,11 +65,11 @@ export function SkillTable({ skills, projects, shown, pathOf }: SkillTableProps)
   const hidden = skills.length - most
   return (
     <div className="min-w-0">
-      <table className="w-full table-fixed border-collapse" data-skills={skills.length}>
+      <table role="table" className={`w-full table-fixed border-collapse ${PHONE_TABLE}`} data-skills={skills.length}>
         <caption className="sr-only">{t('studio.skills.title')}</caption>
-        <colgroup><col /><col className="w-20" /><col className="w-32 sm:w-40" /></colgroup>
-        <thead><tr><th scope="col" className={HEAD}>{t('studio.skills.column.skill')}</th><th scope="col" className={HEAD}>{t('studio.skills.column.version')}</th><th scope="col" className={HEAD}>{t('studio.skills.column.usedBy')}</th></tr></thead>
-        <tbody ref={body}>{skills.slice(0, most).map((skill) => <Row key={skill.id} skill={skill} all={projects} isShown={skill.id === shown} href={pathOf(skill)} />)}</tbody>
+        <colgroup><col /><col className="w-20" /><col className="w-40" /></colgroup>
+        <thead role="rowgroup" className={PHONE_HEAD}><tr role="row"><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.skill')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.version')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.usedBy')}</th></tr></thead>
+        <tbody role="rowgroup" ref={body} className={PHONE_BODY}>{skills.slice(0, most).map((skill) => <Row key={skill.id} skill={skill} all={projects} isShown={skill.id === shown} href={pathOf(skill)} />)}</tbody>
       </table>
       {hidden > 0 && <button type="button" onClick={goOn(() => setMost(most + LINES))} className={`${LINK} mt-2 min-h-8 px-2`} data-skills-more="">{t('studio.skills.more', { count: Math.min(hidden, LINES), number: formatNumber(Math.min(hidden, LINES)) })}</button>}
     </div>

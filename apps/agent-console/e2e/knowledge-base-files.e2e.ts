@@ -6,6 +6,7 @@ import type { BrowserContext, Locator, Page, Route } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -107,7 +108,7 @@ test('names from everywhere stay as they are, and what a name says is no part of
   await expect(main(page)).not.toContainText('\u202E')
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 700 })
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await fits(page)
   }
   // each of them opens
   for (const name of strange) {
@@ -340,7 +341,7 @@ test.describe('scans and photos (KBS-10)', () => {
     await expectAccessible(page)
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 700 })
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      await fits(page)
     }
     await page.goto(`${bench.address}/areas/${SCAN_AREA}/knowledge-bases/${id}/document?name=note.webp`)
     await expect(main(page)).toContainText(/Text in 1 picture recognised, \d\d% sure/)

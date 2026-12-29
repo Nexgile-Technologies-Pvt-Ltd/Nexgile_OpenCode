@@ -113,7 +113,7 @@ function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
   }
   return (
     <Table
-      look="box"
+      look="many"
       label={t('areaFiles.title')}
       columns={[
         {

@@ -5,6 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -18,7 +19,7 @@ const query = (page: Page): Record<string, string> => Object.fromEntries(new URL
 /** The line of a table that begins with these words, as one text. */
 const line = (within: Locator, name: RegExp | string): Locator => within.getByRole('row').filter({ has: within.page().getByRole('rowheader', { name }) })
 const noSideways = async (page: Page): Promise<void> => {
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 
 type Refunds = Record<'slow' | 'quick' | 'broken', string>
