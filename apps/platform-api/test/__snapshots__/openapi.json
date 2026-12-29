@@ -67097,7 +67097,7 @@
       },
       "post": {
         "operationId": "studio.projects.create",
-        "summary": "Make a project, empty or with files.",
+        "summary": "Make a project, empty or with files, and with shared texts of the organisation that its agents read.",
         "security": [
           {
             "bearerAuth": [
@@ -67641,6 +67641,39 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "texts": {
+                    "default": [],
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "textId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10000
+                        },
+                        "read": {
+                          "default": "when_needed",
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "when_needed"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "textId",
+                        "version"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
@@ -106754,6 +106787,13 @@
                                 "type": "string",
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "proposed": {
+                                "type": "string",
+                                "enum": [
+                                  "always",
+                                  "when_needed"
+                                ]
                               }
                             },
                             "required": [
@@ -106870,7 +106910,7 @@
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/texts/take": {
       "post": {
         "operationId": "studio.texts.take",
-        "summary": "Take shared texts into a project, or their newest version.",
+        "summary": "Take a shared text into a project, or its newest version, and say which agents read it always and which when they need it.",
         "security": [
           {
             "bearerAuth": [
@@ -107172,6 +107212,16 @@
                     "maximum": 1000000
                   },
                   "agents": {
+                    "default": [],
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "always": {
                     "default": [],
                     "maxItems": 200,
                     "type": "array",
@@ -121675,6 +121725,13 @@
                               "may"
                             ],
                             "additionalProperties": false
+                          },
+                          "proposed": {
+                            "type": "string",
+                            "enum": [
+                              "always",
+                              "when_needed"
+                            ]
                           }
                         },
                         "required": [
@@ -121991,6 +122048,13 @@
                             "may"
                           ],
                           "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "when_needed"
+                          ]
                         }
                       },
                       "required": [
@@ -123205,6 +123269,13 @@
                             "may"
                           ],
                           "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "when_needed"
+                          ]
                         }
                       },
                       "required": [
@@ -123966,7 +124037,7 @@
       },
       "patch": {
         "operationId": "studio.skills.change",
-        "summary": "Say who answers for a skill, or which projects may take it.",
+        "summary": "Say who answers for a skill, which projects may take it, or that it is proposed for new projects.",
         "security": [
           {
             "bearerAuth": [
@@ -124196,6 +124267,13 @@
                             "may"
                           ],
                           "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "when_needed"
+                          ]
                         }
                       },
                       "required": [
@@ -125015,6 +125093,20 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     }
+                  },
+                  "proposed": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "always",
+                          "when_needed"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -125263,6 +125355,13 @@
                             "may"
                           ],
                           "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "when_needed"
+                          ]
                         }
                       },
                       "required": [
@@ -130622,6 +130721,13 @@
                               "may"
                             ],
                             "additionalProperties": false
+                          },
+                          "proposed": {
+                            "type": "string",
+                            "enum": [
+                              "always",
+                              "when_needed"
+                            ]
                           }
                         },
                         "required": [
@@ -130846,6 +130952,13 @@
                             "may"
                           ],
                           "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "when_needed"
+                          ]
                         }
                       },
                       "required": [
@@ -131337,6 +131450,13 @@
                             "may"
                           ],
                           "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "when_needed"
+                          ]
                         }
                       },
                       "required": [
@@ -131709,6 +131829,13 @@
                             "may"
                           ],
                           "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "when_needed"
+                          ]
                         }
                       },
                       "required": [

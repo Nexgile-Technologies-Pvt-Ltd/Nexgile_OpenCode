@@ -8,6 +8,7 @@
  * durable step.
  */
 
+import { SKILL_TOOLS } from '@nexgile/agent-spec/always-read'
 import {
   type AgentEvent,
   type AgentTool,
@@ -53,7 +54,7 @@ import { Places } from './places.ts'
 import { SameQuestions } from './same-questions.ts'
 import { askAboutSentences, isEnoughOf, type LookedAt, lookAtSentences, recordSentences, saysAsMuch, type SentencesOf, type StepSources, takeOut, tellAgent, withoutSource } from './sentences-step.ts'
 import { placesOf, signedAgain, signOf, Sources } from './sources.ts'
-import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram } from './skills.ts'
+import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, type StepSkill } from './skills.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
@@ -88,9 +89,6 @@ const LONGEST_LOOK_IN_CHAT_MS = 20_000
 const LONGEST_ASKED = 80
 /** Who says that a file holds something that no program could read. */
 const PICTURES = 'pictures'
-/** The tool that reads the text of a skill. */
-const SKILL_TOOL = 'read-skill'
-const PROGRAM_TOOL = 'run-skill-program'
 /** For a person who follows an answer: "refund-letters: scripts/days_late.py". */
 const titleOf = (skill: unknown, file: unknown): string => (typeof file === 'string' && file !== '' ? `${String(skill)}: ${file}` : String(skill))
 const ANSWER_NOW = 'Give your final answer now, with what you know. Where that is not enough, the answer says so.'
@@ -285,10 +283,12 @@ class AgentStep {
     if (calculates !== undefined) this.offer(this.calculateTool(calculates, agent.calculate!))
     if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
     const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0) ? this.offerWriting(agent.writes) : undefined
-    const skillTool = this.freeName(SKILL_TOOL, '-text')
+    const skillTool = this.freeName(SKILL_TOOLS.read, '-text')
     const programs = programInput(agent.skills)
-    const programTool = programs && this.freeName(PROGRAM_TOOL, '-of-text')
-    if (agent.skills.length > 0) this.offer(this.skillTool(skillTool, programTool))
+    const programTool = programs && this.freeName(SKILL_TOOLS.programs, '-of-text')
+    // the text of the others stands in the instructions, and nothing is left to open
+    const opened = agent.skills.filter(({ isAlwaysRead, files }) => !isAlwaysRead || files.length > 0)
+    if (opened.length > 0) this.offer(this.skillTool(skillTool, opened, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
     this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
@@ -995,8 +995,7 @@ class AgentStep {
     return { ref: null, helper, name, description, input, call: () => Promise.reject(new Error(`The helper "${name}" has no turn of its own`)) }
   }
 
-  private skillTool(name: string, programs: string | null): Omit<Offered, 'check'> {
-    const { skills } = this.request.agent
+  private skillTool(name: string, skills: readonly StepSkill[], programs: string | null): Omit<Offered, 'check'> {
     const hasFiles = skills.some(({ files }) => files.length > 0)
     return {
       ref: null,

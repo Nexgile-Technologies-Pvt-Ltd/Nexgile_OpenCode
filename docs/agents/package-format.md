@@ -259,6 +259,7 @@ timeout: 5m
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
 | `knows` |  | list: text | Objects and rules that the agent is told about: "object:invoice". |
 | `skills` |  | list: text | Names of folders in skills/. |
+| `always_read` |  | list: text | Skills whose text the model reads at every call, in this order. None of them stands in "skills" too. At most 60,000 characters together. |
 | `prompts` |  | list: fields | Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do. |
 | `prompts[].read` | yes | text | A read whose "call" names a "prompt". |
 | `prompts[].with` |  | by name: text | A text for each value of the prompt: "${input.customer}". The agent gets it as data beside its instructions, and the server never sees it. |

@@ -11,6 +11,7 @@ mode: act
 tools: [read:one-order, action:close-order, rule:may-close]
 knows: [object:order, rule:may-close]
 skills: [tidy-desk]
+always_read: [how-we-write, our-products]
 memory:
   about: orderId
   what: How the order is packed.

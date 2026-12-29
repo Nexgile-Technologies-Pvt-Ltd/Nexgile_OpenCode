@@ -320,6 +320,7 @@ def agent(
     tools: Sequence[Read | Action | Rule | str] = (),
     knows: Sequence[BusinessObject | Rule | str] | None = None,
     skills: Sequence[Skill | str] | None = None,
+    always_read: Sequence[Skill | str] | None = None,
     memory: Memory | None = None,
     calculate: Calculate | None = None,
     write_files: WriteFiles | None = None,
@@ -358,6 +359,8 @@ def agent(
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
     With ``sources``, every sentence of the answer rests on what the agent has read: ``every_sentence(least="0.8", below="person")``.
+    ``skills`` are read by the model when it needs them. The whole text of those in ``always_read`` stands in the instructions at every call, in this
+    order, before everything else that the agent is told.
     ``prompts`` are prompts of MCP servers that belong to the instructions: a read with ``call.prompt``, or ``prompt(read, values)``.
     """
     used = Used()
@@ -369,7 +372,8 @@ def agent(
         temperature=maybe_amount(temperature), top_p=maybe_amount(top_p),
         mode=mode, tools=[used.ref(tool) for tool in tools], prompts=None if asked is None else [one.value for one in asked],
         knows=None if knows is None else [used.ref(entry) for entry in knows],
-        skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
+        skills=None if skills is None else [used.id(one) for one in skills],
+        always_read=None if always_read is None else [used.id(one) for one in always_read], memory=None if memory is None else memory.value,
         calculate=None if calculate is None else calculate.value, write_files=None if write_files is None else write_files.value,
         input=maybe_shape(input), output=shape_of(output), sources=None if held is None else held.value, chat=None if chat is None else chat.value,
         team=None if team is None else team.value, open_to=open_to, budget=written(money=money_fields(budget), tokens=budget_tokens),

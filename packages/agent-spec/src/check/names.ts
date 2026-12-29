@@ -92,7 +92,7 @@ export function checkNames(known: Known, add: Add): void {
         file(from, [list, index], OF_TOOL[kind], name, `${kind}:`)
       })
     }
-    agent.skills?.forEach((name, index) => file(from, ['skills', index], 'skills', name))
+    for (const list of ['skills', 'always_read'] as const) agent[list]?.forEach((name, index) => file(from, [list, index], 'skills', name))
     agent.prompts?.forEach(({ read }, index) => file(from, ['prompts', index, 'read'], 'reads', read))
     agent.write_files?.templates?.forEach(({ template }, index) => file(from, ['write_files', 'templates', index, 'template'], 'templates', template))
     agent.team?.helpers.forEach(({ agent: helper, package: other, hands_over }, index) => {

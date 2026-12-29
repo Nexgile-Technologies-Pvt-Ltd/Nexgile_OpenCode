@@ -18,6 +18,7 @@ import { studioEnv } from '../env.ts'
 import { locksNow } from '../locks/check.ts'
 import { lockJson } from '../locks/store.ts'
 import { tellNamed } from '../notes/people.ts'
+import { createProjectWith } from '../texts/service.ts'
 import { copyProject } from './copy.ts'
 import { downloadVersion } from './download.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor } from './service.ts'
@@ -84,11 +85,15 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: CREATE,
       rateLimit: CHANGES,
       audit: OWN_ROWS,
-      handle(ctx, { body: { from, access, unitId, ...input } }) {
+      handle(ctx, { body: { from, access, unitId, texts, ...input } }) {
         const { tx, orgId } = orgScope(ctx)
         const actor = actorOf(ctx)
         if (access !== undefined && !deps.flags.isEnabled('studio.gaps.org', { orgId, userId: actor.userId })) {
           throw new ApiError('feature_disabled', 'Projects for some people only are not open yet.', { details: { flag: 'studio.gaps.org' } })
+        }
+        if (texts.length > 0) {
+          if (!deps.flags.isEnabled('studio.gaps.lib', { orgId, userId: actor.userId })) throw new ApiError('feature_disabled', 'Texts for new projects are not open yet.', { details: { flag: 'studio.gaps.lib' } })
+          return createProjectWith(env, tx, actor, input, { access, unitId }, texts)
         }
         return from ? copyProject(env, tx, actor, from, { ...input, access, unitId }) : createProject(env, tx, actor, input, { access, unitId })
       },

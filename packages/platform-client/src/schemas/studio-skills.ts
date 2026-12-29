@@ -20,7 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { StudioMessage, StudioPerson, StudioProjectTitle, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
+import { STUDIO_TEXT_READ, StudioMessage, StudioPerson, StudioProjectTitle, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 import { STUDIO_TEXT_LIMITS, StudioTextUse } from './studio-texts.ts'
 
@@ -36,6 +36,8 @@ export const STUDIO_SKILL_LIMITS = {
   storedBytes: 1024 * 1024 * 1024,
   /** Projects that one skill names, when it is not for everybody. */
   projects: 500,
+  /** Skills that are proposed for new projects: whoever makes one sees all of them. */
+  proposed: 100,
   /** Skills that one folder of a repository shows. */
   found: 100,
   /** Characters of the folder in a repository, and of the name of a branch or a tag. */
@@ -104,6 +106,8 @@ export const StudioSkillInfo = z.strictObject({
   older: Count,
   oldest: Version.nullable(),
   unit: StudioUnitOfThing.optional(),
+  /** It is proposed for new projects, whose agents read it like this (LIB-3). */
+  proposed: z.enum(STUDIO_TEXT_READ).optional(),
 })
 export type StudioSkillInfo = z.infer<typeof StudioSkillInfo>
 
@@ -234,6 +238,8 @@ export const StudioSkillChange = z.strictObject({
   audience: z.enum(STUDIO_SKILL_AUDIENCES).optional(),
   /** All projects that may, when only some may. Those that the person does not see stay as they are. */
   projects: z.array(Id).max(L.projects).optional(),
+  /** Proposes it for new projects, and says how their agents read it (LIB-3). Null: no more. Only one that is for everybody can be proposed: 409 `not_for_everybody`. At most `STUDIO_SKILL_LIMITS.proposed`. */
+  proposed: z.enum(STUDIO_TEXT_READ).nullable().optional(),
 }).refine((said) => Object.values(said).some((one) => one !== undefined), 'Say what changes.')
 export type StudioSkillChange = z.input<typeof StudioSkillChange>
 

@@ -689,6 +689,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.edit.newTemplate.kinds.*': 'apps/web/src/studio/edit/NewTemplateDialog.tsx',
   'studio.edit.places.state.*': 'apps/web/src/studio/edit/TemplatePlaces.tsx',
   'studio.edit.parts.*': 'apps/web/src/studio/edit/PartsPanel.tsx',
+  'studio.edit.texts.place.*': 'apps/web/src/studio/edit/TextsRow.tsx',
   'studio.edit.questions.ask.*': 'apps/web/src/studio/edit/FourQuestions.tsx',
   'studio.edit.allow.*': 'apps/web/src/studio/edit/AllowIt.tsx',
   'studio.texts.question.*': 'apps/web/src/studio/texts/ProjectTextsDialog.tsx',

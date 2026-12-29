@@ -9,7 +9,7 @@ const REASONS: Readonly<Record<string, string>> = {
   newer_version: 'studio.texts.refused.newerProject', newer_text: 'studio.texts.refused.newerText', name_taken: 'studio.texts.refused.nameTaken', broken_agent: 'studio.texts.refused.brokenAgent',
   no_agent: 'studio.texts.refused.noAgent', same_place_changed: 'studio.texts.refused.samePlace',
 }
-const LIMITS: Readonly<Record<string, string>> = { studio_texts: 'studio.texts.refused.tooMany', studio_text_versions: 'studio.texts.refused.tooManyVersions', studio_package_skills: 'studio.texts.refused.tooManySkills' }
+const LIMITS: Readonly<Record<string, string>> = { studio_texts: 'studio.texts.refused.tooMany', studio_text_versions: 'studio.texts.refused.tooManyVersions', studio_package_skills: 'studio.texts.refused.tooManySkills', studio_always_read: 'studio.texts.refused.tooManyAlways' }
 
 export interface TextProblem extends StudioProblem {
   /** The service said no, and its sentence says why. Otherwise it is something that can happen everywhere. */

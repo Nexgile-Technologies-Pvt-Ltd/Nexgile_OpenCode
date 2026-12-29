@@ -270,6 +270,8 @@ export const closingFacts = facts(closingOrders, {
   ],
 })
 export const tidyDesk = skill('tidy-desk', { description: 'How to keep a desk tidy.', body: 'Put things back.\n' })
+export const howWeWrite = skill('how-we-write', { description: 'How we write to customers. Read it before you write to one.', body: '# How we write\n\nShort sentences. The answer comes first, and then the reason.\n' })
+export const ourProducts = skill('our-products', { description: 'What our products are called.', body: '# Our products\n\nA "Kit" is a box with parts, and a "Set" is one that is put together.\n' })
 
 export const helper = agent('helper', {
   description: 'Looks and acts.',
@@ -280,6 +282,7 @@ export const helper = agent('helper', {
   tools: [oneOrder, closeOrder, mayClose],
   knows: [order, mayClose],
   skills: [tidyDesk],
+  alwaysRead: [howWeWrite, ourProducts],
   memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, least: '0.85', below: 'try_again', model: 'small' },
   writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }], language: 'de' },
   input: fields(

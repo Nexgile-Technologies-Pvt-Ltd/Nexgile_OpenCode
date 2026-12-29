@@ -6,6 +6,7 @@ import type { STUDIO_TEXT_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
 import { studioEnv } from '../env.ts'
 import { actorOf } from '../projects/routes.ts'
 import { createText, deleteText, getText, getVersion, listTexts, takeText, type TextsEnv, textsOfProject, writeText } from './service.ts'
@@ -33,6 +34,11 @@ export function studioTextHandlers(deps: AppDeps): Handlers<typeof STUDIO_TEXT_R
       },
     },
     'studio.texts.ofProject': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => textsOfProject(orgScope(ctx).tx, params.projectId) },
-    'studio.texts.take': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => takeText(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body) },
+    'studio.texts.take': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => {
+      const { tx, orgId } = orgScope(ctx)
+      const by = actorOf(ctx)
+      if (body.always.length > 0 && !env.library({ orgId, userId: by.userId })) throw new ApiError('feature_disabled', 'Texts that an agent always reads are not open yet.', { details: { flag: 'studio.gaps.lib' } })
+      return takeText(env, tx, by, params.projectId, body)
+    } },
   }
 }

@@ -11,6 +11,7 @@ import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
 import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
+import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
 import { rolesOfStep, rolesOfSteps } from '@nexgile/agent-spec/scores'
 import { agentProblem } from '../agent-step/index.ts'
@@ -70,9 +71,9 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
  * a rule or another agent, remember, open a skill or a file, calculate, or write files. All of these are tools for a model.
  */
 export function agentsWithTools(pkg: AgentPackage, role: string): string[] {
-  return Object.values(pkg.agents).flatMap(({ id, model, tools, team, skills = [], memory, calculate, write_files: writes }) => {
+  return Object.values(pkg.agents).flatMap(({ id, model, tools, team, skills = [], always_read: always = [], memory, calculate, write_files: writes }) => {
     const isOfRole = model === role || pkg.models?.models[model]?.reserve === role
-    return isOfRole && (tools.length > 0 || (team?.helpers.length ?? 0) > 0 || skills.length > 0 || memory !== undefined || calculate !== undefined || writes !== undefined) ? [id] : []
+    return isOfRole && (tools.length > 0 || (team?.helpers.length ?? 0) > 0 || skills.length > 0 || always.some((skill) => filesBeside(pkg.skillFiles, skill).length > 0) || memory !== undefined || calculate !== undefined || writes !== undefined) ? [id] : []
   })
 }
 

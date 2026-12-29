@@ -192,8 +192,8 @@ function textsOfSkill({ skillFiles }: AgentPackage, skill: string): string[] {
 /** What these agents are told, in the words of the package. */
 export function toldTo(pkg: AgentPackage, agents: readonly string[]): string {
   const parts = [...new Set(agents)].filter((id) => Object.hasOwn(pkg.agents, id)).map((id) => {
-    const { title, role, instructions, skills = [] } = pkg.agents[id]!
-    return [`# ${title}`, role, instructions, ...skills.flatMap((skill) => [`## ${skill}\n${pkg.skills[skill]?.body ?? ''}`, ...textsOfSkill(pkg, skill)])].map((part) => part.trim()).join('\n\n')
+    const { title, role, instructions, skills = [], always_read: always = [] } = pkg.agents[id]!
+    return [`# ${title}`, role, instructions, ...[...always, ...skills].flatMap((skill) => [`## ${skill}\n${pkg.skills[skill]?.body ?? ''}`, ...textsOfSkill(pkg, skill)])].map((part) => part.trim()).join('\n\n')
   })
   return parts.join('\n\n')
 }

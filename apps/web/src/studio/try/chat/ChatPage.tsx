@@ -23,6 +23,7 @@ import { Segments } from '../../judges/parts'
 import { usePress, useStillAt } from '../../meanwhile'
 import { useOnce } from '../../once'
 import { studioProjectPath } from '../../paths'
+import { toldByPackage } from '../../edit/texts-known'
 import { useNameInTitle } from '../../project/title'
 import { useKept } from '../../tests/use-kept'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../unsent'
@@ -146,6 +147,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
   const places = ready.filter(({ takesChat }) => takesChat)
   const talker = isNew ? (talkers.find(({ id }) => id === wish.agent) ?? talkers[0] ?? null) : (talkers.find(({ id }) => id === chat?.agent) ?? null)
   const area = isNew ? (places.find((one) => placeKey(one) === wish.place) ?? places[0] ?? null) : (places.find((one) => chat && one.runtimeId === chat.runtime.id && one.area === chat.area) ?? null)
+  const before = useMemo(() => (talker ? toldByPackage(model, talker) : ''), [model, talker])
   const roles = talker ? rolesFor(talker) : []
   const role = isNew ? (roles.find((one) => one === wish.role) ?? roles[0] ?? '') : (chat?.roles[0] ?? '')
   const known = (wish.models ?? []).filter((one) => one === null || area?.models.some((other) => other.role === one)).slice(0, most)
@@ -341,7 +343,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
         <aside aria-label={t('studio.try.chat.beside')} className="flex min-w-0 flex-col gap-5 border-border px-4 py-4 sm:px-8 max-[70rem]:border-t min-[70rem]:w-80 min-[70rem]:shrink-0 min-[70rem]:overflow-y-auto min-[70rem]:border-s min-[70rem]:px-5" data-chat-beside="">
           <section className="flex min-w-0 flex-col gap-2" data-chat-part="told">
             <h2 className={PART}>{t('studio.try.chat.told.title')}</h2>
-            <Instructions key={`${chatId} ${column}`} client={client} params={params} answer={columns[column]!.turns.at(-1)?.answer ?? null} before={talker?.instructions ?? ''} />
+            <Instructions key={`${chatId} ${column}`} client={client} params={params} answer={columns[column]!.turns.at(-1)?.answer ?? null} before={before} />
             {columns[column]!.turns.length > 0 && <button type="button" onClick={() => setTold(true)} className={`${LINK} w-fit text-start`} data-show-told="">{t('studio.try.chat.told.show')}</button>}
           </section>
           <section className="flex min-w-0 flex-col gap-2" data-chat-part="who">

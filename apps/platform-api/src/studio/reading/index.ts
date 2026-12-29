@@ -159,12 +159,13 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       }
       return kept
     },
-    async letRead({ files, skill }) {
-      const answer: LetRead = { files: [], broken: [] }
+    async letRead({ files, skill, always }) {
+      const answer: LetRead = { files: [], broken: [], full: [] }
       for (const part of partsOf(files.map(([path, content]) => ({ path, content })))) {
-        const read = (await run({ task: 'letRead', files: part, skill }, size(part))) ?? { files: [], broken: part.map(([path]) => path) }
+        const read = (await run({ task: 'letRead', files: part, skill, ...(always && { always }) }, size(part))) ?? { files: [], broken: part.map(([path]) => path), full: [] }
         answer.files.push(...read.files)
         answer.broken.push(...read.broken)
+        answer.full.push(...read.full)
       }
       return answer
     },

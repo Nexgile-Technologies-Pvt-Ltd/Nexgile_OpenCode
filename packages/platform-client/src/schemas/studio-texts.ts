@@ -20,7 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioPerson, StudioProjectTitle, StudioSaved, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
+import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioPerson, StudioProjectTitle, StudioSaved, STUDIO_TEXT_READ, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
 import { studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_TEXT_LIMITS = {
@@ -64,6 +64,8 @@ export const StudioTextInfo = z.strictObject({
   projects: Count,
   older: Count,
   unit: StudioUnitOfThing.optional(),
+  /** The organisation proposes it for new projects (LIB-3), and says how their agents read it. A person decides for each project. */
+  proposed: z.enum(STUDIO_TEXT_READ).optional(),
 })
 export type StudioTextInfo = z.infer<typeof StudioTextInfo>
 
@@ -119,7 +121,7 @@ export const StudioTextSecret = z.strictObject({ reason: z.literal('secret'), fi
 export type StudioTextSecret = z.infer<typeof StudioTextSecret>
 
 export const StudioProjectText = z.strictObject({
-  text: StudioTextInfo.pick({ id: true, name: true, title: true, description: true, version: true, note: true, writtenAt: true }),
+  text: StudioTextInfo.pick({ id: true, name: true, title: true, description: true, version: true, note: true, writtenAt: true, proposed: true }),
   /** Null: the project does not have it. */
   has: z.strictObject({ version: TextVersion, changed: z.boolean() }).nullable(),
   /** The project has a skill of its own with this name. Taking the text asks first. */
@@ -141,6 +143,8 @@ export const StudioTextTake = z.strictObject({
   base: ProjectVersion,
   /** Agents of the project that read it from now on. Those that read it already stay as they are. */
   agents: z.array(z.string().min(1).max(64)).max(L.agents).default([]),
+  /** Agents that read it always from now on, after what they always read already (LIB-3). One that read it when it needed it is moved. */
+  always: z.array(z.string().min(1).max(64)).max(L.agents).default([]),
   /**
    * Where the project has changed the text itself, or has a skill of its own with this name. `ask` puts both changes together where they are
    * in different places, and else refuses: 409 `same_place_changed` (`StudioSaveConflict`) or `name_taken`. `keep`: where both changed the same

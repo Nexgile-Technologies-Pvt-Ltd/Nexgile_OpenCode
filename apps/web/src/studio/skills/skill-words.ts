@@ -107,7 +107,7 @@ const REASONS: Readonly<Record<string, string>> = {
   no_ref: 'studio.skills.refused.noRef', no_skill: 'studio.skills.refused.noSkill', repository_removed: 'studio.skills.refused.repositoryRemoved', provider_not_supported: 'studio.skills.refused.otherHost', no_member: 'studio.skills.refused.noMember',
   not_approved: 'studio.skills.refused.notApproved', not_shared: 'studio.skills.refused.notShared',
 }
-const LIMITS: Readonly<Record<string, string>> = { studio_texts: 'studio.skills.refused.tooMany', studio_text_versions: 'studio.skills.refused.tooManyVersions' }
+const LIMITS: Readonly<Record<string, string>> = { studio_texts: 'studio.skills.refused.tooMany', studio_text_versions: 'studio.skills.refused.tooManyVersions', studio_proposed_texts: 'studio.skills.refused.tooManyProposed' }
 
 function mistakesIn(error: unknown): SkillMistake[] {
   const { mistakes } = detailsOf(error) as { mistakes?: unknown }

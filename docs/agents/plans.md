@@ -60,7 +60,7 @@ flowchart TD
 ```
 
 1. **The plan.** The agent writes why it plans in this way, and a list of jobs. Each job has a title, what has to be done, the tools that it needs, the jobs whose results it needs, and its shares: a job "Prices" with the shares "Parts 1 to 5" and "Parts 6 to 10" goes to two workers. It has no tools while it does this. A plan that cannot work is told back to it in words: a job that waits for itself, a tool that is not there, more workers than `max`.
-2. **The workers.** Everything that can begin begins, at most `at_once` at a time. A worker is the same agent with the instructions of its file, but with the tools of its job alone. It knows the goal, its own share and the results that its job needs, and nothing of the other jobs. It answers with a text, and with what it could not find out.
+2. **The workers.** Everything that can begin begins, at most `at_once` at a time. A worker is the same agent with the instructions of its file, but with the tools of its job alone. It knows the goal, its own share and the results that its job needs, and nothing of the other jobs. The [texts that the agent always reads](shared-texts.md#always-or-when-it-needs-it) stand before each part: the plan, each worker and the end. It answers with a text, and with what it could not find out.
 3. **The look.** When all of them are through, the agent sees what has come of each job. It says "enough", or it changes the plan: new jobs, a failed one once more, others taken out. What is done stays done and is never done again.
 4. **The end.** One last call puts the results together in the shape of the agent's `output`. It names the sources that the workers have read, as every [answer with sources](sources-of-answers.md).
 

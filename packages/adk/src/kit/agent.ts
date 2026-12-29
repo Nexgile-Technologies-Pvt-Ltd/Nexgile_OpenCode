@@ -9,7 +9,7 @@ import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'alwaysRead', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'keepFiles', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -136,6 +136,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   knows?: readonly Ref<ObjectEntry | RuleEntry>[]
   /** Know-how that the model reads when it needs it. */
   skills?: readonly Ref<SkillEntry>[]
+  /** Know-how whose whole text stands in the instructions at every call, in this order, before everything else that the agent is told. */
+  alwaysRead?: readonly Ref<SkillEntry>[]
   /** What a step gives to the agent. Without it, the agent gets only its instructions. */
   input?: Described<I>
   /** What the agent remembers from one case for the next one: `{ about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }`. */
@@ -253,6 +255,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       ...said({
         knows: spec.knows && named(spec.knows, 'knows', 'objects', 'rules'),
         skills: spec.skills && spec.skills.map((ref, index) => compiler.use(ref, `skills[${index}]`, 'skills').id),
+        always_read: spec.alwaysRead && spec.alwaysRead.map((ref, index) => compiler.use(ref, `alwaysRead[${index}]`, 'skills').id),
         memory: spec.memory && memoryOf(spec.memory),
         calculate: spec.calculate && said({ seconds: spec.calculate.seconds, memory_mb: spec.calculate.memoryMb }),
         write_files: spec.writeFiles && agentFilesOf(spec.writeFiles, spec.input, id, compiler),

@@ -21,6 +21,11 @@ const LIMIT_OF_NOTE = 'limit: { count_of: actions, max: 100, per: day, for: area
 const employees = (...tools: string[]) => swap('policies/finance.cedar', 'permit (principal == Agent::"payments"', `permit (principal in Role::"employee", action in [${tools.map((id) => `Action::"${id}"`).join(', ')}], resource);\npermit (principal == Agent::"payments"`)
 const TALKS = `chat:\n  open_to: [role:employee]\n  time_zone: Europe/Berlin\n  keep: 30d\n  max_turns: 50\n  budget: { money: { amount: "5.00", currency: USD } }\n`
 const READER = 'agents/letter-reader.yaml'
+/** A text of the company with about so many characters. */
+const handbook = (characters: number) => {
+  const line = 'The answer comes first, and then the reason. Nobody promises a day that is not sure.\n'
+  return write('skills/our-handbook/SKILL.md', `---\nname: our-handbook\ndescription: How we work.\n---\n# Our handbook\n\n${line.repeat(Math.ceil(characters / line.length))}`)
+}
 const DAYS_LATE = 'scripts/days-late.py'
 const RECORD = 'scripts/supplier-record.js'
 const LETTERS = 'agents/letters.yaml'
@@ -782,6 +787,21 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-and-one-of-four-words', base: 'refund', at: { file: READER, path: 'sources' },
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
+  },
+  {
+    code: 'TEXT_IN_BOTH_LISTS', name: 'always-and-when-needed', base: 'refund', at: { file: READER, path: 'skills[0]' },
+    changes: [swap(READER, 'skills:\n  - refund-letters\n', 'skills:\n  - refund-letters\nalways_read: [refund-letters]\n')],
+    repair: [swap(READER, 'skills:\n  - refund-letters\nalways_read', 'always_read')],
+  },
+  {
+    code: 'ALWAYS_READ_TOO_LONG', name: 'a-handbook-at-every-call', base: 'refund', at: { file: READER, path: 'always_read' },
+    changes: [swap(READER, 'skills:\n', 'always_read: [our-handbook]\nskills:\n'), handbook(61_000)],
+    repair: [swap(READER, 'always_read: [our-handbook]\nskills:\n', 'skills:\n  - our-handbook\n')],
+  },
+  {
+    code: 'ALWAYS_READ_LONG', name: 'half-a-handbook-at-every-call', base: 'refund', at: { file: READER, path: 'always_read' },
+    changes: [swap(READER, 'skills:\n', 'always_read: [our-handbook]\nskills:\n'), handbook(31_000)],
+    repair: [swap(READER, 'always_read: [our-handbook]\nskills:\n', 'skills:\n  - our-handbook\n')],
   },
   {
     code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },

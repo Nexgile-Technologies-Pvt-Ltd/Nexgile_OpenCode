@@ -257,7 +257,7 @@ export async function lookInRepository(env: SkillsEnv, orgId: string, by: Writer
 
 // ── who answers for it, and who may have it ──────────────────────────────────
 
-export async function changeSkill(env: StudioEnv, tx: OrgTx, by: Caller, id: string, { owner, audience, projects }: z.output<typeof StudioSkillChange>): Promise<StudioSkill> {
+export async function changeSkill(env: StudioEnv, tx: OrgTx, by: Caller, id: string, { owner, audience, projects, proposed: said }: z.output<typeof StudioSkillChange>): Promise<StudioSkill> {
   const held = await texts.lockText(tx, id, 'change')
   if (!held) throw noText()
   await requireIn(tx, by, held.unitId, 'change', 'studio.package.edit')
@@ -268,8 +268,15 @@ export async function changeSkill(env: StudioEnv, tx: OrgTx, by: Caller, id: str
     await db.setShares(tx, id, [...seen], by.userId, new Date(env.now()))
   }
   if (audience !== undefined) await db.setAudience(tx, id, audience)
+  const isForAll = (audience ?? held.audience) === 'everybody'
+  if (said && !isForAll) throw conflict('not_for_everybody', 'Only a skill that all projects may take can be proposed for new ones.')
+  // a new project is not among those that are named, so nothing is proposed that it could not take
+  const proposed = isForAll ? said : audience === 'projects' && held.proposed !== null ? null : said
+  if (proposed && held.proposed === null && (await db.countProposed(tx)) >= L.proposed) throw new ApiError('limit_reached', `At most ${L.proposed} skills can be proposed for new projects.`, { details: { limit: 'studio_proposed_texts', max: L.proposed } })
+  if (proposed !== undefined) await db.setProposed(tx, id, proposed)
   await record(env, tx, by, 'studio.skill.shared', id, {
     ...(owner !== undefined && { owner: owner === null ? 'nobody' as const : 'role' in owner ? 'role' as const : 'person' as const }), ...(audience !== undefined && { audience }), ...(projects !== undefined && { projects: new Set(projects).size }),
+    ...(proposed !== undefined && { proposed: proposed ?? 'no' as const }),
   })
   return getSkill(tx, by, id)
 }

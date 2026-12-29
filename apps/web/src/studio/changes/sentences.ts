@@ -107,7 +107,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['manifest.content_rules', DATA],
   // people and lists
   ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to step.approval.stand_in step.approval.to agent.chat.open_to trigger.open_to', { as: v.who }),
-  ...all('action.depends_on data.enum data.types form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
+  ...all('action.depends_on agent.always_read data.enum data.types form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
   ...all('agent.knows agent.team.tools agent.tools', { as: v.named }),
   // words of the format
   ...all('action.effect', { as: v.word('effect') }),

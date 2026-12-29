@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type PlatformErrorCode } from '@nexgile/platform-client'
+import { PlatformApiError, type PlatformErrorCode, type StudioUnit } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { matchStudioRoute, studioNewTextPath, studioTextPath, studioTextsPath } from '../../paths'
 import { EMPTY, isSame, missingIn } from '../fields'
-import { readersOf, startOf, whatNext, type Reader } from '../taking'
+import { fitsHere, newReaders, readersOf, startOf, whatNext, type Reader } from '../taking'
 import { textProblem } from '../text-words'
 
 const text = { version: 3 }
@@ -29,15 +29,31 @@ describe('what a person can do with a shared text in a project', () => {
 describe('the agents that can read it', () => {
   test('by title, with who reads it already, and without a file that nobody can read', () => {
     const files = filesOf({ 'agent-package.yaml': 'format: nexgile.agents/v1\nname: shop\nversion: "0.1.0"\ntitle: Shop\ndescription: A shop.\nowner: role:lead\n', 'agents/b.yaml': agent('b', 'Zoe'), 'agents/a.yaml': agent('a', 'Adam', 'tone'), 'agents/c.yaml': 'id: [' })
-    expect(readersOf(files, 'tone')).toEqual([{ id: 'a', title: 'Adam', reads: true }, { id: 'b', title: 'Zoe', reads: false }])
+    expect(readersOf(files, 'tone')).toEqual([{ id: 'a', title: 'Adam', reads: 'when_needed' }, { id: 'b', title: 'Zoe', reads: null }])
     expect(readersOf(filesOf({}), 'tone')).toEqual([])
   })
   test('the only agent is chosen at first, and nobody else is', () => {
-    const [one, other]: Reader[] = [{ id: 'a', title: 'A', reads: false }, { id: 'b', title: 'B', reads: false }]
-    expect([...startOf([one!], false)]).toEqual(['a'])
+    const [one, other]: Reader[] = [{ id: 'a', title: 'A', reads: null }, { id: 'b', title: 'B', reads: null }]
+    expect([...startOf([one!], false)]).toEqual([['a', 'when_needed']])
+    expect([...startOf([one!], false, 'always')]).toEqual([['a', 'always']])
     expect([...startOf([one!, other!], false)]).toEqual([])
     expect([...startOf([one!], true)]).toEqual([])
-    expect([...startOf([{ ...one!, reads: true }], false)]).toEqual([])
+    expect([...startOf([{ ...one!, reads: 'when_needed' }], false)]).toEqual([])
+  })
+  test('an agent that always reads it stays as it is, and one that opens it can read it always (LIB-3)', () => {
+    const files = filesOf({ 'agent-package.yaml': 'format: nexgile.agents/v1\nname: shop\nversion: "0.1.0"\ntitle: Shop\ndescription: A shop.\nowner: role:lead\n', 'agents/a.yaml': `${agent('a', 'Adam')}always_read: [tone]\n`, 'agents/b.yaml': agent('b', 'Bea', 'tone'), 'agents/c.yaml': agent('c', 'Cem') })
+    const readers = readersOf(files, 'tone')
+    expect(readers.map(({ id, reads }) => [id, reads])).toEqual([['a', 'always'], ['b', 'when_needed'], ['c', null]])
+    expect(newReaders(readers, new Map())).toEqual({ agents: [], always: [] })
+    expect(newReaders(readers, new Map([['a', 'when_needed'], ['b', 'when_needed'], ['c', 'when_needed'], ['gone', 'always']]))).toEqual({ agents: ['c'], always: [] })
+    expect(newReaders(readers, new Map([['a', 'always'], ['b', 'always'], ['c', 'always']]))).toEqual({ agents: [], always: ['b', 'c'] })
+  })
+  test('a text of a unit fits the projects there and below', () => {
+    const unit = (id: string, parentId: string | null) => ({ id, parentId, name: id }) as unknown as StudioUnit
+    const units = [unit('eu', null), unit('de', 'eu'), unit('us', null)]
+    const of = (id: string) => ({ unit: { id } }) as Parameters<typeof fitsHere>[0]
+    expect([null, 'eu', 'de', 'us'].map((place) => fitsHere(of('eu'), units, place))).toEqual([false, true, true, false])
+    expect([null, 'us'].map((place) => fitsHere({}, units, place))).toEqual([true, true])
   })
 })
 

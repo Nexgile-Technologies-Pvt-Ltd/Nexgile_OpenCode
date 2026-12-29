@@ -7415,8 +7415,8 @@ export const AUDIT_ACTIONS = {
   },
   'studio.skill.shared': {
     targetType: 'studio_text',
-    details: z.strictObject({ owner: z.enum(['person', 'role', 'nobody']).optional(), audience: z.enum(['everybody', 'projects']).optional(), projects: Count.optional() }),
-    description: 'A person said who answers for a skill (`owner`), or which projects may take it: everybody, or the named ones (`projects`: how many).',
+    details: z.strictObject({ owner: z.enum(['person', 'role', 'nobody']).optional(), audience: z.enum(['everybody', 'projects']).optional(), projects: Count.optional(), proposed: z.enum(['always', 'when_needed', 'no']).optional() }),
+    description: 'A person said who answers for a skill (`owner`), which projects may take it: everybody, or the named ones (`projects`: how many), or whether it is proposed for new projects (`proposed`: how their agents read it, or `no`).',
     sample: { owner: 'person', audience: 'projects', projects: 2 },
   },
   'studio.text.deleted': {
@@ -7427,8 +7427,8 @@ export const AUDIT_ACTIONS = {
   },
   'studio.text.taken': {
     targetType: 'studio_text',
-    details: z.strictObject({ projectId: Uuid, from: Count.nullable(), number: Count, version: Count, agents: Count }),
-    description: 'A person took a shared text into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `agents`: how many of its agents read the text from now on and did not before.',
+    details: z.strictObject({ projectId: Uuid, from: Count.nullable(), number: Count, version: Count, agents: Count, always: Count.optional() }),
+    description: 'A person took a shared text into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `agents`: how many of its agents read the text from now on and did not before. `always`: how many of them read it at every call now.',
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9, agents: 1 },
   },
   // LIB-1: what people note about agents (ids and numbers; never a name of a folder, a tag, a role or an address)

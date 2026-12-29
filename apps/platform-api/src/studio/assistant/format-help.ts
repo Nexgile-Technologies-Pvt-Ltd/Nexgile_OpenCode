@@ -21,7 +21,7 @@ interface Part extends Texts {
 const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   basics: { about: 'the files of a package, the words that hold everywhere, the head and the shapes of data', headings: ['The files', 'Words that hold everywhere', 'The head', 'Shapes of data', 'What the text holds'] },
   agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents'] },
-  skills: { about: 'a skill: what an agent reads only when a case needs it', headings: ['Skills'] },
+  skills: { about: 'a skill: a text that an agent reads always, or only when a case needs it', headings: ['Skills'] },
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
   steps: { about: 'the kinds of steps, but for those with a part of their own, and the form of a question to a person', headings: ['The kinds of steps', 'The form of a question'] },
   data: { about: 'two kinds of steps: "data", which sorts, groups, joins and cuts lists and texts into named results, and "remember", which keeps a value for the next run', kinds: ['data', 'remember'], headings: [] },

@@ -308,6 +308,16 @@ by_function = action(
 
 letter = template("everything.docx", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.docx"))
 
+how_we_write = skill(
+    "how-we-write",
+    "How we write to customers. Read it before you write to one.",
+    "# How we write\n\nShort sentences. The answer comes first, and then the reason.\n",
+)
+our_products = skill(
+    "our-products",
+    "What our products are called.",
+    '# Our products\n\nA "Kit" is a box with parts, and a "Set" is one that is put together.\n',
+)
 helper = agent(
     "helper",
     description="Looks and acts.",
@@ -318,6 +328,7 @@ helper = agent(
     tools=[one_order, close_order, may_close],
     knows=[order, may_close],
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
+    always_read=[how_we_write, our_products],
     memory=memory(
         "How the order is packed.",
         about="orderId",

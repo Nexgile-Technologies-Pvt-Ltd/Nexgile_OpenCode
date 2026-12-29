@@ -393,9 +393,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
   },
   studio_texts: {
-    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at', 'unit_id', 'owner_id', 'owner_role', 'audience'],
+    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at', 'unit_id', 'owner_id', 'owner_role', 'audience', 'proposed'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_texts')<Row>`
-      select id, org_id, name, version, created_by, created_at, unit_id, owner_id, owner_role, audience from studio_texts
+      select id, org_id, name, version, created_by, created_at, unit_id, owner_id, owner_role, audience, proposed from studio_texts
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_text_versions: {

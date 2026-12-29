@@ -31,6 +31,9 @@ export const PACKAGE_LIMITS = {
   modelLabels: 20,
   /** Prompts of servers in the instructions of one agent. */
   promptsOfAgent: 10,
+  /** Skills whose text an agent reads at every call (LIB-3), and the characters of all these texts together: about 15,000 tokens. The check warns at half of it. */
+  alwaysRead: 20,
+  alwaysReadText: 60_000,
   /** Characters of the text of one skill. */
   skillText: 200_000,
   /** Files beside the text of one skill (LIB-2), all of them together in bytes (10 MB), and the characters of the path of one, below the folder of its skill. */

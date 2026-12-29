@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -27,6 +27,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   texts: { title: 'Texts with values', about: 'A reference is filled in only where [the guide of the expressions](expressions.md#texts-with-values) says it. Everywhere else it stays in the text.' },
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
+  always: { title: 'Texts that an agent always reads', about: 'What stands in `always_read` is in the instructions at every call. [The guide of the shared texts](shared-texts.md#always-or-when-it-needs-it) says how to choose.' },
   others: { title: 'Other packages', about: 'What this package says about flows and agents of other packages, and about who may use its own. Whether a release of the other one gives it is compared where both are ([Other packages](other-packages.md)).' },
   memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
   kept: { title: 'What a workflow keeps for its next run', about: 'Two runs at the same time never write over what the other one has kept without anybody hearing of it.' },
@@ -643,6 +644,22 @@ export const CODES = codes({
     group: 'sources', severity: 'warning',
     says: 'Every sentence of the answer of an agent needs a source, and its answer has no text in it.',
     why: 'A number, a yes or one of several words is no sentence. Nothing of this answer is held against what the agent has read, and a reader could think that it was.',
+  },
+
+  TEXT_IN_BOTH_LISTS: {
+    group: 'always', severity: 'error',
+    says: 'A text stands in `always_read` and in `skills` of the same agent.',
+    why: 'Nobody could say how the agent reads it. The model would be offered to open a text that it has read already, and pay for it twice.',
+  },
+  ALWAYS_READ_TOO_LONG: {
+    group: 'always', severity: 'error',
+    says: 'The texts that an agent always reads have more than 60,000 characters together.',
+    why: 'Each call of the model would read all of them again. That costs money every time, and what the agent has to do is lost between them.',
+  },
+  ALWAYS_READ_LONG: {
+    group: 'always', severity: 'warning',
+    says: 'The texts that an agent always reads have more than half of the characters that are possible.',
+    why: 'Each call of the model reads all of them, also in the cases that need none. A text that only some cases need costs less among `skills`.',
   },
 
   TEMPLATE_BROKEN: {

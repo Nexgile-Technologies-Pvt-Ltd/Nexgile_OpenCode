@@ -158,7 +158,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'agents':
       if (where === 'model' || where === 'chat.history.model' || where === 'memory.propose.model' || where === 'sources.model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
-      if (where === 'skills.*') return things(here, 'skills')
+      // a text stands in one of the two lists
+      if (where === 'skills.*' || where === 'always_read.*') return things(here, 'skills').filter(({ name }) => !listAt(file, [where === 'skills.*' ? 'always_read' : 'skills']).includes(name))
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
       if (where === 'write_files.templates.*.template') return things(here, 'templates')
       if (where === 'memory.about') return fieldsOf(at(file, ['input']))

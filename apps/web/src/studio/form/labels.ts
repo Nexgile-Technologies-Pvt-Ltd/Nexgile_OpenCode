@@ -108,6 +108,8 @@ export function isOfBases(part: PartName, path: StepPath, call: unknown): boolea
 }
 /** What came with the content rules (SAF-1): the rules of a package for texts. An older Runtime refuses a package that has them. */
 export const isOfContentRules = (part: PartName, path: StepPath): boolean => part === 'manifest' && path.length === 1 && path[0] === 'content_rules'
+/** What came with texts that an agent always reads (LIB-3). An older Runtime refuses a package that has them. */
+export const isOfAlways = (part: PartName, path: StepPath): boolean => part === 'agents' && path[0] === 'always_read'
 /** What came with files: how a call sends one (FIL-5), and for how long the files of a case are kept (FIL-7). */
 export const isOfFiles = (part: PartName, path: StepPath): boolean => ((part === 'reads' || part === 'actions') && path.join('.') === 'call.as') || (part === 'manifest' && path.join('.') === 'keep_files')
 /** What has to be switched on before a form offers this kind of a connection. */

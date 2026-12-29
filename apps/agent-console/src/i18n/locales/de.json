@@ -616,6 +616,7 @@
   "agents.change.action.output": "Feld der Antwort",
   "agents.change.action.undo": "Was sie zurücknimmt",
   "agents.change.agent": "Agent",
+  "agents.change.agent.always_read": "Texte, die er immer liest",
   "agents.change.agent.budget.money": "Geld für einen Schritt",
   "agents.change.agent.budget.tokens": "Tokens für einen Schritt",
   "agents.change.agent.calculate": "Rechnet mit Code, den er selbst schreibt",

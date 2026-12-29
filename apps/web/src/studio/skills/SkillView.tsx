@@ -236,6 +236,7 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
         <p className="text-label-sm text-secondary wrap-anywhere" data-skill-about="">
           {t('studio.skills.about', { name: skill.name, owner: ownerName(t, skill.owner) })}{' '}
           {skill.audience === 'everybody' ? (skill.unit ? t('studio.skills.share.everybodyInHas', { unit: written(skill.unit.name) }) : t('studio.skills.share.everybodyHas')) : t('studio.skills.share.someHave', { count: now.shares.length, number: formatNumber(now.shares.length) })}
+          {skill.proposed && <span data-skill-proposed={skill.proposed}>{' '}{t(skill.proposed === 'always' ? 'studio.skills.proposed.always' : 'studio.skills.proposed.whenNeeded')}</span>}
         </p>
         <Belongs client={client} what="skill" id={textId} name={skill.title} unit={skill.unit} mayPlace={mayChange} onPlaced={() => renew()} />
         {skill.version !== null && shown.version !== skill.version && <p className="text-label-sm" data-skill-other-version="">{t(shown.state === 'waits' ? 'studio.skills.version.projectsHave' : 'studio.skills.version.notNewest', { version: formatNumber(skill.version) })}</p>}

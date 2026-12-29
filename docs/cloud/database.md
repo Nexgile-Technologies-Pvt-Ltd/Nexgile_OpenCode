@@ -2055,6 +2055,8 @@ The base tables:
   `studio_runtime_areas`: how many events of each kind the record of an area holds that prove a rule of a ready set, as the Runtime told it last. Expand only: a new column.
 - `0539_studio_signed_again.sql` (CNX-2, [../agents/studio-releases.md](../agents/studio-releases.md#sign-the-same-files-again)) adds `again_of` and
   `signed_again_at` to `studio_releases`: the files of a release are signed once more with the report of newer tests, and the one before gets the state `replaced`.
+- `0540_studio_text_proposed.sql` (LIB-3, [Shared texts](../agents/shared-texts.md#for-new-projects)) adds `proposed` to `studio_texts`: whether the
+  organisation proposes the text for new projects, and whether their agents read it always or when they need it. No row is changed.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

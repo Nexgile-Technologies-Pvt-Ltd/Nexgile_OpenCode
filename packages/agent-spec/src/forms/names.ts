@@ -10,7 +10,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
   ['agents', /^chat\.history\.model$/, ['models']],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
-  ['agents', /^skills\.\*$/, ['skills']],
+  ['agents', /^(?:skills|always_read)\.\*$/, ['skills']],
   ['agents', /^prompts\.\*\.read$/, ['reads']],
   ['agents', /^write_files\.templates\.\*\.template$/, ['templates']],
   ['agents', /^team\.helpers\.\*\.agent$/, ['agents']],

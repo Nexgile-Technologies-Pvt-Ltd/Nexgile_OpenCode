@@ -2149,6 +2149,66 @@ be reached, or where it says nothing.
 
 <!-- end -->
 
+## Texts that an agent always reads
+
+What stands in `always_read` is in the instructions at every call of the model ([Shared texts](shared-texts.md#always-or-when-it-needs-it)).
+
+<!-- codes: always -->
+
+### TEXT_IN_BOTH_LISTS
+
+A text stands in `always_read` and in `skills` of the same agent. Nobody could say how the agent reads it. The model would be offered to open a text that it has read already, and pay for it twice.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - object:invoice
+-skills:
+-  - refund-letters
+ always_read: [refund-letters]
+```
+
+- **The check says:** The agent "letter-reader" reads the text "refund-letters" always, and it stands among those that it opens when it needs them too.
+- **Repair:** Take "refund-letters" out in line 19 of agents/letter-reader.yaml. It stays in "always_read".
+
+### ALWAYS_READ_TOO_LONG
+
+The texts that an agent always reads have more than 60,000 characters together. Each call of the model would read all of them again. That costs money every time, and what the agent has to do is lost between them.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - object:invoice
+-always_read: [our-handbook]
+-skills:
++skills:
++  - our-handbook
+   - refund-letters
+```
+
+- **The check says:** The texts that the agent "letter-reader" always reads have 61,046 characters together, and at most 60,000 are possible: "our-handbook" has 61,046.
+- **Repair:** Move "our-handbook" from "always_read" to "skills" in line 18 of agents/letter-reader.yaml, or make it shorter in skills/our-handbook/SKILL.md.
+
+### ALWAYS_READ_LONG
+
+**A warning.** The texts that an agent always reads have more than half of the characters that are possible. Each call of the model reads all of them, also in the cases that need none. A text that only some cases need costs less among `skills`.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - object:invoice
+-always_read: [our-handbook]
+-skills:
++skills:
++  - our-handbook
+   - refund-letters
+```
+
+- **The check says:** The texts that the agent "letter-reader" always reads have 31,041 characters together, about 7,182 tokens in each call of its model. At most 60,000 characters are possible: "our-handbook" has 31,041.
+- **Repair:** Move "our-handbook" from "always_read" to "skills" in line 18 of agents/letter-reader.yaml, or make it shorter in skills/our-handbook/SKILL.md.
+
+<!-- end -->
+
 ## Files that a step writes
 
 A [step that writes a file](written-files.md) fills the places of a template, or of a text, with the data that it gets. The check opens each

@@ -261,6 +261,13 @@ export const AgentSchema = z
       .describe('Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible.'),
     knows: z.array(KnowledgeRefSchema).max(PACKAGE_LIMITS.tools).superRefine(noneTwice).describe('Objects and rules that the agent is told about: "object:invoice".').optional(),
     skills: z.array(IdSchema).max(PACKAGE_LIMITS.skills).superRefine(noneTwice).describe('Names of folders in skills/.').optional(),
+    always_read: z
+      .array(IdSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.alwaysRead)
+      .superRefine(noneTwice)
+      .describe('Skills whose text the model reads at every call, in this order. None of them stands in "skills" too. At most 60,000 characters together.')
+      .optional(),
     prompts: PromptsSchema.describe('Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do.').optional(),
     memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
     calculate: CalculateSchema.describe('The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case.').optional(),
