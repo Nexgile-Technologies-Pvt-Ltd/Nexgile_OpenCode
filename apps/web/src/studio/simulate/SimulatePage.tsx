@@ -87,12 +87,13 @@ export function SimulatePage({ client, params, place, hrefOf, onMove, onShown, o
   const isRunning = rounds.some(isOpen)
   // another one than the one that is looked at
   useAgain(rounds.some((one) => isOpen(one) && one.id !== look?.round.id), list.again, 2 * AGAIN_MS)
-  const wasWorking = useRef(false)
+  const wasWorking = useRef<string | null>(null)
   useEffect(() => {
-    // it is over: what a conversation costs is known better now
-    if (wasWorking.current && !isWorking) list.again()
-    wasWorking.current = isWorking
-  }, [isWorking, list])
+    // it is over: what a conversation costs is known better now, and what the page says about it is over too
+    if (wasWorking.current !== null && !isWorking) list.again()
+    if (wasWorking.current !== null && look?.round.id === wasWorking.current && look.round.state === 'done') onSay(t('studio.rounds.did.over'))
+    wasWorking.current = isWorking ? look!.round.id : null
+  }, [isWorking, list, look, onSay, t])
 
   // The first conversation that is shown stays, also when a worse one comes after it
   const first = useRef<{ round: string; place: number } | null>(null)

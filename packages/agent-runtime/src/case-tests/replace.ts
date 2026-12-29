@@ -9,7 +9,7 @@ import { datesIn, type Day, dayNumber, movedBy, type Order } from './dates.ts'
 import type { Finder } from './finder.ts'
 import { cardLike, ibanLike, ipLike, macLike, madeHouse, madeStreet, madePhone, madeTown, numberLike, partsOfAddress, phoneAs, placeLike, ssnLike, uuidLike } from './made-up.ts'
 import { mapTexts, type Piece, type Place, placesOf, plainText, type ReplacedKind, withPlaces } from './marks.ts'
-import { casedAs, MadeUpNames, wordsOfName } from './names.ts'
+import { casedAs, DESKS, MadeUpNames, nameInMailbox, wordsOfName } from './names.ts'
 import { asRead } from './as-read.ts'
 import { isNumberField, isSecretField, isWordForThing, numbersIn, passwordsIn, phonesIn, wordsOfField } from './numbers.ts'
 import { type ValueAt, valuesIn } from './written.ts'
@@ -42,8 +42,6 @@ export interface ReplacerOptions extends Omit<ReplacerState, 'pieces' | 'names' 
 
 /** They name nobody, and many people have one there. */
 const MAILBOXES_OF_ALL = /^(?:gmail|googlemail|gmx|web|outlook|hotmail|live|icloud|me|yahoo|aol|t-online|freenet|proton|protonmail|mail|posteo|arcor|orange|wanadoo|free|libero|virgilio|telefonica)\.[a-z.]{2,6}$/i
-/** `info@…` is a desk and nobody's name. */
-const DESKS = /^(?:info|support|service|kontakt|contact|office|sales|billing|rechnung|rechnungen|buchhaltung|post|mail|hello|hallo|team|noreply|no-reply|help|hilfe|bestellung|orders?|shop)$/i
 /** Names that are words too: they are looked for only with a capital letter. */
 const ALSO_A_WORD = new Set(
   'alt arm art bach bad bank bath baum berg best bill bob bon brand braun breit brown burger busch chance chase christian dean dick drew ein eden engel essen faith feld fest frank frei freund fuchs gene gold grace grand grant green gross grube gut guy hahn halle hart herz hof hope hull hunt jack jahn joy jung kaiser kern king klar klein klug koch kraft kranz krug kurz lang lange le leblanc licht long luz mark may melle miles mobile nagel neu nice not ort pat paz petit price reading rich richter ritter rob rojo rose roth rey sand scholz schmal schnell schwarz short sommer stark stein sol stone sue ted tom vogel wagner wahl wald weber weg weil weiss white wild will winter wolf wood young'.split(' '),
@@ -64,6 +62,15 @@ const WORDS_FOR_NUMBERS = 'no|nr|n[°º]|number|nummer|num|numéro|número|numer
 const NOT_IN_A_NUMBER = ['(?<![\\p{L}\\p{N}]|\\p{N}[.,])', '(?![\\p{L}\\p{N}]|[.,]\\p{N})'] as const
 const BETWEEN_NAMES = "[\\s_.,'’·-]{0,3}"
 const BETWEEN_INITIAL = '[\\s_.-]{0,2}'
+
+/** The names in these texts of which somebody has made this address: both words with a capital, one behind the other. */
+function namesLikeMailbox(email: string, texts: readonly string[]): string[] {
+  const words = nameInMailbox(email.slice(0, email.lastIndexOf('@')))
+  if (!words) return []
+  const [a, b] = words.map((word) => wordPattern(fold(word))) as [string, string]
+  const pair = new RegExp(`${NO_LETTER_BEFORE}(?:${a},? ${b}|${b},? ${a})${NO_LETTER_BEHIND}`, 'giu')
+  return texts.flatMap((text) => [...text.matchAll(pair)].map(([name]) => name)).filter((name) => wordsOfName(name).length === 2 && wordsOfName(name).every((word) => /^\p{Lu}/u.test(word)))
+}
 
 /** As long as a number of a program can be without losing a digit. */
 const WHOLE = /^\d{1,15}$/
@@ -167,6 +174,15 @@ export class CaseReplacer {
       const { real, fields } = texts[index]!
       for (const { kind, sign, start, read } of all) if (kind === 'name' && checked.values.has(sign) && !isMadeUp(read)) names.push({ real: read, before: isFamilyName(fields) ? 'Family' : real.slice(Math.max(0, start - 20), start) })
     }
+    // `Petra Geld` reads like money, and `petra.geld@…` says that it is somebody
+    const whole = found.flatMap((all, index) => all.flatMap(({ kind, read, end }) => {
+      if (isMadeUp(read)) return []
+      if (kind === 'email') return namesLikeMailbox(read, texts.map(({ as }) => as.read))
+      // `Kind regards, Petra Geld` at the end of a line
+      const [behind] = kind === 'name' && wordsOfName(read).length === 1 ? (/^ \p{Lu}[\p{L}\p{M}'’-]+(?=\s*(?:$|[\n,;<(]))/u.exec(texts[index]!.real.slice(end)) ?? []) : []
+      return behind && !isMadeUp(behind.trim()) && wordsOfName(`${read}${behind}`).length === 2 ? [`${read}${behind}`] : []
+    }))
+    names.push(...whole.map((real) => ({ real, before: '' })))
     for (const { real, before } of names.toSorted((a, b) => wordsOfName(b.real).length - wordsOfName(a.real).length || a.real.length - b.real.length)) if (!this.options.isInPackage(real)) this.names.learn(real, before)
 
     // which country a phone is of says the spelling with one
@@ -189,7 +205,7 @@ export class CaseReplacer {
     this.putInOrder(marked, isOpen)
     marked = this.numbersOfFields(marked, isOpen)
     const phones = texts.flatMap(({ as }) => phonesIn(as.read).filter(isOpen)).map((value) => ({ kind: 'phone' as const, value }))
-    for (const one of [...known, ...phones, ...this.pieces.map(({ kind, real }) => ({ kind, value: real }))]) this.lookFor(one)
+    for (const one of [...known, ...whole.map((value) => ({ kind: 'name' as const, value })), ...phones, ...this.pieces.map(({ kind, real }) => ({ kind, value: real }))]) this.lookFor(one)
     marked = this.lookThrough(marked)
     return this.moveDates(marked, madeUp)
   }
