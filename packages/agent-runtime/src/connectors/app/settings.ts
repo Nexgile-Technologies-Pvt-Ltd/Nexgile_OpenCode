@@ -16,7 +16,7 @@ import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf, type S
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
-import type { KeyInAddress, KeyInHeader, OfInstalledApp } from '../http/sign-ins/settings.ts'
+import type { InOwnHeader, KeyInAddress, KeyInHeader, OfInstalledApp } from '../http/sign-ins/settings.ts'
 import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
 
 /** The catalogue: the descriptions by the id of the system. */
@@ -88,7 +88,7 @@ const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn 
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
 export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
-  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp } | KeyInHeader | KeyInAddress
+  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp } | { oauth: InOwnHeader } | KeyInHeader | KeyInAddress
   app: AppDescription
   /** By their names in the description. */
   addresses: Readonly<Record<string, string>>
@@ -141,9 +141,9 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
     return { header: as.header, around: [before, after] }
   }
   if ('program' in signIn) {
-    const { token_url, client_in, scope: given, asks_rights, audience } = app.sign_in.program!
+    const { token_url, client_in, scope: given, asks_rights, audience, in_header } = app.sign_in.program!
     const scope = [...new Set([...(given === undefined ? [] : [filledLine(given, { settings: fields })]), ...(asks_rights ? rightsNeeded(app, allowed, { isProgram: true, hasMailboxes: signIn.program.acts_for !== undefined }) : [])])].join(' ')
-    return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }) } }
+    return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }), ...(in_header !== undefined && { in_header }) } }
   }
   if ('certificate' in signIn) {
     const { token_url, as, algorithm, certificate_as, audience = token_url, seconds, scope, answer } = app.sign_in.certificate!

@@ -1,0 +1,471 @@
+# What the made-up Shopify knows of the GraphQL Admin API 2026-10: the types that a refund, an order and a stock need, with the names, the arguments and the
+# "!" of the schema that Shopify publishes (https://shopify.dev/docs/api/admin-graphql/2026-10, read on 29 December 2026). Whatever is not here is refused,
+# as Shopify refuses a field that it does not have.
+schema { query: QueryRoot mutation: Mutation }
+directive @idempotent(key: String!) on FIELD
+
+type QueryRoot {
+  shop: Shop!
+  order(id: ID!): Order
+  orders(after: String, before: String, first: Int, last: Int, query: String, reverse: Boolean = false, savedSearchId: ID, sortKey: OrderSortKeys = PROCESSED_AT): OrderConnection!
+  refund(id: ID!): Refund
+  productVariant(id: ID!): ProductVariant
+  productVariants(after: String, before: String, first: Int, last: Int, query: String, reverse: Boolean = false, savedSearchId: ID, sortKey: ProductVariantSortKeys = ID): ProductVariantConnection!
+  locations(after: String, before: String, first: Int, includeInactive: Boolean = false, includeLegacy: Boolean = false, last: Int, query: String, reverse: Boolean = false, sortKey: LocationSortKeys = NAME): LocationConnection!
+  job(id: ID!): Job
+}
+
+type Mutation {
+  refundCreate(input: RefundInput!): RefundCreatePayload
+  orderUpdate(input: OrderInput!): OrderUpdatePayload
+  orderCancel(notifyCustomer: Boolean = false, orderId: ID!, reason: OrderCancelReason!, refund: Boolean, refundMethod: OrderCancelRefundMethodInput, restock: Boolean!, staffNote: String = null): OrderCancelPayload
+  tagsAdd(id: ID!, tags: [String!]!): TagsAddPayload
+  tagsRemove(id: ID!, tags: [String!]!): TagsRemovePayload
+  inventoryAdjustQuantities(input: InventoryAdjustQuantitiesInput!): InventoryAdjustQuantitiesPayload
+}
+
+type Shop implements Node {
+  id: ID!
+  name: String!
+  myshopifyDomain: String!
+  currencyCode: CurrencyCode!
+  email: String!
+}
+
+type Order implements Node {
+  id: ID!
+  name: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  processedAt: DateTime!
+  cancelledAt: DateTime
+  cancelReason: OrderCancelReason
+  closed: Boolean!
+  currencyCode: CurrencyCode!
+  presentmentCurrencyCode: CurrencyCode!
+  customer: Customer
+  email: String
+  phone: String
+  displayFinancialStatus: OrderDisplayFinancialStatus
+  displayFulfillmentStatus: OrderDisplayFulfillmentStatus!
+  note: String
+  tags: [String!]!
+  test: Boolean!
+  totalPriceSet: MoneyBag!
+  totalReceivedSet: MoneyBag!
+  totalRefundedSet: MoneyBag!
+  totalShippingPriceSet: MoneyBag!
+  refundable: Boolean!
+  refunds(first: Int): [Refund!]!
+  lineItems(after: String, before: String, first: Int, last: Int, reverse: Boolean = false): LineItemConnection!
+  shippingAddress: MailingAddress
+  transactions(capturable: Boolean, first: Int, manuallyResolvable: Boolean): [OrderTransaction!]!
+  suggestedRefund(refundLineItems: [RefundLineItemInput!], refundMethodAllocation: RefundMethodAllocation = ORIGINAL_PAYMENT_METHODS, refundShipping: Boolean, shippingAmount: Money, suggestFullRefund: Boolean = false): SuggestedRefund
+  poNumber: String
+}
+
+type Customer implements Node {
+  id: ID!
+  displayName: String!
+}
+
+type MailingAddress {
+  name: String
+  company: String
+  address1: String
+  address2: String
+  zip: String
+  city: String
+  province: String
+  countryCodeV2: CountryCode
+  phone: String
+}
+
+type MoneyBag {
+  presentmentMoney: MoneyV2!
+  shopMoney: MoneyV2!
+}
+
+type MoneyV2 {
+  amount: Decimal!
+  currencyCode: CurrencyCode!
+}
+
+type LineItem implements Node {
+  id: ID!
+  title: String!
+  variantTitle: String
+  sku: String
+  quantity: Int!
+  currentQuantity: Int!
+  refundableQuantity: Int!
+  unfulfilledQuantity: Int!
+  variant: ProductVariant
+  discountedUnitPriceSet: MoneyBag!
+  discountedTotalSet(withCodeDiscounts: Boolean = false): MoneyBag!
+  isGiftCard: Boolean!
+  restockable: Boolean!
+}
+
+type LineItemConnection {
+  nodes: [LineItem!]!
+  edges: [LineItemEdge!]!
+  pageInfo: PageInfo!
+}
+
+type LineItemEdge {
+  cursor: String!
+  node: LineItem!
+}
+
+type OrderConnection {
+  nodes: [Order!]!
+  edges: [OrderEdge!]!
+  pageInfo: PageInfo!
+}
+
+type OrderEdge {
+  cursor: String!
+  node: Order!
+}
+
+type OrderTransaction implements Node {
+  id: ID!
+  kind: OrderTransactionKind!
+  status: OrderTransactionStatus!
+  gateway: String
+  formattedGateway: String
+  manualPaymentGateway: Boolean!
+  amountSet: MoneyBag!
+  parentTransaction: OrderTransaction
+  createdAt: DateTime!
+  processedAt: DateTime
+  errorCode: OrderTransactionErrorCode
+}
+
+type OrderTransactionConnection {
+  nodes: [OrderTransaction!]!
+  edges: [OrderTransactionEdge!]!
+  pageInfo: PageInfo!
+}
+
+type OrderTransactionEdge {
+  cursor: String!
+  node: OrderTransaction!
+}
+
+type Refund implements Node {
+  id: ID!
+  createdAt: DateTime
+  processedAt: DateTime!
+  note: String
+  order: Order!
+  totalRefundedSet: MoneyBag!
+  refundLineItems(after: String, before: String, first: Int, last: Int, reverse: Boolean = false): RefundLineItemConnection!
+  transactions(after: String, before: String, first: Int, last: Int, reverse: Boolean = false): OrderTransactionConnection!
+  updatedAt: DateTime!
+}
+
+type RefundLineItem {
+  id: ID
+  lineItem: LineItem!
+  location: Location
+  quantity: Int!
+  restockType: RefundLineItemRestockType!
+  restocked: Boolean!
+  subtotalSet: MoneyBag!
+  totalTaxSet: MoneyBag!
+}
+
+type RefundLineItemConnection {
+  nodes: [RefundLineItem!]!
+  edges: [RefundLineItemEdge!]!
+  pageInfo: PageInfo!
+}
+
+type RefundLineItemEdge {
+  cursor: String!
+  node: RefundLineItem!
+}
+
+type SuggestedRefund {
+  amountSet: MoneyBag!
+  maximumRefundableSet: MoneyBag!
+  refundLineItems: [RefundLineItem!]!
+  shipping: ShippingRefund!
+  subtotalSet: MoneyBag!
+  totalTaxSet: MoneyBag!
+  discountedSubtotalSet: MoneyBag!
+}
+
+type ShippingRefund {
+  amountSet: MoneyBag!
+  maximumRefundableSet: MoneyBag!
+  taxSet: MoneyBag!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+type ProductVariant implements Node {
+  id: ID!
+  sku: String
+  barcode: String
+  title: String!
+  displayName: String!
+  price: Money!
+  inventoryItem: InventoryItem!
+  inventoryQuantity: Int
+  product: Product!
+  updatedAt: DateTime!
+}
+
+type ProductVariantConnection {
+  nodes: [ProductVariant!]!
+  edges: [ProductVariantEdge!]!
+  pageInfo: PageInfo!
+}
+
+type ProductVariantEdge {
+  cursor: String!
+  node: ProductVariant!
+}
+
+type Product implements Node {
+  id: ID!
+  title: String!
+  status: ProductStatus!
+  vendor: String!
+  productType: String!
+}
+
+type InventoryItem implements Node {
+  id: ID!
+  sku: String
+  tracked: Boolean!
+  inventoryLevel(includeInactive: Boolean = false, locationId: ID!): InventoryLevel
+  inventoryLevels(after: String, before: String, first: Int, includeInactive: Boolean = false, last: Int, query: String, reverse: Boolean = false): InventoryLevelConnection!
+}
+
+type InventoryLevel implements Node {
+  id: ID!
+  isActive: Boolean!
+  item: InventoryItem!
+  location: Location!
+  quantities(names: [String!]!): [InventoryQuantity!]!
+  updatedAt: DateTime!
+}
+
+type InventoryLevelConnection {
+  nodes: [InventoryLevel!]!
+  edges: [InventoryLevelEdge!]!
+  pageInfo: PageInfo!
+}
+
+type InventoryLevelEdge {
+  cursor: String!
+  node: InventoryLevel!
+}
+
+type InventoryQuantity implements Node {
+  id: ID!
+  name: String!
+  quantity: Int!
+  updatedAt: DateTime
+}
+
+type Location implements Node {
+  id: ID!
+  name: String!
+  isActive: Boolean!
+}
+
+type LocationConnection {
+  nodes: [Location!]!
+  edges: [LocationEdge!]!
+  pageInfo: PageInfo!
+}
+
+type LocationEdge {
+  cursor: String!
+  node: Location!
+}
+
+type Job {
+  id: ID!
+  done: Boolean!
+}
+
+type RefundCreatePayload {
+  order: Order
+  refund: Refund
+  userErrors: [UserError!]!
+}
+
+type UserError {
+  field: [String!]
+  message: String!
+}
+
+type OrderUpdatePayload {
+  order: Order
+  userErrors: [UserError!]!
+}
+
+type OrderCancelPayload {
+  job: Job
+  orderCancelUserErrors: [OrderCancelUserError!]!
+  userErrors: [UserError!]!
+}
+
+type OrderCancelUserError {
+  code: OrderCancelUserErrorCode
+  field: [String!]
+  message: String!
+}
+
+type TagsAddPayload {
+  node: Node
+  userErrors: [UserError!]!
+}
+
+type TagsRemovePayload {
+  node: Node
+  userErrors: [UserError!]!
+}
+
+interface Node {
+  id: ID!
+}
+
+type InventoryAdjustQuantitiesPayload {
+  inventoryAdjustmentGroup: InventoryAdjustmentGroup
+  userErrors: [InventoryAdjustQuantitiesUserError!]!
+}
+
+type InventoryAdjustQuantitiesUserError {
+  code: InventoryAdjustQuantitiesUserErrorCode
+  field: [String!]
+  message: String!
+}
+
+type InventoryAdjustmentGroup implements Node {
+  id: ID!
+  createdAt: DateTime!
+  reason: String!
+  referenceDocumentUri: String
+  changes(inventoryItemIds: [ID!], locationIds: [ID!], quantityNames: [String!]): [InventoryChange!]!
+}
+
+type InventoryChange {
+  delta: Int!
+  item: InventoryItem
+  ledgerDocumentUri: String
+  location: Location
+  name: String!
+  quantityAfterChange: Int
+}
+
+input RefundInput {
+  allowOverRefunding: Boolean = false
+  currency: CurrencyCode
+  discrepancyReason: OrderAdjustmentInputDiscrepancyReason
+  note: String
+  notify: Boolean
+  orderId: ID!
+  processedAt: DateTime
+  refundLineItems: [RefundLineItemInput!]
+  shipping: ShippingRefundInput
+  transactions: [OrderTransactionInput!]
+}
+
+input RefundLineItemInput {
+  lineItemId: ID!
+  locationId: ID
+  quantity: Int!
+  restockType: RefundLineItemRestockType
+}
+
+input OrderTransactionInput {
+  amount: Money!
+  gateway: String!
+  kind: OrderTransactionKind!
+  orderId: ID!
+  parentId: ID
+}
+
+input ShippingRefundInput {
+  amount: Money
+  fullRefund: Boolean
+}
+
+input OrderInput {
+  email: String
+  id: ID!
+  note: String
+  poNumber: String
+  tags: [String!]
+}
+
+input OrderCancelRefundMethodInput {
+  originalPaymentMethodsRefund: Boolean
+}
+
+input InventoryAdjustQuantitiesInput {
+  changes: [InventoryChangeInput!]!
+  name: String!
+  reason: String!
+  referenceDocumentUri: String
+}
+
+input InventoryChangeInput {
+  changeFromQuantity: Int
+  delta: Int!
+  inventoryItemId: ID!
+  ledgerDocumentUri: String
+  locationId: ID!
+}
+
+enum CountryCode { AC AD AE AF AG AI AL AM AN AO AR AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MK ML MM MN MO MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PS PT PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TA TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VN VU WF WS XK YE YT ZA ZM ZW ZZ }
+
+enum CurrencyCode { AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BYR BZD CAD CDF CHF CLP CNY COP CRC CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JEP JMD JOD JPY KES KGS KHR KID KMF KRW KWD KYD KZT LAK LBP LKR LRD LSL LTL LVL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLL SOS SRD SSP STD STN SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD USDC UYU UZS VED VEF VES VND VUV WST XAF XCD XCG XOF XPF XXX YER ZAR ZMW }
+
+scalar DateTime
+
+scalar Decimal
+
+enum InventoryAdjustQuantitiesUserErrorCode { ADJUST_QUANTITIES_FAILED CHANGE_FROM_QUANTITY_STALE IDEMPOTENCY_CONCURRENT_REQUEST IDEMPOTENCY_KEY_PARAMETER_MISMATCH IDEMPOTENCY_PREVIOUS_ATTEMPT_FAILED INTERNAL_LEDGER_DOCUMENT INVALID_AVAILABLE_DOCUMENT INVALID_INVENTORY_ITEM INVALID_LEDGER_DOCUMENT INVALID_LOCATION INVALID_QUANTITY_DOCUMENT INVALID_QUANTITY_NAME INVALID_QUANTITY_TOO_HIGH INVALID_QUANTITY_TOO_LOW INVALID_REASON INVALID_REFERENCE_DOCUMENT MAX_ONE_LEDGER_DOCUMENT NON_MUTABLE_INVENTORY_ITEM SERVICE_UNAVAILABLE }
+
+enum LocationSortKeys { CREATED_AT ID NAME RELEVANCE }
+
+scalar Money
+
+enum OrderAdjustmentInputDiscrepancyReason { CUSTOMER DAMAGE OTHER RESTOCK }
+
+enum OrderCancelReason { CUSTOMER DECLINED FRAUD INVENTORY OTHER STAFF }
+
+enum OrderCancelUserErrorCode { INTERNAL_ERROR INVALID NOT_FOUND NO_REFUND_PERMISSION NO_REFUND_TO_STORE_CREDIT_PERMISSION STORE_CREDIT_REFUND_B2B_NOT_SUPPORTED STORE_CREDIT_REFUND_EXPIRATION_IN_PAST STORE_CREDIT_REFUND_MISSING_CUSTOMER }
+
+enum OrderDisplayFinancialStatus { AUTHORIZED EXPIRED PAID PARTIALLY_PAID PARTIALLY_REFUNDED PENDING REFUNDED VOIDED }
+
+enum OrderDisplayFulfillmentStatus { FULFILLED FULFILLMENT_NOT_REQUIRED IN_PROGRESS ON_HOLD OPEN PARTIALLY_FULFILLED PENDING_FULFILLMENT REQUEST_DECLINED RESTOCKED SCHEDULED UNFULFILLED }
+
+enum OrderSortKeys { CREATED_AT CURRENT_TOTAL_PRICE CUSTOMER_NAME DESTINATION FINANCIAL_STATUS FULFILLMENT_STATUS ID ORDER_NUMBER PO_NUMBER PROCESSED_AT RELEVANCE TOTAL_ITEMS_QUANTITY TOTAL_PRICE UPDATED_AT }
+
+enum OrderTransactionErrorCode { AMAZON_PAYMENTS_INVALID_PAYMENT_METHOD AMAZON_PAYMENTS_MAX_AMOUNT_CHARGED AMAZON_PAYMENTS_MAX_AMOUNT_REFUNDED AMAZON_PAYMENTS_MAX_AUTHORIZATIONS_CAPTURED AMAZON_PAYMENTS_MAX_REFUNDS_PROCESSED AMAZON_PAYMENTS_ORDER_REFERENCE_CANCELED AMAZON_PAYMENTS_STALE AMOUNT_TOO_LARGE AMOUNT_TOO_SMALL AUTHENTICATION_FAILED AUTHENTICATION_REQUIRED AUTHORIZATION_EXPIRED CALL_ISSUER CANCELLED_PAYMENT CARD_DECLINED CARD_TESTING CONFIG_ERROR DO_NOT_HONOR EXPIRED_CARD FRAUD_SUSPECTED GENERIC_ERROR INCORRECT_ADDRESS INCORRECT_CVC INCORRECT_NUMBER INCORRECT_PIN INCORRECT_ZIP INSTRUMENT_DECLINED INSUFFICIENT_FUNDS INVALID_AMOUNT INVALID_COUNTRY INVALID_CURRENCY INVALID_CVC INVALID_EXPIRY_DATE INVALID_NUMBER INVALID_PAYMENT_METHOD INVALID_PURCHASE_TYPE MERCHANT_ACCOUNT_ERROR MERCHANT_RULE PAYMENT_METHOD_UNAVAILABLE PAYMENT_METHOD_UNSUPPORTED PAYMENT_PROVIDER_ERROR PICK_UP_CARD PROCESSING_ERROR RETRY_DECLINED TEST_MODE_LIVE_CARD TRANSACTION_LIMIT_EXCEEDED UNSUPPORTED_FEATURE }
+
+enum OrderTransactionKind { AUTHORIZATION CAPTURE CHANGE EMV_AUTHORIZATION REFUND SALE SUGGESTED_REFUND VOID }
+
+enum OrderTransactionStatus { AWAITING_RESPONSE ERROR FAILURE PENDING SUCCESS UNKNOWN }
+
+enum ProductStatus { ACTIVE ARCHIVED DRAFT UNLISTED }
+
+enum ProductVariantSortKeys { CREATED_AT FULL_TITLE ID INVENTORY_LEVELS_AVAILABLE INVENTORY_MANAGEMENT INVENTORY_POLICY INVENTORY_QUANTITY NAME POPULAR POSITION RELEVANCE SKU TITLE }
+
+enum RefundLineItemRestockType { CANCEL LEGACY_RESTOCK NO_RESTOCK RETURN }
+
+enum RefundMethodAllocation { ORIGINAL_PAYMENT_METHODS STORE_CREDIT }

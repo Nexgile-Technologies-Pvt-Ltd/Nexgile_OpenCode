@@ -835,6 +835,46 @@ It follows these documents, read on 2026-12-29: [docs.stripe.com/api](https://do
 | `POST /_dev/stripe/may` | { "person": "eddie", "permissions": ["charge_read"] }: what the key of this person may do: charge_read, charge_write, customer_read, customer_write, event_read |
 | `POST /_dev/stripe/revoke` | { "person": "adam" }: the key of this person is taken back |
 
+### Shopify
+
+`shopify`, at `/acme-outdoor.myshopify.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A refund of more than what is left of a payment | 200 with userErrors: "Refund amount cannot exceed the amount that is available for refund" | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/refundCreate) |
+| A refund of more goods than were bought, or a return of goods that were never sent | 200 with userErrors | [shopify.dev](https://shopify.dev/docs/api/admin-rest/latest/resources/refund) |
+| A refund in another currency than the customer paid in, or without one when it is another one than that of the shop | 200 with userErrors | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10/input-objects/RefundInput) |
+| A refund or a change of the stock without a key | 200 with errors: "The @idempotent directive is required" | [shopify.dev](https://shopify.dev/docs/api/usage/idempotent-requests) |
+| The same key with something else | 200 with userErrors: IDEMPOTENCY_KEY_PARAMETER_MISMATCH | [shopify.dev](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency) |
+| A change of the stock that names another number than the one that is there | 200 with userErrors: CHANGE_FROM_QUANTITY_STALE | [shopify.dev](https://shopify.dev/docs/apps/build/orders-fulfillment/inventory-management-apps/manage-quantities-states) |
+| An order that is cancelled already | 200 with orderCancelUserErrors | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/orderCancel) |
+| A field for which the app has no scope, or who has ordered without the access to protected customer data | 200 with errors: ACCESS_DENIED | [shopify.dev](https://shopify.dev/docs/api/usage/access-scopes) |
+| An order that is older than 60 days, without read_all_orders | 200 with order: null | [shopify.dev](https://shopify.dev/docs/api/usage/access-scopes#orders-permissions) |
+| A question that does not fit the schema | 200 with errors | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10) |
+| A question that costs more than 1,000 points | 200 with errors: MAX_COST_EXCEEDED | [shopify.dev](https://shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits) |
+| More than 2,000 points at once, or 100 in a second for longer | 200 with errors: THROTTLED, and no Retry-After | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10#status-and-error-codes) |
+| No token, or one that is over | 401 | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10#authentication) |
+| A wrong name or secret of the app, or an app that is not installed | 400 application_cannot_be_found, invalid_client, app_not_installed | [shopify.dev](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant) |
+
+It does not play: how a customer orders and how the goods are sent: the commands order and send say that somebody has; discounts, duties, exchanges and returns with a parcel; store credit as the way of a refund; products that are made or changed; the words of a refused refund: the documents have only those about too many goods; what the search says about a wrong name of a field, beside giving everything; the REST Admin API.
+
+It follows these documents, read on 2026-12-29: [shopify.dev/docs/api/admin-graphql/2026-10](https://shopify.dev/docs/api/admin-graphql/2026-10), [shopify.dev/docs/api/usage/access-scopes](https://shopify.dev/docs/api/usage/access-scopes), [shopify.dev/docs/api/usage/search-syntax](https://shopify.dev/docs/api/usage/search-syntax), [shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits](https://shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits), [shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency), [shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant), [shopify.dev/docs/apps/build/webhooks/subscribe/https](https://shopify.dev/docs/apps/build/webhooks/subscribe/https), [shopify.dev/docs/apps/build/orders-fulfillment/inventory-management-apps/manage-quantities-states](https://shopify.dev/docs/apps/build/orders-fulfillment/inventory-management-apps/manage-quantities-states).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/shopify/app` | { "request_url"?: "http://127.0.0.1:…", "secret"?: "…", "scopes"?: ["read_orders"], "sees_people"?: false, "installed"?: false }: where the events go, with which secret they are signed, and what the app of the company may do: read_orders, write_orders, read_all_orders, read_customers, read_products, read_inventory, write_inventory, read_locations |
+| `POST /_dev/shopify/order` | { "customer"?: "kim", "items"?: { "LAMP-1": 1 }, "by"?: ["gift_card", "card", "bank"], "currency"?: "EUR" \| "JPY" \| "CHF", "shipping"?: 490, "reserve"?: true, "sent"?: true, "tags"?: ["vip"], "note"? }: a customer orders. Two ways of paying: the first one takes 20 euros |
+| `POST /_dev/shopify/refund` | { "order": "#1001", "cents"?: 1000, "note"?: "…" }: a colleague refunds in Shopify, without goods |
+| `POST /_dev/shopify/send` | { "order": "#1004" }: the goods are sent |
+| `POST /_dev/shopify/change` | { "order": "#1001", "note"?: "…", "tags"?: ["vip"], "cancelled"?: true }: a colleague changes or cancels an order in Shopify |
+| `POST /_dev/shopify/sell` | { "sku": "LAMP-1", "quantity"?: 1, "location"?: "7001" }: the shop sells some of them, or gets new ones with a quantity below zero |
+| `POST /_dev/shopify/bank` | { "does": "answers" \| "is_slow" \| "refuses" }: what happens with the next refunds to a card. With "answers", those that wait are done |
+| `POST /_dev/shopify/location` | { "location": "7002", "open": false }: a colleague closes a location, or opens it again |
+| `POST /_dev/shopify/jobs` | { "seconds": 20 }: so long Shopify needs until an order is cancelled |
+| `POST /_dev/shopify/search` | { "behind": 60 }: so many seconds the search does not know a new order |
+| `POST /_dev/shopify/may` | { "person": "eddie", "scopes": ["read_orders"] }: what the token of this person may do: read_orders, write_orders, read_all_orders, read_customers, read_products, read_inventory, write_inventory, read_locations |
+| `POST /_dev/shopify/revoke` | { "person": "adam" }: the token of this person is taken back |
+
 ### Jira (cloud)
 
 `jira`, at `/api.atlassian.com`, `/auth.atlassian.com`, `/acme.atlassian.net`.

@@ -51,6 +51,8 @@ export type ProofSettings = z.infer<typeof ProofSchema>
  * places say where the access and its end stand in the answer.
  */
 export type OfInstalledApp = Omit<HttpTokenServiceSettings, 'signed'> & { signed: SignedTokenSettings & { as: 'bearer'; answer: { token: Place; ends_at: Place } } }
+/** Only a description of the catalogue has it: the access of a program goes in this header as it is, and not in "Authorization: Bearer". */
+export type InOwnHeader = HttpTokenServiceSettings & { in_header: string }
 /** Only a description of the catalogue has it: a key in a header with something around it. */
 export interface KeyInHeader { header: string; around: readonly [before: string, after: string] }
 /** And one that is a part of the address, right behind this. */

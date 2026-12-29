@@ -72,6 +72,7 @@ const ProgramSignInSchema = z.strictObject({
   asks_rights: z.literal(true).describe('The rights of the actions are asked for with "scope", with a space between two. Without it, whoever registers the program gives them to it.').optional(),
   audience: line(500).optional(),
   told_in: z.enum(['scope', 'nowhere']).optional(),
+  in_header: HeaderNameSchema.describe('The token goes in this header as it is, for a system that does not take it in "Authorization: Bearer".').optional(),
 })
 /** An account of a program that works in the name of people without asking them (a signed grant, RFC 7523). The settings hold it to a list of them. */
 const ServiceAccountSchema = z.strictObject({
@@ -297,7 +298,10 @@ const EventSchema = z
     question: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,49}$/).describe('Before the system sends anything, it asks the address with this name behind the "?", and wants the text of it back.').optional(),
     inside: PlaceSchema.describe('The event comes in a message of another service, at this place, as JSON in Base64.').optional(),
     list: z.union([z.literal(true), PlaceSchema]).describe('The body is a list of events, or has one at this place, and what follows is about each of them.').optional(),
-    is: z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }).describe('Which events mean this start. Others are taken and forgotten. Without it, each one means it.').optional(),
+    is: z
+      .union([z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }), z.strictObject({ at: PlaceSchema, begins_with: line(200) })])
+      .describe('Which events mean this start. Others are taken and forgotten. Without it, each one means it. "begins_with" is for a number of a record that says what kind of record it is.')
+      .optional(),
     account: PlaceSchema.describe('Where the event says whose it is. It has to be the account of the connection.').optional(),
     account_by: z.literal('name').describe('The event says it as people do, such as with the address of a mailbox, and not with the id of the account.').optional(),
     value: PlaceSchema.describe('Where the entry stands in the event. Without it, the event is the entry.').optional(),

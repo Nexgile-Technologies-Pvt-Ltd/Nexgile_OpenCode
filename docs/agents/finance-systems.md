@@ -126,3 +126,62 @@ A key of a sandbox (`rk_test_…`) works in the same way, with the number of the
 - **Not here:** taking money, subscriptions, invoices, payouts, and accounts that work for other ones (Connect).
 
 **Starts.** "A payment has come in", "A refund has failed" and "A customer disputes a payment" ask Stripe every five minutes. To hear of it at once, add an endpoint at [dashboard.stripe.com/webhooks](https://dashboard.stripe.com/webhooks) with the address that the page of the connection shows and these events: `charge.succeeded`, `charge.captured`, `refund.failed` and `charge.dispute.created`. Put its signing secret (`whsec_…`) into the part `events` of the connection. The Runtime reads the event itself from Stripe, so it does not matter which version of the API the endpoint has.
+
+## Shopify
+
+```yaml
+shop:
+  kind: app
+  settings:
+    app: shopify
+    sign_in: { program: { client_id: 1a2b3c… } }   # or key, with the token of an app that was made in the shop before 2026
+    fields: { shop: acme-outdoor }                 # https://acme-outdoor.myshopify.com, also when customers see another address
+  secret: { env: SHOPIFY_SECRET }
+  events: { secret: { env: SHOPIFY_EVENTS } }      # only to hear of things at once, see "Starts"
+```
+
+**Signing in.** An app of your own company signs in as a program:
+
+1. Make an app in the [Dev Dashboard](https://dev.shopify.com/dashboard) of the organisation to which the shop belongs. Give it only the access scopes from the table.
+2. Install it in the shop.
+3. The client id goes into the settings, and the client secret is the secret of the connection. The Runtime gets a token with them, and another one each day.
+
+An app that somebody made in the admin of the shop before 2026 has one token that stays (`shpat_…`). It works too, with `sign_in: key`. New ones cannot be made there any more.
+
+| What the agents do | Access scope |
+| --- | --- |
+| Find and read orders and refunds, work out a refund, start a workflow when something happens | `read_orders` |
+| Change and cancel an order, refund it | `write_orders` |
+| Find goods | `read_products`, `read_inventory` |
+| Read the stock, or change it | `read_products` and `read_inventory`, or `write_inventory` |
+| Find locations | `read_locations` |
+| See who has ordered, with name, address and mail | `read_customers`, and the access to [protected customer data](https://shopify.dev/docs/apps/launch/protected-customer-data) |
+| Orders that are older than 60 days | `read_all_orders`, which Shopify has to allow |
+
+**Without the access to customers, everything else still works.** An order then has no name and no address, and the answer says why. For a refund nobody needs them.
+
+**Orders and refunds**
+
+- **A customer knows the name of an order (`#1001`), and everything else takes its number at Shopify** (`5412345678901`). "Find orders" gives the number for the name.
+- **`left` says what can still be refunded**, in the currency in which the customer has paid. **A refund that is still on its way counts.** Shopify itself counts it only when the bank has answered, so its own page can show more for a moment.
+- **A refund is made once**, also when its answer gets lost and the Runtime asks again days later. Shopify forgets the key of a call after a day, so the Runtime writes it at the end of the note of the refund (`[nexgile_key …]`) and looks for it first. Only the people of the shop see this note.
+- **When a colleague was faster, nothing is refunded.** A refund can carry the version of the order that an earlier step has read. When somebody has refunded or changed something in between, for example while an approval was waiting, the step says so.
+- **The money goes back the way it came.** When a customer has paid in two ways, such as with a gift card and a credit card, it goes to as few of them as possible, beginning with the one that has the most left.
+- **`byHand` is what somebody has to pay out.** For a bank deposit or cash, Shopify only writes down that the money went back. It moves none.
+- **"Work out a refund" says what goods are worth**, with discount and tax. "Refund an order" takes the amount that somebody has approved, and works out nothing by itself.
+- **Goods go back to the stock only when the input says so**: `returned` for goods that were sent and came back, `not_sent` for goods that never left. Without it, the stock stays as it is.
+- **"Cancel an order" refunds nothing.** Shopify could do both at once. Here the refund is a step of its own, with its own approval. Money that was only reserved is set free. Shopify cancels a moment later, and `isDone: false` says that it is still at it.
+
+**Goods and stock**
+
+- **"Change the stock of goods" adds or takes away.** It names the number that it has read, and Shopify refuses it when somebody has bought something in the same moment. Then the Runtime reads the number again. It never goes below zero.
+- **When the answer gets lost, the Runtime asks again within a day** and gets the first answer. After a day nobody can tell, because Shopify has forgotten the call. Then the Runtime changes nothing, and a person looks at the history of the stock.
+
+**What to know**
+
+- **Shopify counts points and not calls.** A shop gets 100 to 2,000 in a second, depending on its plan. Each refund asks for the whole order first. So in a small shop, some refunds at once are done one after the other.
+- **Shops for trials and development make only five refunds in a minute.**
+- Shopify has no versions of its own. The Runtime makes one from everything that it shows of an order.
+- **Not here:** taking money, changing goods or prices, sending goods, discounts, and refunds as store credit.
+
+**Starts.** "Somebody has ordered", "An order was cancelled" and "An order was refunded" ask Shopify every five minutes. To hear of it at once, add webhooks in the admin of the shop under Settings, Notifications, Webhooks, with the address that the page of the connection shows, as JSON, for `Order creation`, `Order cancellation` and `Refund create`. The page shows the secret that signs them. Put it into the place that `events.secret` names.

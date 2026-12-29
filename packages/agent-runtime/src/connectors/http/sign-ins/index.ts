@@ -17,12 +17,12 @@ import { checkHolds, showing, trusting } from './certificate.ts'
 import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
-import type { KeyInAddress, KeyInHeader, OfInstalledApp, SignedTokenSettings } from './settings.ts'
+import type { InOwnHeader, KeyInAddress, KeyInHeader, OfInstalledApp, SignedTokenSettings } from './settings.ts'
 import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
 
 /** The settings of every kind of connection over HTTP. `area`: an administrator has agreed once for the whole area. */
-export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: OfInstalledApp } | KeyInHeader | KeyInAddress }
+export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: InOwnHeader } | { oauth: OfInstalledApp } | KeyInHeader | KeyInAddress }
 
 /** Takes what must stand in no message and no answer. */
 export type Hide = (secret: string) => void
@@ -196,6 +196,7 @@ export class SignIns {
     }
     if ('oauth' in sign_in) {
       const { signed, ...service } = sign_in.oauth
+      const asToken: typeof asBearer = (token) => ('in_header' in service ? { signed: (request) => withHeaders(request, { [service.in_header]: token }), secrets: [token] } : asBearer(token))
       const make = signed && this.tokenMaker(signed, parts, { issuer: service.client_id, ...(signed.as === 'client' && { subject: service.client_id }), ...(signed.as !== 'bearer' && { audience: service.token_url }) }, system)
       const hasSecret = signed ? service.client_in === 'header' || service.client_in === 'body' : service.client_in !== 'certificate'
       const client: Client = { settings: service, secret: hasSecret ? word(parts.secret) : null, system, ...(make && { proof: signed.as === 'bearer' ? { as: 'bearer', make, answer: { token: (answer) => valueAt(answer as Json, signed.answer.token), endsAt: (answer) => valueAt(answer as Json, signed.answer.ends_at) } } : { as: signed.as, make } }) }
@@ -204,11 +205,11 @@ export class SignIns {
       return async () => {
         const { access: token, scope } = await this.tokens.of(client, null, way)
         return {
-          ...asBearer(token),
+          ...asToken(token),
           scope,
           renewed: async () => {
             const { access: another, scope } = await this.tokens.of(client, token, way)
-            return { ...asBearer(another), scope }
+            return { ...asToken(another), scope }
           },
         }
       }

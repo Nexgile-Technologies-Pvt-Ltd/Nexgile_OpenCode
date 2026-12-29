@@ -17,7 +17,7 @@
 import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import { type Json, type JsonObject, isObject } from '../json.ts'
 import { got, instant, type Query, refusalIn, timeIn } from './asking.ts'
-import { isText } from './common.ts'
+import { isText, versionOf } from './common.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { amountFrom, amountOf, currencyOf, fromCoins, inCoins, quantityFrom } from './money.ts'
 
@@ -75,11 +75,6 @@ const seconds = (value: Json | undefined, name: string): number => Math.floor(ti
 const changed = async (parts: Pick<FunctionParts, 'ask'>, path: string, values: JsonObject, body: JsonObject, once = false): Promise<JsonObject> =>
   (await parts.ask({ method: 'POST', path, as: 'form', ...(once && { headers: { 'Idempotency-Key': '${run.uuid}' } }), body: '${input.body}' }, { ...values, body })).value as JsonObject
 
-/** Stripe has no version of a record, so what is in it is its version. */
-async function versionOf(what: Json): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(what)))
-  return [...new Uint8Array(digest)].slice(0, 16).map((one) => one.toString(16).padStart(2, '0')).join('')
-}
 async function held({ run }: Pick<FunctionParts, 'run'>, what: string, now: Json): Promise<void> {
   if (isText(run.version ?? undefined) && run.version !== (await versionOf(now))) throw new ChangedThere(`Somebody has changed this ${what} in Stripe since it was read. Read it again.`)
 }

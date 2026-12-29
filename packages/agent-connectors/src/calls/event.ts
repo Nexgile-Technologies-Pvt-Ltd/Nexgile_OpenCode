@@ -80,7 +80,8 @@ export function isAboutTelling({ renew }: Pick<AppEvent, 'renew'>, event: Json):
 export function isMeant({ is }: Pick<AppEvent, 'is'>, event: Json): boolean {
   if (is === undefined) return true
   const found = valueAt(event, is.at)
-  return (typeof found === 'string' || typeof found === 'number') && is.one_of.includes(String(found))
+  if (typeof found !== 'string' && typeof found !== 'number') return false
+  return 'one_of' in is ? is.one_of.includes(String(found)) : String(found).startsWith(is.begins_with)
 }
 
 /** Whose event it is, as the system calls the account. Null: it does not say so, and `undefined`: this system never does. */

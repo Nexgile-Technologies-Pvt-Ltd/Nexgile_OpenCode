@@ -68,6 +68,8 @@ describe('an event', () => {
   test('means the start, whether its name is a text or a number', () => {
     expect(isMeant(start.event!, { event_name: 'item:completed' })).toBeTrue()
     expect(isMeant({ is: { at: 'kind', one_of: ['7'] } }, { kind: 7 })).toBeTrue()
+    const refunds = { is: { at: 'number', begins_with: 'gid://shop/Refund/' } }
+    expect([isMeant(refunds, { number: 'gid://shop/Refund/7' }), isMeant(refunds, { number: 'gid://shop/Order/7' }), isMeant(refunds, { number: 7 }), isMeant(refunds, {})]).toEqual([true, false, false, false])
     for (const other of [{ event_name: 'item:added' }, { event_name: ['item:completed'] }, { event_name: null }, {}, [], null, 'item:completed', 7] as Json[]) expect(isMeant(start.event!, other)).toBeFalse()
   })
   test('means the start without a name, when the system tells only this', () => {
