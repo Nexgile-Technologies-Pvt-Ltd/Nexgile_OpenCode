@@ -300,7 +300,8 @@ const typeFor = ({ type }: Pick<AppFile, 'type'>): string => (/^[\w.+-]+\/[\w.+-
 async function uploaded(parts: FunctionParts, place: Place, content: AppFile, ifVersion?: string): Promise<AskedAnswer> {
   if (content.size > MOST) throw new BadInput(`"${content.name}" has ${Math.ceil(content.size / MB)} MB, and at most ${MOST / MB} MB go there from here.`)
   const conflict = ifVersion === undefined ? 'fail' : 'replace'
-  const how: AskHow = { takes: ifVersion === undefined ? [409, 423] : [423] }
+  // a new file that is locked means a site that is: Microsoft says so itself
+  const how: AskHow = { takes: [ifVersion === undefined ? 409 : 423] }
   if (content.size <= MOST_AT_ONCE) {
     const data = await wholeOf(content, MOST_AT_ONCE)
     return parts.ask({ method: 'PUT', path: below(place, '/content'), query: { [FAIL]: conflict } }, place.values, { ...how, bytes: { data, type: typeFor(content) }, ...(ifVersion !== undefined && { ifVersion }) })
