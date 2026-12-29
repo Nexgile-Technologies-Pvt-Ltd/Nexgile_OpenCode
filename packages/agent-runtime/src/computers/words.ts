@@ -95,7 +95,7 @@ const WAS_ASKED: Readonly<Record<ComputerReason, string>> = { send: 'sends somet
 export const reasonWords = (reason: ComputerReason): string => WAS_ASKED[reason]
 
 /** What a person reads above the question. The name of the button is the one of the page, whatever language it has. */
-export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => `${step}: "${on.length > 120 ? `${on.slice(0, 120)}…` : on}"`
+export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => `${step}: press "${on.length > 120 ? `${on.slice(0, 120)}…` : on}"`
 
 /** What whoever signs in or has the code reads above the question, and in the list of what waits for them. */
 export const titleOfHand = (step: string, what: 'sign_in' | 'code', site: string): string => `${step}: ${what === 'code' ? 'a code for' : 'a sign-in on'} ${site}`

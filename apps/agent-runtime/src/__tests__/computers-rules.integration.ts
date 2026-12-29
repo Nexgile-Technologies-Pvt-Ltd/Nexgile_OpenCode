@@ -262,7 +262,8 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       const { state, output } = await through([[/ {4}# prices.csv belongs to the case at the end\n {4}files: true\n {4}commands: .*\n/, '']], walk(open('/files'), press('Price list as CSV')))
       expect([state, output.files]).toEqual(['done', []])
       expect(told()[1]).toContain('This step keeps no files, so it was thrown away.')
-      expect(desk.world.heard.at(-1)!.tools).not.toContain('attach-file')
+      // it has no folder either, and nothing that belongs to one
+      expect(desk.world.heard.at(-1)!.tools).toEqual(['open-page', 'press', 'fill-in', 'press-enter', 'go-back', 'change-tab', 'look-again', 'sign-in'])
     }, 120_000)
   })
 
@@ -409,6 +410,29 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect([await picture(olga), await picture(paul), await picture(anna), await picture(vera), await picture(sam), await picture(sam, path.replace('finance', 'sales'))]).toEqual([200, 200, 404, 404, 404, 404])
       expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).body.error).toMatchObject({ reason: 'over' })
       expect((await runs.post(run, 'take', { step: 'other' }, paul)).status).toBe(404)
+    }, 120_000)
+
+    test('hands work only on a computer that the person has taken over, and not while somebody has stopped it', async () => {
+      let isHeld = true
+      const run = await begin([], async (heard) => {
+        while (isHeld && heard.answers.length === 1) await Bun.sleep(20)
+        return buyer(heard)
+      })
+      await until('it is on the second page', async () => (await runs.computer(run))?.seen?.title === 'Prices, page 2 of 5')
+      const hand = () => runs.post(run, 'hand', { step: 'fetch', act: { do: 'key', name: 'Tab' } }, paul)
+      const seen = (await runs.events(run, 'computer.acted')).length
+      expect((await hand()).body.error).toMatchObject({ reason: 'not_taken' })
+      expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
+      const stops = '/api/v1/areas/finance/stops'
+      expect((await call(program, olga, 'POST', stops, { covers: 'run', id: run, form: 'pause', reason: 'I look at it first' })).status).toBeLessThan(300)
+      expect((await hand()).body.error).toMatchObject({ reason: 'stopped' })
+      expect(await runs.events(run, 'computer.acted')).toHaveLength(seen)
+      const { body } = await call(program, olga, 'GET', stops)
+      expect((await call(program, olga, 'DELETE', `${stops}/${body.stops[0].stopId}`, { reason: 'It is right' })).status).toBeLessThan(300)
+      expect((await hand()).body.seen).toMatchObject({ title: 'Prices, page 2 of 5' })
+      expect((await runs.post(run, 'give-back', { step: 'fetch' }, paul)).status).toBe(204)
+      isHeld = false
+      expect((await runs.ended(run)).state).toBe('done')
     }, 120_000)
 
     test('a computer that somebody took and left alone goes back by itself after half an hour, and not before', async () => {

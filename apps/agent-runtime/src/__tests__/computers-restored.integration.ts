@@ -54,7 +54,8 @@ describe.skipIf(!hasBrowser)('computers after the database came back from a copy
   test('an order that was sent since the copy is not sent again, one that was not is sent once, and a browser that went on answers nobody', async () => {
     // after a no, this one looks at the prices once more
     const read: string[] = []
-    desk.world.script = (heard) => {
+    let isBefore = true
+    desk.world.script = async (heard) => {
       const [last, isC] = [heard.answers.at(-1) ?? '', orderIn(heard)?.pieces === 13]
       if (isC && last.includes('Look at the prices again')) return uses('open-page', { address: at('/prices?page=4') })
       if (isC && heard.answers.some((one) => one.includes('Look at the prices again'))) {
@@ -62,6 +63,8 @@ describe.skipIf(!hasBrowser)('computers after the database came back from a copy
         return JSON.stringify({ prices: [] })
       }
       if (isC && heard.answers.filter((one) => one.includes('Your order has the number')).length === 1) return uses('look-again')
+      // it is still at work when the database comes back, so its browser stays open
+      while (isC && isBefore && heard.answers.some((one) => one.includes('Your order has the number'))) await Bun.sleep(20)
       return buyer(heard)
     }
     const [a, b, c] = [await begins('A-1', 11), await begins('B-2', 12), await begins('C-3', 13)]
@@ -70,16 +73,18 @@ describe.skipIf(!hasBrowser)('computers after the database came back from a copy
 
     // since the copy: two of the three are ordered, and one agent has looked at the page of its order after it
     for (const run of [a, c]) await says(run, 'yes')
-    for (const run of [a, c]) expect((await runs.ended(run)).state).toBe('done')
+    expect((await runs.ended(a)).state).toBe('done')
+    await until('the agent has looked at its order', async () => (await acts(c)).at(-1) === 'look done')
     expect([ordered(11), ordered(12), ordered(13)]).toEqual([1, 0, 1])
     await bringBack()
+    isBefore = false
     expect(t.lines.map(({ event }) => event)).toContain('database_came_back')
     await copy.signsIn(olga, paul)
 
     // all three wait for Paul as in the copy. His yes sends nothing: an operator looks first
     const [yes] = [await says(a, 'yes'), await says(b, 'yes')]
     const asked = await runs.question(a, olga)
-    expect(asked).toMatchObject({ title: 'Was "Fetch prices from the portal: "Order"" done before the restore?', text: expect.stringContaining(PORTAL), state: 'open' })
+    expect(asked).toMatchObject({ title: 'Was "Fetch prices from the portal: press "Order"" done before the restore?', text: expect.stringContaining(PORTAL), state: 'open' })
     await runs.question(b, olga)
     expect((await call(program, olga, 'GET', '/api/v1/areas/finance/recovery')).body).toMatchObject({ waiting: { unclear: 2, notThere: 0 } })
     expect([ordered(11), ordered(12)]).toEqual([1, 0])

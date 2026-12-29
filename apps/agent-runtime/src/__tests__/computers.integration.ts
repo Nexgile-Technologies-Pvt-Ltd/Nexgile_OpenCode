@@ -83,7 +83,7 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
     // nothing is sent as long as nobody has said yes
     expect(desk.portal.orders).toHaveLength(before)
     expect(asked).toMatchObject({
-      state: 'open', title: 'Fetch prices from the portal: "Order"', effect: 'final', action: 'computer:fetch', askedBy: 'computer:fetch', you: { may: true }, amount: null,
+      state: 'open', title: 'Fetch prices from the portal: press "Order"', effect: 'final', action: 'computer:fetch', askedBy: 'computer:fetch', you: { may: true }, amount: null,
       input: { for: 'buy', on: 'Order', fields: [{ name: 'Amount', value: '3' }], to: `POST ${PORTAL}/orders`, says: [], address: at('/order?article=NW-1010') },
       computer: { step: 'fetch', picture: { mark: expect.any(Object), covered: 0 } },
     })
