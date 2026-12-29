@@ -30,7 +30,7 @@
     }
 
     /* the areas in it that scroll by themselves, and the frames that are as high as the window for them */
-    & #main :is([class*="overflow-auto"], [class*="overflow-x-auto"], [class*="overflow-y-auto"], [class*=":h-full"], [class*="100dvh"], .home-recent > ul, .ask-people > div) {
+    & #main :is([class*="overflow-auto"], [class*="overflow-x-auto"], [class*="overflow-y-auto"], [class*=":h-full"], [class*="dvh]"], .home-recent > ul, .ask-people > div) {
       height: auto !important;
       max-height: none !important;
       overflow: visible !important;
@@ -48,8 +48,31 @@
       overflow: visible !important;
     }
 
+    /* a long line goes on in the next one instead of making the whole sheet smaller, so the numbers stand in the lines themselves */
     & #main .cm-gutters {
-      position: static !important;
+      display: none !important;
+    }
+
+    & #main .cm-content {
+      counter-reset: line;
+    }
+
+    & #main .cm-line {
+      counter-increment: line;
+      position: relative;
+      padding-inline-start: 6ch;
+    }
+
+    & #main .cm-line::before {
+      content: counter(line);
+      position: absolute;
+      inset-inline-start: 0;
+      color: #595959;
+    }
+
+    & #main :is(pre, .cm-content) {
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere;
     }
 
     /* a field shows as many lines as it holds */
@@ -72,6 +95,11 @@
       white-space: normal !important;
       overflow-wrap: anywhere;
       -webkit-line-clamp: none !important;
+    }
+
+    /* without its lines counted, such a box would lay out the words with a style of their own as boxes, and leave out the spaces between them */
+    & #main [class*="line-clamp-"] {
+      display: block !important;
     }
 
     & #main .page-bar {

@@ -149,12 +149,23 @@
     max-height: none;
   }
 
+  /* A long line of a program goes on in the next one. The whole sheet would get smaller for it */
+  main pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   /* A step on a picture has a card of its size, and the page has its words in full beside it */
   main :is([class*="truncate"], [class*="line-clamp-"]):not([data-canvas-sheet] *) {
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
     -webkit-line-clamp: none;
+  }
+
+  /* Without its lines counted, such a box would lay out the words with a style of their own as boxes, and leave out the spaces between them */
+  main [class*="line-clamp-"]:not([data-canvas-sheet] *) {
+    display: block;
   }
 
   /* A window that is open is printed once and whole, without the page behind it. It would stand on each sheet of that page */
@@ -179,7 +190,7 @@
   }
 
   /* The end of a sheet does not cut a line in two, and leaves no heading alone */
-  main :is(tr, li, figure, img, svg, div:has(> label)) {
+  main :is(tr, li:not(:has(li, table)), figure, img, svg, div:has(> label)) {
     break-inside: avoid;
   }
 

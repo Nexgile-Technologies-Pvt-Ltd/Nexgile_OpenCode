@@ -508,6 +508,8 @@ test.describe('large', () => {
     const sent = Date.now()
     await draftButton(page).click()
     await expect(report(page).locator('[data-file-count="added"]')).toHaveText('1,500 new entries', { timeout: 60_000 })
+    // at once, and not when all of them are read again
+    await expect(report(page)).toBeFocused({ timeout: 500 })
     console.log(`1,500 entries drafted in ${Date.now() - sent} ms`)
 
     // more than a package can hold: said, and nothing can be sent

@@ -27,6 +27,8 @@ async function looked(page: Page, words: string, act: () => Promise<unknown>): P
   const answer = page.waitForResponse((response) => response.url().endsWith('/event-addresses/look') && response.request().postData()!.includes(words))
   await act()
   await answer
+  // a slow computer draws it a moment after it has come, and who presses before that hears it from the next window
+  await page.waitForTimeout(400)
 }
 const REASON = 'Reason, for the record'
 const BY_SHOP = 'orders.returns.shop'

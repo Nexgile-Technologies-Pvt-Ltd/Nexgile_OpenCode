@@ -178,7 +178,10 @@ html {
     --fs-copy: 1rem;     --lh-copy: 1.625rem;
     --fs-mono: 0.8125rem;     --lh-mono: 1.25rem;
   }
+}
 
+/* A phone makes the page larger for a field with small letters. A sheet of paper is as narrow and does not */
+@media screen and (max-width: 47.99875rem) {
   /* Utilities set field sizes with classes, so this platform guard needs !important to win */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   textarea,

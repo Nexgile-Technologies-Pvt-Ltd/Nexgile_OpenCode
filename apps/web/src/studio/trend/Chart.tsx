@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { StudioTrendReport } from '@nexgile/platform-client'
 import { Mark, ONE_LINE, type Look } from './looks'
 import { namesThatFit, piecesOf, type Scale, type TrendLine } from './values'
+import { usePrinting } from '../../printing'
 import { shortText } from '../../short-text'
 
 const HEIGHT = 232
@@ -34,6 +35,9 @@ interface ChartProps {
   onOpen(point: StudioTrendReport): void
 }
 
+/** The room for it on a sheet of paper, in pixels. */
+const SHEET = 600
+
 /** The width that the page gives it, so that letters are never stretched. */
 function useWidth(): [ref: React.RefObject<HTMLDivElement>, width: number] {
   const ref = useRef<HTMLDivElement>(null)
@@ -53,7 +57,9 @@ function useWidth(): [ref: React.RefObject<HTMLDivElement>, width: number] {
 export function Chart({ label, points, lines, scale, say, wordsOf, fellWords, onOpen }: ChartProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [ref, width] = useWidth()
+  const [ref, room] = useWidth()
+  // For a chart that is wider than the sheet the browser would make all letters on it smaller
+  const width = usePrinting() ? Math.min(room, SHEET) : room
   const [at, setAt] = useState<number | null>(null)
   /** A finger has nothing to point with: the first touch shows the numbers, and the second one opens. */
   const touched = useRef<number | null>(null)

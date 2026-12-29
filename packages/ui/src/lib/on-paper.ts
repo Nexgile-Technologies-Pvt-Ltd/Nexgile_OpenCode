@@ -5,6 +5,7 @@
  * - What scrolls on the screen is there as a whole, and no name is cut off.
  * - A mark that is only a colour, such as the bar of a chart, is there.
  * - Nothing stays in the window, where it would lie over the text of a sheet.
+ * - Nothing is wider than the sheet: a browser makes all the letters on it smaller then.
  */
 
 /** What is needed of Playwright's `Page`, which this package does not depend on. */
@@ -27,6 +28,8 @@ export async function lostOnPaper(page: Page): Promise<string[]> {
   const lost = await page.evaluate(() => {
     const name = (one: Element) => `${one.tagName.toLowerCase()} "${(one.getAttribute('aria-label') ?? one.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}" (.${(one.getAttribute('class') ?? '').split(/\s+/).slice(0, 5).join('.')})`
     const found = new Set<string>()
+    const { scrollWidth, clientWidth } = document.documentElement
+    if (scrollWidth > clientWidth + 1) found.add(`wider than the sheet: ${scrollWidth} instead of ${clientWidth} pixels`)
     for (const one of document.body.querySelectorAll<HTMLElement>('*')) {
       const box = one.getBoundingClientRect()
       if (box.width < 2 || box.height < 2 || !one.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || one.closest('.sr-only, svg')) continue

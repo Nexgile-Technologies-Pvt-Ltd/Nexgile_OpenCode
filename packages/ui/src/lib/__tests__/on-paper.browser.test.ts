@@ -54,6 +54,11 @@ describe.skipIf(typeof browser === 'string')('a page on paper', () => {
     expect(await lostOf('<style>@media print { div { display: none } }</style><div style="position: fixed">Menu</div>')).toEqual([])
   })
 
+  test('what is wider than the sheet makes everything on it smaller', async () => {
+    expect(await lostOf('<div style="width: 900px; height: 20px">A long line</div><style>body { margin: 0 }</style>')).toEqual(['wider than the sheet: 900 instead of 718 pixels'])
+    expect(await lostOf('<style>@media print { div { width: auto !important } }</style><div style="width: 900px">A long line</div>')).toEqual([])
+  })
+
   test('a list that draws only what is in view gets the chance to draw the rest', async () => {
     expect(await lostOf(`<div style="height: 50px; overflow: auto">${LONG}</div><script>addEventListener('beforeprint', () => { document.querySelector('div').style.height = 'auto' })</script>`)).toEqual([])
   })

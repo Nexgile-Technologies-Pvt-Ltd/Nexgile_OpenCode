@@ -75,6 +75,13 @@ test('see a version fall, open its report, find the two tests, and go back to th
   await expect(chart(page).locator('[data-trend-fell]')).toHaveCount(1)
   await expect(chart(page).locator('[data-trend-fell="7"] text')).toHaveText('version 7: 2 tests fell')
   await expect(chart(page).locator('[data-trend-tick]')).toHaveText(['0%', '50%', '100%'])
+  // a sheet of paper is narrower than the window, and the chart then too: otherwise the browser makes all the letters on the sheet smaller
+  const isWide = () => chart(page).locator('svg').first().evaluate((svg) => svg.getBoundingClientRect().width > 640)
+  expect(await isWide()).toBe(true)
+  await page.evaluate(() => { dispatchEvent(new Event('beforeprint')) })
+  expect(await isWide()).toBe(false)
+  await page.evaluate(() => { dispatchEvent(new Event('afterprint')) })
+  await expect.poll(isWide).toBe(true)
   // at the bottom of the chart the words stand above the numbers of the versions, and not on them
   const [fallen, number] = [(await chart(page).locator('[data-trend-fell="7"] text').boundingBox())!, (await chart(page).locator('[data-trend-version="8"]').boundingBox())!]
   expect(fallen.y + fallen.height).toBeLessThanOrEqual(number.y + 1)

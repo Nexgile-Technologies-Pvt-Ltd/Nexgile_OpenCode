@@ -19,8 +19,11 @@ test('each page of a project is whole on paper', async ({ page, org, browserName
   const files = example('refund')
   const flow = files.find(({ path }) => path === 'workflows/refund.yaml')!
   const agreed = Array.from({ length: 200 }, (_, n) => `# Line ${n + 1} of what was agreed\n`).join('')
-  const project = await makeProject(page.request, org, 'Refunds', [...files, approvers(ROWS)])
-  await colleagueSaves(page, org, project, 1, [{ path: flow.path, content: `${flow.content.replace('title: Read the letter', 'title: Read the whole letter').trimEnd()}\n${agreed}` }])
+  // the browser would make all letters of the sheet smaller for one long line
+  const long = `# ${'And this goes on and on. '.repeat(20)}until here\n`
+  const note = `The board decides since ${'the new rules for large invoices were agreed in May, and '.repeat(4)}nobody else may.`
+  const project = await makeProject(page.request, org, 'Refunds', [...files, approvers([...ROWS.slice(0, 2), ROWS[2]!.replace(/ \}$/, `, note: "${note}" }`)])])
+  await colleagueSaves(page, org, project, 1, [{ path: flow.path, content: `${flow.content.replace('title: Read the letter', 'title: Read the whole letter').trimEnd()}\n${agreed}${long}` }])
   const at = (rest: string) => `${projectPath(org, project)}${rest}`
   const pages: readonly (readonly [path: string, sign: string])[] = [
     [`/o/${org.slug}/studio`, 'h1'],
@@ -51,6 +54,18 @@ test('each page of a project is whole on paper', async ({ page, org, browserName
   await expect(page.locator('.cm-line').first()).toBeVisible()
   const code = await printed()
   expect([1, 60, 130, 200].filter((n) => !code.includes(`Line${n}ofwhatwasagreed`))).toEqual([])
+  expect(code).toContain('andon.untilhere')
+
+  // the first cell is ready to be written in, the last one is a note that is longer than its column on the screen
+  await page.goto(tablesPath(org, project, { rule: 'who-approves' }))
+  await expect(page.locator('[data-cell]').first()).toBeVisible()
+  const table = await printed()
+  expect(['1smallany<1000.00anyteam', note.replace(/\s/g, '')].filter((words) => !table.includes(words))).toEqual([])
+
+  await page.emulateMedia({ media: 'print' })
+  const last = (await page.locator('[data-table-row]').last().boundingBox())!
+  expect((await page.locator('[data-cell-bar]').boundingBox())!.y).toBeGreaterThanOrEqual(last.y + last.height)
+  await page.emulateMedia({ media: null })
 
   // a window with room for the picture gets the list on paper, with the open step behind it, and stays as it was
   await page.goto(at('?workflow=refund&step=book'))
