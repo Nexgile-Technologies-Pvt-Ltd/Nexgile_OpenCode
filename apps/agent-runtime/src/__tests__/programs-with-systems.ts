@@ -46,6 +46,8 @@ export interface FallingSystem {
   /** Without `app` and `made_up`. */
   settings: object
   key: string
+  /** The secret that shows that an event comes from this system. */
+  events?: string
   /** The workflows of the package that may use it, when they do not have its name. */
   workflows?: readonly string[]
 }
@@ -63,13 +65,13 @@ export class ProgramsWithSystems extends FallingPrograms {
     super(() => t, () => settings)
   }
 
-  /** An area with a connection to each system, and the package `orders` with a workflow for each. */
-  static async open<Name extends string>(line: SlowLine, systems: Readonly<Record<Name, FallingSystem>>, files: Record<string, string>): Promise<ProgramsWithSystems> {
+  /** An area with a connection to each system, and the package `orders` with a workflow for each. `parts`: the parts of the product that are on in the area. */
+  static async open<Name extends string>(line: SlowLine, systems: Readonly<Record<Name, FallingSystem>>, files: Record<string, string>, parts: readonly string[] = ['connections']): Promise<ProgramsWithSystems> {
     const all = Object.entries<FallingSystem>(systems).map(([name, system]) => ({ name, ...system, env: `KEY_OF_${name.toUpperCase()}` }))
-    const connections = all.map(({ name, settings, env }) => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: name, ...settings, made_up: line.url }, secret: { env }, test: true })}\n`).join('')
+    const connections = all.map(({ name, settings, env, events }) => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: name, ...settings, made_up: line.url }, secret: { env }, ...(events && { events: { secret: { env: `${env}_EVENTS` } } }), test: true })}\n`).join('')
     let text = ''
-    const t = await createInstallation((sound) => (text = sound.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [connections]\n    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
-    for (const { env, key } of all) t.env[env] = key
+    const t = await createInstallation((sound) => (text = sound.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [${parts.join(', ')}]\n    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
+    for (const { env, key, events } of all) Object.assign(t.env, { [env]: key, ...(events && { [`${env}_EVENTS`]: events }) })
     const program = await t.start({ fetch: undefined, env: t.env })
     await activate(program, files)
     const ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
@@ -80,7 +82,7 @@ export class ProgramsWithSystems extends FallingPrograms {
     }
     const otto = await addPerson(program, 'Otto', { finance: ['operator'] })
     await program.stop()
-    return new ProgramsWithSystems(t, text, line, all.map(({ key }) => key), otto)
+    return new ProgramsWithSystems(t, text, line, all.flatMap(({ key, events = key }) => [key, events]), otto)
   }
 
   async stopAll(): Promise<void> {

@@ -231,6 +231,16 @@ describe('writing', () => {
       expect(await w.out('read-mail', { mail: draft })).toMatchObject({ isDraft: true, subject: 'Paper', files: [{ name: 'a.txt' }] })
     })
   }, 60_000)
+  test.each([['send-mail', '/messages'], ['draft-mail', '/messages'], ['answer-mail', '/createReply']] as const)('%s: a draft of which the answer was lost does not stay behind, also when nobody tries again', async (action, end) => {
+    const { id } = await mailTo({ subject: 'Order 12', reply_to: 'eddie' })
+    w.onTheWay(async ([method, url], send) => {
+      const answer = await send()
+      if (method === 'POST' && url.pathname.endsWith(end)) throw new TypeError('The line broke.')
+      return answer
+    })
+    expect(await w.ask(action, action === 'answer-mail' ? { mail: id, to: [OTTO], text: 'Thank you.' } : letter)).toMatchObject({ kind: 'not_sent' })
+    expect([there('mia', 'drafts'), there('mia', 'sentitems')]).toEqual([[], []])
+  })
   test('a second try after somebody has deleted the draft says what nobody knows', async () => {
     const { call, written } = w.callOf('send-mail', letter)
     w.onTheWay(async ([, url], send) => {
