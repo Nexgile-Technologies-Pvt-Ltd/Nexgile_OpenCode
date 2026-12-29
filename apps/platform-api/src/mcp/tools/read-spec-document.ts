@@ -30,6 +30,7 @@
  * the first page of a text with marks says that it is for several, and which.
  */
 import type { OrgTx } from '@nexgile/db'
+import { PROJECT_LEVEL_DOC_KINDS, type ProjectLevelDocKind } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { hasVariantMarks } from '@nexgile/spec-model/variant-view'
 import type { z } from 'zod'
@@ -56,11 +57,12 @@ import { pendingSuggestionsNote, pendingSuggestionsText } from '../../specs/sugg
 import { VARIANTS_FLAG } from '../../specs/variants/flag.ts'
 import { projectVariants } from '../../specs/variants/store.ts'
 import { McpToolFailure } from '../errors.ts'
+import { PROJECT_DOCUMENT_KINDS } from '../reads.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { allVariants, variantNamed, VARIANTS_OFF, variantsToolOn, variantText } from './variants.ts'
 import { findInRelease } from './held-releases.ts'
-import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleSpecDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
+import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleProjectDocument, findVisibleSpecDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
 
 /** The page of `text` from `offset`, at most `limit` characters, never ending inside a surrogate pair. */
 export function pageOf(text: string, offset: number, limit: number): { markdown: string; offset: number; total: number; truncated: boolean } {
@@ -102,7 +104,7 @@ async function findHeldDocument(tx: OrgTx, userId: string, projectId: string | n
     where r.org_id = ${tx.orgId} and r.state = 'frozen' and r.deleted_at is null and lower(r.name) = lower(${input.release})
       and (${projectId}::uuid is null or r.project_id = ${projectId}::uuid)
       and (d.document_id = ${input.document ?? null}::uuid
-        or (d.kind = ${input.kind ?? null} and (d.spec_slug = ${input.spec ?? null} or d.spec_id::text = ${input.spec ?? null}
+        or (d.kind = ${input.kind ?? null} and ((d.spec_id is null and d.name = ${input.spec ?? null}) or d.spec_slug = ${input.spec ?? null} or d.spec_id::text = ${input.spec ?? null}
           or d.spec_id in (select s.id from specs s where s.org_id = r.org_id and s.project_id = r.project_id and s.deleted_at is null and s.slug = ${input.spec ?? null}))))
     order by exact desc, p.key
     limit 20`
@@ -127,6 +129,12 @@ async function callersOf(deps: McpToolDeps, orgId: string, userId: string, docum
     throw err
   }
 }
+
+/** Whether documents of this kind belong to a project and to none of its specs: `spec` holds the name of one then. */
+const isProjectKind = (kind: string | undefined): kind is ProjectLevelDocKind => (PROJECT_LEVEL_DOC_KINDS as readonly (string | undefined)[]).includes(kind)
+
+/** Whether `list_spec_documents` lists the project's documents of this kind. */
+const isListedKind = (kind: string | undefined): boolean => (PROJECT_DOCUMENT_KINDS as readonly (string | undefined)[]).includes(kind)
 
 type Input = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['input']>
 type Output = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['output']>
@@ -186,14 +194,22 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     orgs = [project.org]
     projectId = project.hit.id
   }
-  const what = input.document !== undefined ? `The document ${input.document}` : `The ${input.kind} document of the spec ${input.spec}`
+  const what = input.document !== undefined ? `The document ${input.document}` : isProjectKind(input.kind) ? `The ${input.kind.replace('_', ' ')} document ${input.spec}` : `The ${input.kind} document of the spec ${input.spec}`
   const { release } = input
   if (release !== undefined) return readHeld(deps, { ...input, release }, ctx, orgs, projectId, what)
   const found = await findOne(deps, ctx, orgs, 'read_spec_document', what, (tx) =>
     input.document !== undefined
       ? findVisibleDocument(deps, tx, ctx.actor, input.document)
-      : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
-  )
+      : isProjectKind(input.kind)
+        ? findVisibleProjectDocument(deps, tx, ctx.actor, input.spec as string, input.kind, projectId)
+        : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
+  ).catch((err: unknown) => {
+    // the name of a document of the project is easily written a little wrong: say who knows the right ones
+    if (err instanceof McpToolFailure && err.code === 'not_found' && isListedKind(input.kind) && input.document === undefined) {
+      throw new McpToolFailure(err.code, `${err.message} list_spec_documents with kind ${input.kind} has the names.`, err.details)
+    }
+    throw err
+  })
   const { doc, variant, pending, retirement, states, certainty, changed, without, notNow, frames, values, shared, goals } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.projectId, documentId: found.hit.id })
     const row = await getDocument(tx, found.hit.id)

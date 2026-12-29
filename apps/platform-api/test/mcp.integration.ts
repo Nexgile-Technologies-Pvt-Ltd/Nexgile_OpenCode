@@ -1713,7 +1713,7 @@ describe('personal API tokens (HND-04)', () => {
     }
   })
 
-  test('expired, revoked, unknown and malformed ngp_ tokens and an ngs_ service token get the same 401 and challenge; the log names the reason', async () => {
+  test('expired, revoked, unknown and malformed ngp_ tokens get the same 401 and words, an ngs_ service token what to use instead; the log names the reason', async () => {
     const expired = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'], { expired: true })
     const revoked = await apiTokenOf(P.dana, f.orgA.id, ['specs:read'])
     await w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where id = ${revoked.id}`
@@ -1750,8 +1750,10 @@ describe('personal API tokens (HND-04)', () => {
       answers.push({ status: res.status, challenge: res.headers.get('www-authenticate'), error })
     }
     const challenge = `Bearer error="invalid_token", resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`
-    for (const a of answers) expect(a).toEqual({ status: 401, challenge, error: answers[0]!.error })
-    expect(answers[0]!.error.code).toBe('unauthenticated')
+    // which of these it is stays in the log; that a token is a service token, its own first letters say
+    for (const a of answers.slice(0, 4)) expect(a).toEqual({ status: 401, challenge, error: answers[0]!.error })
+    expect(answers[0]!.error).toMatchObject({ code: 'unauthenticated', message: expect.stringContaining('Make a new one in Nexgile') })
+    expect(answers[4]).toEqual({ status: 401, challenge, error: { code: 'unauthenticated', message: expect.stringMatching(/service token \(ngs_…\).*personal API token \(ngp_…\)/) } })
     const reasons = via.logs().filter((l) => l.event === 'mcp_auth_failed').map((l) => l.reason)
     expect(reasons).toEqual(cases.map(([reason]) => reason))
     const text = via.lines.join('\n')

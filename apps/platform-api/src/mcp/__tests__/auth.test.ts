@@ -107,7 +107,7 @@ describe('withMcpApiTokens', () => {
     expect(w.checked).toEqual([])
   })
 
-  test('malformed, unknown, expired, revoked and service tokens all get the same 401 and challenge; only the log and the metric say why', async () => {
+  test('malformed, unknown, expired and revoked tokens all get the same 401, words and challenge, a service token what to use instead; only the log and the metric say why', async () => {
     const expired = generateApiToken('personal').token
     const revoked = generateApiToken('personal').token
     const unknown = generateApiToken('personal').token
@@ -126,9 +126,10 @@ describe('withMcpApiTokens', () => {
     ]
     const errors: ApiError[] = []
     for (const [, token] of cases) errors.push(await refusal(w.run(`Bearer ${token}`)))
-    for (const err of errors) {
-      expect([err.status, err.code, err.message, err.headers['WWW-Authenticate']]).toEqual([401, 'unauthenticated', errors[0]!.message, CHALLENGE])
-    }
+    for (const err of errors) expect([err.status, err.code, err.headers['WWW-Authenticate']]).toEqual([401, 'unauthenticated', CHALLENGE])
+    // which of these it is, nobody is told; that it is a service token, its own first letters say
+    for (const err of errors.slice(0, 4)) expect(err.message).toBe('This API token does not work: it has ended, was revoked, or was not copied whole. Make a new one in Nexgile, under API tokens.')
+    expect(errors[4]!.message).toContain('This is a service token (ngs_…).')
     // a service token is refused without a lookup
     expect(w.checked).toEqual(['ngp_short', unknown, expired, revoked])
     const logged = w.entries().filter((e) => e.event === 'mcp_auth_failed')

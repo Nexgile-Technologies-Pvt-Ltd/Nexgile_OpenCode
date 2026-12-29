@@ -30,7 +30,7 @@ role gives them:
   before they left.
 
 A private project that a person has no role on does not exist for them: the API answers 404, not 403, so its id does
-not leak. An archived project answers 404 to everyone. Agents, automations, MCP clients and API tokens act as the
+not leak. An archived project answers 404 to everyone (a tool of the MCP server also says to whoever had it open that it was archived). Agents, automations, MCP clients and API tokens act as the
 person they act for (the person who asked the agent, the automation's run-as person, the person signed in to the MCP
 client, the token's owner); their scopes can only take actions away.
 

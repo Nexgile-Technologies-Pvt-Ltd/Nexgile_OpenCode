@@ -15,7 +15,7 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { McpToolFailure } from '../errors.ts'
 import { countSpecsNamed, projectDocumentsOf, specDocumentsOf } from '../reads.ts'
 import { defineSpecsTool } from './define.ts'
-import { authorizeAction, documentUrl, findOne, findSpec, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
+import { authorizeAction, documentUrl, findOne, findSpec, findVisibleProject, inOrg, organisationsOf, PART_ONLY, projectUrl, requireScope, seesPart } from './lookup.ts'
 
 export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
@@ -37,7 +37,7 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
     const specs = offset < count ? await specDocumentsOf(tx, found.hit.id, filter, { offset, limit }) : []
     const documents = specId === null ? await projectDocumentsOf(tx, found.hit.id, filter) : []
     const from = Math.max(0, offset - count)
-    return { specs, documents: documents.slice(from, from + limit - specs.length), total: { specs: count, documents: documents.length } }
+    return { specs, documents: documents.slice(from, from + limit - specs.length), total: { specs: count, documents: documents.length }, isPart: await seesPart(tx, ctx, found.hit.id) }
   })
   const { specs, total } = page
   const end = offset + specs.length + page.documents.length
@@ -72,6 +72,7 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
     ...(lines.length > 0 ? [`Specs of ${found.hit.key}:`, ...lines] : []),
     ...(own.length > 0 ? [...(lines.length > 0 ? [''] : []), `Documents of ${found.hit.key} itself:`, ...own] : []),
     ...(nextCursor !== null ? ['', `This is ${offset + 1} to ${end} of ${all}: ${total.specs} ${total.specs === 1 ? 'spec' : 'specs'} and ${total.documents} ${total.documents === 1 ? 'document' : 'documents'} of the project itself. Call again with cursor ${nextCursor} for more, or narrow it with kind or query.`] : []),
+    ...(page.isPart ? ['', PART_ONLY] : []),
     ...(link ? ['', link] : []),
   ].join('\n')
   return { result, text }

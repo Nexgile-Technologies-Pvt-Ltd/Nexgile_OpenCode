@@ -87,7 +87,10 @@ An agent's sign-in may make 600 tool calls and 60 changes an hour, and one call 
 | 401 after about an hour | The agent did not refresh its sign-in. Sign in again (Claude Code: `claude mcp login nexgile-specs`). |
 | It works on the office network but not behind a proxy | The agent must reach both `/mcp` and `/.well-known/*` on the same address. |
 | "insufficient scope", or 403 on a change | The sign-in allowed reading only. Sign in again and allow changes; with an API token, create one with `specs:write` as well. |
-| 401 with an API token | The token expired, was revoked, or is a service token (`ngs_…`): only personal tokens (`ngp_…`) work here. |
+| 401 with an API token | The token expired, was revoked, or is a service token (`ngs_…`): only personal tokens (`ngp_…`) work here. Make a new one under **API tokens**. |
+| "this needs the role …" | Your role on the project does not allow the change. An owner or admin of the project can give you one of the roles that the answer names. |
+| "The project was archived" | Nothing in it can be read or changed. An owner of the project, or an owner or admin of the organisation, can restore it from **Archived** on the Specs home for 30 days. |
+| `repository_not_connected` | The pull request is in a repository that the project does not know. An owner or admin of the project connects it in the project's **Settings**, under **Repositories**; the pull request can be linked again after that. |
 | 403 `legal_not_accepted` | Accept the current terms in the web app, then try again. |
 | 503 `mcp_disabled` | Nexgile turned the endpoint off for now. Try again later. |
 | 429 | A limit was reached. Wait a little and try again. |

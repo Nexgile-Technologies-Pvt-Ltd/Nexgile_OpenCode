@@ -292,7 +292,7 @@ export function registerSpecsTool(
 
 /** The issues of a refused input, as `path: message` (at most 10). */
 function issuesOf(error: z.ZodError): string[] {
-  return error.issues.slice(0, 10).map((i) => `${i.path.join('.') || '(arguments)'}: ${i.message}`)
+  return error.issues.slice(0, 10).map((i) => (i.path.length > 0 ? `${i.path.join('.')}: ${i.message}` : i.message))
 }
 
 class ToolTimeout extends Error {}

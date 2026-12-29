@@ -40,8 +40,10 @@ export interface McpItemRow {
   /** WI-2: the item's phase (null: none). */
   phaseId: string | null
   phaseName: string | null
-  /** WI-2: the keys of the items it waits for, by number. */
+  /** WI-2: the keys of the items it still waits for, by number. */
   waitsFor: string[]
+  /** The keys of those it waited for that are Done or Canceled. */
+  doneBefore: string[]
   /** #1118: the roadmap's dates of the item, as `YYYY-MM-DD` (null: not set). */
   startDate: string | null
   dueDate: string | null
@@ -67,15 +69,16 @@ const textArray = (values: readonly string[]) => `{${values.join(',')}}`
 export async function listItemsForPerson(tx: OrgTx, userId: string, orgRole: OrgRole, f: McpItemFilter): Promise<McpItemRow[]> {
   const after = decodeCursor(f.cursor)
   const assignee = f.assignee && f.assignee !== 'none' ? f.assignee : null
+  const before = (state: 'waits' | 'finished') => tx.fragment`array(
+             select p.key || '-' || wd.number from work_item_dependencies d join work_items wd on wd.id = d.waits_for_id and wd.org_id = d.org_id
+             where d.org_id = w.org_id and d.item_id = w.id and (wd.status in ('done', 'canceled')) = ${state === 'finished'} order by wd.number)`
   return tx.named('mcp.work_items.list')<McpItemRow>`
     select w.id, w.number, p.key as "projectKey", w.title, w.status, st.name as "statusName", w.priority, w.type,
            w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
            w.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle", w.updated_at as "updatedAt",
            (extract(epoch from w.updated_at) * 1000000)::bigint::text as us,
            ph.id as "phaseId", ph.name as "phaseName", w.start_date::text as "startDate", w.due_date::text as "dueDate",
-           coalesce((select array_agg(p.key || '-' || wd.number order by wd.number)
-                     from work_item_dependencies d join work_items wd on wd.id = d.waits_for_id and wd.org_id = d.org_id
-                     where d.org_id = w.org_id and d.item_id = w.id), '{}') as "waitsFor"
+           ${before('waits')} as "waitsFor", ${before('finished')} as "doneBefore"
     from work_items w
     join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}

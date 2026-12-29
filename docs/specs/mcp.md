@@ -16,7 +16,7 @@ to the spec, and the people of the project see it in the web app. The server is
 | Transport | Streamable HTTP, `POST` only, JSON answers. There are no sessions: any instance answers any request, and `GET` and `DELETE` answer 405. |
 | Server | `nexgile-specs`, with the release version, and short instructions for the agent (below) |
 | Sign-in | OAuth 2.1 with PKCE ([oauth.md](../cloud/oauth.md), HND-06). A client that gets 401 reads `WWW-Authenticate: Bearer resource_metadata="…"`, finds the authorization server there, registers itself (or uses its client ID metadata document) and sends the person to a consent page. The token is for `/mcp` only. |
-| API token | For a client that cannot sign in through OAuth (HND-04): a personal API token ([api-tokens.md](../cloud/api-tokens.md)) with `specs:read`, and `specs:write` for the write tools, sent as `Authorization: Bearer ngp_…`. It acts as its owner in the token's organisation only (`whoami` lists that one; an item elsewhere is `not_found`), under the same per-sign-in limits, counted per token. A service token (`ngs_…`), and an expired, revoked, unknown or malformed token, all get the same 401 as a refused OAuth token. |
+| API token | For a client that cannot sign in through OAuth (HND-04): a personal API token ([api-tokens.md](../cloud/api-tokens.md)) with `specs:read`, and `specs:write` for the write tools, sent as `Authorization: Bearer ngp_…`. It acts as its owner in the token's organisation only (`whoami` lists that one; an item elsewhere is `not_found`), under the same per-sign-in limits, counted per token. An expired, revoked, unknown or malformed token gets the same 401 as a refused OAuth token: its message says to make a new one, not which of these it is. A service token (`ngs_…`) gets a 401 that says that a personal one is needed. |
 | Scopes | `specs:read` for the read tools; `specs:write` as well for the write tools. A write tool called with a token without `specs:write` answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope", scope="specs:read specs:write", …`, which a client follows to ask the person again. |
 | Browser clients | Only the origins in `PLATFORM_ALLOWED_ORIGINS` and `MCP_ALLOWED_ORIGINS` may call `/mcp` from a page (for the MCP Inspector, add its page's origin, such as `http://localhost:6274`). Requests without an `Origin` header (command-line agents) are not affected. Cookies are ignored. |
 
@@ -115,16 +115,16 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 
 | Code | Meaning |
 |---|---|
-| `not_found` | No such item, project or document, or the person cannot open it |
+| `not_found` | No such item, project or document, or the person cannot open it. With `details.reason` `archived` the project was archived: whoever had it open is told when, until when it can be restored and by whom; to others it is not found like any other |
 | `ambiguous_item` | The key is in more than one of the person's organisations: pass `organisation` (`details.organisations` lists them) |
-| `forbidden` | The person's role, the token or the client does not allow this; or the organisation is suspended or needs single sign-on |
+| `forbidden` | The person's role, the token or the client does not allow this; or the organisation is suspended or needs single sign-on. When the role does not allow it, the message names those that do and who can give one, and `details.roles` lists them; it says so too when the token was not given the right, and when the project is [kept for reading only](close-old-system.md) |
 | `needs_person` | Only a person can do this, in the web app (for example Done without a merged linked pull request) |
 | `assigned_to_other` | `in_progress` on an item someone else holds (`details` names them): ask, then pass `takeOver` |
 | `run_active` | Another person's cloud run is working on the item |
 | `blocked_reason_required` | `blocked` needs a `note` |
 | `version_conflict` | The item changed since `expectedVersion`: read it again |
 | `set_in_tracker` | The item's ticket in Jira sets this field (`details.fields`, `details.key`, `details.url`): it is changed there, not here ([jira.md](jira.md#work-items-that-follow-their-tickets)) |
-| `repository_not_connected` | The pull request's repository is not connected to the item's project; for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation or the GitLab connection |
+| `repository_not_connected` | The pull request's repository is not connected to the item's project (the message names those that are, and who connects another); for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation or the GitLab connection |
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
@@ -156,7 +156,9 @@ Read. The spec projects the person can open (`organisation`, `id`, `key`, `name`
 `organisation` (optional) and `repositories` (optional): with `true` each project also has `repositories`, the full names of
 the code repositories it is connected to (at most 50), and `inCowork: false` when its organisation switched
 [the specs in Cowork](connect-coding-agents.md) off. A coding app finds with it which projects a folder belongs to, and
-does not have to say which folder that is. An organisation that refuses the person (suspended, single sign-on) is left out of a search
+does not have to say which folder that is. Of a project the person has [a part](areas.md) of, `part` names their features, and
+the text says that the other tools find what belongs to them only. `readOnly` stands at the project of an old system that
+[was switched off](close-old-system.md): nobody can change it. An organisation that refuses the person (suspended, single sign-on) is left out of a search
 of all of them, which names it with the reason, and answers `forbidden` when named.
 
 ### `list_work_items`
@@ -167,9 +169,9 @@ in every project they can open. Input: `organisation`, `project`, `assignee` (`m
 [Context](work-items.md#context) links it, such as those extracted from it before), `limit` (1 to 100, default 50),
 `cursor` (the `nextCursor` of the previous page). Each item has `organisation`, `key`, `title`, `status`, `statusName` (WI-4: the
 name of the project's own status, such as "QA" for `in_review`, or the built-in name), `priority`, `type`,
-`assignee`, `spec`, `url` and `updatedAt`; WI-2: `phase` (`id`, `name`) and `waitsFor` (the keys of the items it
-waits for) when it has them, and `startDate` and `dueDate` (the roadmap's dates, as `2027-02-10`) when they are set. The text
-says them too ("starts 2027-01-20, due 2027-02-10"), as the brief of `get_work_item` does ("Start: … · Due: …"), so that an
+`assignee`, `spec`, `url` and `updatedAt`; WI-2: `phase` (`id`, `name`), `waitsFor` (the keys of the items it
+still waits for) and `doneBefore` (those it waited for that are finished) when it has them, and `startDate` and `dueDate` (the roadmap's dates, as `2027-02-10`) when they are set. The text says how
+many open items these are and whose, and says the dates too ("starts 2027-01-20, due 2027-02-10"), as the brief of `get_work_item` does ("Start: … · Due: …"), so that an
 agent that reads only the text does not say that an item has no due date. With `project`, the answer also has `phases` when the project has any: each phase's `id`,
 `name`, `startDate`, `targetDate` and `current` (today's date in UTC is inside its dates), in the roadmap's order, for
 the planning skills ([skills.md](skills.md#phase-planning)). Errors: `not_found` and `ambiguous_item` for the project,
@@ -231,8 +233,10 @@ there. `kind` keeps one kind of document, `query` those with these words in thei
 A page has 100 specs and documents (`limit`, up to 200); `total` counts all, and `nextCursor` is the `cursor` of the next page, null on the
 last one. The text says so too, so an agent does not take the first page of a large project for all of it. Its text ends with the address of a document's
 page, `…/o/<organisation>/specs/<project key>/s/<spec>/<kind>`, and one of the list's as an example, for an agent to
-copy into a link (GRN-4.1: models linked a document id or an address of their own). Errors: `not_found`,
-`ambiguous_item`.
+copy into a link (GRN-4.1: models linked a document id or an address of their own).
+
+Somebody with a role on [a part of the project](areas.md) gets the specs and documents of the part, and the text says that there may be more.
+The same words stand after `read_spec_index`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `read_spec_index`
 
@@ -249,7 +253,8 @@ project, or a folder that is not in it), `ambiguous_item`, `invalid_input`, `fea
 ### `read_spec_document`
 
 Read. The Markdown of a document, by `document` (id), or by `spec` and `kind` (with `project` when the spec is named
-by slug); an API contract's text is its YAML or JSON (DSI-1), and `kind` `contract` answers `ambiguous_item` when the
+by slug). A document of the project itself is read the same way: `kind` `feature`, `system_design`, `product` or `steering` and its name, or one
+it had before, as `spec`. An API contract's text is its YAML or JSON (DSI-1), and `kind` `contract` answers `ambiguous_item` when the
 spec has more than one. Pages of at most 100,000 characters: `offset` (default 0) and `limit` (default and at most 100,000) choose
 the page, and the answer has `markdown`, `offset`, `total` and `truncated`; while `truncated` is true, read again from
 `offset` plus the length of `markdown`. A page never splits a character made of two code units.
@@ -1315,7 +1320,7 @@ Read (SAG-05). The feedback themes (`THM-3`) of a `project` (key or id), with `o
 (`open`, `planned`, `shipped` or `archived`) to keep one status: what the product's users keep asking for, so an agent
 can see it before planning work. Each theme has `key`, `title`, `description`, `status`, `counts` (its feedback items:
 `total` and one count per status), `quoteCount` (how many quotes back it: words people quoted from its feedback items,
-FB-1), `quotes` (the newest three: the item's key and the words) and the theme's `url`, at most 1,000, oldest first;
+FB-1), `quotes` (the newest three: the item's key and the words) and the theme's `url`, oldest first, 50 at a time (`total`, `nextCursor`, `cursor`);
 `sort` `quotes` or `items` puts the themes with the most quotes, or the most items, first. The answer also names the
 `project`. Each theme also has its details (FB-2): `type` (`bug`, `feature_request`, `enhancement`, `other` or null),
 `priority` (`urgent` to `low`, or `none`), `feature` (`name` and `title`, or null), `assignee` (`name` and `former`:

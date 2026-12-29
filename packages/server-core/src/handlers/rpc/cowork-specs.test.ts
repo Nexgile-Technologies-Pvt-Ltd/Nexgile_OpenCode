@@ -114,12 +114,20 @@ describe('what "@" finds', () => {
   })
 
   /** The Specs MCP server, as far as a search needs it. */
-  function specsServer(options: { items?: Array<[string, string]>; found?: unknown[] } = {}) {
+  function specsServer(options: { items?: Array<[string, string]>; found?: unknown[]; specs?: number } = {}) {
     const calls: Array<{ tool: string; input: Record<string, unknown>; authorization: string | null }> = []
     const summary = ([key, title]: [string, string]) => ({ organisation: 'acme', key, title, status: 'ready', statusName: 'Ready', priority: 'none', type: 'feature', assignee: null, spec: null, url: `https://specs.example.test/o/acme/specs/SHOP/items/${key}`, updatedAt: '2026-12-28T01:00:00.000Z' })
-    const tools: Record<string, () => unknown> = {
+    // as the server gives them: 100 specs in one answer
+    const page = (cursor: unknown) => {
+      const from = Number(cursor ?? 0), all = options.specs ?? 0, last = Math.min(from + 100, all)
+      return {
+        specs: Array.from({ length: last - from }, (_, i) => ({ spec: { slug: `spec-${from + i + 1}`, title: `Spec ${from + i + 1}`, type: 'feature' }, documents: [{ id: SHOP.id, kind: 'requirements', revision: 1, approved: false, updatedAt: '2026-12-28T01:00:00.000Z' }] })),
+        total: { specs: all, documents: 30 }, nextCursor: String(last),
+      }
+    }
+    const tools: Record<string, (input: Record<string, unknown>) => unknown> = {
       list_work_items: () => ({ items: (options.items ?? [['SHOP-2', 'Empty old baskets']]).map(summary), nextCursor: null }),
-      list_spec_documents: () => ({ specs: [{ spec: { slug: 'old-baskets', title: 'Old baskets', type: 'feature' }, documents: ['requirements', 'design', 'tasks'].map(kind => ({ id: SHOP.id, kind, revision: 1, approved: false, updatedAt: '2026-12-28T01:00:00.000Z' })) }] }),
+      list_spec_documents: (input) => options.specs ? page(input.cursor) : ({ specs: [{ spec: { slug: 'old-baskets', title: 'Old baskets', type: 'feature' }, documents: ['requirements', 'design', 'tasks'].map(kind => ({ id: SHOP.id, kind, revision: 1, approved: false, updatedAt: '2026-12-28T01:00:00.000Z' })) }] }),
       search_specs: () => ({ results: options.found ?? [] }),
     }
     const send = async (_url: unknown, init?: RequestInit): Promise<Response> => {
@@ -131,7 +139,7 @@ describe('what "@" finds', () => {
       if (body.method === 'tools/list') return answer({ tools: [] })
       if (body.method !== 'tools/call') return answer({})
       calls.push({ tool: body.params.name, input: body.params.arguments, authorization: new Headers(init.headers).get('authorization') })
-      return answer({ content: [], structuredContent: tools[body.params.name]!() })
+      return answer({ content: [], structuredContent: tools[body.params.name]!(body.params.arguments) })
     }
     return { calls, send }
   }
@@ -159,6 +167,13 @@ describe('what "@" finds', () => {
     finder.forget()
     await finder.find('ana', [SHOP], 'ol')
     expect(calls).toHaveLength(8)
+  })
+
+  test('a project with more specs than one answer holds: the one that was changed first is found too (#1865)', async () => {
+    const { calls, send } = specsServer({ items: [], specs: 240 })
+    const finder = new SpecsFinder(access, () => 0, send)
+    expect((await finder.find('ana', [SHOP], 'spec-240')).map(one => one.text)).toEqual(['SHOP/spec-240/requirements'])
+    expect(calls.filter(one => one.tool === 'list_spec_documents').map(one => one.input.cursor)).toEqual([undefined, '100', '200'])
   })
 
   test('words that fit little are searched for too: an item that is done, a word inside a document', async () => {

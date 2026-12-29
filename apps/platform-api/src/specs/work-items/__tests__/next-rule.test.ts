@@ -108,7 +108,7 @@ describe('in words', () => {
   test('why none', () => {
     const way = { id: phase.id, key: 'SHOP-2', title: 'Merge', phase, heldBy: 'review', person: null, reason: null, elsewhere: [], holds: 3, isAll: true } as const
     const none = (over: Partial<NonNullable<WorkItemNext['way']>>) => whyNone({ item: null, way: { ...way, elsewhere: [], ...over } })
-    expect(none({})).toBe('Everything else waits for SHOP-2, which waits for a review of its pull request')
+    expect(none({})).toBe('Everything else waits for SHOP-2, which is in review')
     expect(none({ isAll: false, holds: 1, heldBy: 'person', person: { name: 'Mia Member', isMe: false } })).toBe('1 item waits for SHOP-2, which is assigned to Mia Member and not begun')
     expect(none({ holds: 0, isAll: false, heldBy: 'criteria' })).toBe('SHOP-2 does not say when it is done: it needs at least one "Done when" line')
     expect(none({ holds: 2, isAll: false, heldBy: 'blocked', reason: 'No access\nto the bank' })).toBe('2 items wait for SHOP-2, which is blocked: No access to the bank')

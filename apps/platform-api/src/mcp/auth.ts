@@ -20,7 +20,7 @@ import { API_TOKEN_PREFIX } from '../auth/api-token-format.ts'
 import { ApiError } from '../http/errors.ts'
 import { bearerToken, type Authenticator } from '../http/middleware/authenticate.ts'
 import { failedTokens, type RateLimitResult, type RateLimitStore } from '../http/middleware/rate-limit.ts'
-import { FAILED_AUTH_PER_IP_PER_MINUTE, ORG_TOKEN_LIMIT_PER_MINUTE, TOKEN_LIMIT_PER_MINUTE, type ApiTokenAuth, type ApiTokenMetrics } from '../modules/api-tokens/auth.ts'
+import { FAILED_AUTH_PER_IP_PER_MINUTE, ORG_TOKEN_LIMIT_PER_MINUTE, TOKEN_LIMIT_PER_MINUTE, TOKEN_REFUSED, type ApiTokenAuth, type ApiTokenMetrics } from '../modules/api-tokens/auth.ts'
 import { bearerChallenge } from '../modules/oauth/auth.ts'
 import type { McpAuthFailureReason, McpMetrics } from './metrics.ts'
 
@@ -35,6 +35,9 @@ export interface McpTokenAuthDeps {
   /** PLT-14's `api_token_requests_total{kind}`, which counts every request a token makes. */
   apiTokenMetrics: Pick<ApiTokenMetrics, 'requests'>
 }
+
+/** What a service token is answered here, whether it still works elsewhere or not. */
+const SERVICE_TOKEN_REFUSED = `This is a service token (${API_TOKEN_PREFIX.service}…). Coding agents need a personal API token (${API_TOKEN_PREFIX.personal}…): make one in Nexgile, under API tokens.`
 
 /** Whether `token` is a PLT-14 API token by its prefix (`ngp_` or `ngs_`); its format is checked later. */
 export function isApiTokenPrefix(token: string): boolean {
@@ -74,7 +77,9 @@ export function withMcpApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps:
         // the known token's id goes out as actor_id: the log redacts every field whose name says token
         input.log.info('API token refused on /mcp', { event: 'mcp_auth_failed', reason, ...(tokenId ? { actor_type: 'api_token', actor_id: tokenId } : {}) })
         await failed.count()
-        throw new ApiError('unauthenticated', undefined, { headers: { 'WWW-Authenticate': bearerChallenge(deps.publicUrl, SPECS_MCP_PATH, true) } })
+        // that it is a service token stands in the token itself; why another one is refused is not said
+        const words = reason === 'service_token' ? SERVICE_TOKEN_REFUSED : TOKEN_REFUSED
+        throw new ApiError('unauthenticated', words, { headers: { 'WWW-Authenticate': bearerChallenge(deps.publicUrl, SPECS_MCP_PATH, true) } })
       }
       if (token.startsWith(API_TOKEN_PREFIX.service)) return refuse('service_token')
       const check = await auth.authenticateApiToken(token, { ip: input.clientIp })

@@ -44,6 +44,8 @@ export interface ProjectListItem {
   lastActivityAt: Date
   /** RPL-9: its system was switched off, so everybody only reads it. */
   switchedOff?: SwitchedOff
+  /** SGN-7: the person has a role on a part of it only. */
+  isPart?: true
 }
 
 /** How many features the project `p` has, without those that are retired; uses spec_documents_project_kind_name_key. */
@@ -78,7 +80,7 @@ export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: O
     const given = guest.find((g) => g.projectId === project.id)
     if (given) return { project, myRole: given.role, ...shown }
     const role = combineRoles(orgRole, projectRole, project.visibility)
-    if (role === null) return { project: { ...project, description: null }, myRole: parts?.get(project.id) ?? 'viewer', ...shown }
+    if (role === null) return { project: { ...project, description: null }, myRole: parts?.get(project.id) ?? 'viewer', isPart: true, ...shown }
     return { project, myRole: switchedOff ? 'viewer' : role, ...shown }
   })
 }
