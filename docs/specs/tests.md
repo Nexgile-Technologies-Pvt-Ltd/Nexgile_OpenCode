@@ -214,9 +214,14 @@ its right end, on the item's page and in the sheet:
 - The circle is a person's. When all tests of a line passed, the line says **Test passed today** and offers **Tick the line**; nothing ticks it by
   itself, no agent and no token can, and the history says who did. A line that is worded anew loses its tick and keeps its tests, which are
   **to check** then. Capital letters and spaces are no difference.
-- **Draft tests for the rest**, under the lines, opens the agent with a request for one case for each line without a test (20 at a time). The person sends it, and
+- A line that Cowork tried in the running application ([run-in-cloud.md](run-in-cloud.md)) says it too: **Held when Cowork tried it in the app, 2 hours
+  ago**, with **See how**, which opens the run, and **Tick the line**; or **Did not hold when Cowork tried it in the app**, whatever else is known. That is
+  no test: the line still says **No test**, in grey, because it was looked at. It is the last try that counts, and it is no longer said after files were changed or a change was asked
+  for, for a line that has other words now, and when the pull request was closed without being merged.
+- **Draft tests for the rest**, under the lines, opens the agent with a request for one case for each line that nothing checked: no test, no draft and no run in which it held (20 at a time). A
+  press on **No test** has **Draft a test** for one line that held. The person sends it, and
   presses **Create drafts** under the answer: the cases are linked to their lines and stay drafts until somebody makes them Active.
-- Before an item is set to Done, the lines without a test that nobody ticked and the lines with a failed test are named; the person may go on
+- Before an item is set to Done, the lines that nothing checked and nobody ticked, those with a failed test and those that did not hold in the application are named; the person may go on
   ([work-items.md](work-items.md#the-work-items-tab)).
 
 A line of the item's own has no number. It is known by its words, so the same words in two items are two lines, and a line that is taken out and
@@ -224,7 +229,7 @@ put back has its tests again. The criteria of the requirements have the tests th
 in. Results come without a reload when a run goes on. Somebody with a part of the project sees how many tests there are and no result, since runs are
 the whole project's. While `specs.tests` is off, the lines stand without all of this.
 
-`GET /spec-projects/:projectId/line-tests?item=SHOP-1` reads the lines of up to 50 items, `POST` to the same address links cases to a line
+`GET /spec-projects/:projectId/line-tests?item=SHOP-1` reads the lines of up to 50 items (`tried` of a line is what the last run found, or null), `POST` to the same address links cases to a line
 (`{ item, line: { criterion, text }, add, remove }`; adding a case again says that it still fits), and `PUT /work-items/:key/ticks`
 (`{ line, ticked }`) is for a signed-in person only. A line that has other words by now answers 409 `conflict` with `reason: reworded`.
 

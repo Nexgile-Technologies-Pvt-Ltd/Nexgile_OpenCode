@@ -33,9 +33,12 @@ export const tickOf = (item: Pick<WorkItemDetail, 'ticks'>, line: ItemLine): Wor
 export type LineTone = 'good' | 'bad' | 'missing' | 'plain'
 const TONES: Readonly<Record<LineTestState, LineTone>> = { none: 'missing', draft: 'plain', failed: 'bad', blocked: 'bad', to_check: 'missing', not_run: 'plain', passed: 'good', hidden: 'plain' }
 
+/** Cowork used the running application, and the line held (CWK-4). That is no test, but nobody has to be warned that nothing checked it. */
+const held = ({ tried }: Pick<LineTests, 'tried'>): boolean => tried?.result === 'holds'
+
 /** The chip: "1 test", "2 tests, 1 failed", "No test". */
-export function lineChip({ state, counts }: Pick<LineTests, 'state' | 'counts'>, t: T, locale: string): { tone: LineTone; words: string } {
-  const tone = TONES[state]
+export function lineChip({ state, counts, tried }: Pick<LineTests, 'state' | 'counts' | 'tried'>, t: T, locale: string): { tone: LineTone; words: string } {
+  const tone = state === 'none' && held({ tried }) ? 'plain' : TONES[state]
   if (state === 'none') return { tone, words: t('specs.tests.criterion.none') }
   if (state === 'draft') return { tone, words: t('specs.workItems.lines.drafts', { count: counts.drafts }) }
   const tests = t('specs.tests.criterion.count', { count: counts.active })
@@ -57,8 +60,20 @@ export function passedWords(line: Pick<LineTests, 'state' | 'tests' | 'counts'>,
   return t('specs.workItems.lines.passedBefore', { count, when: relativeTime(new Date(last).toISOString(), now, locale) ?? '' })
 }
 
-/** The lines that no test checks, not even a draft: those that **Draft tests for the rest** is for. */
-export const linesToDraft = (lines: readonly LineTests[]): LineTests[] => lines.filter((line) => line.state === 'none' && line.text !== null)
+/**
+ * What a line says of the last time that Cowork tried it in the running application: that it held, while no test says so and nobody ticked
+ * it, and always that it did not. `offersTick`: it held, and no test says otherwise.
+ */
+export function triedWords(line: Pick<LineTests, 'state' | 'tried'>, isTicked: boolean, t: T, now: number, locale: string): { holds: boolean; words: string; offersTick: boolean } | null {
+  const { state, tried } = line
+  if (!tried) return null
+  const holds = held(line)
+  if (holds && (isTicked || state === 'passed')) return null
+  return { holds, words: t(holds ? 'specs.workItems.lines.triedHolds' : 'specs.workItems.lines.triedWrong', { when: relativeTime(tried.at, now, locale) ?? '' }), offersTick: holds && state !== 'failed' && state !== 'blocked' }
+}
+
+/** The lines that nothing checks, no test, no draft and no run that found that they hold: those that **Draft tests for the rest** is for. */
+export const linesToDraft = (lines: readonly LineTests[]): LineTests[] => lines.filter((line) => line.state === 'none' && line.text !== null && !held(line))
 
 /** Letters of a line in the request: the agent reads the item itself. */
 const LINE_CHARS = 160
@@ -76,13 +91,15 @@ export function draftRequest(item: Pick<WorkItemDetail, 'key' | 'title'>, lines:
 /** A line that is named before the item is set to Done, and why. */
 export interface OpenLine {
   text: string
-  why: 'none' | 'failed'
+  /** `wrong`: it did not hold when Cowork tried it. */
+  why: 'none' | 'failed' | 'wrong'
 }
 
-/** The lines that no test checks and that nobody ticked, and those with a failed test, ticked or not. */
+/** The lines that no test and no run checked and that nobody ticked, and those with a failed test or that did not hold, ticked or not. */
 export function openLinesOf(lines: readonly LineTests[]): OpenLine[] {
   return lines.flatMap((line) => {
-    const why = line.state === 'failed' ? 'failed' : (line.state === 'none' || line.state === 'draft') && !line.ticked && line.text !== null ? 'none' : null
+    const isUnchecked = (line.state === 'none' || line.state === 'draft') && !line.ticked && line.text !== null && !held(line)
+    const why = line.state === 'failed' ? 'failed' : line.tried?.result === 'does_not_hold' ? 'wrong' : isUnchecked ? 'none' : null
     return why ? [{ text: line.text ?? line.criterion ?? '', why }] : []
   })
 }

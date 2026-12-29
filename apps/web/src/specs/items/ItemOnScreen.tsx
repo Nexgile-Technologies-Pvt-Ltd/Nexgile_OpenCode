@@ -32,11 +32,13 @@ export interface ItemOnScreenProps extends Omit<ItemScreenProps, 'orgSlug' | 'pr
   part: boolean
   /** Changes when something of the project did: what is read here is read again. */
   contextTick: number
+  /** Changes when something else is known of how its runs were tried out (`triedKey`). */
+  tried: string
   /** Something here changed the item: it is read again. */
   onRead(): void
 }
 
-export function ItemOnScreen({ org, project, client, part, contextTick, onRead, ...view }: ItemOnScreenProps) {
+export function ItemOnScreen({ org, project, client, part, contextTick, tried, onRead, ...view }: ItemOnScreenProps) {
   const { t, i18n } = useTranslation()
   const { item, now } = view
   const input = useRef<HTMLInputElement>(null)
@@ -44,7 +46,7 @@ export function ItemOnScreen({ org, project, client, part, contextTick, onRead, 
   const context = useItemContext({ orgId: org.orgId, projectId: project.id, itemKey: item.key, canWrite, feedback: !part, client, reload: contextTick, onChanged: onRead })
   const targets = useTicketTargets({ orgId: org.orgId, itemKey: item.key, client, on: canWrite && !part && !item.ticket && item.status !== 'canceled' })
   const testsOn = useFlag('specs.tests', org.orgId)
-  const lines = useLineTests({ orgId: org.orgId, projectId: project.id, item, isOn: testsOn, reload: contextTick, client, onStale: onRead })
+  const lines = useLineTests({ orgId: org.orgId, projectId: project.id, item, isOn: testsOn, reload: `${contextTick} ${tried}`, client, onStale: onRead })
   const find = useCallback<LinesTests['find']>(
     async (words, signal) => (await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: FOUND, groupBy: 'none', ...(words ? { q: words } : {}) } }, { signal })).items,
     [client, org.orgId, project.id],

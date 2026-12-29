@@ -6,7 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import { CLOUD_RUN_TRY_LIMITS, type CloudRunTryLine } from '@nexgile/platform-client'
 import { workItemSyncText } from '@nexgile/shared/threads/work-items'
 import type { AcceptanceLine } from '../../specs/work-items/records.ts'
-import { isLine, sourcesOf } from '../asked.ts'
+import { sourcesOf } from '../asked.ts'
+import { isLine, triedOf } from '../tried-lines.ts'
 import { verdictsOf } from '../tries.ts'
 
 const item = (words: string): AcceptanceLine => ({ text: words, of: { itemId: 'i1', words } })
@@ -53,6 +54,33 @@ describe('sourcesOf', () => {
   })
   test('a line that is of nothing stays so', () => {
     expect(sourcesOf([tried(1, 'SHOP-2 is done: Keep it')], [{ text: 'SHOP-2 is done: Keep it', of: null }])).toEqual([null])
+  })
+})
+
+describe('triedOf', () => {
+  const at = '2026-12-29T10:00:00.000Z'
+  const last = (...lines: CloudRunTryLine[]) => ({ item: 'i', runId: 'r', at, lines })
+  const own = (text: string | null) => ({ criterion: null, text })
+  const said = (result: 'holds' | 'does_not_hold', sentence: string) => ({ result, sentence, at, runId: 'r' })
+
+  test('an own line by its words, also as a story names it; a criterion by its id and its words', () => {
+    expect(triedOf(last(tried(1, 'One')), 'SHOP-1', own('One'))).toEqual(said('holds', 'Saw 1.'))
+    expect(triedOf(last(tried(1, 'SHOP-1: One')), 'SHOP-1', own(' One '))).toEqual(said('holds', 'Saw 1.'))
+    expect(triedOf(last(tried(1, 'SHOP-2: One')), 'SHOP-1', own('One'))).toBeNull()
+    const criterion = { criterion: '1.2', text: 'THE shop SHALL keep it' }
+    expect(triedOf(last(tried(1, '1.2 THE shop SHALL keep it', 'does_not_hold')), 'SHOP-1', criterion)).toEqual(said('does_not_hold', 'Saw 1.'))
+    expect(triedOf(last(tried(1, '1.3 THE shop SHALL keep it'), tried(2, 'THE shop SHALL keep it')), 'SHOP-1', criterion)).toBeNull()
+    expect(triedOf(last(tried(1, "1.2 (only this item's part: SHOP-3 does the rest) THE shop SHALL keep it")), 'SHOP-1', criterion)).toBeNull()
+  })
+  test('nothing for a line that nobody could try, that has no words, or that no run tried', () => {
+    expect(triedOf(last(tried(1, 'One', 'could_not_try')), 'SHOP-1', own('One'))).toBeNull()
+    expect(triedOf(last(tried(1, 'One')), 'SHOP-1', own(null))).toBeNull()
+    expect(triedOf(last(tried(1, 'One')), 'SHOP-1', own('Two'))).toBeNull()
+    expect(triedOf(undefined, 'SHOP-1', own('One'))).toBeNull()
+  })
+  test('the same words twice hold only when both do', () => {
+    expect(triedOf(last(tried(1, 'One'), tried(2, 'One', 'does_not_hold')), 'SHOP-1', own('One'))).toEqual(said('does_not_hold', 'Saw 2.'))
+    expect(triedOf(last(tried(1, 'One'), tried(2, 'One', 'could_not_try')), 'SHOP-1', own('One'))).toBeNull()
   })
 })
 
