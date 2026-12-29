@@ -8,7 +8,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DrawingKind } from '@nexgile/platform-client'
-import { IsolatedFrame } from '@nexgile/ui'
+import { IsolatedFrame } from '@nexgile/ui/frames'
 import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
 import { LoadingStatus } from '../../shell/LoadingState'
