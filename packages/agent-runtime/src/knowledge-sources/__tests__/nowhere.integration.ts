@@ -58,7 +58,7 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     refuse: (w, { who }) => w.bases.refuse(AREA, who, BASE, 'Not yet.'),
     back: (w, { who }) => w.bases.back(AREA, who, BASE, 1),
     remove: 'names no document',
-    indexOf: 'private', removeAll: 'private', isAsSeen: 'private', take: 'private', keep: 'private', isUsable: 'private', isOpenThere: 'private', partOutside: 'private', documentIn: 'private', isHidden: 'private', versionNow: 'private',
+    indexOf: 'private', inDatabase: 'private', removeAll: 'private', isAsSeen: 'private', take: 'private', keep: 'private', isUsable: 'private', isOpenThere: 'private', partOutside: 'private', documentIn: 'private', isHidden: 'private', versionNow: 'private',
   }],
   [KnownQuestions, {
     list: (w, { who }) => w.questions.list(AREA, who, BASE, { state: 'known' }),
