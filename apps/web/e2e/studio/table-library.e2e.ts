@@ -553,8 +553,8 @@ test('slow answers, answers that fail and a sign-in that ends: the page says so,
   await page.locator('[data-library-put]').click()
   await page.locator('[data-put-note]').fill('Written before the sign-in ended.')
   await page.context().clearCookies()
-  await page.locator('[data-put-table]').click()
-  await page.waitForURL(/sign-in/)
+  // a page that asks something by itself in this moment goes to the sign-in before the press
+  await Promise.all([page.waitForURL(/sign-in/), page.locator('[data-put-table]').click({ timeout: 10_000 }).catch(() => undefined)])
   await signInAs(page, org.owner.email, tablesPath(org, from, { rule: 'delay-points' }), { fresh: true })
   await checked(page)
   await page.locator('[data-library-put]').click()

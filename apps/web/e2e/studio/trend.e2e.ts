@@ -82,9 +82,13 @@ test('see a version fall, open its report, find the two tests, and go back to th
   expect(await isWide()).toBe(false)
   await page.evaluate(() => { dispatchEvent(new Event('afterprint')) })
   await expect.poll(isWide).toBe(true)
-  // at the bottom of the chart the words stand above the numbers of the versions, and not on them
-  const [fallen, number] = [(await chart(page).locator('[data-trend-fell="7"] text').boundingBox())!, (await chart(page).locator('[data-trend-version="8"]').boundingBox())!]
-  expect(fallen.y + fallen.height).toBeLessThanOrEqual(number.y + 1)
+  // at the bottom of the chart the words stand above the numbers of the versions, and not on them (Playwright's own boundingBox() of a text in
+  // a drawing is the corner of the drawing in WebKit)
+  const [end, start] = await chart(page).evaluate((drawn) => {
+    const boxOf = (one: string) => drawn.querySelector(one)!.getBoundingClientRect()
+    return [boxOf('[data-trend-fell="7"] text').bottom, boxOf('[data-trend-version="8"]').top]
+  })
+  expect(end).toBeLessThanOrEqual(start! + 1)
 
   // each point is the number of its report
   const { reports } = await trendOf(page.request, org, project)
@@ -355,6 +359,10 @@ test('with the keyboard alone, and on phones of 390 and 320 px with a finger', a
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'The tests of version 2' })).toBeFocused()
+  await page.goBack()
+  // a program that reads the page presses it, and points nowhere
+  await chart(page).evaluate((drawn) => (drawn as HTMLElement).click())
+  await expect(page.getByRole('heading', { name: 'The tests of version 3' })).toBeFocused()
   await page.goBack()
 
   const state = await page.context().storageState()

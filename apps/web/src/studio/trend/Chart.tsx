@@ -2,7 +2,7 @@
  * The chart of a project's test reports (QUA-6): one place for each version that has a report, from left to right. Whoever points at one reads
  * its numbers, and a click opens the report. With the keyboard the chart is one stop: the arrows go from version to version, and Enter opens.
  */
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioTrendReport } from '@nexgile/platform-client'
 import { Mark, ONE_LINE, type Look } from './looks'
@@ -62,6 +62,7 @@ export function Chart({ label, points, lines, scale, say, wordsOf, fellWords, on
   const width = usePrinting() ? Math.min(room, SHEET) : room
   const [at, setAt] = useState<number | null>(null)
   /** A finger has nothing to point with: the first touch shows the numbers, and the second one opens. */
+  const isFinger = useRef(false)
   const touched = useRef<number | null>(null)
   const last = points.length - 1
   const inner = Math.max(1, width - LEFT - RIGHT)
@@ -72,7 +73,7 @@ export function Chart({ label, points, lines, scale, say, wordsOf, fellWords, on
   const isOther = (index: number): boolean => points[index]!.read?.changes?.testsChanged === true
   const active = at === null || at > last ? null : at
 
-  const indexAt = (event: PointerEvent): number => {
+  const indexAt = (event: MouseEvent): number => {
     const x = event.clientX - event.currentTarget.getBoundingClientRect().left
     return gap === 0 ? 0 : Math.max(0, Math.min(last, Math.round((x - LEFT) / gap)))
   }
@@ -110,10 +111,12 @@ export function Chart({ label, points, lines, scale, say, wordsOf, fellWords, on
         onKeyDown={onKeyDown} onBlur={() => setAt(null)}
         onPointerMove={(event) => { if (event.pointerType !== 'touch') setAt(indexAt(event)) }}
         onPointerLeave={(event) => { if (event.pointerType !== 'touch') setAt(null) }}
-        onPointerUp={(event) => {
-          if (event.button !== 0) return
-          const index = indexAt(event)
-          if (event.pointerType === 'touch' && touched.current !== index) {
+        onPointerDown={(event) => { isFinger.current = event.pointerType === 'touch' }}
+        // Not when the finger goes up: Safari gives the click that follows to the page that opened meanwhile, and that was its way back
+        onClick={(event) => {
+          // A program that reads the page presses no place: it means the version that it just read
+          const index = event.detail === 0 ? active ?? last : indexAt(event)
+          if (event.detail !== 0 && isFinger.current && touched.current !== index) {
             touched.current = index
             setAt(index)
           } else onOpen(points[index]!)
