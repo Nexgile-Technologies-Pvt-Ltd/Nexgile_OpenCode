@@ -25,7 +25,7 @@ const turnOf = (tools: TryTool[]): TurnOfModel => {
 
 function make(tools: TryTool[], wanted?: Partial<Wanted>, madeUp?: MadeUpTexts) {
   const turns = testedTurns([turnOf(tools)])
-  const made = chatTestOf(FIGURES, { agent: 'figures', roles: ['finance-lead'] }, turns, new Map([[turns[0]!.group, wanted ? { ...NOTHING_WANTED, ...wanted } : proposedFor(turns[0]!, model)]]), 'The best customers', () => null, madeUp)
+  const made = chatTestOf(FIGURES, { agent: 'figures', as: { roles: ['finance-lead'] } }, turns, new Map([[turns[0]!.group, wanted ? { ...NOTHING_WANTED, ...wanted } : proposedFor(turns[0]!, model)]]), 'The best customers', () => null, madeUp)
   if (!made.text.ok) throw new Error(made.text.problem)
   return TestSchema.parse(parse(made.text.text))
 }
@@ -91,7 +91,7 @@ describe('rows that somebody makes up for the tables of a database', () => {
     const other = ask({ key: 'stock', id: 'stock-of-a-part', input: { value: { part: 'P-1' } }, output: { value: [{ part: 'P-1' }] }, query: undefined })
     const with2 = { ...FIGURES, model: { ...model, reads: { ...model.reads, 'stock-of-a-part': { ...model.reads['ask-figures']!, id: 'stock-of-a-part', call: { table: 'trade.stock', columns: { part: 'part' }, limit: 1 } } } } } as unknown as typeof FIGURES
     const turns = testedTurns([turnOf([ask(), other])])
-    const made = chatTestOf(with2, { agent: 'figures', roles: ['finance-lead'] }, turns, new Map([[turns[0]!.group, { ...NOTHING_WANTED, rows: { isWanted: true, inOrder: false, text: 'Example\\, Ltd' } }]]), 'x', () => null, madeUp)
+    const made = chatTestOf(with2, { agent: 'figures', as: { roles: ['finance-lead'] } }, turns, new Map([[turns[0]!.group, { ...NOTHING_WANTED, rows: { isWanted: true, inOrder: false, text: 'Example\\, Ltd' } }]]), 'x', () => null, madeUp)
     const read = TestSchema.parse(parse(made.text.ok ? made.text.text : ''))
     expect(read.start).toEqual({ warehouse: { order: [{ order_no: 'O-1', customer: 'C-1', net_amount: '10.50' }, { order_no: 'O-2', customer: 'C-1' }], customer: [{ customer_no: 'C-1', name: 'Example, Ltd' }] } } as never)
     expect(read.recorded!.map((one) => one.read)).toEqual(['stock-of-a-part'])

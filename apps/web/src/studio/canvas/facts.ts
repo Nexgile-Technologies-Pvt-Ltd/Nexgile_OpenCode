@@ -403,10 +403,13 @@ function planRows({ t, titles }: Context, { value }: PictureStep, say: (field: s
 }
 
 /** Where the browser of a computer may go, what it may do there, and who says yes before anything is sent. */
-function computerRows({ t, titles }: Context, { value }: PictureStep, say: (field: string, label: string, text: string | string[] | null) => void, saying: Speaker): void {
+function computerRows(context: Context, { value }: PictureStep, say: (field: string, label: string, text: string | string[] | null) => void, saying: Speaker): void {
+  const { t, titles } = context
   const [browser, ask] = [isFields(value.browser) ? value.browser : {}, isFields(value.ask) ? value.ask : null]
   const words = (list: unknown): string[] | null => (Array.isArray(list) && list.length > 0 ? list.map(textOf) : null)
   const signIn = COMPUTER_SIGN_INS.find((one) => one === browser.sign_in)
+  // the line under the title tells the limits, not who works
+  say('agent', t('studio.form.label.agent'), usedTitle(context, 'agents', textOf(value.agent) || '…'))
   say('goal', t('studio.form.label.computer_goal'), templateWords(t, textOf(value.goal), titles))
   say('sites', t('studio.canvas.row.sites'), words(browser.sites))
   say('start', t('studio.canvas.row.start'), templateWords(t, textOf(browser.start), titles))
@@ -428,7 +431,7 @@ const TIME_ROWS: Readonly<Record<string, string>> = { plan: 'studio.canvas.row.p
 /** The fields that stand in the first sentence about a step already. */
 const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   each: ['items', 'at_once', 'max'], repeat: ['until', 'max'], wait: ['for', 'until', 'event'], code: ['function', 'connection'], remember: ['name', 'only_if', ...REMEMBER_WAYS], end: ['result', 'state'],
-  'write-file': ['template', 'rows', 'as'], improve: ['agent', 'good_from', 'at_once', 'max'], plan: ['agent', 'at_once', 'max'], computer: ['agent', 'browser'],
+  'write-file': ['template', 'rows', 'as'], improve: ['agent', 'good_from', 'at_once', 'max'], plan: ['agent', 'at_once', 'max'], computer: ['browser'],
 }
 
 /** What the search looks at. */

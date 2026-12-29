@@ -7,7 +7,7 @@ import { RUN } from '../shopify.ts'
 import { answering, type Answered, type Asked } from './answering.ts'
 
 const AT = '2027-03-31T09:00:00Z'
-const KEY = '3f2504e0-4f89-51d3-9a0c-0305e82c3301'
+const KEY = '3f2504e0-4f89-51d3-9a0c-0305e82c3301' // gitleaks:allow: a test value, not a secret (OPS-05)
 const gid = (kind: string, number: number | string): string => `gid://shopify/${kind}/${number}`
 const bag = (amount: string): JsonObject => ({ presentmentMoney: { amount }, shopMoney: { amount } })
 const nodes = (...all: JsonObject[]): JsonObject => ({ nodes: all, pageInfo: { hasNextPage: false, endCursor: null } })
