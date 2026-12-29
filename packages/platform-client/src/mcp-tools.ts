@@ -61,6 +61,7 @@ import { PROJECT_WAIT_KINDS, ProjectWaitCommon, ProjectWaitId, ProjectWaitList }
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
 import { IMPACT_GROUPS, IMPACT_LIMITS, IMPACT_OLD_REASONS, IMPACT_WAYS, ImpactApi, ImpactCounts, ImpactHold, ImpactReport, ImpactStart } from './schemas/specs-impact.ts'
 import { API_PLAN_STATES, ApiLogPeriod } from './schemas/specs-api-callers.ts'
+import { CODE_TODAY_LIMITS } from './schemas/specs-code-today.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_VERDICTS } from './schemas/specs-open-point-kinds.ts'
 import { OPEN_POINT_EVENTS, OPEN_POINT_KEY_PATTERN, OPEN_POINT_LIMITS, OPEN_POINT_SIDE_KINDS } from './schemas/specs-open-points.ts'
 import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './schemas/specs-releases.ts'
@@ -4332,9 +4333,9 @@ const ListOpenPointsOutput = z.strictObject({
         assumed: z.string().nullable(),
         howToCheck: z.string().nullable(),
         ifWrong: z.string().nullable(),
-        /** RUL-4, of a behaviour: the rule as its feature has it now (`inText`: false once it left it), with its lines of code. */
+        /** RUL-4, of a behaviour: the rule as its feature has it now (`inText`: false once it left it), with its lines of code. QAL-2: `codeToday`: in whole sentences why it is not what the code does today; empty when nothing speaks against it. */
         rule: z
-          .strictObject({ id: z.string().nullable(), text: z.string(), inText: z.boolean(), documentId: Id.nullable(), code: z.array(z.strictObject({ repository: z.string(), path: z.string(), lineFrom: z.number().int().min(1), lineTo: z.number().int().min(1) })).max(OPEN_POINT_LIMITS.ruleEvidence) })
+          .strictObject({ id: z.string().nullable(), text: z.string(), inText: z.boolean(), codeToday: z.array(z.string()).max(CODE_TODAY_LIMITS.reasons), documentId: Id.nullable(), code: z.array(z.strictObject({ repository: z.string(), path: z.string(), lineFrom: z.number().int().min(1), lineTo: z.number().int().min(1) })).max(OPEN_POINT_LIMITS.ruleEvidence) })
           .nullable(),
         /** What a person said of that rule or oddity: keep (it stays so), fix (the code is wrong; the decision is what is right) or unknown (for now). */
         verdict: z.enum(RULE_VERDICTS).nullable(),

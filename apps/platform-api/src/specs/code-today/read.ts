@@ -13,18 +13,16 @@
  * code does something else, and not what.
  */
 import type { OrgTx } from '@nexgile/db'
-import { testBugKey, testBugTitle } from '@nexgile/platform-client'
+import { testBugKey, testBugTitle, type CodeToday } from '@nexgile/platform-client'
 import { sameValue, sidesAgree } from '@nexgile/spec-model/differences'
 import { otherPlacesOf, rightPlaceOf } from '../../drift/differences/sides.ts'
-import { placesOf, readRows, type PlaceRow } from '../../drift/differences/store.ts'
-import { itemsOf } from '../../drift/differences/view.ts'
+import { itemsOf, placesOf, readRows, type PlaceRow } from '../../drift/differences/store.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { ruleDecisions } from '../open-points/behaviour-rows.ts'
 import { wordingKey } from '../rule-certainty.ts'
 import { checkedRules, type CheckedRule } from '../rule-verdicts/marks.ts'
 import { knownDifferences } from '../source-changes/known-differences.ts'
 import { codeChangesShown, knownDifferencesShown } from '../source-changes/switch.ts'
-import type { CodeToday } from './words.ts'
 
 export interface CodeTodayReader {
   /** The Git repositories (lower-case ids) whose code they may read; null: every one. */

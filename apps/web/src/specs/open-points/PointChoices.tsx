@@ -6,7 +6,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenPoint } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
-import { isAheadOfCode } from './RuleOfPoint'
+import { isAheadOfCode, isOtherThanCode } from './RuleOfPoint'
 
 export type PointChoiceName = 'code' | 'handbook' | 'expert' | 'keep' | 'fix' | 'unknown'
 
@@ -33,21 +33,25 @@ export const openBugOf = (point: Pick<OpenPoint, 'fix'>): { key: string } | null
 const FIX_DOES = {
   rule: { files: 'specs.openPoints.fixRule.intro', tells: 'specs.openPoints.fixRule.introBug', none: 'specs.openPoints.fixRule.introNoBugs' },
   ahead: { files: 'specs.openPoints.fixRule.introAhead', tells: 'specs.openPoints.fixRule.introAheadBug', none: 'specs.openPoints.fixRule.introAheadNoBugs' },
+  other: { files: 'specs.openPoints.fixRule.introOther', tells: 'specs.openPoints.fixRule.introOtherBug', none: 'specs.openPoints.fixRule.introOtherNoBugs' },
   oddity: { files: 'specs.oddities.fix.intro', tells: 'specs.oddities.fix.introBug', none: 'specs.oddities.fix.introNoBugs' },
 } as const
 
 /** What "Fix the code" does with this point: files a bug, tells the one there is, or files none while bugs are turned off. */
 export function fixDoes(point: Pick<OpenPoint, 'kind' | 'rule' | 'fix'>, bugsOn: boolean): Pick<PointChoice, 'does' | 'values'> {
   const bug = openBugOf(point)
-  const of = FIX_DOES[point.kind === 'oddity' ? 'oddity' : isAheadOfCode(point.rule) ? 'ahead' : 'rule']
+  const of = FIX_DOES[point.kind === 'oddity' ? 'oddity' : isAheadOfCode(point.rule) ? 'ahead' : isOtherThanCode(point.rule) ? 'other' : 'rule']
   return bug ? { does: of.tells, values: { bug: bug.key } } : { does: bugsOn ? of.files : of.none }
 }
+
+/** What "Keep the rule" does: of a rule that the code does not do today, that they go on saying different things. */
+export const keepDoes = (point: Pick<OpenPoint, 'kind' | 'rule'>): string => (point.kind === 'oddity' ? 'specs.oddities.keep.intro' : isOtherThanCode(point.rule) ? 'specs.openPoints.keep.introOther' : 'specs.openPoints.keep.intro')
 
 /** RUL-4 and IMP-7: what the product does stays, or the code is to be changed. */
 export function keepOrFix(point: Pick<OpenPoint, 'kind' | 'rule' | 'fix'>, bugsOn: boolean): PointChoice[] {
   const oddity = point.kind === 'oddity'
   return [
-    { opens: 'keep', label: oddity ? 'specs.oddities.keep.submit' : 'specs.openPoints.keep.submit', does: oddity ? 'specs.oddities.keep.intro' : 'specs.openPoints.keep.intro' },
+    { opens: 'keep', label: oddity ? 'specs.oddities.keep.submit' : 'specs.openPoints.keep.submit', does: keepDoes(point) },
     { opens: 'fix', label: 'specs.openPoints.fixRule.submit', ...fixDoes(point, bugsOn) },
   ]
 }

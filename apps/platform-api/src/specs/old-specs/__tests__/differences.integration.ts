@@ -323,6 +323,24 @@ describe('the numbers', () => {
   })
 })
 
+describe('a rule that the code does not do today (QAL-2)', () => {
+  test('its side is not "in the code": the list and the rule say what is known of the code; the other differences are as they were', async () => {
+    const s = await compared()
+    const age = await about(s, s.id, 'age')
+    expect(age.today).not.toHaveProperty('codeToday')
+    const changed = await w.t.admin`
+      update requirement_source_code c set state = 'changed', now_path = path, now_line_from = line_from, now_line_to = line_to, now_commit_sha = ${'b'.repeat(40)}, now_lines = 'if (age < 21) refuse()', changed_at = '2026-12-20T10:00:00Z'
+      from requirement_sources x join feature_rules r on r.org_id = x.org_id and r.document_id = x.document_id and r.ref = x.anchor
+      where x.org_id = c.org_id and x.id = c.source_id and r.id = ${age.today.ruleId} returning c.source_id`
+    expect(changed.length).toBeGreaterThan(0)
+    const expected = [{ why: 'changed', does: null, right: null, differences: [], openPoint: null, at: '2026-12-20T10:00:00.000Z', work: [] }]
+    expect((await about(s, s.id, 'age')).today.codeToday).toEqual(expected as never)
+    expect((await differences(s, s.id)).filter((d) => d.today.codeToday)).toHaveLength(1)
+    const ofRule = OldSpecsOfRule.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs-of/rules/${age.today.ruleId}`)).body)
+    expect(ofRule.differences.map((d) => d.difference.today.codeToday)).toEqual([expected] as never)
+  })
+})
+
 describe('what a person says', () => {
   test('the code is right: five of a list at once, with their open points; the statements of the handbook have a note', async () => {
     const s = await compared()

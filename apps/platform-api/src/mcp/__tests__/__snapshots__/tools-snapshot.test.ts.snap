@@ -14239,6 +14239,13 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "maxItems": 20,
                             "type": "array",
                           },
+                          "codeToday": {
+                            "items": {
+                              "type": "string",
+                            },
+                            "maxItems": 10,
+                            "type": "array",
+                          },
                           "documentId": {
                             "anyOf": [
                               {
@@ -14267,6 +14274,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "id",
                           "text",
                           "inText",
+                          "codeToday",
                           "documentId",
                           "code",
                         ],

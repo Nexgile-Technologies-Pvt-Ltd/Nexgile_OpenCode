@@ -7,12 +7,11 @@
  * What the person may not open is left out and counted: the words of a handbook file, never the difference itself.
  */
 import { wholeProject, type OrgTx } from '@nexgile/db'
-import { OLD_SYSTEM_FILE_LIMITS as L, REQUIREMENT_SOURCE_KINDS, testCaseKey, type OldSystemFileRules, type OldSystemHolds, type RequirementSourceKind } from '@nexgile/platform-client'
+import { OLD_SYSTEM_FILE_LIMITS as L, REQUIREMENT_SOURCE_KINDS, testCaseKey, type OldSystemFileRules, type OldSystemHolds, type RequirementSourceKind, type CodeToday } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
 import { codeToday, placeKey } from '../code-today/read.ts'
-import type { CodeToday } from '../code-today/words.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { addressesOf, NOWHERE } from '../old-specs/addresses.ts'
 import { differencesOf, shown, type Difference } from '../old-specs/differences.ts'

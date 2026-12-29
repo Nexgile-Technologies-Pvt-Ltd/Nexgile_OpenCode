@@ -5,10 +5,9 @@
  * Another reader's program depends on it: a member that is taken away or means something else asks for a new `version`; one that is
  * added does not.
  */
-import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SPEC_DIFFERENCE_STATES, OLD_SPEC_OUTCOMES, OLD_SYSTEM_FILE_RULES, REQUIREMENT_SOURCE_KINDS, RULE_GRADES } from '@nexgile/platform-client'
+import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SPEC_DIFFERENCE_STATES, OLD_SPEC_OUTCOMES, OLD_SYSTEM_FILE_RULES, REQUIREMENT_SOURCE_KINDS, RULE_GRADES, CODE_TODAY_WHYS } from '@nexgile/platform-client'
 import { RULE_CERTAINTIES } from '@nexgile/spec-model/rule-certainty'
 import { z } from 'zod'
-import { CODE_TODAY_WHYS } from '../code-today/words.ts'
 
 export const DATA_FORMAT = 'nexgile-old-system'
 export const DATA_VERSION = 1

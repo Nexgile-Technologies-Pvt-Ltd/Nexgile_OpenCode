@@ -182,6 +182,22 @@ of code named for the rule were then named for its earlier words, and nothing sh
   words are written into the text by hand while the bug is open. A declined bug is still said beside the rule: the text says
   what is right, and the code does something else.
 
+### A rule that the code does not do today
+
+The code can be another one while the rule has the words it always had: a [difference](drift-checks.md#differences) between the two waits or was
+answered with "Fix the code", an agent wrote the rule again beside its code and nobody accepted the new words yet, or a push changed the lines and
+nobody has compared the two since (QAL-2). What the point calls "what the product does today" would be wrong then. So, as with words ahead of the code:
+
+- the page, the list and the dialogs head the rule with **What the rule says**, and say below it what is known of the code, in the words of
+  [made files](drift-checks.md#in-files): what the code does as far as it is written down, who has to decide or that a person decided, and the
+  ways to the difference and to the work that will change the code (`rule.codeToday` of the answer);
+- **Fix the code** takes the rule's own words as what is right, and the bug says what the code does instead;
+- **Keep the rule** says that the two may go on saying different things.
+
+What was decided at the point itself is not said twice. A guest reads that the code does something else, and not what. The same holds for everybody
+where the organisation shows code only to those who may open its repository: the page of the difference asks the Git host, and says it.
+`list_open_points` tells an agent the same (`rule.codeToday`, whole sentences).
+
 A rule that was to stay (**Keep the rule**) and has other words since did not stay: the mark says "Changed since OP-4 was decided", and
 the reason for the earlier words stands on the point's page only. An exchanged word that means the same is no such change.
 

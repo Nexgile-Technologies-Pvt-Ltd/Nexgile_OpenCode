@@ -23,7 +23,7 @@ import { reportOf } from './changes.ts'
 import type { DifferencesEnv } from './env.ts'
 import { repositoriesOf } from './repositories.ts'
 import { EITHER, RIGHT_FOR } from './rights.ts'
-import { asksOf, findingsOf, placesOf, waitingOf, type AskRow, type DifferenceRow, type PlaceRow } from './store.ts'
+import { asksOf, findingsOf, itemsOf, placesOf, waitingOf, type AskRow, type DifferenceRow, type PlaceRow } from './store.ts'
 import { whoFits } from './who.ts'
 import { changesOf, draftsOf, workOf } from './work-view.ts'
 
@@ -57,14 +57,6 @@ export async function namesOf(tx: OrgTx, ids: ReadonlyArray<string | null>): Pro
   if (wanted.length === 0) return new Map()
   const rows = await tx.named('drift.differences.names')<{ id: string; name: string | null }>`select id, left(display_name, 200) as name from users where id = any(${uuidArray(wanted)}::uuid[])`
   return new Map(rows.map((r) => [r.id, r.name]))
-}
-
-export async function itemsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<Difference['item']>>> {
-  if (ids.length === 0) return new Map()
-  const rows = await tx.named('drift.differences.items')<NonNullable<Difference['item']>>`
-    select i.id, p.key || '-' || i.number as key, i.title, i.status from work_items i join spec_projects p on p.org_id = i.org_id and p.id = i.project_id
-    where i.org_id = ${tx.orgId} and i.id = any(${uuidArray([...new Set(ids)])}::uuid[])`
-  return new Map(rows.map((r) => [r.id, r]))
 }
 
 /** Who approved the documents as they are now: the last approval of each, and how many others. None when the text changed since. */

@@ -15,6 +15,8 @@ import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
+import { createProjectDoc } from '../project-docs.ts'
+import { wordingKey } from '../rule-certainty.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(30_000)
@@ -174,6 +176,31 @@ describe('list_open_points', () => {
       expect(closed.structuredContent.points[0].decision).toMatchObject({ decision: 'Nobody signs', reason: 'The law asks for no signature', by: done.body.point.decision.byName })
       expect(textOf(closed)).toContain('Decided: Nobody signs Because: The law asks for no signature')
     })
+  })
+
+  test('QAL-2: of a rule whose lines of code were changed the agent hears that nobody compared the two; of another one nothing of it', async () => {
+    const { editor, viewer } = c.members.A
+    const RULE = 'A refund is paid within 5 days.'
+    const documentId = await w.t.db.withOrg(A, async (tx) => (await createProjectDoc(tx, sctx, { userId: editor.userId, source: 'person' }, projectId, { kind: 'feature', name: 'refund-rules', title: 'Refund rules', markdown: `# Refund rules\n\n## Requirements\n\n- REQ-RFD-001: ${RULE}\n` })).id, { userId: editor.userId })
+    const [rule] = (await w.call(viewer, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/rules`)).body.items as Array<{ id: string }>
+    const source = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now)
+    await w.t.admin`
+      insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at)
+      values (${source}, ${A}, ${projectId}, ${documentId}, 'REQ-RFD-001', ${RULE}, 'code', ${wordingKey(RULE)}, 'agent', ${at}, ${at})`
+    await w.t.admin`
+      insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
+      values (${source}, ${A}, ${projectId}, 'octo/shop', 'src/refund.ts', 3, 3, ${'a'.repeat(40)}, 'const DAYS = 5', 'checked', ${at})`
+    const point = await add(editor, { kind: 'behaviour', title: 'How fast?', ruleId: rule!.id, sides: [statement('Within 2 days, says the law')] })
+    const read = () => withTurn(viewer, (client) => call(client, 'list_open_points', { project: 'OPA', point: point.key }), ['specs:read'])
+    const before = await read()
+    expect(codeOf(before)).toBeNull()
+    expect(before.structuredContent.points[0].rule).toMatchObject({ id: 'REQ-RFD-001', text: RULE, inText: true, codeToday: [] })
+    await w.t.admin`update requirement_source_code set state = 'changed', now_path = path, now_line_from = 4, now_line_to = 4, now_commit_sha = ${'b'.repeat(40)}, now_lines = 'const DAYS = 9', changed_at = '2026-12-20T10:00:00Z' where source_id = ${source}`
+    const after = await read()
+    const said = 'Its lines of code were changed on 2026-12-20, and nobody has compared them with this text since.'
+    expect(after.structuredContent.points[0].rule.codeToday).toEqual([said])
+    expect(textOf(after)).toContain(`${RULE} (octo/shop src/refund.ts:4-4)\n    - ${said}\n`)
   })
 
   test('pages of 20', async () => {

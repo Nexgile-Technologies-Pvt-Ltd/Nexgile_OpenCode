@@ -12,18 +12,19 @@ import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_LIMITS, type OpenPoint } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
+import { CodeTodayNote } from '../components/CodeTodayNote'
 import { useAnswered } from './AlikePoints'
 import { Shell, TextArea, tooLong, useSend, type AnswerProps, type DialogProps, type Outcome } from './dialogs'
 import { dueFault, today } from './model'
 import { FIELD, OwnerOptions, type Members } from './parts'
-import { fixDoes } from './PointChoices'
-import { isAheadOfCode, ruleHeading, RuleWords } from './RuleOfPoint'
+import { fixDoes, keepDoes } from './PointChoices'
+import { isAheadOfCode, isOtherThanCode, ruleHeading, RuleWords, todayBeside } from './RuleOfPoint'
 import { serverNow } from '../../server-clock'
 
 const L = OPEN_POINT_LIMITS
 
 /** The rule in the words of now, or what an oddity is: what the answer is about. */
-function TodayRule({ point }: { point: OpenPoint }) {
+export function TodayRule({ point }: { point: OpenPoint }) {
   const { t } = useTranslation()
   const { rule } = point
   if (!rule && point.kind !== 'oddity') return null
@@ -31,6 +32,7 @@ function TodayRule({ point }: { point: OpenPoint }) {
     <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-sunken p-3" data-decide-rule="">
       <span className="text-label-sm font-medium">{t(ruleHeading(rule))}</span>
       <RuleWords rule={rule ? { ref: rule.ref, text: rule.now ?? rule.text } : { ref: null, text: point.title }} />
+      <CodeTodayNote today={todayBeside(point)} at={null} />
     </div>
   )
 }
@@ -88,7 +90,7 @@ export function KeepRuleDialog({ point, odditiesOn = false, alike, start = null,
     <Shell
       name="keep-rule"
       title={t(oddity ? 'specs.oddities.keep.title' : 'specs.openPoints.keep.title', { key: point.key })}
-      intro={t(oddity ? 'specs.oddities.keep.intro' : 'specs.openPoints.keep.intro')}
+      intro={t(keepDoes(point))}
       submit={too.submit(t(oddity ? 'specs.oddities.keep.submit' : 'specs.openPoints.keep.submit'))}
       busy={busy}
       problem={problem}
@@ -113,8 +115,8 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, alike, start 
   const { busy, problem, send } = useSend({ onSend, onDone })
   // what is right starts with the words of a rule; an oddity's say what the product does, never what it should do
   const now = oddity ? '' : ruleWords(wordsOfNow(point))
-  /** The rule was given its words after its lines of code were read: they can be right already, and the code is to follow. */
-  const ahead = isAheadOfCode(point.rule)
+  /** The rule was given its words after its lines of code were read, or the code is another one: they can be right already, and the code is to follow. */
+  const ahead = isAheadOfCode(point.rule) || isOtherThanCode(point.rule)
   /** Null while nobody typed: the field follows the rule's words, also when they change meanwhile. */
   const [typed, setTyped] = useState<string | null>(start?.text || null)
   const [reason, setReason] = useState(start?.reason ?? '')

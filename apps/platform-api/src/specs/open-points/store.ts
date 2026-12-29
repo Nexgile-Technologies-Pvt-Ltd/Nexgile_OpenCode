@@ -36,6 +36,7 @@ import {
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { sayTodayOfPoints } from '../code-today/pages.ts'
 import { sourcesFor, type SourceReader, type SourceRow } from '../requirement-sources.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
 import { bugsOf, evidenceKeys, evidenceOf, isOtherSinceKept, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
@@ -397,6 +398,7 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
   const sides = await sidesFor(tx, reader, projectId, await sideRowsOf(tx, ids))
   const links = await linksFor(tx, ids)
   const rules = await rulesFor(tx, rows)
+  await sayTodayOfPoints(tx, reader.userId, projectId, rules.values())
   const places = await placesOfPoints(tx, rows.flatMap((r) => (r.kind === 'oddity' ? [r.id] : [])))
   const tests = await testsOfPoints(tx, rows.filter((r) => isOddityKind(r.kind)))
   return rows.map((r) => ({

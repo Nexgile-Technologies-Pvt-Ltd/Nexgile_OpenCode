@@ -12,9 +12,10 @@
  * - `feature_disabled`, and not listed, while the kill switch `specs.open_points` is off.
  * - Nothing of a point goes into a log line or an audit entry.
  */
-import type { OpenPoint, OpenPointEvent } from '@nexgile/platform-client'
+import { codeTodayWords, type OpenPoint, type OpenPointEvent } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
+import { translator } from '../../specs/doc-files/words.ts'
 import { OPEN_POINTS_FLAG } from '../../specs/open-points/service.ts'
 import { historyOf, listPointRows, newOddities, pointsFor, readPoint } from '../../specs/open-points/store.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -72,6 +73,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
   })
 
   const base = `${projectUrl(deps, found.org.slug, projectKey)}/open-points`
+  const t = translator()
   const toResult = (p: OpenPoint) => ({
     key: p.key,
     url: `${base}/${p.key}`,
@@ -86,6 +88,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
       id: p.rule.ref,
       text: p.rule.now ?? p.rule.text,
       inText: p.rule.now !== null,
+      codeToday: (p.rule.codeToday ?? []).map((c) => codeTodayWords(c, t, (at) => at.slice(0, 10))),
       documentId: p.rule.document?.id ?? null,
       code: p.rule.evidence.map((c) => ({ repository: c.repository, path: c.now?.path ?? c.path, lineFrom: c.now?.lineFrom ?? c.lineFrom, lineTo: c.now?.lineTo ?? c.lineTo })),
     },
@@ -114,7 +117,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
     ...(p.assumed ? [`  - Assumed: ${oneLine(p.assumed)}`] : []),
     ...(p.howToCheck ? [`  - How to check: ${oneLine(p.howToCheck)}`] : []),
     ...(p.ifWrong ? [`  - If it is wrong: ${oneLine(p.ifWrong)}`] : []),
-    ...(p.rule ? [`  - The rule${p.rule.inText ? '' : ', which is no longer in its document'}: ${p.rule.id ? `${p.rule.id}: ` : ''}${oneLine(p.rule.text)}${p.rule.code.length > 0 ? ` (${p.rule.code.map((c) => `${c.repository} ${c.path}:${c.lineFrom}-${c.lineTo}`).join(', ')})` : ''}`] : []),
+    ...(p.rule ? [`  - The rule${p.rule.inText ? '' : ', which is no longer in its document'}: ${p.rule.id ? `${p.rule.id}: ` : ''}${oneLine(p.rule.text)}${p.rule.code.length > 0 ? ` (${p.rule.code.map((c) => `${c.repository} ${c.path}:${c.lineFrom}-${c.lineTo}`).join(', ')})` : ''}`, ...p.rule.codeToday.map((words) => `    - ${oneLine(words)}`)] : []),
     ...(p.code.length > 0 ? [`  - In the code: ${p.code.map((c) => `${c.repository} ${c.path}${c.lineFrom === null ? '' : `:${c.lineFrom}-${c.lineTo}`}`).join(', ')}`] : []),
     ...(p.reliedOnBy ? [`  - Who relies on it: ${oneLine(p.reliedOnBy)}`] : []),
     ...p.sides.map((s) => (s.readable ? `  - ${oneLine(s.source ?? 'a source that is gone')}${s.section ? `, ${oneLine(s.section)}` : ''}${s.date ? `, ${s.date}` : ''}: “${oneLine(s.says ?? '')}”` : '  - A source that you cannot open.')),

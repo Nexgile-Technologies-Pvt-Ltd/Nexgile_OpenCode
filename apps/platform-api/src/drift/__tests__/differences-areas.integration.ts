@@ -3,7 +3,7 @@
  * policies: the passages of their part, and that there are other sides, never what these say.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Difference, DifferenceCounts, DifferenceList, DifferenceOverview } from '@nexgile/platform-client'
+import type { Difference, DifferenceCounts, DifferenceList, DifferenceOverview, FeatureRuleList, OpenPointDetail, OpenPointList } from '@nexgile/platform-client'
 import { aDifference } from '../../../test/helpers/differences.ts'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
@@ -216,6 +216,31 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
       expect((await ask<Difference>(who, 'GET', `/${between}`)).body).toMatchObject({ number: between, waits: true, next: null })
     }
     expect((await w.call(P.whole, 'GET', page)).body).toMatchObject({ why: 'chosen', person: { userId: P.lead.userId } })
+  })
+
+  test('at an open point about a rule a guest reads that the code does something else, and not what; those of a part have no open points (QAL-2)', async () => {
+    const { w, A, P, project, features } = world
+    await w.t.admin`update spec_documents set markdown = ${`# Shipping\n\n## Requirements\n\n- REQ-SHP-001: ${OURS} is kept for 90 days.\n`} where id = ${features.shipping}`
+    const rules = await w.call(P.whole, 'GET', `/api/v1/orgs/${A}/documents/${features.shipping}/rules`)
+    const [rule] = (rules.body as FeatureRuleList).items
+    expect(rule!.ref).toBe('REQ-SHP-001')
+    const { id, number } = await w.t.db.withOrg(A, (tx) => aDifference(tx, { projectId: project.id, now: w.clock.now, documentId: features.shipping, says: `${OURS} is kept for 90 days.`, code: { repositoryId: REPOSITORY, path: `jobs/${SECRET}.ts`, text: `const ${SECRET} = 60`, value: `60 days ${SECRET}` } }), { userId: P.lead.userId })
+    await w.t.admin`update drift_difference_places set anchor = 'REQ-SHP-001' where org_id = ${A} and difference_id = ${id} and document_id = ${features.shipping}`
+    const made = await w.call(P.whole, 'POST', world.of('/open-points'), { kind: 'behaviour', title: `How long is ${OURS} kept?`, ruleId: rule!.id, sides: [{ target: { kind: 'statement', statement: 'A year, says the law.' } }] })
+    expect([made.status, (made.body as { error?: unknown }).error ?? null]).toEqual([201, null])
+    const point = (made.body as OpenPointDetail).point
+    expect(point.rule!.codeToday).toMatchObject([{ why: 'undecided', does: `60 days ${SECRET}`, differences: [number] }])
+    const guest = await w.signIn(uniqueEmail('differences-guest', 'client.test'))
+    await guestRows(w.t.admin, { orgId: A, projectId: project.id, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    for (const path of [`/open-points/${point.number}`, '/open-points?kind=behaviour']) {
+      const own = await w.call(guest, 'GET', world.of(path))
+      expect(own.status).toBe(200)
+      const body = own.body as OpenPointDetail | OpenPointList
+      const seen = 'point' in body ? body.point : body.items.find((x) => x.number === point.number)!
+      expect(seen.rule!.codeToday).toMatchObject([{ why: 'undecided', does: null, differences: [number] }])
+      expect(own.text).not.toContain(SECRET)
+      for (const who of [P.sue, P.vic]) expect((await w.call(who, 'GET', world.of(path))).status).toBe(404)
+    }
   })
 
   test('a document of the other part that was deleted ends the waiting for those who see all, and tells the others nothing', async () => {

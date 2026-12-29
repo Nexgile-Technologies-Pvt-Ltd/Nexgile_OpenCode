@@ -10,7 +10,8 @@
  *   rule, its lines of code, what is right and a link back; one that is still open from an earlier decision is told in a
  *   comment instead. Without the right to write bugs, or while they are switched off, the decision stands and the bug can
  *   be filed later (`fileBug`). The document keeps saying what the product does today, and so do its sources: what is
- *   right never becomes the source of today's rule (service.ts, `isStatement`).
+ *   right never becomes the source of today's rule (service.ts, `isStatement`). A rule that says something else than the
+ *   code does today (code-today/pages.ts) can be right as it stands: then `right` is its own words.
  * - **Unknown**: nobody can say yet. The point stays open, with an owner and a date.
  *
  * **Not twice** (`ruleThere`): a rule has one point that waits. One that was decided or dismissed is answered as long as
@@ -21,7 +22,7 @@
  * Kill switch `specs.rule_decisions`, and `specs.open_points` with it.
  */
 import type { OrgTx } from '@nexgile/db'
-import { FEATURE_RULE_LIMITS, OPEN_POINT_LIMITS, openPointKey, TEST_BUG_LIMITS, TEST_LIMITS, type DecideOpenPointBody, type OpenPointBug, type OpenPointState, type RequirementSourceCode } from '@nexgile/platform-client'
+import { codeTodayWords, FEATURE_RULE_LIMITS, OPEN_POINT_LIMITS, openPointKey, TEST_BUG_LIMITS, TEST_LIMITS, type DecideOpenPointBody, type OpenPointBug, type OpenPointState, type RequirementSourceCode } from '@nexgile/platform-client'
 import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { rightRule, rightWords } from '../rule-checks/correction.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -29,6 +30,8 @@ import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { addTestBugComment, createTestBug } from '../../testing/bugs.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
+import { otherThanRule } from '../code-today/pages.ts'
+import { translator } from '../doc-files/words.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { checkableRules, rulesOfNow, wordingKey, type RuleOfNow } from '../rule-certainty.ts'
 import type { SpecsChangeActor } from '../store.ts'
@@ -123,7 +126,8 @@ export async function decideRule(tx: OrgTx, env: RuleDecisionsEnv, actor: SpecsC
   if (body.outcome === 'fix') {
     decision = cut(rightRule(await enforceText(tx, body.right, L.decisionChars), rule), L.decisionChars)
     if (!/[\p{L}\p{N}]/u.test(decision)) throw invalid('body.right', 'must say what is right')
-    if (wordingKey(decision) === rule.textKey && !isAheadOfCode(rule.evidence)) throw invalid('body.right', 'says what the rule says already')
+    // words that the code does not do today can be right already
+    if (wordingKey(decision) === rule.textKey && !isAheadOfCode(rule.evidence) && (await otherThanRule(tx, point.projectId, rule, point.number)).length === 0) throw invalid('body.right', 'says what the rule says already')
     lines.push({ event: 'fix', body: decision, reason })
     const fix = { ...point, decision, reason }
     const bug = await bugOfFix(tx, env, actor, fix, () => bugText(tx, fix, rule))
@@ -187,12 +191,16 @@ export async function bugText(tx: OrgTx, point: DecidedFix & Pick<OpenPointRow, 
   const key = openPointKey(point.number)
   const feature = document?.name ? `[${plain(document.title)}](${base}/features/${encodeURIComponent(document.name)})` : plain(document?.title ?? '')
   const link = `[${key}](${base}/open-points/${key})`
+  const isAhead = isAheadOfCode(rule.evidence)
+  const others = isAhead ? [] : await otherThanRule(tx, point.projectId, rule, point.number)
+  const t = translator()
   const parts = [
-    `Decided in ${link}: a rule of the feature ${feature} is not as it should be.`,
+    // the rule can say already what is right
+    `Decided in ${link}: ${point.decision !== null && wordingKey(point.decision) === rule.textKey ? `the code does not do what a rule of the feature ${feature} says` : `a rule of the feature ${feature} is not as it should be`}.`,
     ...reliedLines(point.reliedOnBy, link),
     '',
-    ...(isAheadOfCode(rule.evidence)
-      ? ['## Which rule', '', `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`, '', 'The rule was given these words after its lines of code were read: nothing shows that the code does what they say.', '']
+    ...(isAhead || others.length > 0
+      ? ['## Which rule', '', `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`, '', ...(isAhead ? ['The rule was given these words after its lines of code were read: nothing shows that the code does what they say.'] : others.map((c) => plain(codeTodayWords(c, t, (at) => at.slice(0, 10))))), '']
       : ['## What the product does today', '', `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`, '']),
     ...(rule.evidence.length > 0 ? ['In the code:', '', ...rule.evidence.slice(0, L.ruleEvidence).map(whereOf), ''] : ['No lines of code are named for this rule.', '']),
     '## What is right',

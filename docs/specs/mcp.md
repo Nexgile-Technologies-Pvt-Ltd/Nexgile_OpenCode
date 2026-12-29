@@ -1053,7 +1053,8 @@ What a side says is read with the rights the person has now: without them `reada
 An assumption (REG-4) has no sides: `assumed` is what the team goes on with, `howToCheck` how it can be found out, and
 `ifWrong` what changes when it does not hold. Once it is confirmed or was wrong, `decision` says what holds.
 A `behaviour` (RUL-4) is a rule of a feature that looks wrong: `rule` has its `id` (`REQ-BIL-014`), its `text`, whether it is
-still `inText`, its `documentId` and its lines of `code`; the sides say otherwise. `verdict` is `keep` (it stays, `decision.reason`
+still `inText`, its `documentId` and its lines of `code`; the sides say otherwise. `rule.codeToday` says in whole sentences why the rule is not what the
+code does today (a difference that waits or was decided, new words nobody accepted yet, lines that were changed); it is empty when nothing speaks against it. `verdict` is `keep` (it stays, `decision.reason`
 says why), `fix` (the code is wrong, `decision.decision` says what is right, `bug` has the `key` and `status` of its bug) or
 `unknown` (still open). The feature document says what the product does today until the code changed: an agent does not write
 what is right into it.
@@ -3087,6 +3088,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12:** `suggest_spec_change` takes `insteadOf`: the caller's own waiting suggestions that the new one is written in place of.
 - **2026-12 (SCP-3):** `list_change_requests`, a read tool of every client (`specs:read`): what people asked to change after a
   version was frozen, and one request as a whole. No tool writes, sends, decides or finishes one.
+- **2026-12 (QAL-2):** `list_open_points` answers `rule.codeToday`: why the rule of a `behaviour` is not what the code does today.
 - **2026-12 (IMP-4):** `read_spec_document` answers `apiCallers` for an API contract: who calls its routes, in code and from outside.
   `get_spec_impact` answers `apis`: what the spec's contracts break for those who call them, and the plan. Their descriptions say so.
 - **2026-12 (SRC-16):** each hit of `search_knowledge` and the answer of `read_knowledge_file` have `trust`: `approved`, `working` or

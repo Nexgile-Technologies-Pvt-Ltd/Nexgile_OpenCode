@@ -696,6 +696,9 @@ end. This holds for [Word files and PDFs](word-and-pdf.md) (a choice of the dial
 A difference that a pull request would bring, one that was decided as none, and one where the text is what is wrong are in no file. What the code comes to stands there
 only for who [may see the code](#who-sees-what), and nothing of all this for somebody with whom only the document was shared.
 
+The page of [an open point about a rule](open-points.md#a-rule-that-the-code-does-not-do-today) and a [difference of an old handbook](old-specs.md#where-code-and-handbook-differ)
+say it in the same words, with the ways to the difference, the open point and the work.
+
 ### Who is asked
 
 One person looks after each difference: the first of this list who may decide in the project.

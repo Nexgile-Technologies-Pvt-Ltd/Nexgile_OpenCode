@@ -2,9 +2,9 @@
  * OLD-7: what every file says of itself before its first rule, and the words of its columns and states, once for pages, Excel and PDF
  * (docs/specs/publish-old-system.md). From en.json, as the words of any made file (`doc-files/words.ts`). Pure.
  */
+import { codeTodayWords } from '@nexgile/platform-client'
 import { figurePercents } from '@nexgile/spec-model/rule-samples'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
-import { codeTodayWords } from '../code-today/words.ts'
 import { languageTag, sourceKindWord, type Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, DataSample, OldSystemData } from './form.ts'
 

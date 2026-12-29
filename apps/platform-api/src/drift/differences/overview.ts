@@ -17,8 +17,8 @@ import { pendingDocuments } from '../../specs/suggestions.ts'
 import { reportOf } from './changes.ts'
 import { repositoriesOf } from './repositories.ts'
 import { RIGHT_FOR } from './rights.ts'
-import { countDifferences, listDifferences, placesOf, readRows, waitingOf, type PlaceRow } from './store.ts'
-import { itemsOf, namesOf, type DifferenceReader } from './view.ts'
+import { countDifferences, itemsOf, listDifferences, placesOf, readRows, waitingOf, type PlaceRow } from './store.ts'
+import { namesOf, type DifferenceReader } from './view.ts'
 import { DIFFERENCE_CHANGES_KIND } from './work.ts'
 
 const L = DIFFERENCE_LIMITS

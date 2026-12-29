@@ -4,13 +4,13 @@
  * what the product does. The remarks are read for the people of the project only, with what they may see of the code.
  */
 import type { OrgTx } from '@nexgile/db'
+import { codeTodayWords, type CodeToday } from '@nexgile/platform-client'
 import { acceptedTree, documentTree, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { kindOfAnchorId, sourceAnchorsOf, writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import type { DocFileAppendix, DocFileDocument, DocFileRemark } from '../../doc-files/content.ts'
 import { placesOf } from '../../doc-files/items.ts'
 import { actionsOf } from '../../drift/differences/rights.ts'
 import { codeToday, placeKey } from '../code-today/read.ts'
-import { codeTodayWords, type CodeToday } from '../code-today/words.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { NAMED_CHARS, namedPlace, type Translate } from './words.ts'
 

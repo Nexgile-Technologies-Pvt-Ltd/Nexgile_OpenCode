@@ -52,6 +52,7 @@ import { Id, Timestamp } from './common.ts'
 import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
 import { ALIKE_POINTS_MAX, AnsweredToo, OpenPointAlike } from './specs-open-point-alike.ts'
+import { CodeToday, CODE_TODAY_LIMITS } from './specs-code-today.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { linesOfText, linesOrNull, OPEN_POINT_TITLE_CHARS, OpenPointTitle, RELIED_ON_BY_CHARS, ReliedOnBy } from './specs-open-point-words.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -115,8 +116,6 @@ export const OPEN_POINT_LIMITS = {
 
 const L = OPEN_POINT_LIMITS
 
-/** A point's name in a project, `OP-12`: in its address, in documents and for agents. */
-export const openPointKey = (number: number): string => `OP-${number}`
 export const OPEN_POINT_KEY_PATTERN = /^OP-[1-9][0-9]{0,8}$/
 
 const Day = z.iso.date()
@@ -371,6 +370,8 @@ export const OpenPointRule = z.strictObject({
   evidence: z.array(RequirementSourceCode).max(L.ruleEvidence),
   /** Its words or its lines of code are no longer those the decision is about. */
   changed: z.boolean(),
+  /** QAL-2: why it is not to be read as what the code does today; absent when nothing speaks against it. */
+  codeToday: z.array(CodeToday).min(1).max(CODE_TODAY_LIMITS.reasons).optional(),
 })
 export type OpenPointRule = z.infer<typeof OpenPointRule>
 

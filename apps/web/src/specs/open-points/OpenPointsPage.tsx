@@ -12,8 +12,9 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { openPointKey, RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
+import { codeTodayWords, isOtherToday, openPointKey, RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Anchor, CircleHelp, FileStack, Plus, SearchCheck } from 'lucide-react'
+import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
@@ -39,7 +40,7 @@ import { AddPointDialog } from './AddPointDialog'
 import { AddOddityDialog } from './OddityDialogs'
 import { askAboutPoints, FIND_CONTRADICTIONS, FIND_ODDITIES, usePointsAgent } from './agent'
 import { countOf, hasPointFilters, hasVerdict, isOverdue, kindsOf, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, stateKey, pointRights, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters, type PointView } from './model'
-import { BugLink, ruleHeading, RuleWords } from './RuleOfPoint'
+import { BugLink, ruleHeading, RuleWords, todayBeside } from './RuleOfPoint'
 import { OddityCode, PointsNav, ReliedOnBy, untilKey, UntilText } from './oddity-parts'
 import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 
@@ -51,6 +52,7 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
   // a document that a place in it names already is not said twice
   const links = point.links.filter((l) => l.kind !== 'document' || !point.links.some((other) => other.kind === 'place' && other.document?.id === l.document?.id))
   const about = links.slice(0, 3).map((l) => words(l, at).name)
+  const other = todayBeside(point).find(isOtherToday)
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-5" data-point-row={point.key} data-point-state={point.state} data-point-overdue={isOverdue(point, now) || undefined}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -65,6 +67,7 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-label-sm font-medium">{t(ruleHeading(point.rule))}</span>
           <RuleWords rule={{ ref: point.rule.ref, text: point.rule.now ?? point.rule.text }} short />
+          {other && <p className="line-clamp-3 min-w-0 text-label-sm wrap-anywhere" dir="auto" data-point-code-today={other.why}>{codeTodayWords(other, t, formatDate)}</p>}
         </div>
       )}
       {point.kind === 'assumption' ? <AssumptionTexts point={point} short /> : point.kind === 'oddity' ? point.note && <p className="line-clamp-3 min-w-0 text-label-sm wrap-anywhere" dir="auto" data-point-why="">{point.note}</p> : <SideCards point={point} at={at} short />}

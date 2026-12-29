@@ -9,6 +9,9 @@
 export const OPEN_POINT_KINDS = ['contradiction', 'assumption', 'behaviour', 'oddity'] as const
 export type OpenPointKind = (typeof OPEN_POINT_KINDS)[number]
 
+/** A point's name in a project, `OP-12`: in its address, in documents and for agents. */
+export const openPointKey = (number: number): string => `OP-${number}`
+
 /** What is on the page Oddities: what the product does today and looks wrong, whether a rule of a feature says it or not. */
 export const ODDITY_KINDS = ['behaviour', 'oddity'] as const satisfies readonly OpenPointKind[]
 export const isOddityKind = (kind: OpenPointKind): boolean => (ODDITY_KINDS as readonly OpenPointKind[]).includes(kind)
