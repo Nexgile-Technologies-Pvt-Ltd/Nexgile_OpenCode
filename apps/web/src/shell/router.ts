@@ -46,10 +46,23 @@ function decode(segment: string): string | null {
   }
 }
 
+/** The patterns are the same all the time, and each link of a page is held against all of them. */
+const ofPattern = new Map<RoutePattern, readonly string[]>()
+
+function segmentsOf(pattern: RoutePattern): readonly string[] {
+  const known = ofPattern.get(pattern)
+  if (known) return known
+  const parts = segments(pattern)
+  ofPattern.set(pattern, parts)
+  return parts
+}
+
 /** The params of `pathname` for `pattern`, or null when it does not match. */
 export function matchPattern(pattern: RoutePattern, pathname: string): Record<string, string> | null {
-  const want = segments(pattern)
-  const have = segments(pathname)
+  return matchSegments(segmentsOf(pattern), segments(pathname))
+}
+
+function matchSegments(want: readonly string[], have: readonly string[]): Record<string, string> | null {
   const params: Record<string, string> = {}
   for (let index = 0; index < want.length; index += 1) {
     const part = want[index]!
@@ -74,8 +87,9 @@ export function matchPattern(pattern: RoutePattern, pathname: string): Record<st
 
 /** The first route whose pattern matches `pathname`, in table order, or null. */
 export function matchRoute<Name extends string>(routes: readonly RouteDefinition<Name>[], pathname: string): MatchedRoute<Name> | null {
+  const have = segments(pathname)
   for (const route of routes) {
-    const params = matchPattern(route.pattern, pathname)
+    const params = matchSegments(segmentsOf(route.pattern), have)
     if (params) return { name: route.name, pattern: route.pattern, params }
   }
   return null

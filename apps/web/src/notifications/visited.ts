@@ -7,7 +7,8 @@
  *   So a document that is open does not read what somebody wrote in one of its comments: opening that thread does.
  * - Only notices from before the page was opened. One that comes while the page is on the screen of somebody who went for a
  *   coffee stays unread.
- * - After `STAY_MS` in front of the person, so that going past a page reads nothing.
+ * - After `STAY_MS` in front of the person, so that going past a page reads nothing. The links are looked at then, not at each change of
+ *   the list: a long inbox that gets another page is busy enough.
  * - Of the notices that the bell has loaded, and each once: nobody asked for this, so a call that fails says nothing and is not
  *   made again.
  */
@@ -44,19 +45,32 @@ export function useReadByVisit(store: Pick<InboxStore, 'subscribe' | 'snapshot' 
     let since = serverNow()
     let timer: ReturnType<typeof setTimeout> | undefined
     const tried = new Set<string>()
+    const links = new WeakMap<InboxItem, string>()
+    const linkOnce = (item: InboxItem) => {
+      const link = links.get(item) ?? linkOf(item)
+      if (link !== null) links.set(item, link)
+      return link
+    }
     const read = (ids: readonly string[]) => {
       for (const id of ids) tried.add(id)
       if (ids.length > 0) void store.markRead([...ids], { quiet: true })
     }
     const untried = (ids: readonly string[]) => ids.filter((id) => !tried.has(id))
-    const here = () => (document.visibilityState === 'visible' ? untried(readByVisit(store.snapshot().items, since, window.location, linkOf)) : [])
     const look = () => {
+      if (timer !== undefined || document.visibilityState !== 'visible') return
+      timer = setTimeout(() => {
+        timer = undefined
+        read(untried(readByVisit(store.snapshot().items, since, window.location, linkOnce)))
+      }, STAY_MS)
+    }
+    const lookAnew = () => {
       clearTimeout(timer)
-      if (here().length > 0) timer = setTimeout(() => read(here()), STAY_MS)
+      timer = undefined
+      look()
     }
     const visit = () => {
       since = serverNow()
-      look()
+      lookAnew()
     }
     look()
     const offs = [
@@ -64,10 +78,10 @@ export function useReadByVisit(store: Pick<InboxStore, 'subscribe' | 'snapshot' 
       store.subscribe(look),
       onCommentRead((threadId) => read(threadId ? untried(readWithThread(store.snapshot().items, threadId)) : [])),
     ]
-    document.addEventListener('visibilitychange', look)
+    document.addEventListener('visibilitychange', lookAnew)
     return () => {
       clearTimeout(timer)
-      document.removeEventListener('visibilitychange', look)
+      document.removeEventListener('visibilitychange', lookAnew)
       for (const off of offs) off()
     }
   }, [store, linkOf])
