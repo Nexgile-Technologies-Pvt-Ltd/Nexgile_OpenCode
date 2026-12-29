@@ -29,6 +29,7 @@ import { installTranslatedPage } from './translated-page'
 import { installViewportRoot } from './viewport'
 import { installOneLinePaste } from './one-line-paste'
 import { installPressAfterDrag } from './press-after-drag'
+import { installPressFocus } from './press-focus'
 import { installStrayFiles } from './stray-files'
 import { installWholeNames } from './printing'
 import { serverNow } from './server-clock'
@@ -64,6 +65,7 @@ const cleanupCutPaste = installCutPasteNotice((cut, max) => i18n.t('web.pasteCut
 const cleanupOneLinePaste = installOneLinePaste()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupPressAfterDrag = installPressAfterDrag()
+const cleanupPressFocus = installPressFocus()
 const cleanupTranslated = installTranslatedPage()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupWholeNames = installWholeNames()
@@ -75,6 +77,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupOneLinePaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
+if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)
