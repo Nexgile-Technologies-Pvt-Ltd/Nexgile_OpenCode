@@ -122,6 +122,18 @@ test('it tells what waits in each area and its budget, again only when one of th
   expect(one.errors).toEqual([])
 }, 60_000)
 
+test('a Runtime that is paired while it works tells its numbers within seconds, and not minutes later', async () => {
+  const { errors } = program()
+  await pass(7 * MINUTE)
+  expect(studio.seen).toEqual([])
+  await count()
+  await pair()
+  await pass(6_000)
+  expect(requests('/now')).toHaveLength(1)
+  expect(day()).toMatchObject({ started: 1, done: 1 })
+  expect(errors).toEqual([])
+})
+
 test('what judges said stands with the day; what is kept back is marked, and the number is not there', async () => {
   await pair()
   // a program that tells Studio nothing keeps no scores for it

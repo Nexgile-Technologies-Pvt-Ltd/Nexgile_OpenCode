@@ -533,8 +533,8 @@ export class StudioLink {
     while (!signal.aborted) {
       let wait = TELL_EVERY_MS
       try {
-        // the one that counts has nothing for a moment after the start
-        if (teller.isTaken) {
+        // the one that counts has nothing for a moment after the start; and what waits here stands in Studio soon after the pairing
+        if (teller.isTaken && (await this.open())) {
           // first, because its answer says whether the cost of the days may stay here
           await this.tellNow()
           await this.tellDays()
