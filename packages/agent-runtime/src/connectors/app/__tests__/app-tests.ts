@@ -149,7 +149,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** Whose account it is, a function hears from the connector, which asks the system once for all of them. A function that asks by itself has it in its examples. */
   const { request: who, answer: whose } = examples.account
   const asks = (part: unknown): boolean => (Array.isArray(part) ? part.some(asks) : typeof part === 'object' && part !== null && ((part as Partial<SentExample>).path === who.path && (part as Partial<SentExample>).method === who.method ? true : Object.values(part).some(asks)))
-  const account = asks([examples.actions, examples.starts ?? {}]) ? [] : [{ request: who, answer: whose }]
+  const account: NonNullable<ActionExample['before']> = asks([examples.actions, examples.starts ?? {}]) ? [] : [{ request: who, answer: whose }]
   /** What is asked before `mine`, such as which fields there are. */
   const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? []), ...account].find((one) => isAsked(seen, one)))
   /** The files that the input of an example names: their names are their numbers. */
