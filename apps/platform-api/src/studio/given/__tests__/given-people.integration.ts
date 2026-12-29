@@ -34,13 +34,13 @@ describe('when somebody asks for their data', () => {
     await s.w.call(s.checker, 'POST', `/api/v1/me/given/reports/${reported!.id}/answer`, { words: 'We told them.' })
     await s.takeBack(id, { reason: 'It is old.' })
     const at = new Date(s.w.clock.now).toISOString()
-    const none = { orgId: s.A, givenId: null, number: null, title: null, at, words: null, answer: null }
+    const none = { orgId: s.A, givenId: null, number: null, title: null, at, kind: null, words: null, answer: null }
     expect(await mineOf(owner)).toEqual([{ ...none, step: 'allowed' }])
     expect(await mineOf(admin)).toEqual([
       { ...none, step: 'sent', givenId: id, number: 1, title: ABOUT.title, words: 'The first one.' },
       { ...none, step: 'taken_back', givenId: id, words: 'It is old.' },
     ])
-    expect(await mineOf(s.c.members.B.viewer)).toEqual([{ orgId: s.B, givenId: id, number: 1, title: ABOUT.title, step: 'reported', at, words: 'It adds up wrong.', answer: 'We told them.' }])
+    expect(await mineOf(s.c.members.B.viewer)).toEqual([{ orgId: s.B, givenId: id, number: 1, title: ABOUT.title, step: 'reported', at, kind: 'wrong', words: 'It adds up wrong.', answer: 'We told them.' }])
     expect(await mineOf(editor)).toEqual([])
     // who checks does it for Nexgile: it stands in the record of the organisation, and is nothing of theirs
     expect(await mineOf(s.checker)).toEqual([])

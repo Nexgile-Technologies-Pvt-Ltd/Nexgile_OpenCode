@@ -88,6 +88,8 @@ export interface FillOptions {
   fixed?: (table: string, variant: number) => Row | null
   /** What stands in a jsonb column around its word, where the export reads into it. */
   shape?: (table: string, column: string, word: string, row: Row) => unknown
+  /** What stands in a column that is encrypted, from its word. */
+  sealed?: (word: string) => Uint8Array
   /** Tables that stay empty. */
   skip?: ReadonlySet<string>
   /** Only these tables, and what they need. */
@@ -108,9 +110,9 @@ export class Filler {
     return [...this.tables.values()].filter((t) => t.columns.some((c) => c.name === 'org_id') && !this.options.skip?.has(t.name) && (this.options.only?.has(t.name) ?? true))
   }
 
-  /** How many rows show every value of the table's short lists, and each once with and once without what may be left out. */
+  /** How many rows show every value of the table's short lists and both of a yes or no, and each once with and once without what may be left out. */
   private variants(table: Table): number {
-    return 2 * Math.max(1, ...table.columns.map((c) => c.values?.length ?? 1))
+    return 2 * Math.max(1, ...table.columns.map((c) => c.values?.length ?? (c.type === 'boolean' ? 2 : 1)))
   }
 
   row(name: string, variant: number): Row {
@@ -128,7 +130,9 @@ export class Filler {
     if ('org_id' in row) row.org_id = this.options.orgId
     // the keys first: a table that leads back here must find them
     for (const column of table.columns) if (row[column.name] === undefined && column.type === 'uuid' && !table.references.some((r) => r.columns.includes(column.name))) row[column.name] = Bun.randomUUIDv7()
-    for (const reference of table.references) {
+    for (const [i, reference] of table.references.entries()) {
+      // two of the same table are two rows of it, where it has as many
+      const nth = table.references.slice(0, i).filter((one) => one.table === reference.table).length
       const open = reference.columns.filter((c) => row[c] === undefined)
       if (open.length === 0) continue
       const columns = open.map((c) => table.columns.find((one) => one.name === c)!)
@@ -136,7 +140,7 @@ export class Filler {
         for (const c of columns) if (!c.required) row[c.name] = null
         continue
       }
-      const to = this.options.target?.(table, reference, at) ?? (reference.table === 'users' ? { id: this.options.userId } : reference.table === 'organizations' ? { id: this.options.orgId } : this.row(reference.table, at))
+      const to = this.options.target?.(table, reference, at) ?? (reference.table === 'users' ? { id: this.options.userId } : reference.table === 'organizations' ? { id: this.options.orgId } : this.row(reference.table, at + 2 * nth))
       for (const c of open) row[c] = to[reference.targets[reference.columns.indexOf(c)]!] ?? Bun.randomUUIDv7()
     }
     for (const column of table.columns) if (row[column.name] === undefined) row[column.name] = this.value(table, column, at, isPlain, row)
@@ -168,7 +172,10 @@ export class Filler {
       return column.json === 'array' ? [{ text: word }] : { text: word }
     }
     if (/^(text|character varying)\[\]$/.test(type)) return [this.word(table, column, row)]
+    // the first of a list
+    if (/^(smallint|integer)\[\]$/.test(type)) return [0]
     if (type.endsWith('[]')) return []
+    if (type === 'bytea' && this.options.sealed && column.name.endsWith('_encrypted') && !(isPlain && !column.required)) return this.options.sealed(this.word(table, column, row))
     if (isPlain && !column.required) return null
     if (type.startsWith('timestamp')) return new Date(Date.now() - 1000 * variant)
     switch (type) {

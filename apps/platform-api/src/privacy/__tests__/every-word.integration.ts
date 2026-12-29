@@ -14,12 +14,32 @@ import { auditMetricsFor, createAuditSink } from '../../audit/sink.ts'
 import { registerAutomationExportParts } from '../../automations/privacy.ts'
 import { testConfig } from '../../config.ts'
 import { registerFeedbackExportParts } from '../../feedback/privacy.ts'
+import { AEAD_IV_BYTES, AEAD_TAG_BYTES } from '../../modules/keys/aead.ts'
+import { packEncrypted } from '../../notifications/email-data.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
+import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
+import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
+import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
+import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
+import { registerPrivateAreaExportPart } from '../../knowledge/private/export.ts'
+import { registerOAuthExportPart } from '../../modules/oauth/export.ts'
+import { registerAgentChatExportPart } from '../../specs/agent-chat/privacy.ts'
+import { registerAttachmentsExportPart } from '../../specs/attachments-personal-export.ts'
+import { registerCodeWordsExportPart } from '../../specs/code-words-export.ts'
+import { registerCommentsExportPart } from '../../specs/comments-export.ts'
+import { registerReplacementWordsExportPart } from '../../specs/parity/own-words-export.ts'
+import { registerPlanWordsExportPart } from '../../specs/plan-words-export.ts'
+import { registerProjectWordsExportPart } from '../../specs/project-words-export.ts'
+import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
+import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
+import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
+import { registerStudioExportPart } from '../../studio/privacy.ts'
+import { registerTestsExportPart } from '../../testing/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
-import { INVENTORY, inOrgExport } from '../../../../../scripts/data-inventory.ts'
+import { INVENTORY, inExport } from '../../../../../scripts/data-inventory.ts'
 import { TABLE_FILES, type TableFile } from '../export-tables.ts'
 import { privacyMetricsFor } from '../metrics.ts'
 import { Filler, readCatalogue, withoutChecks, type FillOptions, type Row, type Table } from './fill-every-table.ts'
@@ -43,6 +63,24 @@ beforeAll(async () => {
   registerSpecsOrgExportPart()
   registerFeedbackExportParts()
   registerAutomationExportParts()
+  registerOAuthExportPart()
+  registerCommentsExportPart()
+  registerSavedViewsExportPart()
+  registerAttachmentsExportPart()
+  registerPrivateAreaExportPart()
+  registerDifferencesExportPart()
+  registerStudioExportPart(async (_tx, { label }, { ciphertext }) => new TextEncoder().encode(opened(label, new TextDecoder().decode(ciphertext))))
+  registerAgentChatExportPart()
+  registerSkillProposalsExportPart()
+  registerArrivingMeetingsExportPart()
+  registerKnowledgeWordsExportPart()
+  registerReplacementWordsExportPart()
+  registerCodeWordsExportPart()
+  registerProjectWordsExportPart()
+  registerRunChangesExportPart()
+  registerTestsExportPart()
+  registerQuestionAnswersExportPart()
+  registerPlanWordsExportPart()
 })
 
 afterEach(async () => {
@@ -61,9 +99,10 @@ afterAll(async () => {
 })
 
 /** The zip that `userId` gets of the organisation, made by the job itself: each file by its name. `before` runs before each read, by its name. */
-async function zipOf(userId: string, stored = new Map<string, Stored>(), before?: (read: string) => Promise<void>): Promise<Record<string, string>> {
+async function zipOf(userId: string, stored = new Map<string, Stored>(), before?: (read: string) => Promise<void>, kind: 'org' | 'personal' = 'org'): Promise<Record<string, string>> {
   const id = Bun.randomUUIDv7()
-  await t.admin`insert into data_exports (id, kind, org_id, requested_by, status, created_at) values (${id}, 'org', ${f.orgA.id}, ${userId}, 'queued', now())`
+  const orgId = kind === 'org' ? f.orgA.id : null
+  await t.admin`insert into data_exports (id, kind, org_id, owner_user_id, requested_by, status, created_at) values (${id}, ${kind}, ${orgId}, ${orgId ? null : userId}, ${userId}, 'queued', now())`
   const registry = new MetricsRegistry()
   let zip: Uint8Array | null = null
   const withOrg: typeof t.db.withOrg = async (orgId, fn, opts) => {
@@ -89,7 +128,7 @@ async function zipOf(userId: string, stored = new Map<string, Stored>(), before?
     metrics: privacyMetricsFor(registry),
     tmpDir: tmp,
   } as unknown as ExportDeps
-  await runExport(deps, { export_id: id }, { orgId: f.orgA.id, attempt: 1, maxAttempts: 3, log: captured.logger, signal: new AbortController().signal })
+  await runExport(deps, { export_id: id, ...(orgId ? {} : { user_id: userId }) }, { orgId, attempt: 1, maxAttempts: 3, log: captured.logger, signal: new AbortController().signal })
   return Object.fromEntries(Object.entries(unzipSync(zip!)).map(([name, bytes]) => [name, strFromU8(bytes)]))
 }
 
@@ -134,6 +173,17 @@ const NOT_ITS_WORDS = new Set([
   ...['demand_requirements', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
 ])
 
+/** What is in an encrypted value once it is opened: an object of some kind, with its word where the export reads it. */
+const opened = (label: string, word: string) => JSON.stringify(label.endsWith('-about') ? { name: word } : { text: word, reason: word })
+
+/** Encrypted values of Studio that this test does not follow: their exports are tested in studio/judges and studio/classes. */
+const OF_OTHER_TESTS = [
+  // the first words of the case, which is in the export whole
+  'studio_class_cases.about_encrypted',
+  // the reasons of the model, by the ids of the cases and answers
+  ...['studio_class_measurements.reasons_encrypted', 'studio_judge_measurements.reasons_encrypted'],
+]
+
 /** What a jsonb column looks like where the export reads into it, around the word of the row: a red test of a table that is new here often misses a line. */
 const SHAPES: Record<string, (word: string, row: Row) => unknown> = {
   // the names that a maker's notes gave a component, each with its file
@@ -144,6 +194,9 @@ const SHAPES: Record<string, (word: string, row: Row) => unknown> = {
   'automations.triggers': (word, row) => [row.trigger, { text: word }],
   // "Many alarms at once": the title, the state and how often
   'feedback_alarms.others': (word) => ({ alarms: [{ t: word, s: 'open', n: 1 }] }),
+  'studio_drafts.files': (word) => [['project.yaml', word]],
+  // a message that a member sent
+  'feedback_items.submitter': (word) => ({ kind: 'member', userId: f.people.commenter.userId, name: word }),
   'spec_impact_reports.starts': (word) => [{ name: word, gitRepositoryId: null, things: [] }],
 }
 
@@ -169,7 +222,8 @@ async function fill(options: Partial<FillOptions>): Promise<{ filler: Filler; st
     return { id, org_id: f.orgA.id }
   }
   const shape: FillOptions['shape'] = (table, column, word, row) => SHAPES[`${table}.${column}`]?.(word, row)
-  const filler = new Filler(t.admin, tables, { orgId: f.orgA.id, userId: f.people.commenter.userId, skip: LEFT_EMPTY, target, shape, ...options })
+  const sealed = (word: string) => packEncrypted({ keyVersion: 1, iv: new Uint8Array(AEAD_IV_BYTES), tag: new Uint8Array(AEAD_TAG_BYTES), ciphertext: new TextEncoder().encode(word) })
+  const filler = new Filler(t.admin, tables, { orgId: f.orgA.id, userId: f.people.commenter.userId, skip: LEFT_EMPTY, target, shape, sealed, ...options })
   await filler.fill()
   expect(Object.fromEntries(filler.refused)).toEqual({})
   const file = options.fixed?.('knowledge_files', 0)?.id ?? 'more than one'
@@ -222,6 +276,8 @@ const OPEN: Partial<FillOptions> = {
     // a meeting and a thread of a chat name their file by what the other system calls it
     const there = { source_id: SOURCE, external_id: `there-${at}` }
     if (table === 'knowledge_meetings' || table === 'knowledge_threads') return there
+    // what the whole organisation shares, not one unit of it
+    if (table === 'studio_store_entries' || table === 'studio_texts') return { unit_id: null }
     return table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, ...there } : table === 'demand_lists' ? { is_limited: false } : null
   },
 }
@@ -247,13 +303,13 @@ describe('an organisation with something in every table', () => {
   test('the data inventory says of each column what is true', async () => {
     const { filler, stored } = await fill(OPEN)
     const by = count(filler, wordsIn(await zipOf(f.people.owner.userId, stored)))
-    const saidYes = inOrgExport(await Bun.file(INVENTORY).text())
+    const saidYes = inExport(await Bun.file(INVENTORY).text(), 'org')
     // what an organisation has chosen is in its own row, by this id
     saidYes.add('plans.id')
     expect({
       inTheZipAndNotSaid: [...by].filter(([name, n]) => n.found > 0 && !saidYes.has(name)).map(([name]) => name),
-      saidAndNotInTheZip: [...by].filter(([name, n]) => n.found === 0 && saidYes.has(name)).map(([name]) => name),
-    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: [] })
+      saidAndNotInTheZip: [...by].filter(([name, n]) => n.found === 0 && saidYes.has(name)).map(([name]) => name).sort(),
+    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: OF_OTHER_TESTS })
   })
 
   test('a row that is for one person until they say so has no word in the zip', async () => {
@@ -375,4 +431,28 @@ describe('an organisation with something in every table', () => {
       expect(closedFiles.filter((table) => !inZip[table]!.startsWith('0/'))).toEqual([])
     })
   }
+})
+
+/** What only somebody's private area has in their own export: its tests are in knowledge/private. */
+const OF_A_PRIVATE_AREA = ['knowledge_files.description', 'knowledge_files.name', 'knowledge_folders.name', 'knowledge_versions.content_type', 'spec_documents.markdown']
+
+describe("a person's own export, in an organisation where they made something in every table", () => {
+  test('the data inventory says of each column what is true', async () => {
+    const { filler, stored } = await fill(OPEN)
+    const by = count(filler, wordsIn(await zipOf(f.people.commenter.userId, stored, undefined, 'personal')))
+    const saidYes = inExport(await Bun.file(INVENTORY).text(), 'personal')
+    expect({
+      inTheZipAndNotSaid: [...by].filter(([name, n]) => n.found > 0 && !saidYes.has(name)).map(([name]) => name),
+      saidAndNotInTheZip: [...by].filter(([name, n]) => n.found === 0 && saidYes.has(name)).map(([name]) => name).sort(),
+    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: OF_A_PRIVATE_AREA })
+  })
+
+  test('nothing of it is in the export of a colleague', async () => {
+    const { filler, stored } = await fill(OPEN)
+    for (const colleague of [f.people.owner, f.people.viewer]) {
+      const files = await zipOf(colleague.userId, stored, undefined, 'personal')
+      expect([...count(filler, wordsIn(files))].filter(([, n]) => n.found > 0).map(([name]) => name)).toEqual([])
+      expect(Object.values(storedIn(stored, files)).filter((n) => !n.startsWith('0/'))).toEqual([])
+    }
+  })
 })

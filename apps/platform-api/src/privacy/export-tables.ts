@@ -587,6 +587,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_map_decisions: ['org_id', 'project_id', 'kind', 'entry_id', 'decision', 'person_id', 'decided_at', 'note', 'version'],
     // studio-test-decisions.json (EVL-4): in which settled cases the person said who was right
     studio_test_cases: ['org_id', 'project_id', 'case_id', 'who_was_right', 'decided_by', 'decided_at', 'note'],
+    studio_test_sets: ['title'],
     // studio-case-tests.json (QUA-3): which tests of real cases the person took over or declined
     studio_case_tests: ['org_id', 'id', 'project_id', 'title', 'state', 'decided_by', 'decided_at', 'project_version'],
     // studio-improve-decisions.json (QUA-5, studio/improve/privacy.ts): which changes the person took over or refused, and why

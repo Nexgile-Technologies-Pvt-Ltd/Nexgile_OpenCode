@@ -199,9 +199,9 @@ function postgresRows(markdown: string): string[][] {
   return section.split('\n').filter((line) => line.startsWith('| `')).map((line) => line.slice(1, -1).split('|').map((c) => c.trim()))
 }
 
-/** `table.column` of each column of which a line says that it is in an organisation's export. A column can have a line for each kind of row. */
-export function inOrgExport(markdown: string): Set<string> {
-  const rows = postgresRows(markdown).filter((cells) => /\borg export\b/.test(cells[7] ?? ''))
+/** `table.column` of each column of which a line says that it is in this kind of export. A column can have a line for each kind of row. */
+export function inExport(markdown: string, kind: 'org' | 'personal'): Set<string> {
+  const rows = postgresRows(markdown).filter((cells) => new RegExp(`\\b${kind} export\\b`).test(cells[7] ?? ''))
   return new Set(rows.flatMap((cells) => backticked(cells[1] ?? '').map((column) => `${backticked(cells[0]!)[0]}.${column}`)))
 }
 
