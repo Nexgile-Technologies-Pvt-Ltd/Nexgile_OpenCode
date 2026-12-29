@@ -1475,6 +1475,55 @@ describe('pending calls (AUTO-1.2)', () => {
     expect(finished.map((r) => [r.details.status, r.details.errorCode])).toEqual([['canceled', 'approval_expired']])
   })
 
+  test('QAL-1: nobody decides for days: the next run is told what waits, and the same is not asked twice; a Test and another automation may ask; decided, it may be asked again', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Every morning', action: agentPrompt() })
+    // the runs that a person may start by hand in an hour are for the other tests here too: a colleague presses
+    const press = async (id: string) => (await runNow(id, P.admin)).id
+    const first = await started(await press(a.id))
+    const [held] = await waiting(first, [['suggest_spec_change', suggestion(p)]])
+    const questionOf = async (run: StartedRun) => (await messagesOf(run.chatId))[0]!.text
+    expect(await questionOf(first)).not.toContain('<waiting>')
+
+    const second = await started(await press(a.id))
+    const day = new Date(w.clock.now).toISOString().slice(0, 10)
+    expect(await questionOf(second)).toContain(`<waiting>\n- suggest_spec_change, asked on ${day}: The security policy says thirty minutes\n</waiting>`)
+    await readRules(second.messageId)
+    await asAgent(second.turn, async (c) => {
+      const again = await tool(c, 'suggest_spec_change', { ...suggestion(p), requestId: 'agent-request-0009' })
+      expect(codeOf(again)).toBe('forbidden')
+      expect(messageOf(again)).toStartWith(`An earlier run of this automation asked for exactly this on ${day}, and nobody has decided it yet: it waits as pending call ${held}`)
+      // something else may be asked
+      expect(codeOf(await tool(c, 'suggest_spec_change', suggestion(p, '45 idle minutes')))).toBe('needs_person')
+    })
+    expect((await callsOf(second.runId)).map((c) => c.arguments)).toEqual([suggestion(p, '45 idle minutes')])
+    finish(second.turn, { done: true, costUsd: 0.01 })
+    await ended(second.messageId)
+    await answerCheck(second.runId)
+
+    // another automation with the same words asks for itself, and so does a run that only tries it
+    const other = await started(await press((await automation(p.id, { name: 'Every evening', action: agentPrompt() })).id))
+    expect(await questionOf(other)).not.toContain('<waiting>')
+    await waiting(other, [['suggest_spec_change', suggestion(p)]])
+    const tried = await press(a.id)
+    await w.t.admin`update automation_runs set test = true where id = ${tried}`
+    const test = await started(tried)
+    expect(await questionOf(test)).not.toContain('<waiting>')
+    await waiting(test, [['suggest_spec_change', suggestion(p)]])
+
+    // a person said no: the next run is not told of it here, and may ask once more
+    expect((await reject(first.runId, held!)).status).toBe(200)
+    const third = await started(await press(a.id))
+    // only what the second one asked for waits still
+    expect((await questionOf(third)).split('- suggest_spec_change, asked on')).toHaveLength(2)
+    await waiting(third, [['suggest_spec_change', suggestion(p)]])
+
+    // what a call holds is for those who may decide it: a run as somebody else is told nothing of it
+    await w.t.admin`update automations set run_as_user_id = ${P.admin.userId} where id = ${a.id}`
+    const theirs = await started(await press(a.id))
+    expect(await questionOf(theirs)).not.toContain('<waiting>')
+  })
+
   test('Pause all cancels a waiting run and its calls; at most 20 calls wait in one run', async () => {
     const p = await project()
     const a = await automation(p.id, { name: 'Many suggestions', action: agentPrompt() })

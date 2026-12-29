@@ -58,7 +58,7 @@ import { AGENT_FEEDBACK_WRITE_TOOLS, agentPromptMessage } from '../agent-prompt.
 import { beginLearning, learnsSkills, READING_SHARE, secondAnswer } from '../../specs/skill-learning/runs.ts'
 import { recordUses } from '../../specs/skill-uses/record.ts'
 import { keepsNotes, notesForRun } from '../notes.ts'
-import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls } from '../pending-calls.ts'
+import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls, stillWaiting } from '../pending-calls.ts'
 import {
   cloudRunOfRun,
   firedTrigger,
@@ -310,6 +310,7 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     tools: runAgentTools(p.agentTools ?? {}, env.flagEnabled?.('specs.feedback_agent', tx.orgId) !== false),
     skill: a.skill ? { name: a.skill, body: skill?.body ?? null } : null,
     notes: await notesForRun(tx, automation.id, mayNote(env, run)),
+    waiting: run.test ? [] : await stillWaiting(tx, run),
     knowledgeFile: a.knowledgeFileId ? { id: a.knowledgeFileId, readable: await knowledgeFileReadable(tx, env, runAs, automation.projectId, a.knowledgeFileId) } : null,
   })
   const input = {

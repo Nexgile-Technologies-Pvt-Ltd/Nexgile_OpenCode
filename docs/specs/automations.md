@@ -382,6 +382,10 @@ A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
 5. A call that waits **7 days** expires (on the last day the run-as person, the Admins and the Owners are told): the run ends **Canceled** ("nobody approved or rejected its waiting calls
    within 7 days") and its other waiting calls expire with it. Pause all, the kill switch and deleting the automation
    cancel a waiting run and its calls; deleting the chat cancels the run when it would go on.
+6. **Nobody is asked the same twice.** While calls wait, the next run of the automation reads in its first message what earlier runs
+   asked for and since when (at most ten calls, with the agent's own reason), and is told not to ask for it again. A call with the
+   same tool and the same content is not kept a second time; the agent is told since when it waits. This holds for runs as the
+   same person. A Test neither reads this nor counts, and once a call is approved or rejected, the same may be asked again.
 
 ### The skill it follows
 
