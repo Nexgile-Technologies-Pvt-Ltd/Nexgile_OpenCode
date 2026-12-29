@@ -56,6 +56,8 @@ export interface FoundForOthers<Code extends string> {
 export interface LookForOthers {
   stops: Array<FoundForOthers<StopForOthers>>
   notes: Array<FoundForOthers<NoteForOthers>>
+  /** How many more stops there are than those that are named. */
+  unnamed: number
 }
 
 /** The licences under which a project can be given: whoever takes it may use it at work and change it. By their names in the list of SPDX. */
@@ -145,10 +147,9 @@ export function lookForOthers(files: PackageFiles, pkg: AgentPackage, people: re
     }
   }
 
-  for (const { file, line, what, text } of [
-    ...privatePlaces(new Map([...Object.entries(beside).map(([name, text]): [string, Uint8Array] => [name, new TextEncoder().encode(text)]), ...[...files].filter(([file]) => !inOffice.has(file))]), people, { forAll: true }).places,
-    ...privatePlaces(inOffice, people, { forAll: true }).places.map((place) => ({ ...place, line: null })),
-  ]) stop(what, file, line, text)
+  const inTexts = privatePlaces(new Map([...Object.entries(beside).map(([name, text]): [string, Uint8Array] => [name, new TextEncoder().encode(text)]), ...[...files].filter(([file]) => !inOffice.has(file))]), people, { forAll: true })
+  const inOffices = privatePlaces(inOffice, people, { forAll: true })
+  for (const { file, line, what, text } of [...inTexts.places, ...inOffices.places.map((place) => ({ ...place, line: null }))]) stop(what, file, line, text)
   lookIntoTexts(texts, stop, note)
   for (const [file, bytes] of inOffice) lookIntoTexts(new Map([[file, new TextDecoder().decode(bytes)]]), (code, of, _line, text) => stop(code, of, null, text), (code, of, _line, text) => note(code, of, null, text))
 
@@ -161,7 +162,7 @@ export function lookForOthers(files: PackageFiles, pkg: AgentPackage, people: re
   // each once, in the order of the files
   const order = <Code extends string>(all: Array<FoundForOthers<Code>>): Array<FoundForOthers<Code>> =>
     [...new Map(all.map((one) => [JSON.stringify([one.file, one.line, one.code, one.text]), one])).values()].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.line ?? 0) - (b.line ?? 0)))
-  return { stops: order(stops), notes: order(notes) }
+  return { stops: order(stops), notes: order(notes), unnamed: inTexts.rest + inOffices.rest }
 }
 
 type Say<Code> = (code: Code, file: string, line: number | null, text: string | null) => void

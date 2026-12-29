@@ -18,7 +18,6 @@ import {
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
-import { withoutClosedQuotes } from '../comparison/service.ts'
 import { packageFile } from '../projects/files.ts'
 import { person } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
@@ -83,10 +82,8 @@ export async function compareFiles(before: Array<[string, string]>, after: Array
   if (!compared) throw new ApiError('limit_reached', 'These versions are too large to compare in words. Look at their files.', { details: { limit: 'comparison', reason: 'too_large' } })
   return { from, to, versions: [], ...compared }
 }
-export async function compareGiven(tx: OrgTx, by: Caller, givenId: string, between: { from: number; to: number }): Promise<StudioComparison> {
-  const compared = await compareFiles(textsOf(await filesOf(tx, givenId, between.from)), textsOf(await filesOf(tx, givenId, between.to)), between)
-  return { ...compared, changes: await withoutClosedQuotes(tx, by.userId, compared.changes) }
-}
+export const compareGiven = async (tx: OrgTx, givenId: string, between: { from: number; to: number }): Promise<StudioComparison> =>
+  compareFiles(textsOf(await filesOf(tx, givenId, between.from)), textsOf(await filesOf(tx, givenId, between.to)), between)
 
 /** Tells the people at Nexgile that something is wrong with it. Its maker does not hear who said so. */
 export async function reportGiven(env: GivenEnv, tx: OrgTx, by: Caller, givenId: string, { number, kind, words }: { number: number; kind: StudioGivenReported['kind']; words: string }): Promise<StudioGivenReported> {
@@ -104,9 +101,8 @@ export async function reportGiven(env: GivenEnv, tx: OrgTx, by: Caller, givenId:
 // ── into a project here ──────────────────────────────────────────────────────
 
 /** The files of a version for a new project, or for one that takes what is new in it, and who of this organisation wrote in them: they do not approve its release. */
-export async function toUse(tx: OrgTx, givenId: string, number: number, after = 0): Promise<{ title: string; files: Array<{ path: string; content: string }>; writers: string[] }> {
-  const { title } = await shownVersion(tx, givenId, number)
-  return { title, files: await filesOf(tx, givenId, number), writers: await db.writersHere(tx, givenId, number, after) }
+export async function toUse(tx: OrgTx, givenId: string, number: number, after = 0): Promise<{ files: Array<{ path: string; content: string }>; writers: string[] }> {
+  return { files: await filesOf(tx, givenId, number), writers: await db.writersHere(tx, givenId, number, after) }
 }
 
 /** What a project was made from. `on`: the way is open; while it is not, the page says only where the project comes from. */

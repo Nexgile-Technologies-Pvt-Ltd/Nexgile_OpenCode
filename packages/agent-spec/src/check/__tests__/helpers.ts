@@ -18,10 +18,10 @@ export function good(name: Example['base'] | 'smallest' | 'everything' | 'incomi
 /** `WRITE_WITHOUT_LIMIT ontology/actions/book-refund.yaml limit` */
 export const short = ({ code, file, path }: Finding) => [code, file, ...(path.length > 0 ? [pathText(path)] : [])].join(' ')
 
-export const changed = (base: Example['base'], ...changes: readonly [Change, ...Change[]]) => filesWith(good(base), { code: 'a package', name: 'of a test' }, changes)
-export const found = (base: Example['base'], ...changes: readonly [Change, ...Change[]]) => checkPackage(changed(base, ...changes), { cedar, apps: EXAMPLE_APPS }).findings
+export const changed = (base: Example['base'], ...changes: readonly Change[]) => filesWith(good(base), { code: 'a package', name: 'of a test' }, changes)
+export const found = (base: Example['base'], ...changes: readonly Change[]) => checkPackage(changed(base, ...changes), { cedar, apps: EXAMPLE_APPS }).findings
 /** What is found in a good package after these changes. */
-export const codes = (base: Example['base'], ...changes: readonly [Change, ...Change[]]) => found(base, ...changes).map(short)
+export const codes = (base: Example['base'], ...changes: readonly Change[]) => found(base, ...changes).map(short)
 
 export const bytes = (text: string) => new TextEncoder().encode(text)
 export const text = (value: Uint8Array | undefined) => new TextDecoder().decode(value)

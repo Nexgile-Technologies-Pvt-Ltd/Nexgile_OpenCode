@@ -143,6 +143,9 @@ describe('units of an organisation (ORG-3)', () => {
       expect([no.status, (no.body as { error: { details: { reason: string } } }).error.details.reason]).toEqual([403, 'unit_right'])
       await s.w.t.admin`update org_unit_people set may = 'release' where user_id = ${editor.userId}`
       const { id } = await s.sent({ entryId: entry.id }, editor)
+      await s.w.t.admin`update org_unit_people set may = 'change' where user_id = ${editor.userId}`
+      expect((await s.takeBack(id, { number: 1 }, editor)).status).toBe(403)
+      await s.w.t.admin`update org_unit_people set may = 'release' where user_id = ${editor.userId}`
       expect((await s.takeBack(id, { number: 1 }, editor)).status).toBe(200)
     } finally {
       await away()

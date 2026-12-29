@@ -147,6 +147,11 @@ describe('who may do what', () => {
       expect((await s.allow(true, editor)).status).toBe(403)
       await s.allow()
       expect(await s.sent({ entryId: (await s.inStore(await filesWith())).entry.id }, editor)).toMatchObject({ open: { sentBy: { id: editor.userId } } })
+      // whoever may not send does not hear what waits; whoever sent it does, also without the right by now
+      const { viewer } = s.c.members.A
+      expect((await s.giving(viewer)).projects).toEqual([])
+      await s.w.t.admin`update memberships set studio_approver = false where org_id = ${s.A} and user_id = ${editor.userId}`
+      expect((await s.giving(editor)).projects).toHaveLength(1)
     } finally {
       await s.w.t.admin`update memberships set studio_approver = false where org_id = ${s.A} and user_id = ${editor.userId}`
     }
@@ -202,6 +207,14 @@ describe('what the database itself holds', () => {
       expect((await tx.named('test.given')<{ files: unknown }>`select studio_given_files(${made.id}, 2) as files`)[0]!.files).toBeNull()
       // who wrote in it: nobody of the organisation that asks
       expect(await tx.named('test.given')`select * from studio_given_writers(${made.id}, 1, 0)`).toHaveLength(0)
+      // nor what becomes of it, before they have a project that was made from it
+      expect(await tx.named('test.given')`select * from studio_given_origin(${made.id})`).toHaveLength(0)
+    }, { name: 'test' })
+    await s.used(made.id, 1)
+    await s.w.t.db.withOrg(s.B, async (tx) => {
+      expect(await tx.named('test.given')`select * from studio_given_origin(${made.id})`).toHaveLength(1)
+      // how many use it is for its maker alone
+      expect(await tx.named('test.given')`select * from studio_given_uses()`).toHaveLength(0)
     }, { name: 'test' })
     // and nothing is written into another organisation's, not even by the right id
     const written = s.w.t.db.withOrg(s.B, (tx) => tx.named('test.given')`
@@ -214,6 +227,8 @@ describe('what the database itself holds', () => {
     const made = await s.given()
     const { editor, owner } = s.c.members.A
     const own = await s.used(made.id, 1, owner, s.A, 'Back at home')
+    // one of their own is no use by others
+    expect((await s.giving()).projects).toMatchObject([{ uses: 0 }])
     const [{ ids }] = (await s.w.t.admin`select written_by::text[] as ids from studio_versions where project_id = ${own}`) as [{ ids: string[] }]
     expect(ids).toContain(editor.userId)
   })
@@ -357,11 +372,24 @@ describe('how much', () => {
     expect((await s.send({ entryId: next.entry.id })).status).toBe(201)
   })
 
+  test('two at once for the last place: one of them goes, and the other hears that there is no room', async () => {
+    await many(L.projects - 2)
+    const [one, two] = [await s.inStore(await filesWith(), { title: 'One' }), await s.inStore(await filesWith(), { title: 'Two' })]
+    const answers = await Promise.all([one, two].map(({ entry }) => s.send({ entryId: entry.id })))
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 422])
+  })
+
   test('the bytes of all of it have a limit', async () => {
-    await many(9)
+    const { made } = await many(9)
     await s.w.t.admin`update studio_given_versions set size_bytes = 20971520`
     const next = await s.inStore(await filesWith(), { title: 'One too many' })
     expect(reasonOf(await s.send({ entryId: next.entry.id }))).toEqual([422, 'studio_given_bytes'])
+    // the repaired one takes the place of the one that was refused, and its bytes too
+    await s.w.t.admin`update studio_given_versions set size_bytes = 1000`
+    const { id } = await s.sent({ entryId: next.entry.id })
+    await s.decide(id, 1, { decision: 'refuse', reason: 'The words are not clear.' })
+    await s.w.t.admin`update studio_given_versions set size_bytes = 20971520 where given_id <> ${made.id}`
+    expect((await s.send({ entryId: next.entry.id })).status).toBe(201)
   })
 
   test('a long list comes in parts, each project once, and the filters and the search work over all of it', async () => {

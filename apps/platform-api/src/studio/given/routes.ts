@@ -57,7 +57,7 @@ export function studioGivenHandlers(deps: AppDeps): Handlers<typeof STUDIO_GIVEN
       authz: VIEW, rateLimit: PACKAGES, audit: null,
       handle(ctx, { params, query }) {
         const { tx, by } = open(ctx)
-        return compareGiven(tx, by, params.givenId, query)
+        return compareGiven(tx, params.givenId, query)
       },
     },
     'studio.given.package': { authz: VIEW, rateLimit: PACKAGES, audit: null, handle: (ctx, { params }) => packageOfGiven(open(ctx).tx, params.givenId, params.number) },
