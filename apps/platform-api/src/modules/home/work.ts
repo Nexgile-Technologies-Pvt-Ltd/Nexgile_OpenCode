@@ -150,9 +150,9 @@ export async function todayFor(tx: OrgTx, deps: HomeDeps, person: HomePerson): P
         and a.verb in ('specs.phase.approval_added', 'specs.spec.created', 'specs.document.changed', 'specs.comment.thread_created', 'specs.comment.replied')
         and ${viewableProjectCondition(tx, person.role)}
       union all
-      select 'released', 1, r.published_at, r.published_by, null, null, null, null, null, p.id, left(p.title, 200)
+      select 'released', 1, coalesce(r.signed_again_at, r.published_at), r.published_by, null, null, null, null, null, p.id, left(p.title, 200)
       from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
-      where ${studioOn} and r.org_id = ${tx.orgId} and r.state = 'published' and r.published_at > ${since}
+      where ${studioOn} and r.org_id = ${tx.orgId} and r.state = 'published' and coalesce(r.signed_again_at, r.published_at) > ${since}
       union all
       select 'changed_agent', 3, v.created_at, v.created_by, null, null, null, null, null, p.id, left(p.title, 200)
       from studio_projects p join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.created_at > ${since}

@@ -360,6 +360,51 @@ test('the answer to an activation is lost: the page finds out that it was done; 
   await expect(main(page).getByRole('button', { name: /^Activate/ })).toBeVisible()
 })
 
+test('Studio signed a release again that is here: the page says that only the report is new, and offers it until it is installed; an auditor only reads it', async ({ context, browser, bench }) => {
+  await bench.tell('bookings', { area: 'meadow', limit: LIMIT('5000.00') })
+  await bench.signInAs(context, 'Olga', { meadow: ['operator'] })
+  const page = await context.newPage()
+  const [id, digest] = [crypto.randomUUID(), 'b'.repeat(64)]
+  let [isSignedAgain, state, posts, lost] = [true, 'installed', 0, true]
+  const listed = async (on: import('@playwright/test').Page) => {
+    await on.route('**/studio/releases', (route) => route.fulfill({ json: { connection: { name: 'Hall 3', organization: 'Acme', heardAt: null, refused: null, clockBehindMs: 0 }, releases: [{ package: 'refund', version: '3.0.0', digest, bytes: 1, state: 'published', installed: { id, state, isActive: true }, isSignedAgain }] } }))
+  }
+  await listed(page)
+  await page.route(`**/studio/releases/${digest}/install`, async (route) => {
+    posts++
+    // the first answer gets lost, and nothing was done
+    if (lost) return route.abort('connectionreset')
+    isSignedAgain = false
+    await route.fulfill({ json: { release: { id, package: 'refund', version: '3.0.0', isActive: true }, missingConnections: [], missingModels: [], missingReserves: [], missingAccess: [] } })
+  })
+  await page.goto(`${bench.address}/areas/meadow/releases`)
+  const studio = region(page, 'New in Studio')
+  await expect(studio.getByRole('listitem')).toHaveText(/^refund 3\.0\.0It is here already\. In Studio it was signed again, with the report of newer tests\. Installing it brings that report, and nothing else changes\.Install$/)
+  await expectAccessible(page)
+  const button = studio.getByRole('button', { name: 'Install the new signature of refund 3.0.0 from Studio' })
+  await button.click()
+  // the release was here before, and that is no sign that it was installed now
+  await expect(studio.getByRole('alert')).not.toBeEmpty()
+  await expect(studio).not.toContainText('refund 3.0.0 is installed')
+  lost = false
+  await button.click()
+  await expect(studio).toContainText('refund 3.0.0 is installed')
+  await expect(studio).toContainText('It is the active one already: new runs work with it.')
+  await expect(studio).toContainText('Everything that Studio has for this Runtime is installed here.')
+  expect(posts).toBe(2)
+
+  // one whose key nobody trusts any more: installing it brings the trust back, and the page says that first
+  ;[isSignedAgain, state] = [true, 'revoked']
+  const other = await browser.newContext()
+  await bench.signInAs(other, 'Ada', { meadow: ['auditor'] })
+  const reads = await other.newPage()
+  await listed(reads)
+  await reads.goto(`${bench.address}/areas/meadow/releases`)
+  await expect(region(reads, 'New in Studio')).toContainText('It is here, and is not trusted any more.')
+  await expect(region(reads, 'New in Studio').getByRole('button')).toHaveCount(0)
+  await other.close()
+})
+
 test('in German on a small screen with the keyboard alone; releases of Studio can be installed from the same page', async ({ browser, bench }) => {
   await bench.tell('bookings', { area: 'meadow', limit: LIMIT('5000.00') })
   const { releaseId } = await bench.tell('bookingRelease', { area: 'meadow', limit: LIMIT('8000.00') })

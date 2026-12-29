@@ -25,6 +25,7 @@ import { Needs, Warnings } from './Needs'
 import type { ReleasesProps } from './Overview'
 import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
 import { Report } from './Report'
+import { Again, OtherSignature, type OnAsked } from './Again'
 import { Scripts } from './Scripts'
 import { Sign } from './Sign'
 import { TryHosted } from './TryHosted'
@@ -40,6 +41,8 @@ const NOT: Readonly<Record<Exclude<StudioReviewRefusal, 'not_open'>, string>> = 
 interface ReleasePageProps extends ReleasesProps {
   /** The newest version of the project, whose steps have the titles that a condition speaks of. */
   newest: { version: number; model: PackageModel }
+  /** The person asked for one more signature of this release. */
+  onAsked: OnAsked
 }
 
 /** The changes since the release before, in words. For the first release: what the package is. */
@@ -59,7 +62,8 @@ function Different({ client, params, orgSlug, details: { release, before, needs 
   const elsewhere = elsewhereWords(t, needs, release.package)
   return (
     <Part title={t('studio.releases.different.title')} name="different">
-      <p>{before ? t('studio.releases.different.since', { version: before.version }) : t('studio.releases.different.first')}</p>
+      {release.againOf !== undefined && <p data-same-files="">{t('studio.releases.again.sameFiles')}</p>}
+      {(before || release.againOf === undefined) && <p>{before ? t('studio.releases.different.since', { version: before.version }) : t('studio.releases.different.first')}</p>}
       {elsewhere !== null && <Notice tone="info"><span dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</span></Notice>}
       <ShellLink href={pathOf({})} className={`${LINK} w-fit`} data-open-comparison="">{t('studio.releases.different.link')}</ShellLink>
       {error !== null && <Problem error={error} onRetry={again} />}
@@ -222,7 +226,7 @@ export function ReleasePage({ id, onState, ...shared }: ReleasePageProps & { id:
   )
 }
 
-export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, heading, hrefOf, onMove, onSay, newest, details, isRead = false, onChanged }: ReleasePageProps & { details: StudioReleaseDetails; /** What stands above the decision is there from the start: for a test that draws the page once. */ isRead?: boolean; /** Reads it again. */ onChanged(): void }) {
+export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, heading, hrefOf, onMove, onSay, onAsked, newest, details, isRead = false, onChanged }: ReleasePageProps & { details: StudioReleaseDetails; /** What stands above the decision is there from the start: for a test that draws the page once. */ isRead?: boolean; /** Reads it again. */ onChanged(): void }) {
   const { t } = useTranslation()
   const [isTakingBack, setTakingBack] = useState(false)
   const { busy, error: refused, run } = useStep(onChanged)
@@ -263,6 +267,8 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
       </div>
       {isOutdated && <Notice>{t('studio.releases.outdatedAbout')} <ShellLink href={hrefOf({})} onClick={onMove} className="underline underline-offset-2" data-ask-again="">{t('studio.releases.askAgain')}</ShellLink></Notice>}
       {forTests && <Notice tone="info">{t('studio.releases.tests.mark')}</Notice>}
+      <OtherSignature release={release} hrefOf={hrefOf} onMove={onMove} />
+      {details.again && <Again client={client} params={params} release={release} again={details.again} hrefOf={hrefOf} onMove={onMove} onAsked={onAsked} onChanged={onChanged} />}
       <Part title={t('studio.releases.steps.title')} name="steps">
         <ol role="list" className="flex min-w-0 flex-col gap-3">
           <Step name="asked" words="studio.releases.happened.asked" said={asked} />
@@ -282,7 +288,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
 
       {published && (
         <Part title={t('studio.releases.file.title')} name="file">
-          <p dir="auto" className="wrap-anywhere">{t('studio.releases.file.signedWith', { key: published.key })} {t(state === 'taken_back' ? 'studio.releases.file.takenBack' : 'studio.releases.file.about')}</p>
+          <p dir="auto" className="wrap-anywhere">{t('studio.releases.file.signedWith', { key: published.key })} {t(state === 'taken_back' ? 'studio.releases.file.takenBack' : state === 'replaced' ? 'studio.releases.file.replaced' : 'studio.releases.file.about')}</p>
           <p><a href={studioReleaseFilePath({ ...params, releaseId: release.id })} download className={LINK} data-release-file="">{t('studio.releases.file.load', { size: formatBytes(published.file.bytes) })}</a></p>
           {may.takeBack && <DangerButton onClick={() => setTakingBack(true)} className="w-fit" data-take-back="">{t('studio.releases.takeBack.press')}</DangerButton>}
         </Part>

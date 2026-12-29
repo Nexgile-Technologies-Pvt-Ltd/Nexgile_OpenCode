@@ -2,7 +2,7 @@
 import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CARD, SECTION_TITLE } from '../layout'
-import { BadgeCheck, Ban, CircleSlash, Hourglass, PenLine, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, Ban, CircleSlash, Hourglass, PenLine, RefreshCcw, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
@@ -31,6 +31,7 @@ const STATES: Readonly<Record<StudioReleaseState | 'outdated', { icon: LucideIco
   asked: { icon: Hourglass, word: 'studio.releases.state.asked', look: 'border-[color:var(--info-solid)]' },
   approved: { icon: PenLine, word: 'studio.releases.state.approved', look: 'border-[color:var(--info-solid)]' },
   published: { icon: BadgeCheck, word: 'studio.releases.state.published', look: 'border-success/40 text-[color:var(--success-text)]' },
+  replaced: { icon: RefreshCcw, word: 'studio.releases.state.replaced', look: 'border-border text-secondary' },
   taken_back: { icon: Undo2, word: 'studio.releases.state.takenBack', look: 'border-destructive/40 text-destructive' },
   refused: { icon: Ban, word: 'studio.releases.state.refused', look: 'border-border text-secondary' },
   withdrawn: { icon: CircleSlash, word: 'studio.releases.state.withdrawn', look: 'border-border text-secondary' },
@@ -38,14 +39,15 @@ const STATES: Readonly<Record<StudioReleaseState | 'outdated', { icon: LucideIco
 }
 
 const MARK = 'inline-flex items-center gap-1 rounded border px-1.5 text-label-sm font-medium'
-/** How far a release is, and whether it is only for tests. */
-export function Marks({ release: { state, isOutdated, forTests } }: { release: StudioRelease }) {
+/** How far a release is, whether it is only for tests, and whether it signs the files of another one once more. */
+export function Marks({ release: { state, isOutdated, forTests, againOf } }: { release: StudioRelease }) {
   const { t } = useTranslation()
   const { icon: Icon, word, look } = STATES[isOutdated ? 'outdated' : state]
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <span className={`${MARK} ${look}`} data-release-state={state} data-outdated={isOutdated || undefined}><Icon aria-hidden="true" className="size-3.5 shrink-0" />{t(word)}</span>
       {forTests && <span className={`${MARK} border-border`} data-for-tests="">{t('studio.releases.onlyForTests')}</span>}
+      {againOf !== undefined && <span className={`${MARK} border-border`} data-signs-again="">{t('studio.releases.again.mark')}</span>}
     </span>
   )
 }

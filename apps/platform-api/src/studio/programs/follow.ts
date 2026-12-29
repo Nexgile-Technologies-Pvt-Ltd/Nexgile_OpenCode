@@ -37,7 +37,8 @@ const NORMAL: readonly StudioReleaseStep[] = ['asked', 'approved', 'published', 
 function stepOf(release: StudioRelease, places: readonly StudioReleasePlace[]): StudioReleaseStep {
   if (release.isOutdated) return 'outdated'
   // one that is only for tests works in an area for tests, and a real one works where the real work is
-  if (release.state === 'published') return places.some(({ isThis, isTest }) => isThis && isTest === release.forTests) ? 'working' : 'published'
+  // the files of one that was signed again are the same, so whoever follows it hears where they work
+  if (release.state === 'published' || release.state === 'replaced') return places.some(({ isThis, isTest }) => isThis && isTest === release.forTests) ? 'working' : 'published'
   return release.state
 }
 

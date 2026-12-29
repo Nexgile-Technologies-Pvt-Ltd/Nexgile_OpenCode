@@ -577,7 +577,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-improve-decisions.json (QUA-5, studio/improve/privacy.ts): which changes the person took over or refused, and why
     studio_improve_decisions: ['org_id', 'id', 'project_id', 'decision', 'version', 'body_encrypted', 'decided_by', 'decided_at'],
     // studio-releases.json (STU-8): the releases that the person asked for, approved or refused, published or took back
-    studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
+    studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'signed_again_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided
     studio_store_versions: ['org_id', 'entry_id', 'number', 'title', 'state', 'put_in_by', 'put_in_at', 'note', 'decided_by', 'decided_at', 'reason'],
     // studio-texts.json (#1771, LIB-2): the versions of shared texts and skills that the person wrote, and those about which they decided

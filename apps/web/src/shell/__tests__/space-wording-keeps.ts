@@ -170,6 +170,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.trial.try.seen': 'team',
   'studio.trial.whoOpens': 'team',
   // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
+  'studio.releases.again.dialogAbout': 'team',
   'studio.releases.ask.notForRole': 'team',
   'studio.releases.key.noneView': 'team',
   'studio.releases.need.connections.missing_one': 'team',

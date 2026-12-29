@@ -22,7 +22,7 @@ const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.$
 /** What a lock of the whole project refuses, as docs/agents/project-locks.md says it. */
 const REFUSED = idsOf(`
   projects.update projects.delete versions.save versions.restore store.take texts.take tests.make caseTests.take improve.take map.settings map.decide map.approve map.drafts
-  pipeline.send judges.use assistant.start assistant.send assistant.accept releases.ask releases.approve releases.sign releases.allow`)
+  pipeline.send judges.use assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
 /** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, sending one to the trial Runtime, and who sees the project. */
 const GOES_ON = idsOf(`
   projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare versions.download notes.people

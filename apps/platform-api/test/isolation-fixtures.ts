@@ -7661,6 +7661,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.releases.list': studioReleaseFixture(),
   'studio.releases.ask': studioReleaseFixture({ body: { version: 2, words: 'By B' } }),
   'studio.releases.get': studioReleaseFixture({ ofRelease: true }),
+  'studio.releases.signAgain': studioReleaseFixture({ ofRelease: true, body: { words: 'By B', report: '01a2ac83-0000-7000-8000-000000000000' } }),
   'studio.releases.approve': studioReleaseFixture({ state: 'asked', ofRelease: true, body: { words: 'By B', report: '01a2ac83-0000-7000-8000-000000000000' } }),
   'studio.releases.refuse': studioReleaseFixture({ state: 'asked', ofRelease: true, body: { words: 'By B' } }),
   'studio.releases.withdraw': studioReleaseFixture({ state: 'asked', ofRelease: true, body: {} }),

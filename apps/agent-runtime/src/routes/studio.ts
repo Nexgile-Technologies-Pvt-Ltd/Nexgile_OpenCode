@@ -1,5 +1,6 @@
 /** The releases that Nexgile Studio has for this Runtime (STU-12), docs/agents/connect-studio.md. An operator installs one from here; activating it is another step. */
 import { findReleasesOf, getStudioLink, ROLES } from '@nexgile/agent-runtime/store'
+import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { z } from 'zod'
 import { actorOf } from '../http/caller.ts'
@@ -28,6 +29,14 @@ const StudioRelease = z.object({
   state: z.enum(['published', 'taken_back']),
   /** The same release in this area. */
   installed: z.object({ id: Id, state: z.enum(['installed', 'retired', 'revoked']), isActive: z.boolean() }).nullable(),
+  /** These files are here with an earlier signature, and Studio has a later one, with the report of newer tests. Installing it changes nothing else. */
+  isSignedAgain: z.boolean(),
+})
+
+type Here = Omit<Awaited<ReturnType<typeof findReleasesOf>>[number], 'digest'>
+const hereAs = (here: Here | undefined, state: StudioLinkRelease['state'], signedAt: string | undefined): Pick<z.infer<typeof StudioRelease>, 'installed' | 'isSignedAgain'> => ({
+  installed: here ? { id: here.id, state: here.state, isActive: here.isActive } : null,
+  isSignedAgain: here !== undefined && state === 'published' && signedAt !== undefined && Date.parse(signedAt) > here.signedAt.getTime(),
 })
 
 export const studioRoutes = [
@@ -47,7 +56,7 @@ export const studioRoutes = [
         const there = new Map((await findReleasesOf(tx, releases.map(({ digest }) => digest))).map(({ digest, ...release }) => [digest, release]))
         return {
           connection: { name, organization, heardAt, refused, clockBehindMs },
-          releases: releases.map(({ package: of, version, digest, file, state }) => ({ package: of, version, digest, bytes: file.bytes, state, installed: there.get(digest) ?? null })),
+          releases: releases.map(({ package: of, version, digest, file, state, signedAt }) => ({ package: of, version, digest, bytes: file.bytes, state, ...hereAs(there.get(digest), state, signedAt) })),
         }
       }, 'studio.releases')
     },

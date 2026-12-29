@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { LOCALES } from '../../i18n/all.ts'
 import { makeTexts } from '../../i18n/index.ts'
-import { areOpen, canStart, havePassed, inOrder, lastText, type LastTests, noStart, REFUSED, reportText, type Used } from '../used-by.ts'
+import { areOpen, canStart, havePassed, inOrder, lastText, type LastTests, noStart, REFUSED, reportText, stillAsked, type Used } from '../used-by.ts'
 
 const en = makeTexts('en', LOCALES.en)
 const de = makeTexts('de', LOCALES.de)
@@ -44,7 +44,7 @@ describe('the last tests', () => {
     expect(said({ state: 'running' }).words).toMatch(/^The tests run in “Try-out”\. Ada started them on .*10:31\.$/)
     expect(said({ state: 'running', by: { id: 'x', name: null } }).words).not.toContain('null')
     expect(said({ ...over, state: 'passed' })).toMatchObject({ tone: 'good', words: expect.stringMatching(/10:45: 12 of 12 are right\. They ran with version 1\.5\.0 of the project: release it in Studio, then make it active here\.$/) })
-    expect(said({ ...over, state: 'passed', sameFiles: true }).words).toEndWith('The report is in Studio, for the next release.')
+    expect(said({ ...over, state: 'passed', sameFiles: true }).words).toEndWith('Sign this version again there with it, then install it here once more.')
     expect(said({ ...over, state: 'passed', tests: 1, right: 1 }).words).toContain('1 of 1 is right.')
     expect(said({ ...over, state: 'failed', right: 9 })).toMatchObject({ tone: 'bad', words: expect.stringContaining('did not pass with this model') })
     expect(said({ ...over, state: 'passed' }, de).words).toMatch(/^Die Tests sind mit diesem Modell bestanden, am .*: 12 von 12 sind richtig\./)
@@ -89,6 +89,15 @@ test('the button is there when they have to run again and nobody runs them', () 
   expect([after({ state: 'passed', asNow: false }), after({ state: 'failed', asNow: true }), after({ state: 'not_run' })]).toEqual([true, true, true])
   expect([last({ state: 'passed', asNow: true }), last({ state: 'passed', asNow: false }), last({ state: 'failed', asNow: true }), last(), null].map((one) => havePassed(used({ last: one })))).toEqual([true, false, false, false, false])
   expect([used({ last: last() }), used({ last: last({ state: 'running' }) }), used({ last: last({ state: 'passed' }) }), used({}), used(null)].map(areOpen)).toEqual([true, true, false, false, false])
+})
+
+test('after the tests passed with the model of now, the next release waits for none, and easy requests wait for that release', () => {
+  const passed = last({ state: 'passed', asNow: true })
+  const count = (...all: Used[]) => stillAsked(all).length
+  expect([count(), count(used({}), used(null)), count(used({ again: again('other_model') })), count(used({ again: again('other_model'), last: last() }))]).toEqual([0, 0, 1, 1])
+  expect([count(used({ again: again('other_model'), last: passed })), count(used({ again: again('levels'), last: passed }))]).toEqual([0, 1])
+  // one of two is right, and the other one still asks
+  expect(count(used({ again: again('other_model'), last: passed }), used({ again: again('other_values') }))).toBe(1)
 })
 
 test('what a person has to do something about stands first, and the rest stays in its order', () => {

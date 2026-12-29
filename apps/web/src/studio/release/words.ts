@@ -26,7 +26,7 @@ export function elsewhereWords(t: TFunction, needs: readonly StudioReleaseNeed[]
 export interface Said { words: string; holds?: StudioReleaseState }
 
 /** A release goes through these from left to right, and never back. */
-const WAY: readonly StudioReleaseState[] = ['asked', 'approved', 'refused', 'withdrawn', 'published', 'taken_back']
+const WAY: readonly StudioReleaseState[] = ['asked', 'approved', 'refused', 'withdrawn', 'published', 'replaced', 'taken_back']
 
 /** Somebody took the release further, so "it waits for a second person" is not true any more. */
 export const isOver = ({ holds }: Said, state: StudioReleaseState): boolean => holds !== undefined && WAY.indexOf(state) > WAY.indexOf(holds)
@@ -48,6 +48,7 @@ export function stateWords(t: TFunction, { state, asked, reviewed, published, ta
     case 'published': return words('studio.releases.happened.published', published)
     case 'taken_back': return words('studio.releases.happened.takenBack', takenBack)
     case 'refused': return words('studio.releases.happened.refused', reviewed)
+    case 'replaced': return t('studio.releases.happened.replaced')
     case 'withdrawn': return t('studio.releases.happened.withdrawn')
   }
 }

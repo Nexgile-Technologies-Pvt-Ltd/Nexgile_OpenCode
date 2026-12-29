@@ -174,8 +174,8 @@ test('an operator installs a release from the list of Studio, and one that is ta
   studio.publish([gone, good, strange, swapped, untrusted])
   await until('the list is there', async () => (await list()).releases.length === 5)
   expect((await list()).releases.slice(0, 2)).toEqual([
-    { package: 'refund', version: '3.9.0', digest: gone.digest, bytes: file.length, state: 'taken_back', installed: null },
-    { package: 'refund', version: '4.0.0', digest: good.digest, bytes: file.length, state: 'published', installed: null },
+    { package: 'refund', version: '3.9.0', digest: gone.digest, bytes: file.length, state: 'taken_back', installed: null, isSignedAgain: false },
+    { package: 'refund', version: '4.0.0', digest: good.digest, bytes: file.length, state: 'published', installed: null, isSignedAgain: false },
   ])
 
   const install = (digest: string, who = operator) => call(program, who, 'POST', `${at}/${digest}/install`)
@@ -208,6 +208,59 @@ test('an operator installs a release from the list of Studio, and one that is ta
   studio.publish([{ ...good, state: 'taken_back' }])
   await until('the newer list is there', async () => (await list()).releases.length === 1)
   expect((await list()).releases[0]).toMatchObject({ installed: { isActive: true } })
+}, 60_000)
+
+test('Studio signed the files of a release again with newer tests: the list says so, and installing it brings the report and stops nothing', async () => {
+  await run(`pair --code ${newCode()}`)
+  const program = await start()
+  const [operator, auditor] = [await addPerson(program, 'Olga', { finance: ['operator'] }), await addPerson(program, 'Ada', { finance: ['auditor'] })]
+  const at = '/api/v1/areas/finance/studio/releases'
+  type Listed = { version: string; installed: { id: string; state: string; isActive: boolean } | null; isSignedAgain: boolean }
+  const list = async () => ((await call(program, auditor, 'GET', at)).body as { releases: Listed[] }).releases
+  await until('it is connected', () => isSaid('studio_connected'))
+  const [first, again] = await Promise.all(['made-up-before', 'made-up'].map((main, nth) => newRelease({ version: '5.0.0', models: { main }, signedAt: new Date(Date.parse('2026-12-20T10:00:00Z') + nth * 3_600_000) })))
+  const listed = async (archive: Uint8Array, signedAt?: string) => {
+    const read = await verifyRelease(archive, { keys: [RELEASE_KEY.trust] })
+    if (!read.ok) throw new Error(read.message)
+    const { name, version, digest, time } = read.statement
+    studio.files.set(digest, archive)
+    return { package: name, version, digest, file: { digest: sha256(archive), bytes: archive.length }, state: 'published' as const, ...(signedAt === 'said' && { signedAt: time }) }
+  }
+  const lists = () => t.lines.filter(({ event }) => event === 'studio_releases').length
+  const before = await listed(first!)
+  studio.publish([before])
+  await until('the list is there', async () => (await list()).length === 1)
+  const install = () => call(program, operator, 'POST', `${at}/${before.digest}/install`)
+  const one = await install()
+  expect(one.status).toBe(201)
+  const { id } = one.body.release
+  await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'olga', at: new Date() }))
+  // the tests ran with another model than the one of this area
+  const activate = () => call(program, operator, 'POST', `/api/v1/areas/finance/releases/${id}/activate`, { reason: 'Tested' })
+  expect(await activate()).toMatchObject({ status: 409, body: { error: { reason: 'tests_not_passed' } } })
+
+  const after = await listed(again!, 'said')
+  expect(after.digest).toBe(before.digest)
+  studio.publish([after])
+  await until('the list has the new signature', async () => (await list())[0]!.isSignedAgain)
+  expect(await list()).toMatchObject([{ version: '5.0.0', installed: { id, state: 'installed', isActive: false }, isSignedAgain: true }])
+  // twice at the same moment: the release stays one, with its id
+  const both = await Promise.all([install(), install()])
+  expect(both.map(({ status, body }) => [status, body.release.id])).toEqual([[200, id], [200, id]])
+  expect((await list())[0]).toMatchObject({ installed: { id, state: 'installed' }, isSignedAgain: false })
+  expect((await activate()).status).toBe(200)
+  // once more while it is active: it stays active, and there is nothing new about it
+  expect((await install()).status).toBe(200)
+  expect((await list())[0]).toMatchObject({ installed: { id, isActive: true }, isSignedAgain: false })
+  expect(await t.owner`select details->>'from' as "from" from area_events where type = 'release.signed_again' and details->>'releaseId' = ${id}`).toEqual([{ from: 'studio' }])
+
+  // the signature is older than the one that is here, and an older Studio says nothing about it: neither is offered
+  for (const signedAt of ['2026-12-20T09:00:00.000Z', undefined]) {
+    const heard = lists()
+    studio.publish([{ ...before, ...(signedAt && { signedAt }) }])
+    await until('the older list is there', () => lists() > heard)
+    expect((await list())[0]!.isSignedAgain).toBe(false)
+  }
 }, 60_000)
 
 test('of two programs with one database, one counts and tells; when it ends, the other one does', async () => {

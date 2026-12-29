@@ -11,6 +11,7 @@
  * GET    /projects/:projectId/releases                             studio.releases.list        studio.project.view
  * POST   /projects/:projectId/releases                             studio.releases.ask         studio.package.edit
  * GET    /projects/:projectId/releases/:releaseId                  studio.releases.get         studio.project.view
+ * POST   /projects/:projectId/releases/:releaseId/again            studio.releases.signAgain   studio.package.edit     the same files with the report of newer tests
  * POST   /projects/:projectId/releases/:releaseId/approve          studio.releases.approve     studio.release.approve  a second person, signed in lately
  * POST   /projects/:projectId/releases/:releaseId/refuse           studio.releases.refuse      studio.release.approve
  * POST   /projects/:projectId/releases/:releaseId/withdraw         studio.releases.withdraw    studio.package.edit
@@ -227,9 +228,11 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   /**
    * The version number of the package is free, and has no word behind it. `lowerThan`: a newer number was published before, which is no
    * mistake. `elsewhere`: what Runtimes have now under this name was released from another project, and this version takes its place there.
-   * Two projects may do that, and whoever approves has to know it. `project`: its title, null when the project is deleted.
+   * Two projects may do that, and whoever approves has to know it. `project`: its title, null when the project is deleted. `again`: exactly
+   * these files are released under this number, and there are newer tests, so this release can be signed again. `same`: these files are
+   * released under this number, and there are no newer tests.
    */
-  need('number', { problem: z.enum(['none', 'taken', 'draft', 'missing']), lowerThan: PackageVersion.nullable(), elsewhere: z.strictObject({ version: PackageVersion, project: z.string().nullable(), shut: z.literal(true).optional() }).nullable() }),
+  need('number', { problem: z.enum(['none', 'taken', 'draft', 'missing']), lowerThan: PackageVersion.nullable(), elsewhere: z.strictObject({ version: PackageVersion, project: z.string().nullable(), shut: z.literal(true).optional() }).nullable(), again: Id.optional(), same: z.literal(true).optional() }),
   /**
    * Somebody answers for each agent of the package (docs/agents/agents-list.md). Only where the organisation wants that (LIB-1): else it is not
    * in the list. `waiting`: the agents for which nobody answers, the first ones.
@@ -274,9 +277,10 @@ export type StudioReleaseBefore = z.infer<typeof StudioReleaseBefore>
  * - `published`: signed. Connected Runtimes hear of it, and everybody of the organisation can take the file;
  * - `taken_back`: it was published. Connected Runtimes start nothing new with it;
  * - `refused`: the second person said no;
- * - `withdrawn`: nobody wants it any more, or a newer request took its place.
+ * - `withdrawn`: nobody wants it any more, or a newer request took its place;
+ * - `replaced`: it was published, and the same files were signed again with the report of newer tests. That later release counts.
  */
-export const STUDIO_RELEASE_STATES = ['asked', 'approved', 'published', 'taken_back', 'refused', 'withdrawn'] as const
+export const STUDIO_RELEASE_STATES = ['asked', 'approved', 'published', 'taken_back', 'refused', 'withdrawn', 'replaced'] as const
 export type StudioReleaseState = (typeof STUDIO_RELEASE_STATES)[number]
 
 const Said = z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, words: z.string() })
@@ -298,11 +302,26 @@ export const StudioRelease = z.strictObject({
   reviewed: Said.nullable(),
   published: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, key: z.string(), file: z.strictObject({ digest: Digest, bytes: Count }) }).nullable(),
   takenBack: Said.nullable(),
+  /** The release whose files this one signs once more, with the report of newer tests. It keeps the number of that one. */
+  againOf: Id.optional(),
+  /** Only for `replaced`: the release that signed the same files again. */
+  replacedBy: Id.optional(),
 })
 export type StudioRelease = z.infer<typeof StudioRelease>
 
 export const StudioReleaseList = z.strictObject({ releases: z.array(StudioRelease).max(L.page), /** The `before` of the next page. */ next: Id.nullable() })
 export type StudioReleaseList = z.infer<typeof StudioReleaseList>
+
+/**
+ * Newer tests about the files of a release that is published, so it can be signed once more with their report (docs/agents/studio-releases.md).
+ * `report`: what they say. `open`: a request to sign it again waits already. `mayAsk`: the caller may ask for it, and the tests passed.
+ */
+export const StudioReleaseAgain = z.strictObject({
+  report: z.strictObject({ id: Id, result: StudioTestReport.shape.result, testedAt: Timestamp, models: StudioTestReport.shape.models }),
+  open: Id.nullable(),
+  mayAsk: z.boolean(),
+})
+export type StudioReleaseAgain = z.infer<typeof StudioReleaseAgain>
 
 /** What the newest version of a project still needs before somebody can ask for its release. */
 export const StudioReleasePage = z.strictObject({
@@ -323,8 +342,8 @@ export const StudioReleasePage = z.strictObject({
   report: StudioTestReport.nullable(),
   /** Where the tests can run, and the last run of them in a connected Runtime, of whatever version. */
   tests: z.strictObject({ places: z.array(StudioTestPlace).max(L.testPlaces), last: StudioTestRun.nullable() }),
-  /** The requests that wait for somebody, also one that is outdated: one for the real work and one that is only for tests at most, in this order. */
-  open: z.array(StudioRelease).max(2),
+  /** The requests that wait for somebody, also one that is outdated: one for the real work, one to sign something again and one that is only for tests at most, in this order. */
+  open: z.array(StudioRelease).max(3),
   /** What the caller may do. */
   may: z.strictObject({ ask: z.boolean(), askForTests: z.boolean(), addReport: z.boolean(), allow: z.boolean() }),
 })
@@ -348,11 +367,13 @@ export const StudioReleaseDetails = z.strictObject({
   mayNotReview: z.enum(STUDIO_REVIEW_REFUSALS).nullable(),
   /** Whether the caller may sign it, take it back or withdraw it, in its state now. */
   may: z.strictObject({ sign: z.boolean(), takeBack: z.boolean(), withdraw: z.boolean() }),
+  /** Only for a release that is published and has newer tests. */
+  again: StudioReleaseAgain.optional(),
 })
 export type StudioReleaseDetails = z.infer<typeof StudioReleaseDetails>
 
 /** 409 of a step, `details`. `needs`: what is missing, for `not_ready`. */
-export const STUDIO_RELEASE_REFUSALS = ['not_ready', 'newer_version', 'outdated', 'already_asked', 'not_open', 'report_changed', 'key_changed', 'no_key', 'signature', 'someone_has_to_say', 'tests_running', 'no_place'] as const
+export const STUDIO_RELEASE_REFUSALS = ['not_ready', 'newer_version', 'outdated', 'already_asked', 'not_open', 'report_changed', 'key_changed', 'no_key', 'signature', 'someone_has_to_say', 'tests_running', 'no_place', 'no_newer_tests'] as const
 export type StudioReleaseRefusal = (typeof STUDIO_RELEASE_REFUSALS)[number]
 export const StudioReleaseConflict = z.strictObject({
   reason: z.enum(STUDIO_RELEASE_REFUSALS),
@@ -441,6 +462,11 @@ export const STUDIO_RELEASE_ROUTES = {
     body: z.strictObject({ version: ProjectVersion, words: Words, forTests: z.boolean().default(false), to: Id.optional() }), response: StudioRelease, status: 201, idempotency: 'supported', ...studioRelease,
   }),
   'studio.releases.get': defineRoute({ id: 'studio.releases.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ONE, params: ReleaseParams, response: StudioReleaseDetails, ...studioRead }),
+  'studio.releases.signAgain': defineRoute({
+    id: 'studio.releases.signAgain', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${ONE}/again`, params: ReleaseParams,
+    /** `words`: why, for the person who decides. `report`: the newer test report that the person saw. `to`: as for a release. */
+    body: z.strictObject({ words: Words, report: Id, to: Id.optional() }), response: StudioRelease, status: 201, idempotency: 'supported', ...studioRelease,
+  }),
   'studio.releases.approve': defineRoute({
     id: 'studio.releases.approve', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${ONE}/approve`,
     /** `report`: the test report that the person saw. `wroteNone`: they wrote none of the versions whose author nobody knows. */

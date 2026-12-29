@@ -226,6 +226,7 @@ interface ReleaseWaits {
   projectId: string
   projectVersion: number
   askedBy: string | null
+  againOf: string | null
   state: 'asked' | 'approved'
   name: string
   version: string
@@ -238,10 +239,10 @@ async function releases(tx: OrgTx, { flags }: Pick<HomeDeps, 'flags'>, person: H
   const maySign = roleAllows(person.role, 'studio.runtime.manage')
   if (!memberAllows(person, 'studio.release.approve') && !maySign) return { total: 0, items: [] as Entry[] }
   const rows = await tx.named('home.releases')<ReleaseWaits>`
-    select r.id, r.project_id as "projectId", r.project_version as "projectVersion", r.asked_by as "askedBy", r.state, left(p.title, 200) as name, r.version,
+    select r.id, r.project_id as "projectId", r.project_version as "projectVersion", r.asked_by as "askedBy", r.again_of as "againOf", r.state, left(p.title, 200) as name, r.version,
       left(u.display_name, 200) as "askedByName", coalesce(r.reviewed_at, r.asked_at) as at
     from studio_releases r
-    join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null and p.version = r.project_version
+    join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null and (p.version = r.project_version or r.again_of is not null)
     join organizations o on o.id = r.org_id and not o.personal
     left join users u on u.id = r.asked_by
     where r.org_id = ${tx.orgId} and (r.state = 'asked' or (r.state = 'approved' and ${maySign}))

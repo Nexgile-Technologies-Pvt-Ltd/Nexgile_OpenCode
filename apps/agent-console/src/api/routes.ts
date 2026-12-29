@@ -4957,6 +4957,7 @@ export interface ApiRoutes {
           state: "installed" | "retired" | "revoked"
           isActive: boolean
         } | null
+        isSignedAgain: boolean
       }>
     }
   }

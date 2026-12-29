@@ -18,6 +18,8 @@ export interface Said {
 export const areOpen = ({ tests }: Pick<Used, 'tests'>): boolean => tests?.last?.state === 'waiting' || tests?.last?.state === 'running'
 /** They have run again since the release was made, and passed with the model that the role has now: the next release can come. */
 export const havePassed = ({ tests }: Pick<Used, 'tests'>): boolean => tests?.last?.state === 'passed' && tests.last.asNow === true && !tests.last.older
+/** What the next release still waits for. The model for easy requests waits for that release itself, also after the tests passed. */
+export const stillAsked = (all: readonly Used[]): Used[] => all.filter((used) => used.tests !== null && used.tests.again !== null && (used.tests.again.why === 'levels' || !havePassed(used)))
 /** Somebody can start them: they have to run again, nobody runs them now, and none have passed with this model yet. */
 export const canStart = (used: Pick<Used, 'tests'>): boolean => used.tests !== null && used.tests.again !== null && !areOpen(used) && !havePassed(used)
 

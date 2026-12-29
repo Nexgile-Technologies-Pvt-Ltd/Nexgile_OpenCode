@@ -45,6 +45,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   },
   'studio.releases.addReport': { says: 'Add the report of tests that ran elsewhere, such as on the build server.' },
   'studio.releases.ask': { says: 'Ask for a release of the newest version. A person approves it, and a person signs it.', body: { version: 13, words: 'A lower limit for refunds.' } },
+  'studio.releases.signAgain': { says: 'Ask for one more signature of a published release, with the report of tests that ran since then. The number and the files stay.', body: { words: 'Another model plays "main".', report: '01a2b3c4-3e50-7c6d-8b7a-5f4e3d2c1b0a' } },
   'studio.releases.withdraw': { says: 'Withdraw a release that you asked for.' },
   'studio.releases.page': { says: 'What the newest version still needs before somebody can ask for its release.' },
   'studio.releases.list': { says: 'The releases of a project, the newest first.' },

@@ -40687,6 +40687,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "isSignedAgain": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -40695,7 +40698,8 @@
                           "digest",
                           "bytes",
                           "state",
-                          "installed"
+                          "installed",
+                          "isSignedAgain"
                         ],
                         "additionalProperties": false
                       }

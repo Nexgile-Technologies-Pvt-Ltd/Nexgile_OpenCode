@@ -41,7 +41,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   settings: 'registry.settings contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
-const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.withdraw']
+const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']
 
 let s: AccessWorld
 let eddie: Person

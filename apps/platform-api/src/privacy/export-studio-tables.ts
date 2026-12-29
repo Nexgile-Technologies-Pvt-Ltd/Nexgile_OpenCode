@@ -359,12 +359,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   studio_releases: {
-    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_token_id', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words', 'was_private', 'offers'],
+    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_token_id', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words', 'was_private', 'offers', 'again_of', 'signed_again_at'],
     // this is what was signed
     exact: ['statement'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_releases')<Row>`
       select id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, report_id, asked_by, asked_token_id, asked_at, asked_words, reviewed_by, reviewed_at, reviewed_words,
-        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words, was_private, offers
+        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words, was_private, offers, again_of, signed_again_at
       from studio_releases where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },

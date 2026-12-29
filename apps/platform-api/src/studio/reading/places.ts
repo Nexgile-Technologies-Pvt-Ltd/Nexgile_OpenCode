@@ -151,7 +151,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.projects.create',
   'studio.registry.agent', 'studio.registry.csv', 'studio.registry.list',
   'studio.releases.addReport', 'studio.releases.allow', 'studio.releases.approve', 'studio.releases.ask', 'studio.releases.get', 'studio.releases.page', 'studio.releases.runTests',
-  'studio.releases.sign',
+  'studio.releases.sign', 'studio.releases.signAgain',
   'studio.store.compare', 'studio.store.putIn', 'studio.store.take', 'studio.store.use',
   'studio.tables.ask', 'studio.tables.asked',
   'studio.testReports.get', 'studio.testReports.list',

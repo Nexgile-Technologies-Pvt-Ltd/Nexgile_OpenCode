@@ -13,6 +13,8 @@ export interface ReleaseEnv extends StudioEnv {
   namesOwners: (orgId: string) => boolean
   /** Whether the organisation has numbers with one meaning (`studio.gaps.dat`): without it no release looks at their known answers. */
   asksKnownAnswers: (orgId: string) => boolean
+  /** Whether the files of a published release can be signed again with the report of newer tests (`studio.gaps.cnx`). */
+  signsAgain: (orgId: string) => boolean
 }
 
 /** 409 of a step of a release. The page reads the reason, and shows what is there now. */

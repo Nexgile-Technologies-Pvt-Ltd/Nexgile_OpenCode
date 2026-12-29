@@ -241,7 +241,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
           from studio_releases r cross join lateral (values
             ('asked', r.asked_by, r.asked_at, r.asked_words),
             (case when r.state = 'refused' then 'refused' else 'approved' end, r.reviewed_by, r.reviewed_at, r.reviewed_words),
-            ('published', r.published_by, r.published_at, null),
+            ('published', r.published_by, coalesce(r.signed_again_at, r.published_at), null),
             ('taken_back', r.taken_back_by, r.taken_back_at, r.taken_back_words)) as s (step, person, at, words)
           where r.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, r.id, s.step`,
         { name: 'studio.export' },

@@ -264,6 +264,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.releases.list': 'src/studio/releases/__tests__/review.integration.ts (every answer parsed with its schema)',
   'studio.releases.ask': 'src/studio/releases/__tests__/needs.integration.ts (every answer parsed with its schema)',
   'studio.releases.get': 'src/studio/releases/__tests__/review.integration.ts (every answer parsed with its schema)',
+  'studio.releases.signAgain': 'src/studio/releases/__tests__/sign-again.integration.ts (every answer parsed with its schema)',
   'studio.releases.approve': 'src/studio/releases/__tests__/review.integration.ts (every answer parsed with its schema)',
   'studio.releases.refuse': 'src/studio/releases/__tests__/review.integration.ts (every answer parsed with its schema)',
   'studio.releases.withdraw': 'src/studio/releases/__tests__/review.integration.ts (every answer parsed with its schema)',

@@ -7071,8 +7071,8 @@ export const AUDIT_ACTIONS = {
   // STU-8: releases. No row holds what somebody wrote, a file or a key: a key is its public id alone.
   'studio.release.asked': {
     targetType: 'studio_project',
-    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, projectVersion: Count, digest: ReleaseDigest, forTests: z.boolean() }),
-    description: 'A person asked for a release of the newest version of a project. `digest`: the digest of its files. `forTests`: without a second person and without a test report, for areas that a Runtime marks as test.',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, projectVersion: Count, digest: ReleaseDigest, forTests: z.boolean(), againOf: Uuid.optional() }),
+    description: 'A person asked for a release of the newest version of a project, or for one more signature of a published one (`againOf`) with the report of newer tests. `digest`: the digest of its files. `forTests`: without a second person and without a test report, for areas that a Runtime marks as test.',
     sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', projectVersion: 12, digest: SAMPLE_RELEASE_DIGEST, forTests: false },
   },
   'studio.release.approved': {
@@ -7089,14 +7089,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.release.withdrawn': {
     targetType: 'studio_project',
-    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, because: z.enum(['person', 'newer_request']) }),
-    description: 'A request for a release ended: a person withdrew it, or somebody asked for a newer version.',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, because: z.enum(['person', 'newer_request', 'taken_back']) }),
+    description: 'A request for a release ended: a person withdrew it, somebody asked for a newer version, or the release that it would sign again was taken back.',
     sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', because: 'person' },
   },
   'studio.release.published': {
     targetType: 'studio_project',
-    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest, fileDigest: ReleaseDigest, fingerprint: ReleaseDigest, forTests: z.boolean() }),
-    description: 'A person signed a release and published it: the connected Runtimes hear of it, and its file can be taken. `fingerprint`: the SHA-256 of the public key, which stands beside the signature.',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest, fileDigest: ReleaseDigest, fingerprint: ReleaseDigest, forTests: z.boolean(), againOf: Uuid.optional() }),
+    description: 'A person signed a release and published it: the connected Runtimes hear of it, and its file can be taken. `againOf`: the published release with the same files whose place this signature takes. `fingerprint`: the SHA-256 of the public key, which stands beside the signature.',
     sample: { releaseId: '01a2273d-97a2-7000-9e62-918f72541c97', version: '1.4.0', digest: SAMPLE_RELEASE_DIGEST, fileDigest: SAMPLE_RELEASE_DIGEST, fingerprint: SAMPLE_RELEASE_DIGEST, forTests: false },
   },
   'studio.release.taken_back': {

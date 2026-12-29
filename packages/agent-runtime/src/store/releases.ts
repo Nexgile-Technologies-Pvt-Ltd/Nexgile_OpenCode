@@ -123,9 +123,9 @@ export async function findReleaseByDigest(tx: AreaTx, digest: string): Promise<R
 }
 
 /** Which releases with these digests the area has. */
-export async function findReleasesOf(tx: AreaTx, digests: readonly string[]): Promise<Array<{ id: string; digest: string; state: ReleaseState; isActive: boolean }>> {
-  return all(await sqlOf(tx)<{ id: string; digest: string; state: ReleaseState; isActive: boolean }>`
-    select r.id, r.digest, r.state, a.release_id is not null as "isActive" from releases r left join active_releases a on a.area_id = r.area_id and a.release_id = r.id
+export async function findReleasesOf(tx: AreaTx, digests: readonly string[]): Promise<Array<{ id: string; digest: string; state: ReleaseState; isActive: boolean; signedAt: Date }>> {
+  return all(await sqlOf(tx)<{ id: string; digest: string; state: ReleaseState; isActive: boolean; signedAt: Date }>`
+    select r.id, r.digest, r.state, r.signed_at as "signedAt", a.release_id is not null as "isActive" from releases r left join active_releases a on a.area_id = r.area_id and a.release_id = r.id
     where r.area_id = ${tx.area} and r.digest in (select jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb))`)
 }
 
