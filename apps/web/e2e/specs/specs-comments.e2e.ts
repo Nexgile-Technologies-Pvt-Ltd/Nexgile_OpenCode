@@ -311,6 +311,7 @@ test('AC9, AC12, AC5: Copy link opens the thread for another member; unsafe Mark
   await owner.evaluate(() => {
     window.history.replaceState(window.history.state, '', window.location.pathname)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('not allowed')) } })
+    document.execCommand = () => false
   })
   await owner.locator('[data-comment-copy-link]').click()
   await expect(owner.locator('[data-comment-link-copied="byHand"]')).toHaveText(en('cloud.common.copyFailed'))

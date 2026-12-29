@@ -24,6 +24,7 @@ import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
+import { copyText } from '../components/copy-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
@@ -455,7 +456,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     }
     if (builder === 'agent') {
       try {
-        await navigator.clipboard.writeText(request.current?.value ?? '')
+        await copyText(request.current?.value ?? '')
         onDone(t('specs.plan.build.done.copied'), false)
       } catch {
         // the browser keeps the clipboard to itself: the words stand there, marked, to be copied by hand

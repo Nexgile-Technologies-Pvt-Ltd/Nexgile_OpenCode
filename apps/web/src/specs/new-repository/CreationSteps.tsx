@@ -11,6 +11,7 @@ import { Check, Copy, ExternalLink } from 'lucide-react'
 import { formatRelative } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { copyText } from '../components/copy-text'
 import { SpecsProblemNotice } from '../components/parts'
 import { selectAll } from '../feedback/connect/copy'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -162,7 +163,7 @@ function CopyValue({ label, value }: { label: string; value: string }) {
   const code = useRef<HTMLElement>(null)
   const copy = () =>
     Promise.resolve()
-      .then(() => navigator.clipboard.writeText(value))
+      .then(() => copyText(value))
       .then(() => setCopied('yes'), () => {
         selectAll(code.current)
         setCopied('byHand')

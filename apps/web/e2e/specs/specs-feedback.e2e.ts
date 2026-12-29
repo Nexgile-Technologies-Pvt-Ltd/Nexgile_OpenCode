@@ -119,7 +119,10 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   await expectNoSeriousViolations(owner)
   // the button beside the link copies it; where the browser keeps the clipboard to itself, the link is marked and the page says which keys copy it
   const copy = owner.locator('[data-form-copy]')
-  await owner.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }))
+  await owner.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+    document.execCommand = () => false
+  })
   await copy.click()
   await expect(owner.locator('[data-form-copied="byHand"]')).toHaveText(en('specs.feedback.connect.copy.byHand'))
   await expect(copy).toHaveText(en('specs.feedback.formSettings.copy'))

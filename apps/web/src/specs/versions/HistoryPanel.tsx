@@ -14,6 +14,7 @@ import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { PastVersions } from '../past-versions/PastVersions'
 import { projectHistoryPath, projectOfPath } from '../paths'
 import { SecondaryButton } from '../../pages/page-parts'
+import { copyText } from '../components/copy-text'
 import { comparePairFor, historyGroups, historyRights, restoredFromOf } from './history-model'
 import { versionLink } from './linked-version'
 import { NameVersionDialog } from './NameVersionDialog'
@@ -68,7 +69,7 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
   function copyLink(versionId: string) {
     const link = versionLink(window.location, ctx.kind, versionId)
     Promise.resolve()
-      .then(() => navigator.clipboard.writeText(link))
+      .then(() => copyText(link))
       .then(
         () => {
           setCopied({ id: versionId, ok: true })

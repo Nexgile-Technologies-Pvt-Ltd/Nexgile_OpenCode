@@ -96,6 +96,7 @@ import { UrgentFixSettings } from '../urgent/UrgentFixSettings'
 import { VARIANTS_FLAG } from '../variants/flag'
 import { VariantsSettings } from '../variants/VariantsSettings'
 import { useFlag } from '../../shell/flags'
+import { copyText } from '../components/copy-text'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
@@ -538,7 +539,7 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
   const actions = useSearchAndAgent(org, project)
   const [archiving, setArchiving] = useState(false)
   const isPrivate = project.visibility === 'private'
-  const copyLink = () => void navigator.clipboard.writeText(window.location.href).then(() => toast.success(t('specs.pageBar.settings.copied')), () => toast.error(t('specs.pageBar.settings.copyFailed')))
+  const copyLink = () => void copyText(window.location.href).then(() => toast.success(t('specs.pageBar.settings.copied')), () => toast.error(t('specs.pageBar.settings.copyFailed')))
   return (
     <>
       <PageBar

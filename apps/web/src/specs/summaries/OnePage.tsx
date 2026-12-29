@@ -22,6 +22,7 @@ import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellPath } from '../../shell/router'
+import { copyText } from '../components/copy-text'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import { makeNow } from '../doc-files/make-now'
@@ -160,7 +161,7 @@ function Summary({ ctx, place, summary, onSay, onReload }: SummaryProps) {
   }
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(textOfPage(ctx.editor))
+      await copyText(textOfPage(ctx.editor))
     } catch {
       throw new SaidProblem({ key: 'specs.summary.errors.copy' })
     }

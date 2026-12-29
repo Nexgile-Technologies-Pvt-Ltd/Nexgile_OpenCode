@@ -13,6 +13,7 @@ import { checkFormIntro, FEEDBACK_LIMITS, type FeedbackFormSettings as FormSetti
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { copyText } from '../components/copy-text'
 import { SkeletonRows } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -225,7 +226,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed, onCha
       onCopy={(field) => {
         const link = `${window.location.origin}${publicFormPath(org.orgId, current.token)}`
         Promise.resolve()
-          .then(() => navigator.clipboard.writeText(link))
+          .then(() => copyText(link))
           .then(() => setCopied('yes'), () => {
             field?.focus()
             field?.select()

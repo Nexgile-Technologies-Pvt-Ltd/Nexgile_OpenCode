@@ -4,6 +4,7 @@
  * What does not fit is scrolled to. Plain DOM, as the editor's node view that opens it.
  */
 import { formatPercent } from '../../format'
+import { copyText } from '../components/copy-text'
 import { drawingOf, sizeOf } from './drawing-svg'
 import './diagram.css'
 
@@ -113,7 +114,7 @@ export function openLargeDiagram({ svg, source }: { svg: string; source: string 
     percent,
     larger,
     button('whole', t('specs.designDocs.mermaid.fit'), () => zoomTo(whole())),
-    work('copy', t('specs.designDocs.mermaid.copyText'), () => navigator.clipboard.writeText(source), 'specs.designDocs.mermaid.copied', 'specs.designDocs.mermaid.copyFailed'),
+    work('copy', t('specs.designDocs.mermaid.copyText'), () => copyText(source), 'specs.designDocs.mermaid.copied', 'specs.designDocs.mermaid.copyFailed'),
     work('save', t('specs.designDocs.mermaid.savePicture'), async () => save(await pictureOf(drawing)), 'specs.designDocs.mermaid.saved', 'specs.designDocs.mermaid.saveFailed'),
     said,
     button('close', t('common.close'), () => dialog.close()),

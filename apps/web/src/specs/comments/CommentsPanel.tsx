@@ -26,6 +26,7 @@ import type { FindingKind, PlatformClient, SpecComment, SpecCommentThread } from
 import { FINDING_KINDS } from '@nexgile/platform-client'
 import { useNameFirst } from '../../guest/GuestName'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { copyText } from '../components/copy-text'
 import { KindChip, KIND_LOOK } from '../components/KindChip'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { focusSoon } from '@nexgile/ui/focus-soon'
@@ -472,7 +473,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         onCopyLink: () => {
           const link = threadLink(window.location, ctx.kind, selected.id)
           Promise.resolve()
-            .then(() => navigator.clipboard.writeText(link))
+            .then(() => copyText(link))
             .then(
               () => {
                 setCopied(true)

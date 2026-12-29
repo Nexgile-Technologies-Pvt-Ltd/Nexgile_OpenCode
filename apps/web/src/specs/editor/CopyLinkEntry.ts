@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'lucide-react'
+import { copyText } from '../components/copy-text'
 import { SaidProblem, useInDocumentMenu } from './document-menu'
 
 /** **Copy link** in the menu of a document (PGE-2): the address of the page, without what only this visit asked for. */
@@ -14,7 +15,7 @@ export function CopyLinkEntry() {
     data: { 'data-copy-link': '' },
     onSelect: async () => {
       try {
-        await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}`)
+        await copyText(`${window.location.origin}${window.location.pathname}`)
       } catch {
         throw new SaidProblem({ key: 'specs.pageBar.settings.copyFailed' })
       }
