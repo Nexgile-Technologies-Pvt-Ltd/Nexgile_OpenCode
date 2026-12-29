@@ -31,7 +31,7 @@ import { CodeLines } from './CodeLines'
 import { ConfigCellView } from './ConfigCellView'
 import { mayBeWrong } from './difference-from-source'
 import { FrameView } from './FrameView'
-import { askedOf, ASSUMPTION_KEYS, assumptionOf, commentName, groupName, HIDDEN_KEYS, SOURCE_KIND_KEYS, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
+import { askedOf, ASSUMPTION_KEYS, assumptionOf, commentName, groupName, HIDDEN_KEYS, kindKeyOf, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
 import { MeasurementLines } from './MeasurementLines'
 import { PassageChange, StillRight } from './PassageChange'
 import { SourceEnds, SourceValidity } from './SourceValidity'
@@ -144,7 +144,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
   const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : (passageHref(source, pathname) ?? openPointHref(source, pathname) ?? observationHref(source, pathname))
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
-      <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : SOURCE_KIND_KEYS[source.kind])}</p>
+      <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : kindKeyOf(source))}</p>
       {(source.kind === 'web' || source.kind === 'change' || source.kind === 'ticket') && source.url ? (
         <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium`} data-source-name="">
           {name}
@@ -321,7 +321,7 @@ export function nameOf(source: RequirementSource, t: Translate): string {
   if (source.name) return source.kind === 'comment' ? commentName(source.name, source.comment, t) : source.kind === 'ticket' ? ticketName(source.name, t) : source.name
   if (source.url) return source.url
   if (source.fileState === 'not_in_project') return t('specs.sources.fileNotHere')
-  return t(SOURCE_KIND_KEYS[source.kind])
+  return t(kindKeyOf(source))
 }
 
 export interface SourceGroupsProps extends Omit<SourceItemProps, 'source'> {

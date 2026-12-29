@@ -5,7 +5,7 @@ import type { CodeToday, ConnectionNode, Connections, OldSpecDifference, OldSpec
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
 import { translator } from '../../../doc-files/words.ts'
 import { checkNumber, evidenceFile } from '../document.ts'
-import type { DecidedDifference, DecidedPoint } from '../decided.ts'
+import type { DecidedDifference, DecidedPoint, OtherSide } from '../decided.ts'
 import { placesOf, type Evidence, type EvidenceDocument, type EvidencePart } from '../facts.ts'
 
 const [DOC, DESIGN, FILE, TEST] = ['30', '31', '51', '41'].map((n) => `01a2273d-97a2-7000-9e62-918f72541d${n}`) as [string, string, string, string]
@@ -46,7 +46,8 @@ const full: Connections = {
     { kind: 'test', count: 1, shown: 1, states: { proved: 1 } },
   ] as Connections['groups'],
 }
-const part = (more: Partial<EvidencePart> = {}): EvidencePart => ({ place: criterion, parent: null, answer: full, sources: [source()], agreed: [{ by: 'Olivia Owner', at: new Date('2026-12-21T09:00:00Z'), revision: 14, isOld: false, step: null }], handbook: null, readText: null, stillSay: [], points: [], differences: [], today: [], ...more })
+type Changed = NonNullable<OtherSide['changed']>
+const part = (more: Partial<EvidencePart> = {}): EvidencePart => ({ place: criterion, parent: null, answer: full, sources: [source()], agreed: [{ by: 'Olivia Owner', at: new Date('2026-12-21T09:00:00Z'), revision: 14, isOld: false, step: null }], handbook: null, readText: null, stillSay: [], points: [], asked: [], differences: [], today: [], ...more })
 const evidence = (more: Partial<Evidence> = {}, first: Partial<EvidencePart> = {}): Evidence => ({
   org: 'Acme Dev',
   project: { key: 'SHOP', name: 'Storefront' },
@@ -333,9 +334,10 @@ describe('what was decided where the code says something else (QAL-2)', () => {
       expect([short(words).includes(said), lacks(words).includes(said)]).toEqual([true, true])
     })
     test('who changed the lines, when and with which words, as far as anybody knows', () => {
-      const changed = { by: 'Mia Member', at: new Date('2026-12-29T05:00:00Z'), commit: 'feb3bc0bed8b1234', url: 'https://git.example/commit/feb3bc0', words: 'Lapse earlier' }
-      const said = (more: Partial<typeof changed> | { by: null } | { at: null } | { words: null } = {}) => row(of([difference({ others: [{ ...lines, changed: { ...changed, ...more } }] })]))!.split('More than 45 days late\n')[1]!.split('\nPA-2')[0]
+      const changed: Changed = { by: 'Mia Member', at: new Date('2026-12-29T05:00:00Z'), with: { commit: 'feb3bc0bed8b1234' }, url: 'https://git.example/commit/feb3bc0', words: 'Lapse earlier' }
+      const said = (more: Partial<Changed> = {}) => row(of([difference({ others: [{ ...lines, changed: { ...changed, ...more } }] })]))!.split('More than 45 days late\n')[1]!.split('\nPA-2')[0]
       expect(said()).toBe('Changed by Mia Member on 29 December 2026: “Lapse earlier”, \ncommit feb3bc0bed8b')
+      expect(said({ with: { pullRequest: 219 }, url: null })).toBe('Changed by Mia Member on 29 December 2026: “Lapse earlier”, \npull request 219')
       expect(said({ at: null })).toStartWith('Changed by Mia Member: “')
       expect(said({ by: null })).toStartWith('Changed on 29 December 2026: “')
       expect(row(of([difference({ others: [{ ...lines, changed: { ...changed, by: null, at: null, words: null } }] })]))).toContain('Changed with: \ncommit feb3bc0bed8b')
@@ -351,7 +353,23 @@ describe('what was decided where the code says something else (QAL-2)', () => {
     expect(alone).toContain('The question “OP-15 When does it lapse?” is not decided yet.')
     expect(alone).not.toContain('another question')
     const ends = { decided: 'decided', confirmed: 'confirmed', wrong: 'it turned out to be wrong', dismissed: 'closed without a decision' }
-    for (const [state, said] of Object.entries(ends)) expect(of([], { sources: [point(state)] })).toContain(`OP-15 When does it lapse?\n: Open point, ${said}`)
+    for (const [state, said] of Object.entries(ends)) expect(of([], { sources: [point(state)] })).toContain(`OP-15 When does it lapse?\n: Settled point, ${said}`)
+  })
+  test('a question about the rule that its text does not name stands in the file too', () => {
+    const asked = [{ id: 'p15', number: 15, title: 'Is it 60 days\nfor every product?' }]
+    const ALONE = 'The question “OP-15 Is it 60 days for every product?” is not decided yet.'
+    const TOO = `${ALONE} It is another question than the one that was decided about this text.`
+    expect(lacks(of([difference()], { asked }))).toContain(TOO)
+    for (const words of [of([], { asked }), of([difference({ decision: null, isRight: null })], { asked })]) {
+      expect(lacks(words)).toContain(ALONE)
+      expect(lacks(words)).not.toContain('another question')
+    }
+    // what was decided stands at a source that says so, or at an old handbook
+    const point: DecidedPoint = { number: 13, title: 'How late must it be?', by: 'Olivia Owner', at: decided.at, verdict: 'keep', words: RIGHT, reason: null, bug: null }
+    const statement = source({ kind: 'statement', name: 'OP-13', refId: 'p13', fileId: null, fileVersion: null, quote: RIGHT })
+    expect(lacks(of([], { asked, points: [point] }))).toContain(TOO)
+    expect(lacks(of([], { asked, sources: [statement] }, { points: new Map([['p13', point]]) }))).toContain(TOO)
+    expect(lacks(of([], { asked, sources: [statement] }))).not.toContain('another question')
   })
   test('lines that a push changed: what stood there and what stands there now, each with its commit', () => {
     const code = source({ kind: 'code', name: 'cobol/PRMDUE02.cbl:75-79', fileId: null, fileVersion: null, quote: null, code: { path: 'cobol/PRMDUE02.cbl', lineFrom: 75, lineTo: 79, commit: COMMIT, state: 'changed', text: 'IF DAYS > 60', now: { path: 'cobol/PRMDUE02.cbl', lineFrom: 75, lineTo: 79, commit: '8feb285b7c2ed478', text: 'IF DAYS > 45', url: 'https://git.example/now' } } as RequirementSource['code'] })
@@ -437,7 +455,7 @@ describe('the old handbook', () => {
     const words = of([differs({ state: 'decided', point, decision: decision() })], [], points('keep'), [said])
     expect(words).toContain(`Decided by Olivia Owner on 29 December 2026: the rule is right as it is.\nWhy: ${WHY}`)
     expect(words.split(WHY)).toHaveLength(2)
-    expect(row(of([differs({ state: 'decided', point })], [], points('keep'), [said]))).toEndWith('It was decided at the open point OP-5.')
+    expect(row(of([differs({ state: 'decided', point })], [], points('keep'), [said]))).toEndWith('It was decided at the point OP-5.')
     expect(of([], [], points('fix', null), [said])).toContain('Decided by Olivia Owner on 29 December 2026: the code is wrong, and is to be changed.')
     expect(of([], [], points(null, ' '), [said])).toContain('Decided by Olivia Owner on 29 December 2026.\n')
   })

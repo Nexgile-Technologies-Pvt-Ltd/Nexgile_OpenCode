@@ -1,5 +1,5 @@
 /** The strings a made file adds to the documents (SGN-3), from en.json like the emails' (its one language today). */
-import type { SpecApprovals, RequirementSourceKind } from '@nexgile/platform-client'
+import type { RequirementSource, RequirementSourceKind, SpecApprovals } from '@nexgile/platform-client'
 import { emailTranslator } from '../../notifications/email/templates/layout.ts'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
@@ -106,6 +106,9 @@ export const sourceKindWord = (kind: RequirementSourceKind, t: Translate): strin
     shared: t('specs.docFiles.file.sourceKind.shared'),
     observation: t('specs.docFiles.file.sourceKind.observation'),
   })[kind]
+/** The same of one source: a point that somebody settled is not an open one any more. */
+export const sourceWord = ({ kind, point }: Pick<RequirementSource, 'kind' | 'point'>, t: Translate): string =>
+  kind === 'open_point' && point && point.state !== 'open' && point.state !== 'proposed' ? t('specs.docFiles.file.sourceKind.pointSettled') : sourceKindWord(kind, t)
 
 /** Word spells and hyphenates by region, so a language needs one. */
 const TAGS: Record<TextLanguage, string> = { en: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', nl: 'nl-NL', pt: 'pt-PT', ja: 'ja-JP', zh: 'zh-CN', ko: 'ko-KR', th: 'th-TH' }

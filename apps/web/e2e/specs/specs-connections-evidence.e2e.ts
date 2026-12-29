@@ -265,8 +265,11 @@ test.describe('everything connected, as evidence', () => {
         await expect(card(page)).toBeVisible()
         expect([width, await sideways(page)]).toEqual([width, 0])
         expect([width, await covered(page)]).toEqual([width, []])
-        await button(page).scrollIntoViewIfNeeded()
-        await expect(button(page)).toBeInViewport({ ratio: 1 })
+        // on a phone the card stands below the list, which can still grow
+        await expect(async () => {
+          await button(page).scrollIntoViewIfNeeded()
+          await expect(button(page)).toBeInViewport({ ratio: 1, timeout: 1_000 })
+        }).toPass({ timeout: 15_000 })
         await expect(more(page)).toBeInViewport({ ratio: 1 })
         await fileOf(page, () => button(page).click().then(() => page.locator('[data-restricted-send]').click()))
       }

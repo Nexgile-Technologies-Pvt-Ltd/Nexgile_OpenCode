@@ -32,7 +32,7 @@ import { answersTo } from '../../spoken-sources.ts'
 import { idOf, kindOf, numbersOf, parseStart, placeRef } from '../refs.ts'
 import { connectionsOf } from '../service.ts'
 import { commitsOf, type CommitsHost } from './commits.ts'
-import { decidedDifferences, decidedPoints, type DecidedDifference, type DecidedPoint } from './decided.ts'
+import { askedPoints, decidedDifferences, decidedPoints, type AskedPoint, type DecidedDifference, type DecidedPoint } from './decided.ts'
 
 export interface EvidenceDocument {
   id: string
@@ -97,6 +97,8 @@ export interface EvidencePart {
   stillSay: OldValue[]
   /** What was decided about it at open points that none of its sources names. */
   points: DecidedPoint[]
+  /** The questions about it that nobody has decided, and that none of its sources names. */
+  asked: AskedPoint[]
   /** Where the code or another page says something else: what was decided, and what still waits. */
   differences: DecidedDifference[]
   /** Where the code does something else today than it says, or may do so since its lines were changed. */
@@ -244,10 +246,10 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
       const sources = read.sources.filter((s) => !s.anchorGone && (s.anchor === place.id || s.anchor === requirement?.id))
       for (const s of sources) named.add(s.id)
       const at = [place.id, ...(requirement ? [requirement.id] : [])]
-      return { place, parent: requirement, answer: answerOf.get(placeRef(page.id, place.id))!, sources, agreed: read.agreed(place), handbook: read.handbook.get(place.id) ?? null, readText: read.rules.get(place.id)?.readText ?? null, stillSay: read.rules.get(place.id)?.stillSay ?? [], points: read.pointsAt(place, sources), differences: at.flatMap((a) => read.differences.get(a) ?? []), today: at.flatMap((a) => read.today.get(placeKey(page.id, a)) ?? []) }
+      return { place, parent: requirement, answer: answerOf.get(placeRef(page.id, place.id))!, sources, agreed: read.agreed(place), handbook: read.handbook.get(place.id) ?? null, readText: read.rules.get(place.id)?.readText ?? null, stillSay: read.rules.get(place.id)?.stillSay ?? [], points: read.pointsAt(place, sources), asked: read.askedAt(place, sources), differences: at.flatMap((a) => read.differences.get(a) ?? []), today: at.flatMap((a) => read.today.get(placeKey(page.id, a)) ?? []) }
     })
     const whole = answers[0]!
-    if (parts.length === 0) parts.push({ place: null, parent: null, answer: whole, sources: read.sources, agreed: read.agreed(null), handbook: null, readText: null, stillSay: [], points: [], differences: [...read.differences.values()].flat(), today: [...read.today.values()].flat() })
+    if (parts.length === 0) parts.push({ place: null, parent: null, answer: whole, sources: read.sources, agreed: read.agreed(null), handbook: null, readText: null, stillSay: [], points: [], asked: [], differences: [...read.differences.values()].flat(), today: [...read.today.values()].flat() })
     const start = whole.nodes[0] as OpenConnectionNode
     const pulls = [...new Set(answers.flatMap((a) => a.nodes.flatMap((n) => (n.kind === 'pull_request' && !('hidden' in n) ? [n.ref] : []))))]
     return {
@@ -326,7 +328,7 @@ async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page:
   const handbook = await handbooksOf(tx, env, i, page, places)
   const flagged = { orgId: i.orgId, userId: i.who.userId }
   const decisions = env.flags.isEnabled(OPEN_POINTS_FLAG, flagged) && env.flags.isEnabled(RULE_DECISIONS_FLAG, flagged)
-  const points = isMember ? await pointsOf(tx, i, page, sources, handbook, t) : { all: new Map<string, DecidedPoint>(), at: () => [] }
+  const points = isMember ? await pointsOf(tx, i, page, sources, handbook, t) : { all: new Map<string, DecidedPoint>(), at: () => [], asked: () => [] }
 
   return {
     org: at.org,
@@ -338,6 +340,7 @@ async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page:
     sources,
     points: points.all,
     pointsAt: points.at,
+    askedAt: points.asked,
     differences: isMember ? await decidedDifferences(tx, env, { orgId: i.orgId, projectId: i.projectId, documentId: page.id, who: i.who, readable }, t) : new Map<string, DecidedDifference[]>(),
     today: isMember ? await todayOf(tx, i.who.userId, i.projectId, [page.id], { readable, decisions }, new Date(env.now())) : new Map<string, CodeToday[]>(),
     accepted: isMember ? await acceptedOf(tx, sources, t) : new Map<string, AcceptedSource>(),
@@ -356,13 +359,16 @@ async function pointsOf(tx: OrgTx, i: EvidenceRequest, page: PageRow, sources: r
   const ids = [...new Set(sources.flatMap((s) => ((s.kind === 'statement' || s.kind === 'open_point') && s.readable && s.refId ? [s.refId] : [])))]
   const numbersOfPoints = (said: OldSpecsOfRule | undefined) => (said?.differences ?? []).flatMap(({ difference: { point } }) => (point?.status === 'decided' ? [point.number] : []))
   const all = await decidedPoints(tx, i.projectId, { ids, numbers: [...new Set([...handbook.values()].flatMap(numbersOfPoints))], rules: rules.map((r) => r.id) }, t)
+  const asked = await askedPoints(tx, i.projectId, rules.map((r) => r.id))
+  const ruleAt = (place: SourceAnchor) => rules.find((r) => r.anchor === place.id)?.id
   return {
     all,
     /** Those that no source of the place names already. */
     at: (place: SourceAnchor, named: readonly RequirementSource[]): DecidedPoint[] => {
-      const [rule, numbers, known] = [rules.find((r) => r.anchor === place.id)?.id, numbersOfPoints(handbook.get(place.id)), new Set(named.map((s) => s.refId))]
+      const [rule, numbers, known] = [ruleAt(place), numbersOfPoints(handbook.get(place.id)), new Set(named.map((s) => s.refId))]
       return [...all].flatMap(([id, p]) => (!known.has(id) && ((rule !== undefined && p.ruleId === rule) || numbers.includes(p.number)) ? [p] : []))
     },
+    asked: (place: SourceAnchor, named: readonly RequirementSource[]): AskedPoint[] => (asked.get(ruleAt(place) ?? '') ?? []).filter((p) => !named.some((s) => s.refId === p.id)),
   }
 }
 

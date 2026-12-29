@@ -20,8 +20,8 @@ the beginning.
 Everybody who can read the project's documents can publish. The files are made in the background, for 10,000 rules in about half a minute, and you get
 a message when they are ready. When two people ask for the same choice at the same moment, both get the same files.
 
-These files have the rules, and not the pages they stand on. Whole pages with all of their text are a [Word file or a PDF](word-and-pdf.md):
-**Download the requirements** below the form leads there.
+These files have the rules, and not the pages they stand on. Whole pages with all of their text are another file: **Download** below the form
+makes it, as [one Markdown file](repository.md#download-as-one-file), [Word or PDF](word-and-pdf.md), also in a project that has no requirement page yet.
 
 ## The four forms
 

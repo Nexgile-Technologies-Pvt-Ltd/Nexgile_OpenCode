@@ -4,7 +4,7 @@
  * decided it, when and why, what follows from it, and what still waits for an answer.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { DifferencePlace, RuleVerdict } from '@nexgile/platform-client'
+import type { Difference, DifferencePlace, RuleVerdict } from '@nexgile/platform-client'
 import { writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import type { z } from 'zod'
 import { DIFFERENCES_FLAG } from '../../../drift/differences/env.ts'
@@ -40,6 +40,12 @@ export interface DecidedPoint {
   /** The bug of a rule that the code does not follow. */
   bug: DecidedWork | null
 }
+/** A question about a rule that nobody has decided. */
+export interface AskedPoint {
+  id: string
+  number: number
+  title: string
+}
 /** A side of a difference as the file names it. */
 export interface OtherSide {
   /** `cobol/PRMDUE02.cbl:75`, or a page with the number of the place in it; null when the reader may not open it. */
@@ -48,8 +54,8 @@ export interface OtherSide {
   commit: string | null
   /** The value that it has, else what it says in short. */
   says: string | null
-  /** Of lines of code: the commit that gave them these words, who made it, when, and what they said about it; null when nobody knows. */
-  changed: { by: string | null; at: Date | null; commit: string; url: string | null; words: string | null } | null
+  /** Of lines of code: the commit or the pull request that gave them these words, who made it, when, and what they said about it; null when nobody knows. */
+  changed: { by: string | null; at: Date | null; with: { commit: string } | { pullRequest: number }; url: string | null; words: string | null } | null
 }
 /** `unknown`: the two say the same since, and what was answered is not kept. */
 export type DecidedAnswer = 'code_wrong' | 'text_wrong' | 'not_a_difference' | 'unknown'
@@ -87,6 +93,16 @@ export async function decidedPoints(tx: OrgTx, projectId: string, of: { ids: rea
     }),
   )
 }
+/** The questions about these rules that still wait for somebody, by the rule. One that only an agent proposed is nobody's question yet. */
+export async function askedPoints(tx: OrgTx, projectId: string, rules: readonly string[]): Promise<Map<string, AskedPoint[]>> {
+  const out = new Map<string, AskedPoint[]>()
+  if (rules.length === 0) return out
+  const rows = await tx.named('specs.connections.evidence_asked')<AskedPoint & { ruleId: string }>`
+    select p.id, p.number, p.title, p.rule_id as "ruleId" from open_points p
+    where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.state = 'open' and p.rule_id = any(${uuidArray([...rules])}::uuid[]) order by p.number`
+  for (const { ruleId, ...point } of rows) out.set(ruleId, [...(out.get(ruleId) ?? []), point])
+  return out
+}
 const nameOf = (name: string | null, isGone: boolean, t: Translate) => name ?? t(isGone ? 'specs.comments.deletedUser' : 'specs.comments.someone')
 
 /** What was answered; null while nobody did. Of one that ended only its bug tells it. */
@@ -97,17 +113,23 @@ export function answerOf({ state, decidedAt, workItemId }: Pick<DifferenceRow, '
 
 type Place = z.input<typeof DifferencePlace>
 const fileOf = (code: NonNullable<Place['code']>) => `${code.path}:${code.lineFrom}${code.lineTo === code.lineFrom ? '' : `-${code.lineTo}`}`
+/** As the page of the difference says it: a commit after the merge gave the lines other words than the pull request brought. */
+function changeOf(p: Place, pull: Difference['pullRequest']): OtherSide['changed'] {
+  const change = p.code?.change
+  if (p.code && pull && !(change && pull.mergedAt !== null && p.since !== null && p.since > pull.mergedAt))
+    return { by: p.by?.name ?? pull.author, at: pull.mergedAt === null ? null : new Date(pull.mergedAt), with: { pullRequest: pull.number }, url: pull.url, words: pull.title }
+  return change ? { by: p.by?.name ?? null, at: p.since === null ? null : new Date(p.since), with: { commit: change.commit }, url: change.url, words: change.words } : null
+}
 /** A side with its name: the lines of code, or the page and the place in it. */
-function sideOf(p: Place | undefined): OtherSide {
+function sideOf(p: Place | undefined, pull: Difference['pullRequest']): OtherSide {
   if (!p?.readable) return { name: null, url: null, commit: null, says: null, changed: null }
   const document = p.document ? [p.document.specTitle ?? p.document.title, p.anchor && !p.anchor.startsWith('#') ? writtenAnchorId(p.anchor).id : null].filter(Boolean).join(' ') : null
-  const change = p.code?.change
   return {
     name: p.code ? fileOf(p.code) : document,
     url: p.code?.url ?? null,
     commit: p.code?.commit ?? null,
     says: p.value ?? p.says,
-    changed: change ? { by: p.by?.name ?? null, at: p.since === null ? null : new Date(p.since), commit: change.commit, url: change.url, words: change.words } : null,
+    changed: changeOf(p, pull),
   }
 }
 
@@ -141,9 +163,9 @@ export async function decidedDifferences(tx: OrgTx, env: Pick<AppDeps, 'flags'>,
       const others = right === null || isRight ? [...otherPlacesOf(place, own, 'code'), ...otherPlacesOf(place, own, 'text')] : []
       const one: DecidedDifference = {
         question: d.question,
-        decision: answer === null || !d.decision ? null : { by: nameOf(d.decision.by.name, d.decision.by.userId === null, t), at: new Date(d.decision.at), reason: d.decision.reason, answer, right: right !== null && !isRight ? sideOf(shown.get(right.position)) : null },
+        decision: answer === null || !d.decision ? null : { by: nameOf(d.decision.by.name, d.decision.by.userId === null, t), at: new Date(d.decision.at), reason: d.decision.reason, answer, right: right !== null && !isRight ? sideOf(shown.get(right.position), d.pullRequest) : null },
         isRight: isRight ? (place.changedAt !== null && place.changedAt > row.decidedAt! ? 'before' : 'now') : null,
-        others: others.map((p) => sideOf(shown.get(p.position))),
+        others: others.map((p) => sideOf(shown.get(p.position), d.pullRequest)),
         work: d.item ? { key: d.item.key, title: d.item.title, kind: 'work_item', status: d.item.status, isDone: DONE.has(d.item.status) } : null,
         settledAt: row.state === 'gone' && d.ended ? new Date(d.ended.at) : null,
       }

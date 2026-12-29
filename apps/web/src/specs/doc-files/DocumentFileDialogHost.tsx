@@ -23,7 +23,8 @@ function OpenDialog({ request, place, onClose, client }: OpenDialogProps) {
   const org = useCurrentOrg()
   const route = matchSpecsRoute(place)
   const part = useOnDemand(dialogCode)
-  if (part.code) return <part.code.DocumentFileDialog orgId={request.orgId} target={request.target} onClose={onClose} {...('key' in route ? { place: { orgSlug: org.slug, projectKey: route.key } } : {})} {...(client ? { client } : {})} />
+  // where the rules are published, the way there is no news
+  if (part.code) return <part.code.DocumentFileDialog orgId={request.orgId} target={request.target} onClose={onClose} {...('key' in route && route.page !== 'oldSystem' ? { place: { orgSlug: org.slug, projectKey: route.key } } : {})} {...(client ? { client } : {})} />
   return (
     <SettingsDialog
       name="document-file"

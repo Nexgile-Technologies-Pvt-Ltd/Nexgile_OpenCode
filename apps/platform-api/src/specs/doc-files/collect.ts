@@ -43,7 +43,7 @@ import { savedName } from '@nexgile/spec-model/spec-names'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
 import { othersOf, remarksOf, todayAppendix, todayOf, type OtherToday } from './code-today.ts'
-import { approverWord, fileWords, languageTag, NAMED_CHARS, namedPlace, phaseWord, sourceKindWord, type Translate } from './words.ts'
+import { approverWord, fileWords, languageTag, NAMED_CHARS, namedPlace, phaseWord, sourceWord, type Translate } from './words.ts'
 
 interface FileOptions {
   format: DocumentFileFormat
@@ -512,5 +512,5 @@ export function rowsOfSources(sources: readonly RequirementSource[], dates: Intl
     said.add(s.anchor)
     return isFirst || kindOfAnchorId(s.anchor) === 'heading' ? namedPlace(s.anchor, s.anchorText, NAMED_CHARS) : writtenAnchorId(s.anchor).id
   }
-  return [...sources].sort((a, b) => compareAnchorIds(a.anchor, b.anchor)).map((s) => [named(s), sourceKindWord(s.kind, t), place(s), words(s)])
+  return [...sources].sort((a, b) => compareAnchorIds(a.anchor, b.anchor)).map((s) => [named(s), sourceWord(s, t), place(s), words(s)])
 }

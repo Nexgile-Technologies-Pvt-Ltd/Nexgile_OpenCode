@@ -63,7 +63,7 @@ import { AddSourceDialog } from '../sources/AddSourceDialog'
 import { ValidityBadge } from '../knowledge/FileValidity'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { badgeWords } from '../knowledge/validity-model'
-import { askedOf, changedAtOf, contraryOf, HIDDEN_KEYS, placeOfSource, SOURCE_KIND_KEYS, sourceProblem, type Asked } from '../sources/model'
+import { askedOf, changedAtOf, contraryOf, HIDDEN_KEYS, kindKeyOf, placeOfSource, sourceProblem, type Asked } from '../sources/model'
 import { PassageChange } from '../sources/PassageChange'
 import { passageHref } from '../sources/SourceList'
 import { SourceEnds } from '../sources/SourceValidity'
@@ -143,7 +143,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onNoLonger, onAsk, 
       {source.readable ? (
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className="min-w-0 text-foreground/70 wrap-anywhere">
-            {t(SOURCE_KIND_KEYS[source.kind])}:{' '}
+            {t(kindKeyOf(source))}:{' '}
             {passage ? (
               <ShellLink href={passage} dir="auto" className="font-medium underline underline-offset-2" data-check-passage="">{source.name}</ShellLink>
             ) : (
