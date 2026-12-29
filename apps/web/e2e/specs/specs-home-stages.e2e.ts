@@ -202,7 +202,7 @@ test('one number that fails offers Try again and asks once for two presses; the 
   const team = await specsTeam(browser, [])
   const { project } = await small(team, 'FAIL')
   const url = home(team, project.key)
-  const answer = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/home`
+  const answer = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/home**`
   const down = { status: 503, json: { error: { code: 'unavailable', message: 'Unavailable', requestId: 'e2e' } } }
 
   let asked = 0
