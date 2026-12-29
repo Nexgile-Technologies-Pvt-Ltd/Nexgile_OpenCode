@@ -8,6 +8,14 @@ export const COMPANY_HOSTS = [
   'login.microsoftonline.com', 'graph.microsoft.com', 'fabrikam.sharepoint.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'admin.googleapis.com',
   'fabrikam.atlassian.net', 'api.atlassian.com', 'api.media.atlassian.com', 'api.notion.com',
 ] as const
+/**
+ * The chat programs of `../fake-apps.ts` that the same proxy leads to when it knows where they are (`--chats`), so that a bot which somebody sets up on the page Channels goes its
+ * real way too. Their sign-in stands at `login.microsoftonline.com`, beside that of the documents: the tenant in the address says whose it is.
+ */
+export const CHAT_SERVICES = ['teams', 'slack', 'telegram'] as const
+export const CHAT_HOSTS = [
+  'smba.trafficmanager.net', 'login.botframework.com', 'fabrikam-my.sharepoint.com', 'slack.com', 'files.slack.com', 'hooks.slack.com', 'fabrikam.slack.com', 'wss-primary.slack.com', 'api.telegram.org',
+] as const
 /** The connections of an area to what is here: their settings, and the file in the folder with what each one signs in with. */
 export const COMPANY_CONNECTIONS = {
   'company-sharepoint': { settings: { system: 'sharepoint', tenant: '5dc8a8f7-5e45-4c47-ab76-5d4b01ea3e2e', client_id: COMPANY_APP.clientId, sites: ['https://fabrikam.sharepoint.com/sites/it-service'], sign_in: 'certificate' }, file: 'sharepoint.pem' },

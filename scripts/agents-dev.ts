@@ -43,7 +43,7 @@ import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../infra/dev/fake-web/searches.t
 import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
 import { DEV_SERVICELY } from '../infra/dev/fake-business/servicely.ts'
 import { PORTS_AFTER_PAGE } from '../infra/dev/fake-warehouses/core.ts'
-import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../infra/dev/fake-document-company/connections.ts'
+import { CHAT_HOSTS, CHAT_SERVICES, COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../infra/dev/fake-document-company/connections.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER } from '../infra/dev/fake-website.ts'
 import { installStockly, isStockly, STOCKLY_DATABASE, STOCKLY_LOGINS, STOCKLY_PERSON_SETTING, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
 import { DEV_ENTRA } from '../infra/dev/fake-apps/microsoft/entra.ts'
@@ -266,7 +266,7 @@ export const BOXES_SETTINGS_FILE = 'agents-boxes.yaml'
 /** The authority of the made-up web, kept over starts. */
 const WEB_FOLDER = 'agents-web'
 /** The same for the made-up document systems, with what the connections to them sign in with. */
-const DOCUMENTS_FOLDER = 'agents-documents'
+export const DOCUMENTS_FOLDER = 'agents-documents'
 const WAREHOUSES_KEYS_FILE = 'agents-warehouses.json'
 /** The vectors of the made-up indexes, so that they are made once. */
 const INDEXES_FILE = 'agents-indexes.json'
@@ -301,9 +301,15 @@ export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.cl
 /** The same for the bots of `--features=chat,channels` in the made-up chat programs. */
 export const BOT_SECRETS = { AGENTS_TEAMS_SECRET: DEV_ENTRA.bot.clientSecret, AGENTS_SLACK_TOKEN: DEV_SLACK_APP.botToken, AGENTS_SLACK_SIGNING_SECRET: DEV_SLACK_APP.signingSecret, AGENTS_TELEGRAM_TOKEN: DEV_TELEGRAM_BOT.token } as const
 
+/**
+ * With the document systems, the chat programs are reached under their real names too, through the same proxy: so a bot that somebody sets up on the page Channels goes its real
+ * way, and asks nothing of the real ones. Without them only the bots of the settings are made up, and whoever has a real bot can try it here.
+ */
+const haveOwnNames = (features: readonly string[]): boolean => features.includes('channels') && features.includes('knowledge')
+
 /** The bots of the area `finance`. The help desk answers there, and what finance is asked can be answered there (docs/agents/local-stack.md). */
-function botsOn(port: number): string {
-  const every = `agents: [helpdesk.refunds], madeUp: 'http://127.0.0.1:${port}'`
+function botsOn(port: number, features: readonly string[]): string {
+  const every = `agents: [helpdesk.refunds]${haveOwnNames(features) ? '' : `, madeUp: 'http://127.0.0.1:${port}'`}`
   const answers = 'inChannels: true, approvals: all, alsoForGood: true, questions: true'
   return `
     # The made-up chat programs that agents:dev starts. For Telegram an administrator has to agree on the page Channels first
@@ -416,7 +422,7 @@ areas:
     # an administrator may add the made-up MCP servers of this machine on the page Connections
     mcpServers: { hosts: [127.0.0.1] }` : ''}${['connections', 'a2a', 'knowledge'].some((name) => features.includes(name)) ? `
     # and may connect the made-up systems and agents of this machine there. A knowledge base may read the made-up website and indexes
-    connectionHosts: [127.0.0.1, localhost]` : ''}${features.includes('channels') ? botsOn(ports.apps) : ''}
+    connectionHosts: [127.0.0.1, localhost]` : ''}${features.includes('channels') ? botsOn(ports.apps, features) : ''}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:
       ledgerly:
@@ -521,7 +527,7 @@ ${without.includes('knowledge') ? CONNECTIONS_TO_DOCUMENTS : ''}    roles:
 function wayToMadeUp(ports: AgentsPorts, features: readonly string[]): string {
   const ways = [
     ...(features.includes('web') ? [{ about: 'the sites of the made-up web', hosts: ['.example.test'], port: ports.web, folder: WEB_FOLDER }] : []),
-    ...(features.includes('knowledge') ? [{ about: 'the made-up SharePoint, Google Drive, Confluence and Notion, so no question goes to the real ones', hosts: COMPANY_HOSTS, port: ports.documents, folder: DOCUMENTS_FOLDER }] : []),
+    ...(features.includes('knowledge') ? [{ about: `the made-up SharePoint, Google Drive, Confluence and Notion${haveOwnNames(features) ? ', Microsoft Teams, Slack and Telegram' : ''}, so no question goes to the real ones`, hosts: [...COMPANY_HOSTS, ...(haveOwnNames(features) ? CHAT_HOSTS : [])], port: ports.documents, folder: DOCUMENTS_FOLDER }] : []),
   ]
   if (ways.length === 0) return ''
   return `  # Behind programs that agents:dev starts, each with a certificate of its own authority: ${ways.map(({ about }) => about).join('; ')}
@@ -662,7 +668,7 @@ interface Part {
   stopMs?: number
 }
 
-function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; documents: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; documents: boolean; ownNames?: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
   return [
     {
       name: 'business',
@@ -683,7 +689,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       where: `${local(ports.apps, '/_dev')}   (made-up chat, mail, calendars and files: what arrived, the sign-ins, "say something as Mia" and the faults)`,
       health: local(ports.apps, '/healthz'),
       isOurs: body => body.includes('"fake-apps"'),
-      cmd: [BUN, '--no-env-file', 'infra/dev/fake-apps.ts', '--port', String(ports.apps)],
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-apps.ts', '--port', String(ports.apps), ...(isOn.ownNames ? ['--own-names', CHAT_SERVICES.join(',')] : [])],
       cwd: repoRoot,
       env: {},
     },
@@ -760,7 +766,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       where: `${local(ports.documents, '/_dev')}   (a made-up SharePoint, Google Drive, Confluence and Notion for the page Sources of a knowledge base: their connections, and what to change there)`,
       health: local(ports.documents, '/healthz'),
       isOurs: (body: string) => body.includes('"fake-document-company"'),
-      cmd: [BUN, '--no-env-file', 'infra/dev/fake-document-company.ts', '--port', String(ports.documents), '--keep', join(dataDir, DOCUMENTS_FOLDER)],
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-document-company.ts', '--port', String(ports.documents), '--keep', join(dataDir, DOCUMENTS_FOLDER), ...(isOn.ownNames ? ['--chats', local(ports.apps)] : [])],
       cwd: repoRoot,
       env: {},
     }] : []),
@@ -1117,7 +1123,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
+  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, ownNames: haveOwnNames(args.features ?? []), indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
     for (const port of [part.port, part.secondPort]) if (port) for (const one of portsOf(port, ports)) if (!(await portFree(one))) return giveUp(portTaken(port, ports, '', one))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {

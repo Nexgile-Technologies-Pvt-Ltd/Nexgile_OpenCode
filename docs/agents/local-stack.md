@@ -105,6 +105,13 @@ bun run agents:dev --studio --features=chat,channels,knowledge,files,connections
 2. In the Console (http://localhost:5182), sign in as the same person and enter the code on [the page **Studio**](connect-studio.md#the-page-studio). `bun run agents:dev pair <code>` does the same without a page, as `studio pair` does [on a server](connect-studio.md#pair-a-runtime). A few seconds later the page in Studio says that it is connected.
 3. Drafts are tried and tested in the area **Finance**, which is for tests, as **Support** is. A release for tests goes there with one press.
 4. With `--studio` there is a third area, **IT service**, for the real work, with the same people: it takes only a release that was tested, that a second person has approved and that is signed with a key that counts here: on the page **Studio**, one administrator asks for the key with which the organisation signs, and the other one agrees (Olivia Owner and Adam Admin). Its chat programs are connected on the page **Channels**.
+5. With `channels` and `knowledge` both on, such a bot reaches the made-up Teams, Slack and Telegram under their real names, as the [document systems](#the-made-up-document-systems) are reached. What the page **Channels** asks for (App ID, tenant, secret, tokens) stands at http://127.0.0.1:4154/_dev, under the sign-ins of each service. Then tell the made-up program where the bot is, as somebody does it on the pages of the real one, and write to it as in [the next section](#the-same-help-desk-in-teams-slack-and-telegram):
+
+```sh
+curl -X POST http://127.0.0.1:4154/_dev/teams/bot -H 'Content-Type: application/json' -d '{ "messaging_endpoint": "http://127.0.0.1:4150/api/v1/channels/teams/it-service" }'
+```
+
+   A made-up chat program knows one bot. So the one of the area Finance hears nothing there meanwhile, until the next start. To try a bot at the real Teams, Slack or Telegram from this machine, leave `knowledge` out: then a bot of the page **Channels** goes to the real ones.
 
 The project **Help desk to talk with** of the [app store](app-store.md) is the shortest way through all of it. It works with the connection `desk`, the made-up service desk, and with the knowledge base `help-desk`, which somebody makes in
 the Console: the made-up SharePoint has a folder with guides (**IT Service**, Documents, Guides), and the made-up website more of them. The scripted model plays its agent in English and German.
@@ -377,7 +384,7 @@ bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/supplier-p
 
 ## The made-up document systems
 
-`bun run agents:dev --features=knowledge` starts `infra/dev/fake-document-company.ts` on port 4172: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service. The Runtime reaches them under their real names, such as `graph.microsoft.com`, through this program as a proxy (`otherProxies` of the [network](runtime.md)) and with the certificate of an authority of its own in `infra/.data/agents-documents`. So nothing goes to the real ones as long as this feature is on.
+`bun run agents:dev --features=knowledge` starts `infra/dev/fake-document-company.ts` on port 4172: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service. The Runtime reaches them under their real names, such as `graph.microsoft.com`, through this program as a proxy (`otherProxies` of the [network](runtime.md)) and with the certificate of an authority of its own in `infra/.data/agents-documents`. So nothing goes to the real ones as long as this feature is on. With `channels` beside it, the same proxy leads to the made-up Teams, Slack and Telegram.
 
 - **The area `finance` has four connections:** `company-sharepoint`, `company-drive`, `company-wiki` and `company-notes`. An administrator chooses a place with them under **Sources** of a knowledge base ([document-systems.md](document-systems.md)).
 - **The people of the sign-in page have an account there** with the same address. All of them may open the guides of the site "IT Service". Only `owner@acme.test` and `admin@acme.test` may open its folder "Server room". Ask as `member@acme.test` for the code of the server room: the answer does not say that there is one.

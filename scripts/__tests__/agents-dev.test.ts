@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path'
 import { parseBoxesSettings } from '../../apps/agent-runtime/src/boxes-settings.ts'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
 import { DEV_SLACK_APP } from '../../infra/dev/fake-apps.ts'
-import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../infra/dev/fake-document-company/connections.ts'
+import { CHAT_HOSTS, COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../infra/dev/fake-document-company/connections.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, FAULT_KINDS, SERVICELY_RIGHTS, SERVICELY_TABLES } from '../../infra/dev/fake-business.ts'
 import { createServicely, SERVICELY_DEFAULT_LIMIT } from '../../infra/dev/fake-business/servicely.ts'
 import { isStockly, STOCKLY_DATABASE, STOCKLY_DAY, STOCKLY_LOGINS, STOCKLY_MOVES_SEEN, STOCKLY_OBJECTS, STOCKLY_PERSON_SETTING, STOCKLY_WRONG, stocklyUrl } from '../../infra/dev/fake-business/stockly.ts'
@@ -857,6 +857,15 @@ describe('the settings that the Runtime gets', () => {
     // beside the made-up web, which has a way and an authority of its own
     const both = read(runtimeSettings(ports, 'a-client', null, ['knowledge', 'web'])).network
     expect([both.otherProxies.map(({ proxy }) => proxy), both.certificates.length]).toEqual([['http://127.0.0.1:4158', 'http://127.0.0.1:4172'], 2])
+  })
+
+  test('with the knowledge and the channels, a bot that somebody sets up on a page reaches the made-up chat programs too, under their real names (#2087)', () => {
+    const both = read(runtimeSettings({ ...ports, documents: 4272 }, 'a-client', null, ['chat', 'channels', 'knowledge']))
+    expect(both.network.otherProxies).toMatchObject([{ hosts: [...COMPANY_HOSTS, ...CHAT_HOSTS], proxy: 'http://127.0.0.1:4272' }])
+    // the bots of the settings go the same way: what the made-up programs say of themselves has one kind of address
+    for (const one of Object.values(both.areas[0]!.channels)) expect(one).not.toHaveProperty('madeUp')
+    // and without the knowledge whoever has a bot at the real Slack can try it here
+    expect(read(runtimeSettings(ports, 'a-client', null, ['chat', 'channels'])).network.otherProxies).toEqual([])
   })
 
   test('with --features new parts are on in one area, and without it in none', () => {

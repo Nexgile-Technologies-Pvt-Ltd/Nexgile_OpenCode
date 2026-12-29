@@ -48,7 +48,8 @@ const EMPTY = new Set('about again another anybody anything because before canno
 /** The search brings what is nearest, also when nothing is near. A part answers only when a word of the question stands in it. */
 function fits({ title, text }: Part, question: string): boolean {
   const there = `${title} ${text}`.toLowerCase()
-  const words = question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? []
+  // a short word counts when it is a name of a thing: "VPN", "PIN"
+  const words = [...(question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? []), ...(question.match(/\b[A-Z]{3}\b/g) ?? []).map((name) => name.toLowerCase())]
   return words.some((word) => !EMPTY.has(word) && there.includes(word.replace(/(?:ing|ed|es|s)$/, '')))
 }
 
