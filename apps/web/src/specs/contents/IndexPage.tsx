@@ -13,6 +13,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
+import { useSettled } from '../components/kept-room'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -119,6 +120,11 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   const words = plain(text).split(/\s+/).filter(Boolean)
   const withHeadings = depth === 'main' || depth === 'all' || words.length > 0
   const headings = useHeadings(client, org.orgId, project.id, wanted, withHeadings)
+  // The first headings push the parts under them down: the list waits a moment for them
+  const isFilled = useSettled(headings.left === 0 || headings.left < wanted.length || headings.error !== null, contents !== null)
+
+  /** Read in several goes: the line that says so keeps its room when they are done. */
+  const isLong = withHeadings && wanted.length > SPEC_CONTENTS_LIMITS.headingDocuments
 
   const newScreens = useNewScreens()
   const [writing, setWriting] = useState(false)
@@ -196,7 +202,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           <h2 id="index-heading" className="text-xl font-semibold tracking-tight wrap-anywhere">{folder ? `${contents!.partial ? '' : `${rows[0]?.number ?? ''} `}${folder.name}` : t('specs.contents.index.titleOf', { project: project.name })}</h2>
           {folder ? folder.description && <p className="max-w-3xl text-label-sm text-muted-foreground">{folder.description}</p> : <p className="max-w-3xl text-label-sm text-muted-foreground print:hidden">{t('specs.contents.index.intro')}</p>}
         </header>
-        {state.status === 'loading' && <SkeletonRows rows={8} label={t('specs.contents.loading')} />}
+        {(state.status === 'loading' || (rows.length > 0 && !isEmptyFolder && !isFilled)) && <SkeletonRows rows={8} label={t('specs.contents.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={() => void reload()} />}
         {isEmptyFolder && (
           <PlaceEmpty
@@ -209,7 +215,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           />
         )}
         {contents && rows.length === 0 && <ProjectEmpty icon={ListTree}><p className="text-label-sm text-foreground/70">{t('specs.contents.index.empty')}</p></ProjectEmpty>}
-        {rows.length > 0 && !isEmptyFolder && (
+        {rows.length > 0 && !isEmptyFolder && isFilled && (
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2 print:hidden">
               <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
@@ -225,7 +231,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
               {!contents!.partial && <PartDownloadMenu downloads={downloads} folder={folder && rows[0] ? downloadFolder(rows[0]) : null} />}
             </div>
             <SpecsProblemNotice problem={downloads.problem} />
-            <p role="status" className={headings.left > 0 && headings.error === null ? 'text-label-sm text-muted-foreground print:hidden' : 'sr-only'}>{headings.left > 0 && headings.error === null ? t('specs.contents.index.reading', { count: headings.left }) : ''}</p>
+            <p role="status" className={(headings.left > 0 || isLong) && headings.error === null ? 'min-h-lh text-label-sm text-muted-foreground print:hidden' : 'sr-only'}>{headings.left > 0 && headings.error === null ? t('specs.contents.index.reading', { count: headings.left }) : ''}</p>
             {headings.error !== null && <SpecsProblemNotice problem={contentsProblem(headings.error)} onRetry={headings.retry} />}
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>
               {(folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown).map(line)}

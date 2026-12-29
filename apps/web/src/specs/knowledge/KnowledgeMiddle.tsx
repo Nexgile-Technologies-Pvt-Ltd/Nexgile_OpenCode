@@ -11,6 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { EmptyWays } from '../components/EmptyWays'
 import type { RowWords } from '../components/ListRow'
 import { PageBar, type PageBarGroup } from '../components/PageBar'
+import { useKeptRoom, useSettled } from '../components/kept-room'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { RowList } from '../components/RowList'
 import { SPECS_LIST } from '../components/specs-styles'
@@ -127,6 +128,11 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
   )
   // the notifications and emails about a source lead to `#sources`
   const hasConnected = connected.length > 0
+  const isReading = data.state === 'loading' && !isPart
+  // What the agent and the mail bring stands under it, each read by itself: how many files are alike may come long after the rest, or not at all
+  const parts = useRef<HTMLDivElement>(null)
+  const isRead = useSettled(copies !== null, data.state !== 'loading', 5000)
+  useKeptRoom(parts, isPart ? null : `knowledge:${where.projectId}`, !isRead, !isReading)
   useEffect(() => {
     if (!hasConnected || window.location.hash !== `#${SOURCES_ANCHOR}`) return
     const heading = document.getElementById(SOURCES_ANCHOR)
@@ -151,7 +157,6 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
       </InFrame>
       <div className="flex min-w-0 flex-col gap-6 font-sans text-foreground" data-knowledge-home="">
         {data.state === 'failed' && <SpecsProblemNotice problem={{ key: 'specs.knowledge.home.failed' }} onRetry={onAgain} />}
-        {data.state === 'loading' && !isPart && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
         <PlaceTip />
         {isEmpty ? (
           <PlaceEmpty
@@ -166,17 +171,20 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
         ) : (
           (isPart ? partFiles !== null : data.state === 'ready') && needs.length === 0 && !hasConnected && <p className="text-label text-foreground/70">{t('specs.knowledge.home.intro')}</p>
         )}
-        {(needs.length > 0 || (copies !== null && copies.total > 0)) && (
-          <Part id="knowledge-needs" title={t('specs.knowledge.home.needs.title')}>
-            {needs.length > 0 && <RowList items={needs} rowOf={needRow} labelledBy="knowledge-needs" />}
-            <SimilarFilesLine copies={copies} onOpen={onCopies} />
-          </Part>
-        )}
-        {hasConnected && (
-          <Part id={SOURCES_ANCHOR} title={t('specs.knowledge.sources.title')}>
-            <RowList items={connected} rowOf={sourceRow} labelledBy={SOURCES_ANCHOR} />
-          </Part>
-        )}
+        <div ref={parts} className="flex min-w-0 flex-col gap-6 empty:not-data-kept-room:hidden">
+          {isReading && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
+          {!isReading && (needs.length > 0 || (copies !== null && copies.total > 0)) && (
+            <Part id="knowledge-needs" title={t('specs.knowledge.home.needs.title')}>
+              {needs.length > 0 && <RowList items={needs} rowOf={needRow} labelledBy="knowledge-needs" />}
+              <SimilarFilesLine copies={copies} onOpen={onCopies} />
+            </Part>
+          )}
+          {hasConnected && (
+            <Part id={SOURCES_ANCHOR} title={t('specs.knowledge.sources.title')}>
+              <RowList items={connected} rowOf={sourceRow} labelledBy={SOURCES_ANCHOR} />
+            </Part>
+          )}
+        </div>
         {!isPart && sources && <SharedSources orgId={where.orgId} projectId={where.projectId} shared={[]} ask={sources.ask} canAsk={where.canAsk} client={where.client} onAsk={(ask) => onAsk({ ...sources, ask })} />}
         {!isPart && !where.isGuest && <ConnectedSystems orgId={where.orgId} orgSlug={orgSlug} projectId={where.projectId} client={where.client} hideNone={canConnect} />}
         {!isPart && !where.isGuest && <ArrivingMeetingsEntry {...where} />}

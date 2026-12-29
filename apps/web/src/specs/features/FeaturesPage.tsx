@@ -21,6 +21,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { useKeptRoom } from '../components/kept-room'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -248,6 +249,8 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
 
   // the selected feature as the tree has it now (renamed, moved or deleted by someone)
   const nodes = state.status === 'ready' ? state.nodes : null
+  const list = useRef<HTMLDivElement>(null)
+  useKeptRoom(list, newScreens ? `features:${project.id}` : null, state.status === 'loading')
   useEffect(() => {
     if (!nodes || !selected) return
     const now = nodes.find((n) => n.id === selected.id) ?? null
@@ -280,7 +283,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const views = newScreens && isStarted && <FeatureTreeControls isLine view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={own} besideTabs={views}>
-      <div className={newScreens ? 'min-w-0' : 'min-w-0 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:p-6'}>
+      <div ref={list} className={newScreens ? 'min-w-0' : 'min-w-0 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:p-6'}>
         <FeatureList
           orgSlug={org.slug}
           projectKey={project.key}

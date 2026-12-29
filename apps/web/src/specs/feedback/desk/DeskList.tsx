@@ -13,6 +13,7 @@ import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import type { PagedListSnapshot } from '../../../settings/components/paged-list'
 import type { RowAction } from '../../components/ListRow'
+import { useKeptRoom } from '../../components/kept-room'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_LINK_ACTION } from '../../components/specs-styles'
 import { automationRunsPath, automationsPath, feedbackItemPath, themePath } from '../../paths'
@@ -149,9 +150,11 @@ export function DeskList(props: DeskListProps) {
   const isOpenHidden = themes?.slice(THEMES_SHOWN).some((theme) => theme.key === openKey) ?? false
   const shown = themes && (showsAll || isOpenHidden ? themes : themes.slice(0, THEMES_SHOWN))
   const newsProblem = news.error ? feedbackProblem(news.error) : null
+  const themesBox = useRef<HTMLElement>(null)
+  useKeptRoom(themesBox, `deskThemes:${place.orgSlug}/${place.projectKey}`, !shown && !props.themesProblem)
   return (
     <div className="flex min-h-full min-w-0 flex-col gap-5" data-desk-list="">
-      <section aria-labelledby="desk-themes" className="flex min-w-0 flex-col gap-1.5" data-desk-themes={themes?.length}>
+      <section ref={themesBox} aria-labelledby="desk-themes" className="flex min-w-0 flex-col gap-1.5" data-desk-themes={themes?.length}>
         <h2 id="desk-themes" className={HEADING}>{t('specs.feedback.desk.themes.title')}</h2>
         {!shown ? props.themesProblem ? <FeedbackProblemNotice problem={props.themesProblem} onRetry={props.onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} /> : shown.length === 0 ? (
           <p className="px-3 text-label-sm text-secondary">{t(props.themes?.length ? 'specs.feedback.desk.themes.noneOpen' : 'specs.feedback.desk.themes.none')}</p>

@@ -23,6 +23,7 @@ import { ChevronDown, History, MessageSquare, Plus, Zap } from 'lucide-react'
 import { formatDate, formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
+import { useKeptRoom } from '../../components/kept-room'
 import type { AgentProblem } from '../model'
 import { chatGroups, chatMark, chatRows, type ChatGroup, type ChatMark } from './history'
 
@@ -361,6 +362,8 @@ export interface ChatHistoryListProps {
   onAction?(chat: AgentChat, action: ChatAction): void
   extraItems?(chat: AgentChat): readonly ChatMenuItem[]
   tall?: boolean
+  /** The project, for the room that the list takes while it is read. */
+  place?: { orgSlug: string; projectKey: string } | null
   /** Now, for the groups (tests). */
   now?: Date
   timeZone?: string
@@ -378,6 +381,9 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
   const archivedId = useId()
   const groupId = useId()
   const shown = chats?.filter((c) => props.showArchived || c.archivedAt === null)
+  // above the chat, it would push the chat down when it comes
+  const box = useRef<HTMLElement>(null)
+  useKeptRoom(box, props.place && !sidebar && expanded ? `chats:${props.place.orgSlug}/${props.place.projectKey}` : null, shown === undefined)
   const archiveToggle = props.onShowArchived && (
     <label htmlFor={archivedId} className="flex min-h-6 cursor-pointer items-center gap-1.5 text-label-sm text-foreground/80">
       <input id={archivedId} type="checkbox" checked={props.showArchived} onChange={event => props.onShowArchived?.(event.target.checked)} className="size-4 accent-[var(--color-accent)]" data-chat-show-archived="" />
@@ -408,7 +414,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
     </li>
   )
   return (
-    <nav aria-label={t('specs.agent.chat.chats')} className={sidebar ? 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' : 'flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-2.5'} data-chat-list="">
+    <nav ref={box} aria-label={t('specs.agent.chat.chats')} className={sidebar ? 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' : 'flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-2.5'} data-chat-list="">
       <div className={sidebar ? 'flex flex-col gap-2.5 border-b border-border pb-3' : 'flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border pb-2.5'}>
         <div className={sidebar ? 'flex flex-wrap items-center justify-between gap-2' : 'contents'}>
           {sidebar && <h3 className="text-label font-semibold">{t('specs.agent.chat.chats')}</h3>}

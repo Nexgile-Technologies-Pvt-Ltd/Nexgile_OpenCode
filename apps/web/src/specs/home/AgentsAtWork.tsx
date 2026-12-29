@@ -2,12 +2,13 @@
  * "Agents at work" on a project's home (SHL-4): a line for each thing that agents do in the project now, and for what ended in the last
  * day. Press a line to open its run. Without any the box is one line about the next automation, or not there at all.
  */
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleCheck, CirclePause, CircleSlash, Clock, LoaderCircle, type LucideIcon } from 'lucide-react'
 import { AGENT_WORK_LIMITS, type AgentsAtWork, type AgentWork, type AgentWorkState } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { nameProps } from '../../shell/display'
+import { useKeptRoom } from '../components/kept-room'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
 import { belowWords, idleWords, knownWork, partsText, retryHref, sideWords, workHref, workParts, WORK_KIND_KEYS, type WorkPart } from './agents-at-work'
@@ -44,9 +45,11 @@ export function AgentsAtWorkView({ work, place, now, locale, isWhole, isReading,
   const more = total - shown.length
   const isActive = work !== null && work.active > 0
   const idle = work && !isActive && work.missing.length === 0 ? idleWords(work.automations, now, t, locale) : null
+  const box = useRef<HTMLElement>(null)
+  useKeptRoom(box, isWhole ? null : `atWork:${place.orgSlug}/${place.projectKey}`, work === null)
   if (work && shown.length === 0 && idle === null && work.missing.length === 0) return null
   return (
-    <section aria-labelledby={`${id}-heading`} aria-busy={work === null} className={`${SPECS_PANEL} flex min-w-0 flex-col p-4 sm:px-5`} data-agents-at-work={work ? total : ''}>
+    <section ref={box} aria-labelledby={`${id}-heading`} aria-busy={work === null} className={`${SPECS_PANEL} flex min-w-0 flex-col p-4 sm:px-5`} data-agents-at-work={work ? total : ''}>
       <h2 id={`${id}-heading`} tabIndex={-1} className="pb-2 text-label-lg font-semibold">{t('specs.project.atWork.heading')}</h2>
       {work === null && <SkeletonRows rows={3} label={t('specs.project.atWork.loading')} />}
       {shown.length > 0 && (

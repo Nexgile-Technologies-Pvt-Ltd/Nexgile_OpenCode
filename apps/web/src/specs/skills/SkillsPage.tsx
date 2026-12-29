@@ -44,6 +44,7 @@ import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
+import { useKeptRoom } from '../components/kept-room'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { BookOpen, CheckSquare, ClipboardList, FlaskConical, Library, MessageSquareText, Palette, Pencil, Plus, Puzzle, Share2, Sparkles, Trash2, Upload } from 'lucide-react'
@@ -407,6 +408,8 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
     }),
   }
   const items = state.status === 'ready' ? state.items : null
+  const lists = useRef<HTMLDivElement>(null)
+  useKeptRoom(lists, isNew ? `skills:${project.id}` : null, state.status === 'loading')
   return (
     <ProjectFrame
       orgSlug={org.slug}
@@ -417,9 +420,11 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       bar={isNew ? <SkillsBar org={org} project={project} items={items} deeds={deeds} /> : undefined}
     >
       {isNew && <ProposalsBox org={org} project={project} client={client} onDecided={() => void load(true)} className="mb-4 sm:mb-5" />}
-      {isNew && state.status === 'loading' && <SkeletonRows rows={12} label={t('specs.skills.page.loading')} />}
-      {isNew && state.status !== 'loading' && state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
-      {isNew && items !== null && <SkillsHome org={org} project={project} items={items} numbers={numbers} onReadNumbers={readNumbers} shown={shown} onShow={show} deeds={deeds} keepProblemOf={keepProblemOf} />}
+      {isNew && <div ref={lists} className="min-w-0">
+        {state.status === 'loading' && <SkeletonRows rows={12} label={t('specs.skills.page.loading')} />}
+        {state.status !== 'loading' && state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
+        {items !== null && <SkillsHome org={org} project={project} items={items} numbers={numbers} onReadNumbers={readNumbers} shown={shown} onShow={show} deeds={deeds} keepProblemOf={keepProblemOf} />}
+      </div>}
       {!isNew && (
         <SkillLists
           orgSlug={org.slug}

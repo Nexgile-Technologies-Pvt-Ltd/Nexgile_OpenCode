@@ -16,6 +16,7 @@ import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease } from 'lucide-react
 import { isMeetingKind, KNOWLEDGE_NAME_MAX_CHARS, type Drawing, type KnowledgeFileNeed, type KnowledgePlaceState } from '@nexgile/platform-client'
 import { KNOWLEDGE_TREE_LEVELS } from '@nexgile/spec-model/knowledge-tree'
 import type { RowAction } from '../components/ListRow'
+import { useSettled } from '../components/kept-room'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { TreeArrow } from '../contents/spec-tree'
 import { TreeFilterFields, TreeHead, type TreeAdd } from '../contents/TreeHead'
@@ -113,6 +114,8 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
     () => (isList ? { rows: [], needed: [] } : knowledgeRows({ place: { orgSlug, projectKey }, levels: data.levels, sources, drawings, titles: { ours, connected, private: onlyYou, drawings: drawingsTitle }, isOpen })),
     [isList, orgSlug, projectKey, data.levels, sources, drawings, ours, connected, onlyYou, drawingsTitle, isOpen],
   )
+  // Each open folder is read by itself and would push the rows under it away: the tree waits a moment for them
+  const isFilled = useSettled(!tree.rows.some(({ node }) => node.kind === 'waiting'), data.state === 'ready')
   const needed = tree.needed.join(' ')
   useEffect(() => store.need('tree', needed === '' ? [] : needed.split(' ')), [store, needed])
   useEffect(() => () => store.need('tree', []), [store])
@@ -187,7 +190,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
 
   // ── what stands in the place of the rows ────────────────────────────────────
   const reading = data.place?.reading ?? 0
-  const state = isList ? found.state : data.state
+  const state = isList ? found.state : data.state === 'ready' && !isFilled ? 'loading' : data.state
   const error = isList ? (found.state === 'failed' ? found.error : null) : data.error
   const isEmpty = state === 'ready' && (isList ? rows.length === 0 : data.levels.get(`${OURS}/`)?.items.length === 0 && sources.length === 0 && !drawings?.length && !rows.some(({ node }) => node.kind === 'group' && node.group === 'private'))
   const count = found.state === 'ready' ? found.files.length : 0
