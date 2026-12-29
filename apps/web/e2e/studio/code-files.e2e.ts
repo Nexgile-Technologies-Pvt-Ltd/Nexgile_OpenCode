@@ -51,7 +51,7 @@ test('a new file of each kind lands in its folder, names what the package has, a
   await newButton(page).click()
   await expect(page.locator('[data-new-kind]')).toHaveValue('workflows')
   const kinds = await page.locator('[data-new-kind] option').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
-  expect(kinds.sort()).toEqual(['actions', 'agents', 'documents', 'facts', 'judges', 'links', 'numbers', 'objects', 'personas', 'policies', 'reads', 'rules', 'skillFiles', 'skills', 'tests', 'wishes', 'workflows'])
+  expect(kinds.sort()).toEqual(['actions', 'agents', 'documents', 'examples', 'facts', 'judges', 'links', 'numbers', 'objects', 'personas', 'policies', 'reads', 'rules', 'skillFiles', 'skills', 'tables', 'tests', 'wishes', 'workflows'])
   await page.keyboard.press('Escape')
 
   const places: Record<string, string> = {}
@@ -65,8 +65,8 @@ test('a new file of each kind lands in its folder, names what the package has, a
     await expect(listed(page, file)).toHaveAttribute('data-mark', 'new')
   }
   expect(places).toEqual({
-    actions: 'ontology/actions/new-actions.yaml', agents: 'agents/new-agents.yaml', documents: 'documents/new-documents.md', facts: 'facts/new-facts.yaml', judges: 'judges/new-judges.yaml', links: 'ontology/links/new-links.yaml', numbers: 'ontology/numbers/new-numbers.yaml', objects: 'ontology/objects/new-objects.yaml', personas: 'personas/new-personas.yaml', policies: 'policies/new-policies.cedar',
-    reads: 'ontology/reads/new-reads.yaml', rules: 'ontology/rules/new-rules.yaml', skillFiles: expect.stringMatching(/^skills\/[a-z-]+\/references\/prices\.csv$/), skills: 'skills/new-skills/SKILL.md', tests: 'tests/new-tests.yaml', wishes: 'wishes/new-wishes.yaml', workflows: 'workflows/new-workflows.yaml',
+    actions: 'ontology/actions/new-actions.yaml', agents: 'agents/new-agents.yaml', documents: 'documents/new-documents.md', examples: 'ontology/examples/new-examples.yaml', facts: 'facts/new-facts.yaml', judges: 'judges/new-judges.yaml', links: 'ontology/links/new-links.yaml', numbers: 'ontology/numbers/new-numbers.yaml', objects: 'ontology/objects/new-objects.yaml', personas: 'personas/new-personas.yaml', policies: 'policies/new-policies.cedar',
+    reads: 'ontology/reads/new-reads.yaml', rules: 'ontology/rules/new-rules.yaml', skillFiles: expect.stringMatching(/^skills\/[a-z-]+\/references\/prices\.csv$/), skills: 'skills/new-skills/SKILL.md', tables: 'tables/new-tables.csv', tests: 'tests/new-tests.yaml', wishes: 'wishes/new-wishes.yaml', workflows: 'workflows/new-workflows.yaml',
   })
   await expect(bar(page)).toHaveAttribute('data-save-bar', String(kinds.length))
   await bar(page).locator('[data-save-code]').click()
