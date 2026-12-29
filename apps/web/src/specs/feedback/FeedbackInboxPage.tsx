@@ -31,10 +31,11 @@ import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
 import { comesWords } from './alarm-model'
-import { ALL_FEEDBACK, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
+import { ALL_FEEDBACK, asksForList, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
 import { KindBadge } from './FromApplication'
 import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
@@ -297,15 +298,16 @@ export function useSuggestStore(client: SpecsClient, orgId: string, projectId: s
   return store
 }
 
-function readSearch(): string {
-  return typeof window === 'undefined' ? '' : window.location.search
-}
-
 function InboxController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const canTriage = mayTriage(project)
   const newScreens = useNewScreens()
   const userId = useSession().session?.user.id ?? null
-  const [filters, setFilters] = useState<InboxFilters>(() => filtersOfSearch(readSearch()))
+  const [filters, setFilters] = useInAddress(
+    filtersOfSearch,
+    // on the new screens the plain address is another page (FDB-2)
+    (one) => searchOfFilters(one) || (newScreens ? ALL_FEEDBACK : ''),
+    (search) => !newScreens || asksForList(search),
+  )
   const [list, setList] = useState<InboxList>({ status: 'loading', items: [], next: null, problem: null, more: false })
   const [themes, setThemes] = useState<readonly Theme[]>([])
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -342,14 +344,11 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     [client, org.orgId, project.id],
   )
 
-  // the address follows the filters (no history entry); the search waits until typing settles
+  // the search waits until typing settles
   useEffect(() => {
-    // on the new screens the plain address is another page (FDB-2)
-    const url = `${window.location.pathname}${searchOfFilters(filters) || (newScreens ? ALL_FEEDBACK : '')}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
     const timer = setTimeout(() => void load(filters), filters.query ? SEARCH_SETTLE_MS : 0)
     return () => clearTimeout(timer)
-  }, [filters, load, newScreens])
+  }, [filters, load])
 
   useEffect(loadThemes, [loadThemes])
 

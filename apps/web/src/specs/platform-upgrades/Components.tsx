@@ -6,9 +6,12 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import {
   PLATFORM_RISKS,
+  PLATFORM_WAYS,
   PLATFORMS,
   SALESFORCE_WAY_NAMES,
   SAP_WAY_NAMES,
+  SINCE_BEFORE,
+  UPGRADE_LISTS,
   type NotedName,
   type Platform,
   type PlatformFinding,
@@ -131,6 +134,8 @@ export interface Filters {
   show: 'new' | 'changed' | 'gone' | 'outdated' | ''
 }
 export const NO_FILTERS: Filters = { platform: '', way: '', risk: '', api: '', query: '', list: '', show: '' }
+/** What each filter can be, for one that comes from the address. */
+export const FILTER_VALUES = { platform: PLATFORMS, way: PLATFORM_WAYS, risk: PLATFORM_RISKS, api: ['calls', 'saved'], list: UPGRADE_LISTS, show: [...SINCE_BEFORE, 'outdated'] } as const
 
 /** What the platform is asked for. A component that is gone has no verdict, so the list does not count then. */
 export function objectsQuery(f: Filters, upgradeId: string | null): PlatformObjectsQuery {

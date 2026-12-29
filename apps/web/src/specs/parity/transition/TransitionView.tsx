@@ -16,6 +16,7 @@ import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { ProjectEmpty } from '../../components/ProjectEmpty'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../../components/SpecsScreen'
+import { useChoicesInAddress } from '../../hooks/useInAddress'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { placesPath, specPath } from '../../paths'
 import { placeName } from '../../places/model'
@@ -30,6 +31,7 @@ import { StepDay, TransitionTable, type CellRef } from './TransitionTable'
 const ROWS = 100
 const FILTERS = { all: 'specs.transition.filter.all', changing: 'specs.transition.filter.changing', problems: 'specs.transition.filter.problems' } as const
 type Filter = keyof typeof FILTERS
+const ALL_STEPS = { steps: 'all' } as const
 
 type Dialog =
   | { kind: 'addStep' }
@@ -136,7 +138,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
   const [data, setData] = useState<Transition | null>(null)
   const [problem, setProblem] = useState<ParityProblem | null>(null)
   const [dialog, setDialog] = useState<{ of: Dialog; opened: Transition } | null>(null)
-  const [filter, setFilter] = useState<Filter>('all')
+  const [{ steps: filter }, setFilter] = useChoicesInAddress<{ steps: Filter }>(ALL_STEPS, { steps: Object.keys(FILTERS) as Filter[] })
   const [rows, setRows] = useState(ROWS)
   const [printing, setPrinting] = useState(false)
   const [done, setDone] = useState<string | null>(null)
@@ -245,7 +247,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
           <div className="flex min-w-0 flex-wrap items-end justify-between gap-3" data-print-hide="">
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor="transition-filter" className="text-label-sm font-medium">{t('specs.transition.filter.label')}</label>
-              <select id="transition-filter" className={SPECS_FIELD} value={filter} onChange={(event) => { setFilter(event.target.value as Filter); setRows(ROWS) }} data-transition-filter="">
+              <select id="transition-filter" className={SPECS_FIELD} value={filter} onChange={(event) => { setFilter({ steps: event.target.value as Filter }); setRows(ROWS) }} data-transition-filter="">
                 {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{t(FILTERS[f])}</option>)}
               </select>
             </div>

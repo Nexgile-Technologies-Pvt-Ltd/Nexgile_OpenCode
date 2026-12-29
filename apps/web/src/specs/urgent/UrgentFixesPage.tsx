@@ -5,7 +5,7 @@
  * quarters are the last eight, and days are UTC as in the file. The pages are under the Work items tab, whose items they
  * are.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Siren } from 'lucide-react'
 import type { SpecProjectDetail, UrgentFixList, UrgentFixSummary } from '@nexgile/platform-client'
@@ -21,6 +21,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectSettingsPath, urgentFixPath, workItemPath, workItemsPath } from '../paths'
 import type { ExportClient } from '../views/ExportCsv'
@@ -158,7 +159,7 @@ export function ExportQuarter({ client, orgId, project, now, save = saveBlobAs }
 
 function UrgentFixes({ org, project, client, exportClient }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient }) {
   const { t } = useTranslation()
-  const [filter, setFilter] = useState<UrgentFixFilter | null>(() => filterOf(typeof window === 'undefined' ? '' : window.location.search))
+  const [filter, setFilter] = useInAddress<UrgentFixFilter | null>(filterOf, filterSearch)
   const [head, setHead] = useState<ListHead | null>(null)
   const [now] = useState(serverNow)
   const [list, pages] = usePagedList<UrgentFixSummary>(`urgent-fixes:${org.orgId}:${project.id}:${filter ?? ''}`, async cursor => {
@@ -167,11 +168,6 @@ function UrgentFixes({ org, project, client, exportClient }: { org: CurrentOrg; 
     return page
   })
   useProjectEvents(org.orgId, project.id, () => void pages.refresh())
-
-  useEffect(() => {
-    const url = `${window.location.pathname}${filterSearch(filter)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-  }, [filter])
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={t('specs.urgentFixes.title')}>

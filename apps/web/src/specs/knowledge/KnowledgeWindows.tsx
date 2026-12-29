@@ -2,7 +2,9 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeDeletion, KnowledgeFile, KnowledgeFolder, KnowledgeTreeItem, KnowledgeTreeRef, PrivatePublished } from '@nexgile/platform-client'
+import { codeOf } from '../../shell/errors'
 import { knowledgeFilePath, knowledgeFolderPath, privateFolderPath } from '../paths'
+import type { SpecsProblem } from '../specs-errors'
 import { DeleteForGoodDialog, FileNameDialog, KnowledgeFolderDialog, PageDialog } from './KnowledgeDialogs'
 import type { KnowledgeWhere } from './KnowledgeMiddle'
 import { DeleteTogetherDialog, MoveKnowledgeDialog, OpenToAllDialog } from './PageWindows'
@@ -60,6 +62,16 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
   const placeId = useCallback(async () => (isPrivate ? store.openArea() : projectId), [isPrivate, store, projectId])
   const placeParams = async () => ({ orgId, placeId: await placeId() })
   const findPages = useCallback(async (query: string) => (await client.call('specs.knowledge.project.list', { params: { orgId, projectId: await placeId() }, query: { query, kind: 'note', limit: PAGES_FOUND } })).items, [client, orgId, placeId])
+  /** Makes something in a folder or below a page, which somebody else may have deleted while its name was typed. */
+  const makeIn = async (into: string | undefined, make: () => Promise<void>): Promise<SpecsProblem | void> => {
+    try {
+      await make()
+    } catch (error) {
+      if (into === undefined || codeOf(error) !== 'not_found') throw error
+      onChanged()
+      return { key: 'specs.knowledge.tree.placeGone', values: { name: into } }
+    }
+  }
   switch (open.is) {
     case 'newFolder':
       return (
@@ -68,14 +80,16 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
           parentId={open.into.folderId}
           isPrivate={isPrivate}
           onClose={onClose}
-          save={async (name) => {
-            const { folder } = await client.call('specs.knowledge.project.folders.create', { params: { orgId, projectId: await placeId() }, body: { name, parentId: open.into.folderId } })
-            onSay(t('specs.knowledge.folders.announce.created', { name: folder.name }))
-            // its page would say that there is no such folder until the tree knows it
-            await store.refresh()
-            // what goes in it is added on its page
-            onMade((isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, folder.id))
-          }}
+          save={(name, into) =>
+            makeIn(into, async () => {
+              const { folder } = await client.call('specs.knowledge.project.folders.create', { params: { orgId, projectId: await placeId() }, body: { name, parentId: open.into.folderId } })
+              onSay(t('specs.knowledge.folders.announce.created', { name: folder.name }))
+              // its page would say that there is no such folder until the tree knows it
+              await store.refresh()
+              // what goes in it is added on its page
+              onMade((isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, folder.id))
+            })
+          }
         />
       )
     case 'newPage':
@@ -84,13 +98,15 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
           path={open.path}
           isPrivate={isPrivate}
           onClose={onClose}
-          save={async (name) => {
-            const { file } = await client.call('specs.knowledge.tree.createPage', { params: await placeParams(), body: { name, markdown: `# ${name}\n`, under: open.under } })
-            onSay(t('specs.knowledge.announce.noteSaved', { name: file.name }))
-            onChanged()
-            const { onMade: take } = open
-            onMade(knowledgeFilePath(orgSlug, projectKey, file.id), take && (() => take(file)))
-          }}
+          save={(name) =>
+            makeIn(open.path.at(-1), async () => {
+              const { file } = await client.call('specs.knowledge.tree.createPage', { params: await placeParams(), body: { name, markdown: `# ${name}\n`, under: open.under } })
+              onSay(t('specs.knowledge.announce.noteSaved', { name: file.name }))
+              onChanged()
+              const { onMade: take } = open
+              onMade(knowledgeFilePath(orgSlug, projectKey, file.id), take && (() => take(file)))
+            })
+          }
         />
       )
     case 'renameFolder':

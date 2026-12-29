@@ -26,6 +26,7 @@ import { fileNameOf } from '../demands/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { changePath, newChangePath, urgentFixesPath, urgentFixPath } from '../paths'
 import { dayWords, quarterWords, STATE_KEYS as FIX_STATE_KEYS } from '../urgent/model'
@@ -155,13 +156,11 @@ export const statesToChoose = (counts: ChangeRequestList['counts'], chosen: Stat
 
 type List = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; value: ChangeRequestList; loadingMore: boolean; moreError: unknown }
 
-const searchNow = () => (typeof window === 'undefined' ? '' : window.location.search)
-
 function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
   const id = useId()
-  const [filter, setFilter] = useState<StateFilter>(() => stateFilterOf(searchNow()))
+  const [filter, setFilter] = useInAddress(stateFilterOf, stateFilterSearch)
   const [list, setList] = useState<List>({ status: 'loading' })
   const [isSetting, setSetting] = useState(false)
   const [said, setSaid] = useState('')
@@ -190,15 +189,6 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
     }
   }, [read])
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'change_request.changed' || event.type.startsWith('urgent_fix.'), () => void read(true))
-  useEffect(() => {
-    const url = `${window.location.pathname}${stateFilterSearch(filter)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-  }, [filter])
-  useEffect(() => {
-    const onPop = () => setFilter(stateFilterOf(searchNow()))
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
 
   async function more() {
     if (list.status !== 'ready' || !list.value.nextCursor || list.loadingMore) return

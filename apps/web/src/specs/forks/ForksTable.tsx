@@ -4,7 +4,7 @@
  *
  * On a narrow screen the table scrolls inside its own box, also from the keyboard; the page never gets wider.
  */
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ForkCell, ForkRow, ForkVerdict, ProductForks } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -13,8 +13,10 @@ import { BADGE } from '../compare-systems/parts'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { featurePath } from '../paths'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { notesOf, rowsShown, SHOW_WORDS, SHOWS, VERDICT_WORDS, verdictOf, type Show } from './model'
 
+const ALL_ROWS = { show: 'all' } as const
 const TONE: Readonly<Record<ForkVerdict, string>> = {
   same: '',
   different: 'border-accent/50 bg-accent/10 font-medium',
@@ -65,7 +67,7 @@ export function ForksTable({ data: { forks, rows: all, withoutCode }, place, onO
   const locale = i18n.language || 'en'
   const id = useId()
   const name = useRowName()
-  const [show, setShow] = useState<Show>('all')
+  const [{ show }, setShow] = useChoicesInAddress<{ show: Show }>(ALL_ROWS, { show: SHOWS })
   const rows = rowsShown(all, show)
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-heading`} data-forks-table={all.length}>
@@ -73,7 +75,7 @@ export function ForksTable({ data: { forks, rows: all, withoutCode }, place, onO
       {all.length > 0 && (
         <div className="flex w-fit max-w-full min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-show`} className="text-label-sm font-medium">{t('specs.forks.table.show')}</label>
-          <select id={`${id}-show`} className={SPECS_FIELD} value={show} onChange={(event) => setShow(event.target.value as Show)} data-forks-show="">
+          <select id={`${id}-show`} className={SPECS_FIELD} value={show} onChange={(event) => setShow({ show: event.target.value as Show })} data-forks-show="">
             {SHOWS.map((s) => <option key={s} value={s}>{t(SHOW_WORDS[s], { number: formatNumber(rowsShown(all, s).length, { locale }) })}</option>)}
           </select>
         </div>

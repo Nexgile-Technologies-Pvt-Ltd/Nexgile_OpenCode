@@ -9,7 +9,7 @@
  *
  * The list is read again when the project's event stream says something changed.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
@@ -23,6 +23,7 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath } from '../paths'
 import { roleThatCounts } from '../permissions'
@@ -32,14 +33,10 @@ import { testsRights } from './model'
 import { TestsNav } from './parts'
 import { WRITER_ROLES } from './TestCasesPage'
 
-function readSearch(): string {
-  return typeof window === 'undefined' ? '' : window.location.search
-}
-
 function BugsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
-  const [filters, setFilters] = useState<BugFilters>(() => bugFiltersOf(readSearch()))
+  const [filters, setFilters] = useInAddress(bugFiltersOf, (one) => bugFiltersSearch(one))
   const [creating, setCreating] = useState(false)
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
@@ -48,17 +45,6 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const writers = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   const { list, reload, more } = useBugList({ client, orgId: org.orgId, projectId: project.id, filters })
   const rights = testsRights(list.allowed)
-
-  useEffect(() => {
-    const url = `${window.location.pathname}${bugFiltersSearch(filters)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-  }, [filters])
-
-  useEffect(() => {
-    const onPop = () => setFilters(bugFiltersOf(readSearch()))
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
 
   useProjectEvents(org.orgId, project.id, () => {
     if (!creating) reload()

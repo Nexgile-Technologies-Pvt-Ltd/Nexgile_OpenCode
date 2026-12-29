@@ -41,6 +41,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useModelWords } from '../model-words/use-model-words'
@@ -238,6 +239,7 @@ export function RunHistory(p: RunHistoryProps) {
 
 // ── the page ────────────────────────────────────────────────────────────────
 
+const ALL_RUNS = { runs: '' } as const
 type Loaded = { status: 'loading' } | { status: 'ready'; automation: Automation | null; orgPause: AutomationsPause } | { status: 'error'; error: unknown }
 
 function useProjectChoices(client: SpecsClient, orgId: string, projectId: string, releases: boolean) {
@@ -313,7 +315,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const isNewLook = useNewScreens()
   const [runs, setRuns] = useState<RunsShown>({ items: [], nextCursor: null })
-  const [status, setStatus] = useState<AutomationRunStatus | ''>('')
+  const [{ runs: status }, setShownRuns] = useChoicesInAddress<{ runs: AutomationRunStatus | '' }>(ALL_RUNS, { runs: AUTOMATION_RUN_STATUSES })
   const choices = useProjectChoices(client, org.orgId, project.id, useFlag('specs.release_fixes', org.orgId))
   const automation = loaded.status === 'ready' ? loaded.automation : null
   // AUTO-2.2: the Recommended entry it was added from, as the catalogue lists it now
@@ -660,7 +662,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       hasMore={runs.nextCursor !== null}
       busy={busy}
       now={now}
-      onStatus={setStatus}
+      onStatus={(next) => setShownRuns({ runs: next })}
       onMore={() => void act(() => loadRuns(runs.nextCursor))}
     />
   )

@@ -72,11 +72,13 @@ export function flowWords(spec: Pick<Spec, 'workflow'>): { flow: string; designL
   }
 }
 
-/** The phase filter's choices for the specs shown: every phase some spec is in, in workflow order. */
-export function phaseChoices(specs: readonly Pick<Spec, 'workflow'>[]): PhaseFilter[] {
+/** Every phase that the filter can be set to, in workflow order. */
+export const PHASE_FILTERS: readonly PhaseFilter[] = [...new Set<PhaseFilter>([...flowPhases('requirements-first'), ...flowPhases('bugfix'), ...flowPhases('design-first')]), 'allApproved', 'noGates']
+
+/** The phase filter's choices for the specs shown: every phase some spec is in, and the one that is chosen, which a link can name after its last spec went on. */
+export function phaseChoices(specs: readonly Pick<Spec, 'workflow'>[], chosen?: string): PhaseFilter[] {
   const seen = new Set(specs.map(phaseOf))
-  const order: PhaseFilter[] = [...new Set<PhaseFilter>([...flowPhases('requirements-first'), ...flowPhases('bugfix'), ...flowPhases('design-first')]), 'allApproved', 'noGates']
-  return order.filter(choice => seen.has(choice))
+  return PHASE_FILTERS.filter(choice => seen.has(choice) || choice === chosen)
 }
 
 /** A choice of the phase filter, in the words that the list says beside each spec (`phaseWords`). */

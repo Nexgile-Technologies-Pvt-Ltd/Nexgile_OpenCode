@@ -32,6 +32,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testRunPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
@@ -234,13 +235,9 @@ export function TestRunsView(props: TestRunsViewProps) {
 
 const EMPTY_LIST: RunsList = { status: 'loading', items: [], next: null, total: 0, allowed: [], problem: null, more: false }
 
-function readSearch(): string {
-  return typeof window === 'undefined' ? '' : window.location.search
-}
-
 function RunsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const [filters, setFilters] = useState<RunFilters>(() => runFiltersOf(readSearch()))
+  const [filters, setFilters] = useInAddress(runFiltersOf, runFiltersSearch)
   const [list, setList] = useState<RunsList>(EMPTY_LIST)
   const [creating, setCreating] = useState(false)
   const [now, setNow] = useState(serverNow)
@@ -272,17 +269,9 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   )
 
   useEffect(() => {
-    const url = `${window.location.pathname}${runFiltersSearch(filters)}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
     const timer = setTimeout(() => void load(filters), filters.q ? SEARCH_SETTLE_MS : 0)
     return () => clearTimeout(timer)
   }, [filters, load])
-
-  useEffect(() => {
-    const onPop = () => setFilters(runFiltersOf(readSearch()))
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
 
   useProjectEventsOf(org.orgId, project.id, isTestEvent, () => {
     if (!creating) void load(filters, list.items.length)

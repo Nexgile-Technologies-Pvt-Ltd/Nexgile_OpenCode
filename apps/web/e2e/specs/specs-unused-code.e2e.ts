@@ -181,7 +181,7 @@ test('DBR-8: 120 pieces of code come in pages, by view and by words, in the addr
     name: `OLD${String(i).padStart(3, '0')}`, what: 'program', in: null, file: `cobol/part-${Math.floor(i / 40)}/OLD${i}.cbl`, line: 2, url: null, lines: 100, why: 'nothing_uses', by: null, runs: null,
     class: 'probably_unused', seen: null, notSeen: { from: '2026-06-01', to: '2026-06-30', short: true }, leftOut: true, kept: null,
   }))
-  await page.route(/\/unused-code\?/, (route) => {
+  await page.route(/\/api\/.*\/unused-code\?/, (route) => {
     const query = new URL(route.request().url()).searchParams
     const [view, words, offset] = [query.get('view') ?? 'probably_unused', (query.get('search') ?? '').toLowerCase(), Number(query.get('offset') ?? 0)]
     const found = view === 'probably_unused' ? all.filter((one) => `${one.name} ${one.file}`.toLowerCase().includes(words)) : []
@@ -216,10 +216,19 @@ test('DBR-8: 120 pieces of code come in pages, by view and by words, in the addr
   await page.locator('[data-unused-search]').fill('no such 程序')
   await page.locator('[data-unused-search]').press('Enter')
   await expect(total).toHaveText(u('none.found', { words: 'no such 程序' }))
-  // the view is in the address, so Back goes to the one before
+  // what is looked for is in the address too
+  await reloadShown(page, team, total)
+  await expect(page.locator('[data-unused-search]')).toHaveValue('no such 程序')
+  await expect(total).toHaveText(u('none.found', { words: 'no such 程序' }))
+  // the view is in the address, so Back goes to the one before; the words stay, and with none the address says nothing about them
   await page.locator('[data-unused-view]').selectOption('kept')
   await expect(code(page, 'kept')).toBeVisible()
+  await expect(page).toHaveURL(/unused-code\?view=kept&q=/)
+  await page.locator('[data-unused-search]').fill('')
+  await page.locator('[data-unused-search]').press('Enter')
   await expect(page).toHaveURL(/unused-code\?view=kept$/)
+  await page.goBack()
+  await expect(page.locator('[data-unused-search]')).toHaveValue('no such 程序')
   await page.goBack()
   await expect(code(page, 'probably_unused')).toBeVisible()
 })

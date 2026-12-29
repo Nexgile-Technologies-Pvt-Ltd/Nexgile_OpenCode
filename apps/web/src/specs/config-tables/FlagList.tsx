@@ -12,11 +12,18 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { USES_LINK } from '../code-uses/UsesResult'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { readChoices, useInAddress, useTyped, writeChoices } from '../hooks/useInAddress'
 import { cellWords, NONE_KEYS, pathWords, sinceWords, statesInOrder, stateWords, VIEW_KEYS, type FlagsView } from './flags-model'
 import { dayWords, tablesProblem } from './model'
 import { usePages } from './usePages'
 
 export type ReadFlags = (query: { view: FlagsView; search?: string; offset?: number }) => Promise<FeatureFlags>
+
+interface FlagsQuery {
+  view: FlagsView
+  search: string
+}
+const ALL_FLAGS: FlagsQuery = { view: 'all', search: '' }
 
 const nameOf = (flag: FeatureFlag): string => flag.name
 const problemOf = (error: unknown) => tablesProblem(error, 'flags')
@@ -36,10 +43,12 @@ interface FlagListProps {
 export function FlagList({ orgId, projectId, version, first, readPage, featurePath, onNewer }: FlagListProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState('')
+  const [query, onQuery] = useInAddress<FlagsQuery>((now) => readChoices(now, { ...ALL_FLAGS, view: first }, { view: FEATURE_FLAG_VIEWS }), (next, now) => writeChoices(now, ALL_FLAGS, next))
+  const { view, search } = query
+  const [typed, setTyped] = useTyped(search)
   const [counts, setCounts] = useState<FeatureFlags['counts'] | null>(null)
   const readFlags = useCallback(
-    async ({ view, search, offset }: { view: FlagsView; search: string; offset?: number }) => {
+    async ({ view, search, offset }: FlagsQuery & { offset?: number }) => {
       const page = await readPage({ view, ...(search ? { search } : {}), ...(offset ? { offset } : {}) })
       setCounts(page.counts)
       return page
@@ -47,8 +56,7 @@ export function FlagList({ orgId, projectId, version, first, readPage, featurePa
     [readPage],
   )
   // read again whenever the project changes: a rule may be another one
-  const { query, state, found, items, busy, problem, count, show, loadMore, reload } = usePages({ orgId, projectId, version, first: { view: first, search: '' }, readPage: readFlags, keyOf: nameOf, problemOf, onNewer })
-  const { view, search } = query
+  const { state, found, items, busy, problem, count, show, loadMore, reload } = usePages({ orgId, projectId, version, query, onQuery, readPage: readFlags, keyOf: nameOf, problemOf, onNewer })
   const look = (event: FormEvent) => {
     event.preventDefault()
     show({ search: typed.trim() })

@@ -30,9 +30,9 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
-import { navigateShell } from '../../shell/router'
+import { currentPath, navigateShell, onEveryMove } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { keepSheet, useSheet } from '../components/sheet-address'
+import { keepSheet, useSheet, withSheet } from '../components/sheet-address'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { NothingFound } from '../help/NothingFound'
@@ -124,6 +124,10 @@ export function storesFor(client: TableClient, scope: { orgId: string; projectId
 const KIND_TITLES: Readonly<Record<ViewKind, string>> = { table: 'specs.workItems.list.title', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap' }
 const NO_SNAPSHOT: TableSnapshot = { status: 'ready', error: null, sections: [], total: null, truncated: false, cutOff: false, saving: new Set(), failure: null, bulkBusy: false, stray: null }
 const noSubscribe = () => () => {}
+const visitOf = (state: unknown): number => {
+  const visit = (state as { listVisit?: unknown } | null)?.listVisit
+  return typeof visit === 'number' ? visit : 0
+}
 const noSnapshot = () => NO_SNAPSHOT
 
 export interface ViewsWorkspaceProps {
@@ -276,15 +280,56 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   }, [])
 
   const sheet = useSheet()
+  /** Which visit of this list an entry of the history belongs to. A sheet is a further entry of the same visit; the page's own entry in the menu begins a new one. */
+  const visit = useRef<number>(0)
+  const written = useRef<string | null>(null)
   useEffect(() => {
     if (typeof window === 'undefined' || pending) return
+    // Back to an earlier visit: `follow` reads what it showed, so nothing is written over it before that
+    const theirs = visitOf(window.history.state)
+    if (visit.current !== 0 && theirs !== 0 && theirs !== visit.current) return
     // My work's default keeps the address bare (`/my-work`, as links to it read), so no filters at all there is `?view=all`
     const bare = myWork && !state.view && sameQuery(state, MY_WORK_DEFAULT) && state.group === MY_WORK_DEFAULT.group
     const search = keepSheet(withCheck(bare ? '' : viewSearch(isByPhase ? withoutDefault(state) : state) || (myWork ? '?view=all' : ''), askedCheck))
+    written.current = withSheet(search, null)
     const url = `${window.location.pathname}${search}${window.location.hash}`
-    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
+    if (visit.current === 0) visit.current = theirs || Date.now()
+    const isSame = url === `${window.location.pathname}${window.location.search}${window.location.hash}` && theirs === visit.current
+    if (!isSame) window.history.replaceState({ ...(window.history.state as object | null), listVisit: visit.current }, '', url)
     // Back and Forward, when they close or open a sheet, bring the filters of before into the address
   }, [state, pending, myWork, isByPhase, sheet, askedCheck])
+
+  /** Another address of this page, by its entry in the menu, a link, Back or Forward: the list shows what that address says. */
+  const follow = useRef<() => void>(() => {})
+  useEffect(() => {
+    follow.current = () => {
+      const { search } = window.location
+      const theirs = visitOf(window.history.state)
+      // a sheet that opened or closed: the list under it keeps the filters that were chosen meanwhile
+      if (written.current === null || theirs === visit.current) return
+      const isSame = withSheet(search, null) === written.current
+      if (theirs || !isSame) visit.current = theirs || Date.now()
+      if (isSame) return
+      const next = initialViewState(search, myWork, kind, isByPhase)
+      setStateRaw(next.state)
+      setPending(next.pending)
+      setLayoutMissing(!next.pending && next.state.view !== null && !isBuiltIn(next.state.view))
+      setRefused(next.refused)
+      setColumns(plainColumns(columnsOf(next.state.look)))
+      setCollapsed(new Set(kind === 'board' ? BOARD_FOLDED[boardField(next.state.group)] : []))
+      setOutdatedId(null)
+      setSelection(NO_SELECTION)
+      const check = myWork ? null : checkOf(search)
+      setAskedCheck(check)
+      if (check) setChecking(true)
+    }
+  })
+  useEffect(() => {
+    const path = currentPath()
+    return onEveryMove(() => {
+      if (currentPath() === path) follow.current()
+    })
+  }, [])
 
   // ── saved views ─────────────────────────────────────────────────────────────
   const [views, setViews] = useState<SavedView[] | null>(null)

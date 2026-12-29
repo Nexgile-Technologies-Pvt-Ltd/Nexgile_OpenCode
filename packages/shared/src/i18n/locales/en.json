@@ -22694,6 +22694,7 @@
   "specs.knowledge.tree.only.unowned": "No owner",
   "specs.knowledge.tree.ours": "Ours",
   "specs.knowledge.tree.passages": "See what the files say about it",
+  "specs.knowledge.tree.placeGone": "Somebody has just deleted \"{{name}}\", so nothing can go in it any more. Copy the name if you still need it, and choose another place.",
   "specs.knowledge.tree.reading_one": "{{count}} file is being read",
   "specs.knowledge.tree.reading_other": "{{count}} files are being read",
   "specs.knowledge.tree.search": "Search the files",

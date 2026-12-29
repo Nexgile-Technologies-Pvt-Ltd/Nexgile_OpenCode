@@ -6,7 +6,7 @@
  * What waits for somebody is passed on or taken back here, and more is sent. Who may edit the project's documents sees it.
  * What is shown is in the address, so that it can be sent to a colleague.
  */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ClipboardCheck } from 'lucide-react'
 import { RULE_CHECK_LISTS, type CheckedRule, type RuleCheckProgress, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -27,6 +27,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { InterviewsSection } from '../expert-interviews/InterviewsSection'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, openPointPath, ruleChecksPath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -315,7 +316,7 @@ type ProgressDialog = { kind: 'send' } | { kind: 'passOn'; from: { id: string | 
 
 function CheckProgress({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const [filters, setFilters] = useState<ProgressFilters>(() => (typeof window === 'undefined' ? NO_PROGRESS_FILTERS : progressFiltersOf(window.location.search)))
+  const [filters, setFilters] = useInAddress(progressFiltersOf, progressSearch)
   const [dialog, setDialog] = useState<ProgressDialog>(null)
   const [said, setSaid] = useState('')
   const [total, setTotal] = useState<number | null>(null)
@@ -335,10 +336,6 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
   }
   useProjectEventsOf(org.orgId, project.id, (event) => RELEVANT.has(event.type), again)
 
-  useEffect(() => {
-    const url = `${window.location.pathname}${progressSearch(filters)}`
-    if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', url)
-  }, [filters])
   // a number that was pressed leads to its rules
   const narrow = (next: ProgressFilters) => {
     setFilters(next)

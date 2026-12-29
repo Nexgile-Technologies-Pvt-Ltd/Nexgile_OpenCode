@@ -281,7 +281,7 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'skill':
       return <ProjectDocPage key={`${route.key}/skills/${route.name}`} projectKey={route.key} name={route.name} tab="skills" />
     case 'contents':
-      return <IndexPage key={`${route.key}/contents`} projectKey={route.key} folderId={route.folderId} />
+      return <IndexPage key={`${route.key}/contents/${route.folderId ?? ''}`} projectKey={route.key} folderId={route.folderId} />
     case 'features':
       return <FeaturesPage key={`${route.key}/features`} projectKey={route.key} />
     case 'feature':

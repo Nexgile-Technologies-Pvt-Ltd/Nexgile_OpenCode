@@ -239,6 +239,9 @@ test('RPO-16: from the home by keyboard, a look, the same and not the same, a th
     await expectNoSeriousViolations(editor, { include: '[data-comparison-page]' })
     await editor.locator('[data-compare-show]').selectOption('different')
     await expect(editor.locator('[data-compare-row]')).toHaveCount(1)
+    await reloadShown(editor, team, editor.locator('[data-compare-row]').first())
+    await expect(editor.locator('[data-compare-show]')).toHaveValue('different')
+    await expect(editor.locator('[data-compare-row]')).toHaveCount(1)
     await editor.locator('[data-compare-show]').selectOption('all')
 
     // the file

@@ -89,6 +89,8 @@ press away; **Board** and **Roadmap** beside it open the same items as a [board]
 (`/items/roadmap`), with the same filters. The address holds the view and
 its filters (`?view=…&status=ready,in_progress&assignee=me&group=priority&sort=-due_date`), so a copied link, a reload or
 signing in again shows the same rows. A part of a link that can no longer be read is left out and named above the table.
+**Work** in the menu shows all items again, and Back brings the filters back. A filter that you choose while an item is open beside the list
+stays when you close the item.
 
 - **Filters**: status, priority, type, assignee (Me, Unassigned or people), phase, labels, due date (overdue, this week),
   blocked or waiting, and words of the title or a key (the list follows while you type). **Linked** keeps items whose Context links to documents,

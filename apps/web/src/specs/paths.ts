@@ -848,9 +848,10 @@ export function configTablesPath(orgSlug: string, key: string, tableId?: string)
 }
 
 /** DBR-8: code that is probably never used, of one of the project's connections (the first one without it). */
-export function unusedCodePath(orgSlug: string, key: string, show: { repository?: string | null; view?: string | null } = {}): string {
+export function unusedCodePath(orgSlug: string, key: string, show: { repository?: string | null; view?: string | null; words?: string } = {}): string {
   const query = new URLSearchParams()
   for (const name of ['repository', 'view'] as const) if (show[name]) query.set(name, show[name])
+  if (show.words) query.set('q', show.words)
   return `${projectPath(orgSlug, key)}/unused-code${query.size > 0 ? `?${query}` : ''}`
 }
 

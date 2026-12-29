@@ -24,6 +24,7 @@ import { platform } from '../../shell/platform'
 import { useShellTitle } from '../../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
+import { useInAddress } from '../hooks/useInAddress'
 import { librarySkillPath } from '../paths'
 import { SpecsSearchBar } from '../search/SearchBox'
 import type { SpecsProblem } from '../specs-errors'
@@ -320,29 +321,27 @@ function LibrarySettingsSection({ orgId, role, client, locale }: { orgId: string
 }
 
 /** `?q=`, `?state=` and `?for=specs` keep the person's search in the address. */
-function readSearch(): { filter: LibraryFilter; words: string; target: LibrarySkillTarget } {
-  const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search)
+interface LibrarySearch { filter: LibraryFilter; words: string; target: LibrarySkillTarget }
+function librarySearchIn(search: string): LibrarySearch {
+  const params = new URLSearchParams(search)
   const state = params.get('state')
   return { filter: isLibraryFilter(state) ? state : 'active', words: (params.get('q') ?? '').slice(0, 100), target: params.get('for') === 'specs' ? 'specs_agent' : 'coding_agent' }
 }
 
-function writeSearch(filter: LibraryFilter, words: string, target: LibrarySkillTarget): void {
-  if (typeof history === 'undefined') return
-  const url = new URL(location.href)
-  if (target === 'specs_agent') url.searchParams.set('for', 'specs')
-  else url.searchParams.delete('for')
-  if (filter === 'active') url.searchParams.delete('state')
-  else url.searchParams.set('state', filter)
-  if (words.trim()) url.searchParams.set('q', words.trim())
-  else url.searchParams.delete('q')
-  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
+function searchOfLibrary({ filter, words, target }: LibrarySearch, search: string): string {
+  const params = new URLSearchParams(search)
+  for (const [name, value] of [['for', target === 'specs_agent' && 'specs'], ['state', filter !== 'active' && filter], ['q', words.trim()]] as const) {
+    if (value) params.set(name, value)
+    else params.delete(name)
+  }
+  return params.size > 0 ? `?${params}` : ''
 }
 
 export default function SkillsLibraryPage({ client = platform }: { client?: LibraryClient }) {
   const org = useCurrentOrg()
   const { i18n } = useTranslation()
   useShellTitle('specs.skillsLibrary.title')
-  const [search, setSearch] = useState(readSearch)
+  const [search, setSearch] = useInAddress(librarySearchIn, searchOfLibrary)
   const [skills, setSkills] = useState<LibrarySkill[] | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const asked = useRef(0)
@@ -364,11 +363,10 @@ export default function SkillsLibraryPage({ client = platform }: { client?: Libr
     return () => clearTimeout(timer)
   }, [load, search.filter, search.words, search.target])
 
-  const change = (next: { filter: LibraryFilter; words: string; target: LibrarySkillTarget }) => {
+  const change = (next: LibrarySearch) => {
     // another kind of skills: the old list is not shown under the new filter while it loads
     if (next.target !== search.target) setSkills(null)
     setSearch(next)
-    writeSearch(next.filter, next.words, next.target)
   }
 
   return (
