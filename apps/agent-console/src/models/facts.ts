@@ -1,6 +1,6 @@
 /** What a person writes down about a model (`modelFacts.<name>`): the fields as they are typed, and the value that is saved. */
 import type { ModelOfCatalogue } from './catalogue.ts'
-import { tokensIn } from './draft.ts'
+import { tokensIn } from './tokens.ts'
 
 export type Said = 'unsaid' | 'yes' | 'no'
 export interface FactsDraft {

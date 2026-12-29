@@ -83177,6 +83177,9 @@
                           },
                           "tools": {
                             "type": "boolean"
+                          },
+                          "talks": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -83186,7 +83189,8 @@
                           "title",
                           "role",
                           "labels",
-                          "tools"
+                          "tools",
+                          "talks"
                         ],
                         "additionalProperties": false
                       }
@@ -83570,6 +83574,30 @@
                               "additionalProperties": false
                             }
                           },
+                          "before": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "roles": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "said": {}
+                                },
+                                "required": [
+                                  "roles",
+                                  "said"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "notAllowed": {
                             "anyOf": [
                               {
@@ -83881,6 +83909,7 @@
                           "profile",
                           "ends",
                           "usedIn",
+                          "before",
                           "notAllowed",
                           "lacks",
                           "facts",

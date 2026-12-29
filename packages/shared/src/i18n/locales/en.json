@@ -47662,6 +47662,7 @@
   "studio.try.chat.saidNothing": "{{model}} gave no whole answer.",
   "studio.try.chat.sendAgain": "Send again",
   "studio.try.chat.sending": "Sending…",
+  "studio.try.chat.silentAgent": "Nobody may talk with “{{agent}}”: its file does not say who may write to it. So “{{now}}” is chosen.",
   "studio.try.chat.source.address": "Stands at",
   "studio.try.chat.source.at": "{{title}}, {{place}}",
   "studio.try.chat.source.code": "Own calculation",

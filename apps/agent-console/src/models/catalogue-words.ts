@@ -34,3 +34,9 @@ export const rolesText = ({ t, language }: Texts, usedIn: ModelOfCatalogue['used
   new Intl.ListFormat(language === 'en' ? 'en-GB' : 'de-DE').format(usedIn.map(({ role, as }) => t(`models.choose.as.${as}`, { role: visible(role) })))
 
 export const labelsIn = (texts: Texts, labels: readonly string[]): string => (labels.length === 0 ? texts.t('models.choose.of.labels.none') : namesIn(texts, labels))
+
+/** The roles that it has now. Without one, those that it had before. */
+export function worksIn(texts: Texts, { usedIn, before }: Pick<ModelOfCatalogue, 'usedIn' | 'before'>): string {
+  if (usedIn.length > 0) return rolesText(texts, usedIn)
+  return before ? texts.t('models.choose.of.roles.before', { roles: namesIn(texts, before.roles) }) : texts.t('models.choose.of.roles.none')
+}

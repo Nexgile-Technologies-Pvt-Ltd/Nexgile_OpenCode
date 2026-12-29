@@ -5,9 +5,10 @@ import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { Asking, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { type Connection, type Draft, keyOf, MOST_MODELS, moved, type OneModel, REASONS, type StepInReason, tokensIn, withModel, withoutModel } from '../draft.ts'
+import { type Connection, type Draft, keyOf, MOST_MODELS, moved, type OneModel, REASONS, type StepInReason, withModel, withoutModel } from '../draft.ts'
 import { dayIn, momentIn } from '../../ui/time.ts'
 import type { Line } from '../standing.ts'
+import { tokensIn } from '../tokens.ts'
 import { amountsOf, numberIn, whereOf } from '../words.ts'
 
 /** As the settings take it: `3`, `2.50`. */

@@ -86,6 +86,7 @@ import { createQuality, type QualityTimes } from './quality-part.ts'
 import { recordPart } from './record-part.ts'
 import { createOtherAgents } from './other-agents-part.ts'
 import { createRepairs } from './repairs-part.ts'
+import { ModelsBefore } from './models-before.ts'
 import { PriceDates } from './price-dates.ts'
 import { createPrograms } from './programs-part.ts'
 import { createRecovery } from './recovery-part.ts'
@@ -565,7 +566,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const memory = new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: memoryWritten })
     const memoryServicePages = new MemoryServicePages({ ...memoryServices, settings, areaSettings, settingsDesk, secrets, network, store, clock, machineClock })
     const workerFiles = new WorkerFiles({ exchange: workers, filesToSend, content, record, cameAlong, isOn: (area) => files.isOn(area) })
-    const runtime: Runtime = { workerFiles, fileLinks, settings, areaSettings, priceDates: new PriceDates(areaSettings, (area) => ({ choices: settings.models.areas[area] ?? {}, facts: settings.areas.find(({ id }) => id === area)?.modelFacts ?? {} })), settingsDesk, organizationRules, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
+    const runtime: Runtime = { workerFiles, fileLinks, settings, areaSettings, modelsBefore: new ModelsBefore(areaSettings, (area) => settings.models.areas[area] ?? {}), priceDates: new PriceDates(areaSettings, (area) => ({ choices: settings.models.areas[area] ?? {}, facts: settings.areas.find(({ id }) => id === area)?.modelFacts ?? {} })), settingsDesk, organizationRules, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
       const active = await releases.activeRelease(area, name)
       const shape = active?.pkg.workflows[workflow]?.kept?.[of]
       return shape ? { shape, release: active!.digest } : null

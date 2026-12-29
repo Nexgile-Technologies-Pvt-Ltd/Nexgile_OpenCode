@@ -7,12 +7,12 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { CATALOGUE, askedIn, byPlace, CAN, type Catalogue, comparedPackages, type ModelOfCatalogue, type Numbers, pickedIn, placeOf, queryOf, whyNot } from '../catalogue.ts'
-import { endText, knownText, labelsIn, rightIn, rolesText } from '../catalogue-words.ts'
+import { endText, knownText, labelsIn, rightIn, worksIn } from '../catalogue-words.ts'
 import { numberIn, secondsIn } from '../words.ts'
 import { dollarsIn } from '../../agents/words.ts'
 import type { PartOfCatalogue } from './Catalogue.tsx'
 import { Marks, modelPath, Prices, Quiet, Reads, ToAll, whereIs, whyNotText } from './CatalogueRows.tsx'
-import { TakeModel } from './TakeModel.tsx'
+import { mayChoose, TakeModel } from './TakeModel.tsx'
 import { TryModels } from './TryModels.tsx'
 
 export function ComparedModels({ area, known, list }: PartOfCatalogue) {
@@ -45,6 +45,8 @@ export function ComparedModels({ area, known, list }: PartOfCatalogue) {
   )
 }
 
+const LINK = 'inline-flex min-h-6 items-center underline underline-offset-2 wrap-anywhere pointer-coarse:min-h-11'
+
 function Compared({ data, area, models, list }: { data: Catalogue; models: readonly ModelOfCatalogue[] } & Pick<PartOfCatalogue, 'area' | 'list'>) {
   const texts = useTexts()
   const { t, language } = texts
@@ -63,7 +65,7 @@ function Compared({ data, area, models, list }: { data: Catalogue; models: reado
     { id: 'answers', name: t('models.choose.of.answers'), cell: ({ answers }) => (answers === null ? t('models.choose.notKnown') : numberIn(language, answers)) },
     ...CAN.map((can) => ({ id: can, name: t(`models.choose.of.${can}`), cell: (one: ModelOfCatalogue) => knownText(texts, one[can], data.list) })),
     { id: 'ends', name: t('models.choose.of.ends'), cell: ({ ends }) => (ends ? endText(texts, ends) : t('models.choose.of.ends.none')) },
-    { id: 'roles', name: t('models.choose.of.roles'), cell: ({ usedIn }) => (usedIn.length === 0 ? t('models.choose.of.roles.none') : rolesText(texts, usedIn)) },
+    { id: 'roles', name: t('models.choose.of.roles'), cell: (one) => worksIn(texts, one) },
     ...packages.flatMap((one) => [
       { id: `tests-${one.package}`, name: `${t('models.choose.column.tests')}: ${visible(one.title)}`, cell: (model: ModelOfCatalogue) => <Tested numbers={one.results.get(placeOf(model))?.numbers ?? null} /> },
       // with one agent alone, its numbers are those of the package
@@ -73,19 +75,9 @@ function Compared({ data, area, models, list }: { data: Catalogue; models: reado
       }))),
     ]),
     ...(packages.length === 0 ? [{ id: 'tests', name: t('models.choose.column.tests'), cell: () => t('models.choose.notRun') }] : []),
-    {
-      id: 'do', name: t('models.choose.column.do'),
-      cell: (one) => (
-        <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
-          {whyNot(one) === null ? <TakeModel area={area} model={one} catalogue={data} list={list} /> : <Quiet>{whyNotText(texts, one)}</Quiet>}
-          {models.length > 2 && (
-            <Link to={`${areaPath(area.id, 'models', CATALOGUE, 'compare')}${queryOf(asked, models.filter((other) => other !== one).map(placeOf))}`} className="inline-flex min-h-6 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
-              {t('models.choose.compare.without', { model: visible(one.model) })}
-            </Link>
-          )}
-        </div>
-      ),
-    },
+    ...(mayChoose(area, list) || models.some((one) => whyNot(one) !== null)
+      ? [{ id: 'do', name: t('models.choose.column.do'), cell: (one: ModelOfCatalogue) => (whyNot(one) === null ? <TakeModel area={area} model={one} catalogue={data} list={list} /> : <Quiet>{whyNotText(texts, one)}</Quiet>) }]
+      : []),
   ]
   return (
     <Table look="box" label={t('models.choose.compare.table')} columns={[{ id: 'what', name: t('models.choose.compare.what'), isUnseen: true, className: 'w-1/5' }, ...models.map((one) => ({ id: placeOf(one), name: <span className="font-semibold text-foreground wrap-anywhere">{nameOf(one)}</span> }))]}>
@@ -93,10 +85,17 @@ function Compared({ data, area, models, list }: { data: Catalogue; models: reado
         <RowName className="text-secondary">{t('models.choose.compare.more')}</RowName>
         {models.map((one) => (
           <Cell key={placeOf(one)}>
-            <Link to={modelPath(area.id, one)} className="inline-flex min-h-6 items-center underline underline-offset-2 wrap-anywhere pointer-coarse:min-h-11">
-              {t('models.choose.compare.all', { model: nameOf(one) })}
-            </Link>
-            <Marks one={{ ...one, usedIn: [] }} />
+            <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
+              <Link to={modelPath(area.id, one)} className={LINK}>
+                {t('models.choose.compare.all', { model: nameOf(one) })}
+              </Link>
+              {models.length > 2 && (
+                <Link to={`${areaPath(area.id, 'models', CATALOGUE, 'compare')}${queryOf(asked, models.filter((other) => other !== one).map(placeOf))}`} className={LINK}>
+                  {t('models.choose.compare.without', { model: nameOf(one) })}
+                </Link>
+              )}
+            </div>
+            <Marks one={{ ...one, usedIn: [], before: null }} />
           </Cell>
         ))}
       </Row>

@@ -36,6 +36,7 @@ export function Marks({ one }: { one: ModelOfCatalogue }) {
   return (
     <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden">
       {roles.length > 0 && <Pill tone="good">{t('models.choose.inUse', { roles: namesIn(texts, roles) })}</Pill>}
+      {one.before && <Pill>{t('models.choose.wasInUse', { roles: namesIn(texts, one.before.roles) })}</Pill>}
       {(one.notAllowed || one.lacks.length > 0) && <Pill tone="bad">{t('models.choose.notAllowed')}</Pill>}
       {one.ends && one.ends.state !== 'later' && <Pill tone="bad">{endText(texts, one.ends)}</Pill>}
       {one.writes !== 'writes' && <Pill>{t(`models.choose.search.${one.writes}`)}</Pill>}

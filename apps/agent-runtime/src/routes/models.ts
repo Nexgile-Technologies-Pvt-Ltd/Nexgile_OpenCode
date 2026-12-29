@@ -257,6 +257,7 @@ const ModelToShow = z.object({
   ends: z.object({ day: z.string(), isFixed: z.boolean(), instead: z.string().nullable(), from: z.enum(['settings', 'list']), state: z.enum(['over', 'soon', 'later']) }).nullable(),
   /** The roles that can reach it now. `next`: it steps in. */
   usedIn: z.array(z.object({ role: z.string(), as: z.enum(['first', 'next', 'easy', 'hard', 'decides']), price: Price })),
+  before: z.object({ roles: z.array(z.string()), said: z.unknown() }).nullable(),
   /** The rules of the whole organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
   notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
   /** The labels that the area asks of every model and that the connection does not have. */
@@ -407,7 +408,7 @@ export const modelRoutes = [
       canChange: z.boolean(),
       connections: z.array(z.object({ name: z.string(), kind: z.string(), labels: z.array(z.string()), /** The host, or the region at a cloud. Null: it runs on this machine. */ at: z.string().nullable() })),
       /** The agents of the active releases, and what the model of each one has to have. */
-      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), id: z.string(), title: z.string(), role: z.string(), labels: z.array(z.string()), tools: z.boolean() })),
+      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), id: z.string(), title: z.string(), role: z.string(), labels: z.array(z.string()), tools: z.boolean(), talks: z.boolean() })),
       /** How many releases of the area have a test report that was read for this. */
       reports: z.number(),
       models: z.array(ModelToShow),

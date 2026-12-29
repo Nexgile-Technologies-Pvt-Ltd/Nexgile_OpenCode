@@ -80,7 +80,10 @@ test('the link opens a new conversation with the agent, the area and the four mo
 
 test('a role that was just given comes by itself, and an area or an agent that is not there is named', async ({ page, org }) => {
   test.slow()
-  await makeProject(page.request, org, 'Help desk', example('helpdesk'))
+  // a second agent, to which nobody may write
+  const files = example('helpdesk')
+  const quiet = files.find(({ path }) => path === 'agents/refunds.yaml')!.content.replace('id: refunds', 'id: quiet').replace('title: Refunds', 'title: Sorts the post').replace(/^chat:\n(?: .*\n?)*/m, '')
+  await makeProject(page.request, org, 'Help desk', [...files, { path: 'agents/quiet.yaml', content: quiet }])
   const runtime = await connect(page, org, [tryArea({ chat: true })])
   await page.goto(link(runtime.id, { models: 'main,try-medium' }))
   await expect(page.locator('[data-not-known="1"]')).toHaveText(en('studio.try.chat.notKnown_one', { roles: 'try-medium', area: 'try-out' }))
@@ -95,6 +98,8 @@ test('a role that was just given comes by itself, and an area or an agent that i
   await page.goto(link(runtime.id, { area: 'gone', agent: 'somebody', models: 'main' }))
   await expect(page.locator('[data-not-there]')).toContainText('gone')
   await expect(page.locator('[data-no-agent]')).toContainText('somebody')
+  await page.goto(link(runtime.id, { agent: 'quiet', models: 'main' }))
+  await expect(page.locator('[data-no-agent]')).toHaveText(en('studio.try.chat.silentAgent', { agent: 'Sorts the post', now: 'Refunds' }))
   // whoever writes now writes to the one that stands there
   await expect(page.locator('[data-chat-text]')).toBeVisible()
 })

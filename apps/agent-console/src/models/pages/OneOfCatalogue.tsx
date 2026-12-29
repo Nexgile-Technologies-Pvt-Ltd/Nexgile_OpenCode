@@ -9,7 +9,7 @@ import { Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn, dayIn } from '../../ui/time.ts'
 import { byPlace, CAN, type Catalogue, type ModelOfCatalogue, type Numbers, pricesOf, type ResultOfModel, whyNot } from '../catalogue.ts'
-import { endText, knownText, labelsIn, pairOf, rightIn, rolesText } from '../catalogue-words.ts'
+import { endText, knownText, labelsIn, pairOf, rightIn, worksIn } from '../catalogue-words.ts'
 import { namesIn, numberIn, priceText, secondsIn } from '../words.ts'
 import type { PartOfCatalogue } from './Catalogue.tsx'
 import { Marks, Quiet, ToAll, whereIs, whyNotText } from './CatalogueRows.tsx'
@@ -86,7 +86,7 @@ function About({ one, data }: { one: ModelOfCatalogue; data: Catalogue }) {
         </>
       ) : t('models.choose.of.ends.none'),
     ],
-    [t('models.choose.of.roles'), one.usedIn.length === 0 ? t('models.choose.of.roles.none') : rolesText(texts, one.usedIn)],
+    [t('models.choose.of.roles'), worksIn(texts, one)],
   ]
   return (
     <dl className="grid gap-x-8 gap-y-3 rounded-lg border bg-paper p-4 text-label sm:grid-cols-2">

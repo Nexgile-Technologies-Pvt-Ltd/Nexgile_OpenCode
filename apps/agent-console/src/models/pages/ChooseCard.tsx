@@ -4,6 +4,7 @@ import { areaPath } from '../../state/address.ts'
 import { type Shown, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { CAN, type Can, CATALOGUE, type Catalogue, foundIn, NOTHING_ASKED, placeOf, queryOf } from '../catalogue.ts'
@@ -17,6 +18,8 @@ export function ChooseCard({ area, known }: { area: string; known: Shown<Catalog
   const { data } = known
   const asked = { ...NOTHING_ASKED, ...(can !== '' && { [can]: 'yes' }) }
   const found = useMemo(() => (data ? foundIn(data, asked) : null), [data, can])
+  // the same model at two providers: its name alone does not tell them apart
+  const first = found?.models.slice(0, FIRST_MODELS) ?? []
   const all = `${areaPath(area, 'models', CATALOGUE)}${queryOf(asked)}`
   return (
     <section aria-labelledby="choose-a-model" className="min-w-0 rounded-lg border bg-paper p-4">
@@ -50,11 +53,12 @@ export function ChooseCard({ area, known }: { area: string; known: Shown<Catalog
                   { id: 'reads', name: t('models.choose.column.reads') }, { id: 'tests', name: t('models.choose.column.tests') },
                 ]}
               >
-                {found.models.slice(0, FIRST_MODELS).map((one) => (
+                {first.map((one) => (
                   <Row key={placeOf(one)}>
                     <RowName>
                       <ModelName area={area} one={one} />
-                      <Marks one={{ ...one, usedIn: [] }} />
+                      {first.some((other) => other !== one && other.model === one.model) && <Quiet>{visible(one.connection)}</Quiet>}
+                      <Marks one={{ ...one, usedIn: [], before: null }} />
                     </RowName>
                     <Cell of="price" className="wrap-normal">
                       <Prices one={one} />

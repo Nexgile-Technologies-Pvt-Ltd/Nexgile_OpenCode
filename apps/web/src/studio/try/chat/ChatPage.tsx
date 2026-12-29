@@ -154,6 +154,10 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
   const isAnother = takesModels && isNew && talker !== null && wish.agent !== undefined && talker.id !== wish.agent
   const isElsewhere = takesModels && isNew && area !== null && wish.place !== undefined && placeKey(area) !== wish.place
   const models: readonly (string | null)[] = isNew ? (known.length > 0 ? known : [null]) : (chat?.models ?? [null])
+  const notThisOne = (): string => {
+    const { title: wished } = Object.hasOwn(model.agents, wish.agent!) ? model.agents[wish.agent!]! : { title: null }
+    return wished === null ? t('studio.try.chat.noAgent', { agent: wish.agent, now: talker!.title }) : t('studio.try.chat.silentAgent', { agent: wished, now: talker!.title })
+  }
   const nameOf = (one: string | null) => modelWords(t, one, talker, area ?? null)
   const agentTitle = (id: string) => (Object.hasOwn(model.agents, id) ? model.agents[id]!.title : id)
 
@@ -282,7 +286,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
           {isNew ? (talker ? t('studio.try.chat.with', { agent: talker.title }) : t('studio.try.chat.new')) : (title ?? '')}
         </h2>
         <SaidHere>
-          {mayTalk && isAnother && <Notice tone="info"><span data-no-agent="">{t('studio.try.chat.noAgent', { agent: wish.agent, now: talker!.title })}</span></Notice>}
+          {mayTalk && isAnother && <Notice tone="info"><span data-no-agent="">{notThisOne()}</span></Notice>}
           {mayTalk && isElsewhere && <Notice tone="info"><span data-not-there="">{t('studio.try.chat.notThere', { area: wish.place!.slice(wish.place!.indexOf(' ') + 1), now: area.area })}</span></Notice>}
           {mayTalk && notKnown.length > 0 && <Notice tone="info"><span data-not-known={notKnown.length}>{t('studio.try.chat.notKnown', { count: notKnown.length, roles: notKnown.join(', '), area: area!.area })}</span></Notice>}
           {isNew && cameFrom !== null && <Notice tone="info"><span data-began-anew="">{t('studio.try.chat.anew')}</span>{' '}<ShellLink href={hrefOf({ chat: cameFrom })} onClick={onMove} className={LINK}>{t('studio.try.chat.backToIt')}</ShellLink></Notice>}

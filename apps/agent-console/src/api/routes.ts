@@ -10388,6 +10388,7 @@ export interface ApiRoutes {
         role: string
         labels: Array<string>
         tools: boolean
+        talks: boolean
       }>
       reports: number
       models: Array<{
@@ -10450,6 +10451,10 @@ export interface ApiRoutes {
             } | null
           } | null
         }>
+        before: {
+          roles: Array<string>
+          said: unknown
+        } | null
         notAllowed: {
           labels: Array<string>
         } | null
