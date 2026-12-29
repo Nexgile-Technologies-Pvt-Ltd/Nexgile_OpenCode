@@ -6,7 +6,8 @@
 -- published_at of such a request is that of the first signature, because it says since when the version is there and which one is the newest.
 -- signed_again_at: when this signature was made.
 --
--- studio_releases_open: a request to sign something again stands beside the one for the next version, and does not push it out.
+-- studio_releases_open: a request to sign something again stands beside the one for the next version, and does not push it out. 0568 builds this
+-- index anew, and studio_releases_again, because the table is there already and people write to it meanwhile.
 --
 -- Expand only: two columns without a default, one more state, and one more column in the index of the open requests.
 alter table studio_releases add column again_of uuid;
@@ -22,6 +23,3 @@ alter table studio_releases add constraint studio_releases_check5
 alter table studio_releases validate constraint studio_releases_check5;
 alter table studio_releases add constraint studio_releases_again_check check ((again_of is null and signed_again_at is null) or not for_tests) not valid;
 alter table studio_releases validate constraint studio_releases_again_check;
-create index studio_releases_again on studio_releases (org_id, again_of) where again_of is not null;
-drop index studio_releases_open;
-create unique index studio_releases_open on studio_releases (org_id, project_id, for_tests, (again_of is not null)) where state in ('asked', 'approved');

@@ -2233,8 +2233,9 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
   file. So does a missing or duplicated number. The one exception is `SUPERSEDED_SHA256` in `migrate.ts`: a migration
   edited after it merged but before staging or production ran it, with the sha256 of its earlier copy. A developer's
   database that ran that copy has the current copy recorded instead (`migration_superseded`), and a later migration
-  repairs the difference. It lists only 0140, whose first copy built its index inside the transaction (#800); 0145
-  drops and rebuilds that index concurrently.
+  repairs the difference. It lists 0140, 0142, 0144, 0511, 0539, 0543, 0544 and 0565, whose first copies
+  built an index inside the transaction on a table that was there already (#800, #803, #1979); 0145, 0147 and 0568 drop
+  those indexes and build them concurrently.
 - Output: `applied 0001_base.sql in 41 ms` per file, or `nothing to apply`. With `--json`, and by default in staging
   and production, each line is a JSON log line instead (`service: "nexgile-migrate"`, the text line as `msg`) with the
   event `migration_applied` (`migration`, `duration_ms`), `migrations_up_to_date`, `migration_failed`,

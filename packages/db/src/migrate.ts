@@ -121,6 +121,13 @@ export const SUPERSEDED_SHA256: Readonly<Record<number, readonly string[]>> = {
   // them and builds them concurrently. A database that ran those copies (a developer's stack, staging) goes on (#817).
   142: ['6a61238296600f95dad45020598a4e8fb4ff3cb57b7a0d59146a5f27ce695842'],
   144: ['b0cc8ed7b3d7e61080334f67b3efc39cb8400fe8c2dd58a9547df4f0cbdb370f'],
+  // The first copies of these five built an index on a table in use inside the transaction (#1979); 0568 drops those
+  // indexes and builds them concurrently.
+  511: ['d088884a591a355896189a201c598baccf729fa5666600f3f31296cb0845bcc8'],
+  539: ['6d3256aaff3c624a7fe3aca2e7879a84ca2e80e78e62018911649058478434ff'],
+  543: ['f58171762e103d72a59710631c2741be0d629b61f694c61d440e4ae179bfc3f3'],
+  544: ['5b27c33422c0abc97e8ac584119282fee9f07f9866ac5e62cdc607318cac256c'],
+  565: ['d28810a2b0ab62857fbee2273478fff5a7d4b45887c6ffcf994b4babfb8b1da3'],
 }
 
 export interface MigrationPlan {

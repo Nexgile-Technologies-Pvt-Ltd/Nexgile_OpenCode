@@ -885,6 +885,43 @@ describe('bun run db:migrate', () => {
     expect(status.stdout).not.toContain('changed since')
   })
 
+  test('a database that ran the first copies of 0511, 0539, 0543, 0544 and 0565 goes on, and 0568 rebuilds their indexes (#1979)', async () => {
+    const t = await testDb({ report: false })
+    cleanups.push(t.drop)
+    const again = [511, 539, 543, 544, 565]
+    const files = readMigrationFiles().filter((f) => again.includes(f.id))
+    // The state such a database is in: the first copies recorded, their indexes built inside the transactions, no 0568 yet.
+    await t.admin`delete from schema_migrations where id = 568`
+    for (const id of again) await t.admin`update schema_migrations set sha256 = ${SUPERSEDED_SHA256[id]![0]!} where id = ${id}`
+    const indexes = async () => {
+      const rows = await t.admin`
+        select c.relname as name, c.oid::int as oid, i.indisvalid as valid, pg_get_indexdef(i.indexrelid) as def
+        from pg_index i join pg_class c on c.oid = i.indexrelid
+        where c.relname in ('connected_system_people_look_idx', 'studio_releases_again', 'studio_releases_open', 'studio_tries_examples',
+          'studio_project_origins_given', 'org_ai_policies_without_ai') order by c.relname`
+      return rows as { name: string; oid: number; valid: boolean; def: string }[]
+    }
+    const before = await indexes()
+    expect(before).toHaveLength(6)
+
+    const run = await migrateCli(['up'], t.url)
+    expect(run.stderr).toBe('')
+    expect(run.code).toBe(0)
+    for (const f of files) expect(run.stdout).toContain(`note: this database ran an earlier copy of ${f.file}; recorded the current copy`)
+    expect(run.stdout).toMatch(/^applied 0568_indexes_on_tables_in_use\.sql in \d+ ms \(outside a transaction\)$/m)
+    expect((await t.admin`select id, sha256 from schema_migrations where id = any(${t.admin.array(again, 'int4')}) order by id`) as unknown)
+      .toEqual(files.map((f) => ({ id: f.id, sha256: f.sha256 })))
+    // built anew, valid, and the same as before
+    const after = await indexes()
+    expect(after.map(({ name, def, valid }) => ({ name, def, valid }))).toEqual(before.map(({ name, def }) => ({ name, def, valid: true })))
+    for (const [n, index] of after.entries()) expect(index.oid).not.toBe(before[n]!.oid)
+    expect(after.find((x) => x.name === 'studio_releases_open')!.def).toContain('CREATE UNIQUE INDEX')
+
+    const once = await migrateCli(['up'], t.url)
+    expect(once.code).toBe(0)
+    expect(migrationLines(once.stdout)).toBe('nothing to apply')
+  })
+
   test('a copy of a superseded migration that is not listed still stops the run', async () => {
     const t = await testDb({ report: false })
     cleanups.push(t.drop)

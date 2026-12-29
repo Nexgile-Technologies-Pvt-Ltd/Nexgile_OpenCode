@@ -297,6 +297,31 @@ describe('which files are checked', () => {
     expect(report).toMatchObject({ problems: [], fileProblems: [], notes: [] })
     expect(report.checked).toEqual(files.filter((f) => f.id >= FIRST_CHECKED_MIGRATION).map((f) => f.file))
   })
+
+  test('no new migration builds an index on a table that an earlier one made while people write to it', () => {
+    // All files together (the test above) take every table for a new one, so an index in the transaction of a later file passes there and is
+    // refused only on the way to a release, whose database has the table already (0565, #1979). Here each file stands alone after those
+    // before it. These were merged before this test was here, and staging runs them, or it has none of their tables yet. Never add a file to the list: build the
+    // index in a file of its own that starts with "-- migrate: no-transaction", as 0568 does.
+    const merged = [
+      '0061_agent_job_checks', '0095_automation_agent_prompt', '0099_work_item_statuses', '0136_knowledge_folders', '0141_feedback_theme_fields',
+      '0240_change_requests', '0301_guest_projects', '0320_knowledge_shared_sources', '0341_knowledge_threads', '0368_studio_test_runtime',
+      '0395_work_item_run_stories', '0406_held_runs', '0452_skill_proposals_decided', '0494_feedback_connect',
+    ].map((name) => `${name}.sql`)
+    const base = new Map<string, string>()
+    const refused: string[] = []
+    const problems: string[] = []
+    const files = readMigrationFiles()
+    for (const [i, f] of files.entries()) {
+      const report = checkExpandContract(files.slice(0, i + 1), { base })
+      base.set(f.file, f.sha256)
+      if (report.problems.length === 0) continue
+      refused.push(f.file)
+      if (!merged.includes(f.file)) problems.push(...report.problems)
+    }
+    expect(problems).toEqual([])
+    expect(refused).toEqual(merged)
+  })
 })
 
 describe('parseProductionReleases', () => {
