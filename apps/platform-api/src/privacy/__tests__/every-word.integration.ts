@@ -38,7 +38,7 @@ beforeAll(async () => {
   // who may ask for the export
   await t.admin`update memberships set role = 'owner' where org_id = ${f.orgA.id} and user_id = ${f.people.owner.userId}`
   tables = await readCatalogue(t.admin)
-  await withoutChecks(t.admin)
+  await withoutChecks(t.admin, ['data_exports'])
   tmp = mkdtempSync(join(tmpdir(), 'every-word-'))
   registerSpecsOrgExportPart()
   registerFeedbackExportParts()

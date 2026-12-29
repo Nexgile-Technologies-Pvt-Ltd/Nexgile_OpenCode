@@ -214,10 +214,11 @@ export class Filler {
   }
 }
 
-/** Takes away what would refuse a row that only a test makes. Only in a test's own database. */
-export async function withoutChecks(admin: SQL): Promise<void> {
+/** Takes away what would refuse a row that only a test makes, but for the tables of `kept`, which the code under test writes itself. Only in a test's own database. */
+export async function withoutChecks(admin: SQL, kept: readonly string[]): Promise<void> {
   await admin.unsafe(`do $$ declare c record; begin
-    for c in select conrelid::regclass as t, conname from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace and conparentid = 0 and conislocal loop
+    for c in select conrelid::regclass as t, conname from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace and conparentid = 0 and conislocal
+        and not conrelid::regclass::text = any('{${kept.join(',')}}'::text[]) loop
       execute format('alter table %s drop constraint %I', c.t, c.conname);
     end loop;
     for c in select a.attrelid::regclass as t, a.attname as conname from pg_attribute a join pg_class r on r.oid = a.attrelid join pg_type y on y.oid = a.atttypid
