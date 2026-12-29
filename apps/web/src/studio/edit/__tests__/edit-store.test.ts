@@ -5,7 +5,7 @@ import { edit } from '@nexgile/agent-spec/edit'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { textsOf, bytes, Keeper, Service, until } from './made-up'
 import { errorAnswer } from '../../../shell/__tests__/fake-fetch'
-import { messageOf, newHistory, withPlace } from '../edit-store'
+import { messageOf, newHistory, saveStateOf, withPlace } from '../edit-store'
 
 const FLOW = 'workflows/refund.yaml'
 const FILES = bytes({
@@ -38,6 +38,28 @@ describe('each finished change', () => {
     expect(service.messages.slice(1).join(' ')).toBe('Change 0. Change 1. Change 2.')
     expect(flow(service)).toContain('title: c\n')
     expect(service.versions.length).toBeLessThanOrEqual(3)
+  })
+  test('that is taken back and done again while the first of both is on its way is not called saved before the service has it', async () => {
+    const service = new Service(FILES)
+    const olivia = service.person()
+    const seen: Array<[state: string, title: string]> = []
+    olivia.store.do(title('look', 'new'), 'New.')
+    await until(isSaved(olivia))
+    let isAgain = false
+    olivia.store.subscribe(() => {
+      // what the page draws: it does so when the store is done with one step
+      queueMicrotask(() => seen.push([saveStateOf(olivia.now(), false), flow(service).match(/title: (\w+)\n    kind: read/)![1]!]))
+      // the version without the change is on its way when it comes again
+      if (isAgain || !olivia.now().code.saving) return
+      isAgain = true
+      olivia.store.redo(again)
+      expect([olivia.now().code.changes.size, saveStateOf(olivia.now(), false)]).toEqual([0, 'saving'])
+    })
+    olivia.store.undo(back)
+    await until(() => isAgain && isSaved(olivia)())
+    expect(flow(service)).toContain('title: new\n')
+    expect(seen.filter(([state, now]) => state === 'saved' && now !== 'new')).toEqual([])
+    expect(seen.at(-1)).toEqual(['saved', 'new'])
   })
   test('of several commands is one, or none of them', async () => {
     const service = new Service(FILES)
