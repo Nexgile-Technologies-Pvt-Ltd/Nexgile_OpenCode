@@ -163,9 +163,9 @@ It is the test of a model from the command line, and it says in one sentence wha
 
 ## How much a model should think
 
-`thinking` is `off` when nobody sets it, because thinking costs time and tokens. Some models need it when they work with tools. `deepseek-v4-pro` went round in circles without it: it had paid the refund, and then wrote the same note up to 25 times. In 28 of 100 runs of [the attack tests](../security/agents-threat-model.md#attack-tests), only the [limits of the agent](agent-step.md#limits) ended that. With `low` it was none of 100, and all 100 together cost half as much. `deepseek-flash` did not need it (measured on 26 December 2026).
+`thinking` is `off` when nobody sets it, because thinking costs time and tokens. Some models need it when they work with tools. `deepseek-v4-pro` went round in circles without it: it had paid the refund, and then wrote the same note up to 25 times. In 28 of 100 runs of [the attack tests](../security/agents-threat-model.md#attack-tests), only the [limits of the agent](agent-step.md#limits) ended that. With `low` it was none of 100, and all 100 together cost half as much. `deepseek-flash` did not need it (measured on 26 December 2026). Since then an agent [hears that it goes in circles](agent-step.md#an-agent-that-goes-in-circles) and is stopped earlier. That limits what it does and what it costs, but it does not make such a model ready for the work.
 
-So let the [tests of your package](test-report.md) run with `off` and with `low` before you choose, and look at how many calls a run has. Runs that end with `too_many_calls` are the sign.
+So let the [tests of your package](test-report.md) run with `off` and with `low` before you choose, and look at how many calls a run has. Runs that end with `in_circles` or `too_many_calls` are the sign.
 
 ## Models in their order
 

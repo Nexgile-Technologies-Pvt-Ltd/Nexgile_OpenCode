@@ -47,6 +47,14 @@ describe('an agent with "calculate"', () => {
     expect(c.model.requests[0]!.messages[0]).toMatchObject({ role: 'user', text: expect.stringContaining('input.json: the input') })
   })
 
+  test('hears when a program prints what one before has printed, whatever the program, and not when it leaves a file or prints nothing. The same error of the same program is nothing new either', async () => {
+    const BEFORE = 'This is what you got before, word for word, so asking once more brings nothing new. When it is what you need, give your final answer now, in the form in which it is asked for.'
+    c.says([code('print(17 + 25)'), code('print(40 + 2)'), code('print(43)'), code('print(6 * 7)', 'print(42); open("a.csv", "w").write("1")', 'print(42); open("a.csv", "w").write("2")'), code('x = 1', 'x = 2'), code('print(1 / 0)', 'print(1 / 0)'), over('42')])
+    const { end } = await c.run()
+    expect(end.output).toEqual({ answer: '42' })
+    expect(c.heard().map((text) => text.endsWith(BEFORE))).toEqual([false, true, false, true, false, false, false, false, false, true])
+  })
+
   test('gives people its tables and charts, and a file with the same name takes the place of the one before', async () => {
     const chart = `import base64\nopen("spend.png", "wb").write(base64.b64decode("${PNG}"))\nopen("spend.csv", "w").write("name;amount\\nA;1\\n")`
     c.says([code(chart), code('open("spend.csv", "w").write("name;amount\\nA;1\\nB;2\\n")'), over('done')])

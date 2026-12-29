@@ -1,6 +1,6 @@
 import { jsonSchemaOf, type ObjectData } from '@nexgile/agent-spec/schema'
 import { describe, expect, spyOn, test } from 'bun:test'
-import { type ActionResult, type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
+import { type ActionResult, type JsonObject, type ModelAnswer, type ModelRequest, RunCanceled } from '../../contracts/index.ts'
 import { type AgentStepRequest, asMoney, moneyToBillionths, runAgentStep, TO_REPAIR } from '../index.ts'
 import type { AnswerReader } from '../live-answer.ts'
 import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
@@ -572,7 +572,8 @@ describe('an answer that cannot be used', () => {
 })
 
 describe('the limits', () => {
-  const again = (costUsd: string) => says('', calls(['get-invoice', { number: 'R-1' }]), { costUsd })
+  /** Another invoice each time: a model that asks for the same is stopped before a limit is. */
+  const again = (costUsd: string) => ({ messages }: ModelRequest) => says('', calls(['get-invoice', { number: `R-${messages.length}` }]), { costUsd })
 
   test('a budget of 0.10 dollars is not passed when the highest cost is true', async () => {
     const model = new PlayedModel([again('0.03')])
@@ -641,6 +642,70 @@ describe('the limits', () => {
     const { result: end } = await runOnce(asksOn, reads, request)
     expect([failure(end), asksOn.requests.length, reads.requests.length]).toEqual(['too_many_calls', 5, 3])
 
+  })
+
+  test('who reads the same again hears that nothing new comes, and who does the same again that it is done more than once', async () => {
+    const again = (_: string) => says('', calls(['get-invoice', { number: 'R-1' }]))
+    const BEFORE = /\nThis is what you got before, word for word, so asking once more brings nothing new\./
+    const heard = ({ requests }: PlayedModel) => requests.at(-1)!.messages.filter(({ role }) => role === 'tool').map(({ text }) => BEFORE.test(text))
+    const reads = new PlayedModel([again('0'), again('0'), says('', calls(['get-invoice', { number: 'R-2' }])), again('0'), says(GOOD)])
+    expect((await runOnce(reads, invoice(), stepRequest({ tools: [readInvoice] }))).result.kind).toBe('done')
+    expect(heard(reads)).toEqual([false, true, false, true])
+
+    let reads_ = 0
+    const looks = new PlayedModel([again('0'), again('0'), says(GOOD)])
+    const changing = new PlayedGateway({ 'get-invoice': () => ({ kind: 'done', output: { number: 'R-1', open: `${++reads_}.00` }, receipt: 'seen-R-1' }) })
+    expect((await runOnce(looks, changing, stepRequest({ tools: [readInvoice] }))).result.kind).toBe('done')
+    expect(heard(looks)).toEqual([false, false])
+    const books = says('', calls(['book-refund', { number: 'R-1', amount: '1.00' }]))
+    const other = says('', calls(['book-refund', { number: 'R-1', amount: '2.00' }]))
+    const acts = new PlayedModel([books, other, books, says(GOOD)])
+    expect((await runOnce(acts, invoice())).result.kind).toBe('done')
+    expect(heard(acts)).toEqual([false, false, false])
+    const DONE = /\nYou have done exactly this before in this step, so it is done more than once now\. Do it again only when it has to be done another time\./
+    expect(acts.requests.at(-1)!.messages.filter(({ role }) => role === 'tool').map(({ text }) => DONE.test(text))).toEqual([false, false, true])
+
+    // what was refused is not done, so nothing is said of the second time
+    let tries = 0
+    const refuses = new PlayedGateway({ 'book-refund': () => (++tries === 1 ? { kind: 'refused', code: 'over_limit', message: 'Too much.' } : { kind: 'done', output: { status: 'booked' }, receipt: 'attempt-1' }) } as never)
+    const triesOn = new PlayedModel([books, books, says(GOOD)])
+    expect((await runOnce(triesOn, refuses)).result.kind).toBe('done')
+    expect(triesOn.requests.at(-1)!.messages.filter(({ role }) => role === 'tool').map(({ text, ...one }) => [DONE.test(text), 'isError' in one && one.isError])).toEqual([[false, true], [false, false]])
+  })
+
+  test('the same action is done three times at most, and the same read five times, also among other calls. Then the model hears it three times, and the step ends', async () => {
+    const same = (name: string, input: JsonObject) => says('', calls([name, input]))
+    const note = { number: 'R-1', amount: '1.00' }, often = { limits: { ...stepRequest().agent.limits, modelCalls: 40, toolCalls: 40 } }
+    const played = async (script: ConstructorParameters<typeof PlayedModel>[0], gateway = invoice()) => {
+      const model = new PlayedModel(script)
+      const { result } = await runOnce(model, gateway, stepRequest(often))
+      const told = model.requests.at(-1)!.messages.filter(({ role, text }) => role === 'tool' && text.startsWith('This call was not started')).map(({ text }) => text)
+      return { result, told, asked: gateway.requests.length, calls: model.requests.length }
+    }
+    const acts = await played([same('book-refund', note)])
+    expect(acts.result).toMatchObject({ kind: 'failed', code: 'in_circles', message: 'The agent went in circles. It called "book-refund" with the same input again and again, also 4 times after it was told that nothing new comes. These calls were not started.' })
+    expect([acts.asked, acts.calls, acts.told.length]).toEqual([3, 7, 3])
+    expect(acts.told[0]).toBe('This call was not started: you have done exactly this 3 times in this step. When you have what you need, give your final answer now, in the form in which it is asked for.')
+    const reads = await played([same('get-invoice', { number: 'R-1' })])
+    expect([failure(reads.result), reads.asked, reads.calls]).toEqual(['in_circles', 5, 9])
+    expect(reads.told[0]).toStartWith('This call was not started: you have asked for exactly this 5 times and got the same each time in this step.')
+
+    // whoever listens ends well, and none of the other calls of the same answer is done
+    const both = says('', calls(['book-refund', note], ['book-refund', { ...note, amount: '2.00' }]))
+    const listens = await played([same('book-refund', note), same('book-refund', note), same('book-refund', note), both, says(GOOD)])
+    expect([listens.result.kind, listens.asked, listens.told]).toEqual(['done', 3, [expect.stringContaining('exactly this 3 times'), 'This call was not started, because another call of the same answer was not. When you still need it, ask for it alone.']])
+
+    // what is new in between begins the count of a read again, and not that of an action
+    const five = Array.from({ length: 5 }, () => same('get-invoice', { number: 'R-1' }))
+    const looks = await played([...five, same('get-invoice', { number: 'R-2' }), ...five.slice(1), says(GOOD)])
+    expect([looks.result.kind, looks.asked]).toEqual(['done', 10])
+    // an action that is refused is like a read: a person is not asked for the same a sixth time
+    const no = new PlayedGateway({ 'book-refund': () => ({ kind: 'refused', code: 'approval_refused', message: 'A person said no: it is paid.' }) })
+    const refused = await played([same('book-refund', note)], no)
+    expect([failure(refused.result), refused.asked, refused.calls]).toEqual(['in_circles', 5, 9])
+    expect(refused.told[0]).toStartWith('This call was not started: you have asked for exactly this 5 times and got the same each time in this step.')
+    const twice = await played([same('book-refund', note), same('book-refund', note), same('get-invoice', { number: 'R-1' }), same('book-refund', note), same('book-refund', note), says(GOOD)])
+    expect([twice.result.kind, twice.asked, twice.told.length]).toEqual(['done', 4, 1])
   })
 
   test('and before the last call of its model, so that this one is no search', async () => {

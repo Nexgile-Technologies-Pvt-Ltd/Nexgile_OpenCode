@@ -55,6 +55,7 @@ An agent with `memory` has two more tools, `recall` and `remember`, which stand 
 - A business system that takes [no more calls for now](gateway.md#when-a-system-takes-no-more-calls) is asked again for up to an hour, and one that [does not answer](gateway.md#when-a-system-is-away) for five minutes. The model hears of it only then, of a read in a [conversation](conversations.md) after a minute, and the wait counts for no limit but the `deadline` of the workflow.
 - An answer with several calls starts all of them or none. When they do not fit into `max_tool_calls` any more, none is started.
 - An agent that can change nothing, with no action and no helper among its tools, hears once that it can call no more tools: when an answer asks for more than `max_tool_calls`, and before the last of its `max_model_calls`. Then it gives its answer with what it has read. When it asks for one more call instead, the step ends with `too_many_calls`. An agent with an action does not hear it and ends at the limit, because its answer could say that something was done.
+- An agent that [goes in circles](#an-agent-that-goes-in-circles) hears it, and is stopped before it does the same twenty times.
 - The result of a tool has at most 40,000 characters. A longer one is cut with a note, and the whole text is kept as an observation.
 
 ## Limits
@@ -76,6 +77,19 @@ Each limit is checked before a call, with the most that this call can cost. A ca
 
 **Budgets in another currency.** Models have their prices in US dollars. For a budget in euros, write what one euro is worth into the settings: `exchangeRates: { EUR: "1.08" }` in the [settings of the models](models.md#settings). It is not looked up anywhere, so that a run costs the same tomorrow. Without it no model is asked: the step waits until somebody has written it down, or ends with `price_unknown` where [nobody waits](#a-model-that-is-away). The message names the field.
 
+## An agent that goes in circles
+
+Some models never stop by themselves when they work with tools: they look for the same customer again and again, or write the same note. The Runtime counts calls of one step that have the same input:
+
+| Call | What the model hears | Not started any more |
+| --- | --- | --- |
+| A read or a [program](calculate.md) that gives what it gave before, word for word, and an action that is refused with the same words, also by a person | With the result: nothing new will come, and it should answer when it has what it needs. It hears this also when another program printed the same | After five times with the same result, while nothing new came in between |
+| An action that is done | With the result, from the second time on: this is done more than once now | After three times in the whole step |
+
+A call that is not started does nothing, and neither do the others of the same answer. The model hears why, and is asked for its answer. When it asks for the same a fourth time after that, the step ends with `in_circles`. What an agent asks [its helpers](teams.md#when-a-helper-fails) has a count of its own.
+
+When you see `in_circles` in the record, let the model [think](models.md#how-much-a-model-should-think): this has cured every case that we have seen. An agent that really has to do the same more than three times, such as four equal bookings, gets a field in the action that tells them apart, or the workflow does them, in a step [`each`](interpreter.md).
+
 ## The answer
 
 The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
@@ -95,7 +109,7 @@ With `sources`, each sentence of the answer is then [held against what the agent
 | `not_sourced` | Too few sentences of the answer [have a source](sources-of-answers.md), and a person stopped it, or nobody decided in 48 hours | An operator lets the step go again. When it comes often, look at what the agent reads: the sentences without a source are in the record |
 | `action_unknown` | An action was started, and nobody knows whether it happened. The agent is not asked again | A person looks into the business system |
 | `overdue` | The time of the run is over | A longer `deadline` of the workflow |
-| `in_circles` | An agent with helpers asked one of them the same again and again, and nothing new came | [Teams](teams.md#when-a-helper-fails) |
+| `in_circles` | The agent [made the same call again and again](#an-agent-that-goes-in-circles), also after it was told that nothing new comes. Or it asked a [helper](teams.md#when-a-helper-fails) the same three times | `thinking: low` for [the model](models.md#how-much-a-model-should-think) |
 
 ## A model that is away
 

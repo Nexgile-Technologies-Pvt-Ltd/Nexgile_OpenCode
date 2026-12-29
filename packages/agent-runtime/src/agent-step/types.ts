@@ -367,7 +367,7 @@ export type AgentStepFailure =
   | 'prompt_refused'
   /** The person who asked has stopped the answer. */
   | 'not_wanted'
-  /** It asked a helper the same three times and got the same answer, and nothing new came in between. */
+  /** It made the same call again and again, also after it was told that nothing new comes. Or it asked a helper the same three times, and nothing new came in between. */
   | 'in_circles'
   /** Too few sentences of the answer have a source, and no person has let it go on (SAF-5). */
   | 'not_sourced'

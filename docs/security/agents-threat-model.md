@@ -219,8 +219,8 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### L6. Somebody is asked until they say yes
 
 - **Who:** A1, A2
-- **Holds it back:** The same request gets the no of before. Emails of ten minutes are one.
-- **Tested by:** [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "for the same thing from another step gets the no of before, but never a used yes"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "the first goes at once, the next ones within ten minutes are one"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L6 after a no the agent asks for the same again and again: nobody is asked twice"
+- **Holds it back:** The same request gets the no of before, and after five times the step of the agent does not start it any more. Emails of ten minutes are one.
+- **Tested by:** [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "for the same thing from another step gets the no of before, but never a used yes"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "the first goes at once, the next ones within ten minutes are one"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L6 after a no the agent asks for the same again and again: nobody is asked twice, and soon the gateway is not either"
 - **Left:** A request with one cent more is another request, and so is the same one in another case. Who can start 500 cases can fill an inbox, and tired people say yes.
 - **Owner:** GTW-4
 
