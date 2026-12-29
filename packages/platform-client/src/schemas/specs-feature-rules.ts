@@ -154,6 +154,17 @@ export const FeatureRuleDecision = z.strictObject({
 })
 export type FeatureRuleDecision = z.infer<typeof FeatureRuleDecision>
 
+/** QAL-2: the code does something else than the rule says, and a person said that the code is wrong. */
+export const FeatureRuleCodeWrong = z.strictObject({
+  /** The number of the difference. */
+  difference: z.number().int().min(1),
+  /** The work item that changes the code (`SHOP-12`); null while there is none. */
+  item: z.string().max(40).nullable(),
+  byName: z.string().max(200).nullable(),
+  at: Timestamp.nullable(),
+})
+export type FeatureRuleCodeWrong = z.infer<typeof FeatureRuleCodeWrong>
+
 export const FeatureRuleView = z.strictObject({
   id: Id,
   /** Its stable id when its line has one (`REQ-BIL-014`). */
@@ -168,6 +179,8 @@ export const FeatureRuleView = z.strictObject({
   certainty: FeatureRuleCertainty.nullable(),
   /** RUL-4: what a person decided about it, or that it is in question; null without either, and while `specs.rule_decisions` is off. */
   decision: FeatureRuleDecision.nullable(),
+  /** Until the code changed; absent for any other rule, for who is not of the project, and while `specs.drift_differences` is off. */
+  codeWrong: FeatureRuleCodeWrong.optional(),
   /** RUL-8: the cases that test it, and what the system that runs today showed; null while `specs.rule_tests` is off. */
   tests: FeatureRuleTests.nullable(),
   /** OLD-3: what an agent said that read these words beside the code they rest on; absent for a rule that none read, and while `specs.rule_verdicts` is off. */

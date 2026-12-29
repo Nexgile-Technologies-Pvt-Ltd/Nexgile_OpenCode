@@ -14,6 +14,7 @@
  * leaves the rules of the text that no person has confirmed. **Send for checking** (RUL-3) asks the people who know, and
  * **Why?** beside a rule that rests on lines of code (DBR-3.2) why these are as they are (RuleWhy.tsx).
  * RUL-4: a rule that looks wrong becomes an open point, and says what was decided about it (RuleDecision.tsx).
+ * QAL-2: a rule whose code is said to be wrong names the work item that changes it (RuleCodeWrong.tsx).
  * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
  * RUL-8: the test cases of each rule, and what the runs on the old system showed (RuleTests.tsx).
  * OLD-3: what an agent said that read the rule beside its code (RuleCode.tsx).
@@ -48,6 +49,8 @@ import { NumberRules } from './NumberRules'
 import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
 import { hasDecisionAction, RuleDecisionAction, RuleDecisionState, useRuleDecisions, type DecisionPlace, type RuleDecisions } from './RuleDecision'
 import { codeCounts, RuleCodeState } from './RuleCode'
+import { RuleCodeWrong } from './RuleCodeWrong'
+import { codeWrongOf } from './decision-mark'
 import { RuleTestsState, testedCounts } from './RuleTests'
 import { hasWhy, useRuleWhy, useWhyPanelId, WhyAnswer, WhyButton, type WhyProps } from './RuleWhy'
 import { rulesChanged } from './rule-list'
@@ -119,6 +122,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
   const mayAsk = why !== null && hasWhy(rule)
   const asked = useRuleWhy(mayAsk ? why : null, rule.id)
   const whyId = useWhyPanelId()
+  const wrong = codeWrongOf(rule)
   return (
     <li
       tabIndex={-1}
@@ -150,14 +154,15 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} text={rule.text} place={place} date={date} />}
+      {wrong && <RuleCodeWrong wrong={wrong} place={place} date={date} />}
       {rule.inText && rule.tests && <RuleTestsState ruleId={rule.id} tests={rule.tests} marked={tested} place={place} date={date} />}
-      {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || hasDecisionAction(rule, decisions) || mayAsk) && (
+      {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || wrong || hasDecisionAction(rule, decisions) || mayAsk) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {confirm && <ConfirmRuleButton rule={rule} state={confirm.state} onPress={confirm.onPress} />}
           {mayAsk && <WhyButton rule={rule} controls={asked} panelId={whyId} price={why?.price} />}
           {decisions && <RuleDecisionAction rule={rule} decisions={decisions} />}
           {/* only a rule with a mark in the text has a place to go to */}
-          {(plans || rule.decision || (marked && rule.certainty)) && (
+          {(plans || rule.decision || wrong || (marked && rule.certainty)) && (
             <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onShow(rule.id)} aria-label={t('specs.rules.rule.showLabel', { rule: ruleLabel(rule, 60) })} data-rule-show="">
               {t('specs.rules.rule.show')}
             </button>

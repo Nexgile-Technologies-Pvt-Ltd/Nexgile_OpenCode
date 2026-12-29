@@ -111,6 +111,17 @@ test('DFT-2: both documents have a mark that says what the code says and opens t
   expect(await state(shop, shop.requirements)).toEqual([['open', 1, 'open']])
   await reloadShown(page, team, editorContent(page))
   await expect.poll(() => chipsInText(page), soon()).toEqual(['Differs, 1 of 1'])
+  await openPanel(page, 'comments')
+  await expect(page.locator('[data-findings-title]')).toHaveText('1 thing stands in the way of building this.')
+
+  // the code is right: the mark stays until the words are changed, and says that nobody has to decide anything any more
+  const right = (await differenceOf(shop)).places.find((place) => place.kind === 'code')!.position ?? undefined
+  await decideDifference(shop, { answer: 'text_wrong', right })
+  await expect.poll(() => chipsInText(page), soon()).toEqual(['Differs, decided, 1 of 1'])
+  await expect(page.locator('[data-findings-title]')).toHaveText('Nothing that stands in the way of building.')
+  await expect(page.locator('[data-findings-decided]')).toHaveText('1 is decided, and the change is still to come.')
+  await expect(cards(page).first().locator('[data-difference-state="text_wrong"]')).toHaveText('Difference 1 is decided: the documents have to change.')
+  await expectNoSeriousViolations(page)
 })
 
 test('DFT-2: on a phone the mark, its card and the way to the difference stay inside the page', async ({ browser, specsTeam, fakeGithub }) => {

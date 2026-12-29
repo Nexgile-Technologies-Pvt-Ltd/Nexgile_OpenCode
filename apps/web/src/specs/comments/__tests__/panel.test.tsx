@@ -218,6 +218,9 @@ describe('the store the panel and the highlights share', () => {
     ])
     expect(answers).toEqual([1, 1, 0, 0, 0, 0])
     expect(await Promise.all([DOCUMENT, OTHER, undefined].map((changed) => readsAfter([thread()], changed, 'agent_job.changed')))).toEqual([1, 0, 0])
+    // QAL-2: what somebody decided about a difference is news where an open one stands
+    const differs = thread({ kind: 'differs', difference: { projectKey: 'SC', number: 1, state: 'open' } })
+    expect(await Promise.all([[differs], [thread()], [{ ...differs, status: 'resolved' as const }]].map((threads) => readsAfter(threads, undefined, 'drift_difference.changed')))).toEqual([1, 0, 0])
   })
 
   test('RVW-4: what this page changed is not drawn over by an answer that was on its way, and it is read again', async () => {

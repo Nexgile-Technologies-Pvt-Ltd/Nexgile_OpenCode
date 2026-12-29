@@ -360,6 +360,12 @@ its state stay what they are: the document says what the product does today. A r
 changed is the exception, and nothing on these pages calls it what the product does
 ([open-points.md](open-points.md#a-rule-whose-words-are-ahead-of-the-code)).
 
+The code can be wrong without a question about the rule: a check of the code found a [difference](drift-checks.md), and somebody
+answered **The code is wrong**. From then on the rule has the mark "Will change: SHOP-12", the work item that changes the code, and the
+section **Rules** names that item, the difference, who said so and when. **It looks wrong** is not there meanwhile, because the question is
+answered. The mark goes when the code says the same as the rule, and when the difference is open again. A rule that says something else than
+the side that is right has no such mark: it has to change itself.
+
 ## When a rule was changed and the code was not
 
 A meeting decides 21 days, somebody accepts it into the rule, and the code does 14 until it is built. The app keeps what the rule said when its

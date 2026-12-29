@@ -1,10 +1,20 @@
 /** RUL-4: the mark in the text after a rule that looks wrong: that it is in question, why it stays, or the bug that changes it. */
-import { openPointKey, type FeatureRuleDecision } from '@nexgile/platform-client'
+import { openPointKey, type FeatureRuleCodeWrong, type FeatureRuleDecision, type FeatureRuleView } from '@nexgile/platform-client'
 import type { Words } from './model'
 
 export const bugKey = (d: Pick<FeatureRuleDecision, 'bug'>): string | null => (d.bug === null ? null : `BUG-${d.bug}`)
 /** The characters of a reason that stand in the text; the tab has all of them. */
 const MARK_REASON = 60
+
+/**
+ * QAL-2: what changes the code of a rule that a check found to do something else, once somebody said that the code is wrong. An open point
+ * that says the same with a bug of its own says it already.
+ */
+export const codeWrongOf = (rule: Pick<FeatureRuleView, 'codeWrong' | 'decision'>): FeatureRuleCodeWrong | null =>
+  rule.codeWrong && !(rule.decision?.verdict === 'fix' && rule.decision.stage !== 'declined') ? rule.codeWrong : null
+/** "Will change: SHOP-12". */
+export const codeWrongMark = (c: FeatureRuleCodeWrong): Words =>
+  c.item === null ? { key: 'specs.rules.codeWrong.mark', values: { number: c.difference } } : { key: 'specs.rules.decision.mark.fix', values: { about: c.item } }
 
 /** The mark after the rule's line: "Will change: BUG-31". */
 export function decisionMark(d: FeatureRuleDecision): Words {

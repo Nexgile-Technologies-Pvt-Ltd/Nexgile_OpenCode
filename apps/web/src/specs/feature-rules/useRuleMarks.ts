@@ -22,7 +22,7 @@ import { onProjectEvent } from '../versions/store'
 import { certaintyWordsOf, markedCounts } from './certainty'
 import { markWords } from './model'
 import { onRulesChanged, publishRules } from './rule-list'
-import { decisionMark } from './decision-mark'
+import { codeWrongMark, codeWrongOf, decisionMark } from './decision-mark'
 import { ruleMarksKey, setRuleMarks, type RuleMark } from './rule-marks'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -65,6 +65,12 @@ export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty'>, 
       const words = decisionMark(item.decision)
       const text = t(words.key, words.values)
       marks.push({ rule, text, label: t('specs.rules.decision.mark.label', { text }), decision: item.decision.verdict ?? 'open' })
+    }
+    const wrong = codeWrongOf(item)
+    if (wrong) {
+      const words = codeWrongMark(wrong)
+      const text = t(words.key, words.values)
+      marks.push({ rule, text, label: t('specs.rules.decision.mark.label', { text }), decision: 'code' })
     }
     const words = item.state === 'changing' ? markWords(item.changes.map((c) => ({ ...c, spec: { ...c.spec, title: shortName(c.spec.title, 60) } }))) : null
     if (words) {

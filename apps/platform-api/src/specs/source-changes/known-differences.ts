@@ -6,7 +6,10 @@
  * words. When the answer is taken back it waits again, and when the code is changed it waits for its new lines.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { RequirementSource } from '@nexgile/platform-client'
+import type { FeatureRuleCodeWrong, RequirementSource } from '@nexgile/platform-client'
+import { sidesAgree } from '@nexgile/spec-model/differences'
+import { deciderName } from '../decider-names.ts'
+import { RULES } from '../rule-certainty.ts'
 import { knownDifferencesShown } from './switch.ts'
 
 export type KnownDifference = NonNullable<RequirementSource['difference']>
@@ -35,3 +38,38 @@ export async function knownDifferences(tx: OrgTx, sourceIds: readonly string[]):
 /** Whether somebody said already what becomes of the lines that a push changed below the source `r`: "The code is wrong", or "The text is". */
 export const isDecided = (tx: OrgTx) =>
   knownDifferencesShown(tx.orgId) ? tx.fragment`(r.kind = 'code' and exists (${DIFFERENCES_OF_SOURCE(tx)} and kc.state = 'changed' and kd.state in ('code_wrong', 'text_wrong')))` : tx.fragment`false`
+
+interface WrongRow {
+  ruleId: string
+  number: number
+  item: string | null
+  byName: string | null
+  at: Date | null
+  says: string | null
+  value: string | null
+  /** Another place of the difference is the one that is right. */
+  right: { says: string | null; value: string | null } | null
+}
+
+/**
+ * The rules of a feature whose code a person said is wrong, by the rule's id, until the code changed: the newest difference of each. A
+ * place that says something else than the side that is right has to change itself, so its rule is not among them.
+ */
+export async function codeWrongOfRules(tx: OrgTx, documentId: string): Promise<Map<string, FeatureRuleCodeWrong>> {
+  const rows = await tx.named('specs.feature_rules.code_wrong')<WrongRow>`
+    select r.id as "ruleId", d.number, p.key || '-' || i.number as item, ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`d.decided_by`)} as "byName", d.decided_at as at,
+           x.says, x.value, case when y.position is null or y.position = x.position then null else jsonb_build_object('says', y.says, 'value', y.value) end as right
+    from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r
+      join drift_difference_places x on x.org_id = ${tx.orgId} and x.document_id = r.document_id and x.anchor = r.anchor and x.gone_at is null
+      join drift_differences d on d.org_id = x.org_id and d.id = x.difference_id and d.state = 'code_wrong' and not d.before_merge
+      left join drift_difference_places y on y.org_id = d.org_id and y.difference_id = d.id and y.position = d.right_position and y.gone_at is null
+      left join work_items i on i.org_id = d.org_id and i.id = d.work_item_id left join spec_projects p on p.org_id = i.org_id and p.id = i.project_id
+      left join users u on u.id = d.decided_by
+    order by r.id, d.number desc`
+  const out = new Map<string, FeatureRuleCodeWrong>()
+  for (const r of rows) {
+    if (out.has(r.ruleId) || (r.right !== null && sidesAgree([r.right, r]) === false)) continue
+    out.set(r.ruleId, { difference: r.number, item: r.item, byName: r.byName, at: r.at === null ? null : new Date(r.at).toISOString() })
+  }
+  return out
+}

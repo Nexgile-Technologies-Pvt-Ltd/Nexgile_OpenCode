@@ -364,6 +364,16 @@ test('QAL-2: new lines with another number than the rule: the page says so, "No 
   await openPanel(editor, 'sources')
   await expect(changed.locator('[data-source-difference="1/code_wrong"]')).toBeVisible()
   await expect(changed.locator('[data-source-still-right], [data-source-no-longer]')).toHaveCount(0)
+  // the rule names the work item that changes the code, in the text and in the tab, and nobody is asked again whether it looks wrong
+  const item = (await owner.call('specs.differences.get', { params: { orgId, projectId: project.id, number: 1 } })).item!.key
+  const mark = editor.locator('[data-spec-editor-content] [data-rule-decided="code"]')
+  await expect(mark).toHaveText(`Will change: ${item}`)
+  await mark.click()
+  const wrong = editor.locator('[data-rules] [data-rule-code-wrong="1"]')
+  await expect(wrong).toContainText('This text says already what is right.')
+  await expect(wrong.getByRole('link', { name: item })).toHaveAttribute('href', `${project_}/items/${item}`)
+  await expect(editor.locator('[data-rules] [data-rule-ref="REQ-REF-001"] [data-rule-ask]')).toHaveCount(0)
+  await expectNoSeriousViolations(editor, { include: '[data-rules]' })
   await editor.setViewportSize({ width: 320, height: 700 })
   await openPanel(editor, 'sources')
   await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
@@ -379,6 +389,7 @@ test('QAL-2: new lines with another number than the rule: the page says so, "No 
   await openPanel(editor, 'sources')
   await expect(changed.locator('[data-source-code-text]')).toContainText('const limitInEuros = 500')
   await expect(changed.locator('[data-source-difference]')).toHaveCount(0)
+  await expect(mark).toHaveCount(0)
 
   // another push: the question of before is open again. "It is not a difference" is "Still right" for these lines: a page that is open says so by itself
   await push({ [REFUND]: refund(400, '// The limit of the board\n') }, 'The limit of the trial')

@@ -258,7 +258,13 @@ export const SpecComment = z.strictObject({
 export type SpecComment = z.infer<typeof SpecComment>
 
 /** DFT-2: the difference that a comment of the kind `differs` marks: its number in the project (`<KEY>/differences/<number>`), and how it stands. */
-export const ThreadDifference = z.strictObject({ projectKey: z.string().max(20), number: z.number().int().min(1), state: z.enum(DIFFERENCE_STATES) })
+export const ThreadDifference = z.strictObject({
+  projectKey: z.string().max(20),
+  number: z.number().int().min(1),
+  state: z.enum(DIFFERENCE_STATES),
+  /** Of `code_wrong`: this passage says something else than the text that is right, so its words have to change as well. */
+  hasToChange: z.literal(true).optional(),
+})
 export type ThreadDifference = z.infer<typeof ThreadDifference>
 
 export const SpecCommentThread = z.strictObject({

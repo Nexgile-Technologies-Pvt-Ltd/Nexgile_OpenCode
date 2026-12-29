@@ -618,6 +618,33 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
     }
   })
 
+  test('QAL-2: a rule whose code a check found wrong names the work item that changes it, and the question; a bug of an open point says it already', () => {
+    const wrong = { difference: 3, item: 'NEX-12', byName: 'Ada Editor', at: '2026-12-21T09:00:00.000Z' }
+    const withWrong = (o: Partial<FeatureRuleView> = {}) => {
+      const value = rules()
+      value.items = [{ ...value.items[1]!, codeWrong: wrong, ...o }]
+      return value
+    }
+    const marks = (o?: Partial<FeatureRuleView>) => ruleMarksOf(withWrong(o), t).map((m) => [m.text, m.decision])
+    expect(marks()).toEqual([['Will change: NEX-12', 'code']])
+    expect(marks({ codeWrong: { ...wrong, item: null } })).toEqual([['Will change: difference 3', 'code']])
+    expect(marks({ decision: decision() })).toEqual([['In question: OP-12', 'open'], ['Will change: NEX-12', 'code']])
+    expect(marks({ decision: fix('bug') })).toEqual([['Will change: BUG-31', 'fix']])
+    expect(marks({ decision: fix('declined') }).map(([text]) => text)).toEqual(['Not fixed: BUG-31', 'Will change: NEX-12'])
+    expect(marks({ inText: false })).toEqual([])
+    const tab = (o?: Partial<FeatureRuleView>, place: { orgSlug: string; projectKey: string } | null = { orgSlug: 'acme-dev', projectKey: 'NEX' }) =>
+      render(createElement(RulesList, { state: { status: 'ready', value: withWrong(o) }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, decisions: all, place }))
+    const said = tab()
+    expect(textOf(said)).toContain('Will change: NEX-12 Difference 3')
+    for (const part of ['By Ada Editor on', 'The code is wrong and is to be fixed. This text says already what is right.']) expect(textOf(said)).toContain(part)
+    for (const href of ['/o/acme-dev/specs/NEX/items/NEX-12', '/o/acme-dev/specs/NEX/differences/3']) expect(said).toContain(`href="${href}"`)
+    // the question is answered, so nobody is asked it again; the mark stands in the text, so there is a way to it
+    expect(said).not.toContain('data-rule-ask')
+    expect(said).toContain('data-rule-show')
+    expect(textOf(tab({ codeWrong: { ...wrong, item: null } }))).toContain('The code is wrong, but no bug is filed.')
+    expect(tab(undefined, null)).not.toContain('<a ')
+  })
+
   test('It looks wrong stands at a rule nobody asked about, and again once a kept one has changed; the new words when it is time', () => {
     const buttons = (d: FeatureRuleDecision | null, decisions: RuleDecisions | null = all, inText = true) => [...list(d, { decisions }, inText).matchAll(/data-rule-(ask|suggest-wording)/g)].map((m) => m[1])
     expect(buttons(null)).toEqual(['ask'])

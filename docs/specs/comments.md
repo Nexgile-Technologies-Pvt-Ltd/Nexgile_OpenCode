@@ -136,8 +136,10 @@ A comment can say what is wrong with its text. A comment without a kind is a nor
   after the update, and only for what an agent, an automation or a coding agent wrote; a kind that a person set or took away stays so.
 - A comment of the kind Differs can be **the mark of a difference** between code and documents
   ([The mark on a document](drift-checks.md#the-mark-on-a-document)). It says how that difference stands, **Open the difference** leads to it, and it is
-  resolved when the difference is decided or gone. In the API the thread has `difference` with the project's key, the number and the
-  state; a guest, and somebody with whom only the document is shared, read the comment without it.
+  resolved when the difference is decided or gone, unless the words of this document still have to change. Such a comment stays until they
+  do: its chip reads "Differs, decided", and it no longer counts as something that stands in the way of building. In the API the thread has
+  `difference` with the project's key, the number, the state, and `hasToChange` when the code is wrong and this text as well; a guest, and
+  somebody with whom only the document is shared, read the comment without it.
 - Word and PDF files with comments write the kind in front of them. The exports carry it too.
 
 ### On the page

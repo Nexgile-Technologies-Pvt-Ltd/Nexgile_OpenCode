@@ -58,7 +58,7 @@ export function DifferenceLine({ difference }: { difference: ThreadDifference })
   const { t } = useTranslation()
   return (
     <p className="text-label-sm text-foreground/80" data-difference-state={difference.state}>
-      {t(DIFFERENCE_STATE_WORDS[difference.state], { number: difference.number })}
+      {t(difference.hasToChange ? 'specs.comments.difference.codeAndText' : DIFFERENCE_STATE_WORDS[difference.state], { number: difference.number })}
     </p>
   )
 }

@@ -26,8 +26,8 @@ export interface RuleMark {
   label: string
   /** The state the mark says (RUL-2); without it the mark says what is planned. */
   certainty?: RuleCertainty
-  /** The mark says what was decided about a rule that looks wrong (RUL-4). */
-  decision?: 'open' | 'unknown' | 'keep' | 'fix'
+  /** The mark says what was decided about a rule that looks wrong (RUL-4), or that its code is (`code`). */
+  decision?: 'open' | 'unknown' | 'keep' | 'fix' | 'code'
 }
 
 export const ruleMarksKey = new PluginKey<DecorationSet>('specRuleMarks')

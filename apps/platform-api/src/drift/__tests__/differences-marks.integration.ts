@@ -230,6 +230,10 @@ describe('it goes with the difference', () => {
     await marked()
     expect((await threads(s, 'requirements')).map((t) => [t.status, says(t)[1]])).toEqual([['resolved', 'This document is right, and the code has to change.']])
     expect((await threads(s, 'design')).map((t) => [t.status, t.comments.length])).toEqual([['open', 1]])
+    // QAL-2: the comment that stays says that its own words have to change too
+    const said = { projectKey: keyOf(s), number: 1, state: 'code_wrong' as const }
+    expect((await threads(s, 'requirements')).map((t) => t.difference)).toEqual([said])
+    expect((await threads(s, 'design')).map((t) => t.difference)).toEqual([{ ...said, hasToChange: true }])
   })
 
   test('the code is right and one document says the same: only the other one stays', async () => {

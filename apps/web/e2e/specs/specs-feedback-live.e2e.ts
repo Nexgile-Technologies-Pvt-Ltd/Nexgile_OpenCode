@@ -192,6 +192,7 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
       for (const name of ['subject', 'words'] as const) expect(await field(page, name).inputValue()).not.toMatch(/4711|30 days|LIV-/)
       await expectNoSeriousViolations(page)
       await page.screenshot({ path: test.info().outputPath('live.png') })
+      await box(page).screenshot({ path: test.info().outputPath('live-box.png') })
     })
 
     await test.step('a Viewer sees that it is live, and nothing to press', async () => {

@@ -471,8 +471,11 @@ describe('a comment that marks a difference between code and documents (DFT-2)',
   test('says how the difference stands, with the new screens and without them', () => {
     for (const extra of [{}, { finding }]) {
       expect(textOf(render(createElement(ThreadView, props({ thread: mark('open'), ...extra }))))).toContain('Difference 12: a person decides which side is right.')
-      expect(textOf(render(createElement(ThreadView, props({ thread: mark('code_wrong'), ...extra }))))).toContain('Difference 12: the document is right, and the code has to change.')
+      expect(textOf(render(createElement(ThreadView, props({ thread: mark('code_wrong'), ...extra }))))).toContain('Difference 12 is decided: the document is right, and the code has to change.')
     }
+    // QAL-2: the text beside this one is right, and so this one is not
+    const other = thread({ kind: 'differs', difference: { projectKey: 'SC', number: 12, state: 'code_wrong', hasToChange: true } })
+    expect(textOf(render(createElement(ThreadView, props({ thread: other }))))).toContain('Difference 12 is decided: another text is right. This one says something else, so it has to change, and so does the code.')
     expect(render(createElement(ThreadView, props()))).not.toContain('data-difference-state')
   })
 
