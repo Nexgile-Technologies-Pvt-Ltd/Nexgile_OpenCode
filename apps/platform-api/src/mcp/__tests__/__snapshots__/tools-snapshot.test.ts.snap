@@ -3989,6 +3989,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     ],
                     "type": "string",
                   },
+                  "specTitle": {
+                    "maxLength": 200,
+                    "type": "string",
+                  },
                   "title": {
                     "maxLength": 300,
                     "type": "string",
