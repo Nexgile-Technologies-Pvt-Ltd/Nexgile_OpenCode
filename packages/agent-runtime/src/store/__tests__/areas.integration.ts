@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['stateOfComputer', 'WRONG_ANSWERS', 'tookTooLong', 'ANY_MODEL', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['buildSearchIndexes', 'stateOfComputer', 'WRONG_ANSWERS', 'tookTooLong', 'ANY_MODEL', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -1055,6 +1055,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endSearchWork: { call: (tx) => store.endSearchWork(tx, WORK, 'their program', at), answer: undefined },
   giveUpSearchWork: { call: (tx) => store.giveUpSearchWork(tx, WORK, 'their program', at), answer: undefined },
   letGoSearchWork: { call: (tx) => store.letGoSearchWork(tx, 'their program'), answer: 0 },
+  missingIndexOf: { call: (tx) => store.missingIndexOf(tx, SHELF), answer: null },
   listShelfStates: { call: (tx) => store.listShelfStates(tx), answer: [] },
   sizeOfEdition: { call: (tx) => store.sizeOfEdition(tx, SHELF, 1), answer: { documents: 0, parts: 0, words: 0 } },
   // the function of PostgreSQL behind it works with the rights of the owner of the tables, and holds itself to the area
@@ -1357,6 +1358,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   vectorSupport: { call: (tx) => store.vectorSupport(tx).then(({ state }) => (state === 'ready') === HAS_VECTOR), answer: true },
   // troubles.ts: the same trouble is another one in another area
   addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },
+  troublesSince: { call: (tx) => store.troublesSince(tx, ['model.not_allowed']), answer: [] },
   hasTrouble: { call: (tx) => store.hasTrouble(tx, { ...TROUBLE, code: 'model.not_allowed' }), answer: false },
   // alerts.ts: `sales` has an alert of the same name, about a connection of the same name
   holdAlertRound: { call: (tx) => store.holdAlertRound(tx, new Date('2020-01-01')), answer: true },
@@ -2733,8 +2735,8 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts` belongs to the migration. `knowledge-rows.ts` and `vectors.ts` have parts of queries and no whole one, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'vectors.ts', 'area-events.ts'].includes(name))) {
+    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts` and `build-indexes.ts` belong to the migration. `knowledge-rows.ts` and `vectors.ts` have parts of queries and no whole one, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'build-indexes.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'vectors.ts', 'area-events.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])

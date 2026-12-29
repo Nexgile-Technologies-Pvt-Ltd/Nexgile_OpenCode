@@ -47596,6 +47596,7 @@
   "studio.runtimes.trouble.schedule.workflow_gone": "The workflow of a schedule is gone, so it has stopped",
   "studio.runtimes.trouble.search.left_out": "Parts of documents that the search by meaning leaves out",
   "studio.runtimes.trouble.search.model_away": "The model for the search by meaning does not answer",
+  "studio.runtimes.trouble.search.no_index": "The search by meaning is slow, because the database has no index for it yet",
   "studio.runtimes.trouble.search.no_model": "No model for the search by meaning",
   "studio.runtimes.trouble.search.no_pgvector": "The database has no index for the search by meaning",
   "studio.runtimes.trouble.secret.line_break": "A secret ends with a line break",

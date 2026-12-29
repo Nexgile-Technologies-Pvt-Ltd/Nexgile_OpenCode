@@ -33,6 +33,8 @@ describe('the program', () => {
     expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
     expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
     for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
+    for (const args of [['migrate', 'x'], ['migrate', '--indexes', '--settings'], ['migrate', '--indexes', '--indexes']]) expect(await run(args)).toMatchObject({ code: 2, err: ['Usage: migrate [--indexes] [--settings <file>]'] })
+    expect(await run(['check', '--indexes'])).toMatchObject({ code: 2, err: ['Usage: check [--settings <file>]'] })
   })
 
   test('record: refuses what it does not know or what lacks something, and says how it is used', async () => {
@@ -156,7 +158,9 @@ describe('the program', () => {
   })
 
   test('migrate: needs the login of the owner', async () => {
-    const { code, err } = await run(['migrate', '--settings', file(SOUND.replace(/ {2}ownerUrl.*\n/, ''))], ENV)
+    const settings = file(SOUND.replace(/ {2}ownerUrl.*\n/, ''))
+    const { code, err } = await run(['migrate', '--settings', settings], ENV)
+    expect(await run(['migrate', '--indexes', '--settings', settings], ENV)).toEqual({ code, out: [], err })
     expect(code).toBe(2)
     expect(err[0]).toContain('database.ownerUrl: is missing')
     expect(err[0]).toContain('The variable NEXGILE_AGENTS_DATABASE_OWNER_URL can hold it too')

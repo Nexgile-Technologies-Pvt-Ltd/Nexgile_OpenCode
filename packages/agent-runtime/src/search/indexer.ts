@@ -8,7 +8,7 @@
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import {
-  addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
+  addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, missingIndexOf, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
 } from '../store/index.ts'
 import type { VectorModels } from './models.ts'
 import { passageVectors } from './passages.ts'
@@ -25,7 +25,7 @@ const OLD_AT_ONCE = 5_000
 /** What the Console shows is written again after this time, when somebody else has taken it away. */
 const TELL_AGAIN_MS = 600_000
 
-export const SEARCH_TROUBLES = { noModel: 'search.no_model', away: 'search.model_away', leftOut: 'search.left_out', slow: 'search.no_pgvector' } as const
+export const SEARCH_TROUBLES = { noModel: 'search.no_model', away: 'search.model_away', leftOut: 'search.left_out', slow: 'search.no_pgvector', noIndex: 'search.no_index' } as const
 
 /** Above so many parts on one shelf, a search without pgvector takes longer than somebody wants to wait. */
 export const MANY_PARTS = 50_000
@@ -55,6 +55,8 @@ export interface SearchIndexerParts {
   log: SearchLog
   /** Areas without documents to search: nothing is read for them here, and only whether their model answers again is asked. Without it, all have some. */
   hasDocuments?(areaId: string): boolean
+  /** The vectors of this base are compared in a store of the company, and not in the database. */
+  isElsewhere?(areaId: string, base: string): boolean
   /** Hears what a vendor counted. */
   onTokens?(areaId: string, model: string, tokens: number): void
   /** A document of this area has its vectors now. */
@@ -312,6 +314,7 @@ export class SearchIndexer {
     const paused = this.paused.get(areaId)
     const largest = Math.max(0, ...states.map(({ parts }) => parts))
     const isSlow = largest > 0 && !(await this.parts.hasPgvector(areaId))
+    const unindexed = isSlow || largest <= MANY_PARTS ? [] : await this.withoutIndex(areaId, states)
     const now: Record<string, Array<{ about: Record<string, string>; message: string }>> = {
       [SEARCH_TROUBLES.noModel]:
         hasShelves && !model
@@ -325,6 +328,8 @@ export class SearchIndexer {
       [SEARCH_TROUBLES.slow]: isSlow
         ? [{ about: { extension: 'pgvector' }, message: `The database has no pgvector 0.8 or later, so the Runtime compares a question with each part itself. That is exact, and quick enough for up to ${MANY_PARTS.toLocaleString('en-US')} parts in one package or knowledge base. docs/agents/search.md says how to install it.` }]
         : [],
+      // it says the same as long as it lasts: how far a build is stands on the page of the base, and in the log of whoever builds
+      [SEARCH_TROUBLES.noIndex]: unindexed.map(({ kind, owner }) => ({ about: { [kind]: owner }, message: `The database has no index yet for the search by meaning in ${kind === 'base' ? 'this knowledge base' : 'the documents of this release'}, which has more than ${MANY_PARTS.toLocaleString('en-US')} parts. Until it has one, each question is compared with all of them: that takes seconds, and when it takes too long, only words are compared. A Runtime that has the login of the owner of the tables builds the index by itself. Otherwise "migrate --indexes" does: docs/agents/search.md#an-index-over-many-parts.` })),
     }
     // another Runtime may know of something that is wrong on its own machine: whoever has nothing new to say leaves that alone
     const words = JSON.stringify(now)
@@ -335,6 +340,17 @@ export class SearchIndexer {
       for (const [code, all] of Object.entries(now)) await settleTroubles(tx, code, all, at, { firstWordsStay: code === SEARCH_TROUBLES.away })
     }, 'search.troubles')
     this.told.set(areaId, { words, at: at.getTime() })
+  }
+
+  /** The large shelves for which the database still lacks the index. */
+  private async withoutIndex(areaId: string, states: readonly ShelfState[]): Promise<ShelfState[]> {
+    const large = new Map(states.filter(({ kind, owner, parts, readyAt }) => readyAt !== null && parts > MANY_PARTS && !(kind === 'base' && this.parts.isElsewhere?.(areaId, owner))).map((one) => [one.shelf, one]))
+    if (large.size === 0) return []
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const lacking: ShelfState[] = []
+      for (const [shelf, state] of large) if (await missingIndexOf(tx, shelf)) lacking.push(state)
+      return lacking
+    }, 'search.indexes')
   }
 
   /** How far each shelf of the area is. */

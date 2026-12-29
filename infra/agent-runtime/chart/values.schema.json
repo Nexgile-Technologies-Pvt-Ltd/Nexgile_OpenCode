@@ -56,7 +56,8 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "ownerSecret": { "type": "object", "additionalProperties": false, "properties": { "name": { "type": "string" }, "key": { "type": "string", "minLength": 1 } } },
-        "resources": { "type": "object" }
+        "resources": { "type": "object" },
+        "indexes": { "type": "object", "additionalProperties": false, "properties": { "enabled": { "type": "boolean" }, "schedule": { "type": "string", "minLength": 9 } } }
       }
     },
     "replicas": { "type": "integer", "minimum": 1 },

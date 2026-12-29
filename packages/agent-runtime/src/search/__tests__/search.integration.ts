@@ -8,7 +8,7 @@ import { searchDocuments, wordsOf } from '@nexgile/agent-spec/documents'
 import { serverHasVector } from '@nexgile/db/src/testing.ts'
 import { systemClock } from '../../clock/index.ts'
 import { makeSearchIndexes } from '../../store/vector-indexes.ts'
-import { addShelfModel, addVectors, endSearchWork, nearestParts, partsWithoutVector, sizeOfEdition, takeSearchWork, takeShelf } from '../../store/index.ts'
+import { addShelfModel, addVectors, type AreaTx, endSearchWork, nearestParts, partsWithoutVector, sizeOfEdition, StoreError, takeSearchWork, takeShelf } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { madeUpMeaning, madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
 import { DocumentSearch, findByWords, ofLengthOne, type SearchQuestion, Shelves, type ShelvedDocument, VectorProblem } from '../index.ts'
@@ -365,6 +365,27 @@ describe('without the meaning, the words answer', () => {
     expect(await asked(search)).toMatchObject({ first: 'Absence#1', without: null, by: 'both' })
     expect(slow.questions).toHaveLength(1)
   }, 15_000)
+  test('when the database takes too long to compare the parts, and then nobody asks it again for a minute', async () => {
+    let asks = 0
+    const code = { now: 'too_slow' as 'too_slow' | 'busy' }
+    // a base with a million parts and no index: PostgreSQL ends the comparison after its time
+    const store = Object.create(t.store, { inArea: { value: (area: string, work: (tx: AreaTx) => Promise<unknown>, label: string) => {
+      if (label !== 'search.near' && label !== 'search.one_by_one') return t.store.inArea(area, work, label)
+      asks++
+      return Promise.reject(new StoreError(code.now, 'The database took too long.'))
+    } } }) as typeof t.store
+    const heard: string[] = []
+    const search = searchWith({ store, onWithout: (_area, why) => heard.push(why) })
+    for (const by of ['both', 'meaning'] as const) expect(await asked(search, by)).toEqual({ first: 'Absence#1', without: 'too_slow', by: 'words', model: null })
+    expect({ asks, heard }).toEqual({ asks: 1, heard: ['too_slow', 'too_slow'] })
+    // another shelf is another matter
+    const other = await shelve('fallback of another', HANDBOOK)
+    expect((await search.ask({ areaId: 'finance', shelf: other, question: 'annual leave', by: 'both', limit: 5 }))!.without).toBe('too_slow')
+    expect(asks).toBe(2)
+    // a database that is away has no words either
+    code.now = 'busy'
+    await expect(asked(searchWith({ store }))).rejects.toMatchObject({ code: 'busy' })
+  })
   test('a model that is late three times in a row is not there', async () => {
     let isSlow = true
     const slow = madeUpVectorModel({ before: (kind) => (kind === 'question' && isSlow ? new Promise(() => {}) : undefined) })

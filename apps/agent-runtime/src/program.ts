@@ -66,6 +66,7 @@ import { RouteTable, type Route } from './http/routes.ts'
 import { type AlertTimes, createAlerts } from './alerts-part.ts'
 import { asksIn } from './inbox/cards/index.ts'
 import { createInbox } from './inbox-part.ts'
+import { indexesPart } from './indexes-part.ts'
 import { connectInterpreter } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
 import { keysPart } from './keys-part.ts'
@@ -286,12 +287,12 @@ const STILL_AT_IT_MS = 10_000
  * Brings the tables of the store and of the engine up to date, with the login of the database's owner. Returns the migrations that it ran.
  * `onWait` hears again and again that it takes long: a large index is made, or it waits for the lock that another program holds, which can be
  * one whose machine is gone and that the server has not missed yet. `onNote` hears what came of the indexes for the search by meaning,
- * and `onAgain` each time a migration begins again because the programs that still work were in its way.
+ * whether some are left, because they take long, and `onAgain` each time a migration begins again because the programs that still work were in its way.
  */
-export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string) => void; onAgain?: (note: string) => void; everyMs?: number } = {}): Promise<string[]> {
+export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string, about: { left: boolean }) => void; onAgain?: (note: string) => void; everyMs?: number } = {}): Promise<string[]> {
   const told = setInterval(onWait, everyMs)
   try {
-    const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION, report: ({ event, msg }) => (event === 'migration_waits' ? onAgain(msg) : event.startsWith('vector_') && onNote(msg)) })
+    const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION, report: ({ event, msg }) => (event === 'migration_waits' ? onAgain(msg) : event.startsWith('vector_') && onNote(msg, { left: event === 'vector_index_left' })) })
     await migrateEngine({ databaseUrl: ownerUrl }).catch((err: unknown) => {
       throw openingError(err, 'the tables of the engine')
     })
@@ -321,7 +322,7 @@ async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, 
       if (ownerUrl) {
         field = 'database.ownerUrl'
         if (settings.development) await assertOwnDatabase(ownerUrl)
-        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onNote: (note) => settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }) })
+        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onNote: (note, { left }) => !left && settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }) })
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'
@@ -485,7 +486,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const memoryServices = createMemoryServices({ settings, areaSettings, secrets, network, store, stops, policyOf: rulesOutside.policyOf, meanings, outside: companyChecks.outside, clock, log })
-    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)
+    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, isElsewhere: (area, base) => Boolean(indexes.whereIs(area, base)?.index), onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)
     // whoever compares meanings reads it now, and it goes to the service of the area
     const memoryWritten = (area: string): void => {
       search.memoryWritten()
@@ -569,7 +570,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     }
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, usage: usagePart, quality: qualityPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, alerts: alertsPart, runQuestions: runQuestionsPart, files: filesPart, search: search.part, memoryServices: memoryServices.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, usage: usagePart, quality: qualityPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, alerts: alertsPart, runQuestions: runQuestionsPart, files: filesPart, search: search.part, memoryServices: memoryServices.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : []), ...(settings.database.ownerUrl !== null && search.part ? [indexesPart({ ownerUrl: settings.database.ownerUrl, log, clock: machineClock })] : [])]
     const keptSecrets = new KeptSecrets({
       store, clock, keys: settings.encryptionKeys,
       async look(connection, value) {

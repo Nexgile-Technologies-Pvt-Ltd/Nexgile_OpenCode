@@ -6121,6 +6121,11 @@ export interface ApiRoutes {
           lost: number
           won: number
         } | null
+        slow: {
+          since: string
+          isBuilding: boolean
+          percent: number | null
+        } | null
         may: {
           search: boolean
           change: boolean
@@ -6194,6 +6199,11 @@ export interface ApiRoutes {
         lost: number
         won: number
       } | null
+      slow: {
+        since: string
+        isBuilding: boolean
+        percent: number | null
+      } | null
       may: {
         search: boolean
         change: boolean
@@ -6254,6 +6264,11 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+      } | null
+      slow: {
+        since: string
+        isBuilding: boolean
+        percent: number | null
       } | null
       may: {
         search: boolean
@@ -6327,6 +6342,11 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+      } | null
+      slow: {
+        since: string
+        isBuilding: boolean
+        percent: number | null
       } | null
       may: {
         search: boolean

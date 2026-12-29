@@ -22,6 +22,7 @@ import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFo
 import { actorOf, madeByOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
 import { type Asker, type BaseRights, isFromThere, mayMake, mayRead, NO_RIGHTS, readerOf, rightsOf, seesAll } from './rights.ts'
+import { slowBases, type SlowSearch } from './slow.ts'
 import { ONLY_HERE, readAsThere, type RightsThere } from './there.ts'
 import type { BaseUser } from './users.ts'
 
@@ -52,6 +53,8 @@ export interface BaseView extends BaseNow {
   index: IndexOfBase | null
   /** The last change has made the search worse: fewer known questions find the right part than before it. Null: it did not, or this one does not change the base. */
   worse: { number: number; version: number; lost: number; won: number } | null
+  /** Its meaning is compared slowly, because the database has no index for so many parts. Null: it is not. */
+  slow: SlowSearch | null
   /** Names what somebody can say with `set`. Whoever sends it along changes nothing that they have not seen. */
   seen: string
 }
@@ -128,13 +131,13 @@ export class KnowledgeBases {
   /** Those that this one may see, by their names. */
   async list(areaId: string, asker: Asker): Promise<BaseView[]> {
     const users = await this.parts.usersOf(areaId)
-    const { rows, worse } = await this.parts.store.inArea(areaId, async (tx) => {
+    const { rows, worse, slow } = await this.parts.store.inArea(areaId, async (tx) => {
       const rows = await listBases(tx)
-      return { rows, worse: await listWorse(tx, rows.map(({ id }) => id)) }
+      return { rows, worse: await listWorse(tx, rows.map(({ id }) => id)), slow: await slowBases(tx, this.inDatabase(areaId, rows)) }
     }, 'bases.list')
     return rows.flatMap((row) => {
       const may = rightsOf(row, asker)
-      return may.see ? [viewOf(row, may, users, worse, this.indexOf(areaId, row.id))] : []
+      return may.see ? [viewOf(row, may, users, worse, slow, this.indexOf(areaId, row.id))] : []
     })
   }
 
@@ -153,11 +156,17 @@ export class KnowledgeBases {
     return this.parts.indexOf?.(areaId, id) ?? null
   }
 
+  /** Those whose parts are compared in the database of the Runtime, and not in an index of the company. */
+  private inDatabase(areaId: string, rows: readonly BaseNow[]): BaseNow[] {
+    return rows.filter(({ id }) => !this.indexOf(areaId, id)?.index)
+  }
+
   async get(areaId: string, asker: Asker, id: string): Promise<BaseView> {
     const users = await this.parts.usersOf(areaId)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { may } = await baseFor(tx, asker, id, 'see')
-      return viewOf((await listBases(tx, [id]))[0]!, may, users, await listWorse(tx, [id]), this.indexOf(areaId, id))
+      const rows = await listBases(tx, [id])
+      return viewOf(rows[0]!, may, users, await listWorse(tx, [id]), await slowBases(tx, this.inDatabase(areaId, rows)), this.indexOf(areaId, id))
     }, 'bases.get')
   }
 
@@ -626,12 +635,12 @@ export class KnowledgeBases {
   }
 }
 
-function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>, index: IndexOfBase | null): BaseView {
+function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>, slow: ReadonlyMap<string, SlowSearch>, index: IndexOfBase | null): BaseView {
   // of an index of the company nothing is read here, and nothing of it waits. What waits can only be other settings of a base that had versions before
   const state: BaseState = index?.use === 'read' ? (row.latest > row.inUse ? 'waits' : 'ready') : row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
   // the numbers of a base go on after those of a deleted one with the same name, and without a version of its own it has none
   const own = (number: number): number => (number === row.startsAfter ? 0 : number)
-  return { ...row, inUse: own(row.inUse), latest: own(row.latest), index, state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, seen: tokenOf(row) }
+  return { ...row, inUse: own(row.inUse), latest: own(row.latest), index, state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, slow: slow.get(row.id) ?? null, seen: tokenOf(row) }
 }
 
 /** As many as a list gives when nobody says how many, and at the most. */

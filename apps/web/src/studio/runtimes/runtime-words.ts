@@ -94,6 +94,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'search.model_away': 'studio.runtimes.trouble.search.model_away',
   'index.own_away': 'studio.runtimes.trouble.index.own_away',
   'index.own_left': 'studio.runtimes.trouble.index.own_left',
+  'search.no_index': 'studio.runtimes.trouble.search.no_index',
   'search.no_model': 'studio.runtimes.trouble.search.no_model',
   'search.no_pgvector': 'studio.runtimes.trouble.search.no_pgvector',
   'secret.line_break': 'studio.runtimes.trouble.secret.line_break',

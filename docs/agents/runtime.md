@@ -17,7 +17,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | --- | --- |
 | `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
 | `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
-| `migrate` | Brings the tables up to date, with the login of the database's owner |
+| `migrate` | Brings the tables up to date, with the login of the database's owner. `migrate --indexes` builds [the indexes for the search by meaning](search.md#an-index-over-many-parts) that take long, while the programs work |
 | `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
 | `keys` | `keys list` says what still needs each key of `encryptionKeys`, and `keys renew` encrypts everything anew with the first one, while the programs work: [change-secrets.md](change-secrets.md#the-encryption-key) |
@@ -123,7 +123,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `listen` | no | Address and port. Without it, the variable `NEXGILE_AGENTS_LISTEN`, which the image sets to `0.0.0.0:4150`, or else `127.0.0.1:4150` |
 | `clientCertificateHeader` | no | The header in which your proxy hands on the certificate of a client, such as `client-cert`, for [events of systems that show one](event-addresses.md#a-client-certificate). The proxy has to set it itself for every request, or take it away: the program believes it |
 | `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record. Take the address of the server itself, not of [a pooler that shares connections](database.md#when-something-is-wrong) |
-| `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |
+| `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. The Runtime then also builds [missing indexes](search.md#an-index-over-many-parts) by itself. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |
 | `database.connections` | no | At most this many at once (10) for the program, the same number for its [durable engine](engine.md), and one to hear signals. How many programs and processors you need is on [How large](sizing.md) |
 | `objects.folder` | one of the three | A folder. With several programs it has to be one that all of them see |
 | `objects.s3` | one of the three | A bucket: `bucket`, `region`, `prefix` for a folder in it, and `endpoint` for a service other than Amazon's. `access: machine` takes the role of the machine, the container or the pod; or give a key with the secrets `accessKeyId` and `secretAccessKey` ([what it may do](#the-object-store)) |
@@ -535,7 +535,7 @@ docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
 - It runs as the user 10001, needs no right of the system, and writes nothing but the values in `objects.folder` and, while the [tests of a draft](connect-studio.md#the-tests-of-a-draft) run, their files in `/tmp`. Start it with `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`. For a folder of its own it has `/var/lib/nexgile-agents`: a named volume there belongs to the right user.
 - The settings lie at `/etc/nexgile-agents/runtime.yaml`. The user 10001 has to be able to read them.
 - It listens at port 4150, and `HEALTHCHECK` asks `/health/live` there. For another port of the machine, publish it (`-p 8080:4150`). When the program itself has to listen somewhere else, name it with `NEXGILE_AGENTS_LISTEN`, which the check reads, and not with `listen` in the settings, which it does not see.
-- `docker run … migrate` brings the tables up to date, and the program does not start before that. Or give it `database.ownerUrl`, and it does so itself.
+- `docker run … migrate` brings the tables up to date, and the program does not start before that. Or give it `database.ownerUrl`, and it does so itself. With many documents to search, run `docker run … migrate --indexes` too: [an index over many parts](search.md#an-index-over-many-parts) takes minutes, and no program waits for it.
 - The licences of everything in it are in `/usr/share/doc/nexgile`.
 
 `infra/tests/agent-runtime-image.test.ts` starts it that way with a database that forces encryption:

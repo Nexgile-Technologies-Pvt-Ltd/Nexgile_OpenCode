@@ -182,6 +182,7 @@ export interface MigrationEvent {
     | 'vector_created'
     | 'vector_index_created'
     | 'vector_index_failed'
+    | 'vector_index_left'
     | 'vector_missing'
     | 'migrate_error'
   msg: string

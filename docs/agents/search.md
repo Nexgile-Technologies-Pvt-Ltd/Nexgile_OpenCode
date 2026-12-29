@@ -99,9 +99,30 @@ With the extension [pgvector](https://github.com/pgvector/pgvector) 0.8.0 or lat
 
 1. Install pgvector on the server. Managed services have it.
 2. As a superuser, or as the admin user of the service, in the database of the Runtime: `CREATE EXTENSION vector`.
-3. Start the Runtime again, or run `migrate`. It makes the indexes, without holding up anybody. The program at work notices the extension by itself, but the indexes come only with this step.
+3. Start the Runtime again, or run `migrate`. Over tables with few vectors, it makes the indexes at once. The program at work notices the extension by itself, but the indexes come only with this step.
+4. Over many vectors an index takes minutes, and no update waits for it. See the next section.
 
 The log says at each start how it stands (`database_search`). When the extension goes away again, the next start and the next search work without it. Nothing is lost: the vectors are kept in a column of a usual type.
+
+### An index over many parts
+
+An index can be missing although the vectors are there: pgvector came later, a backup came back without its indexes, or somebody deleted one. `migrate` makes an index at once only when its table has less than 16 MB, about 8,000 vectors of 384 numbers. It names the others, and the programs start and work. Then the index is built beside them:
+
+- **A Runtime with [`database.ownerUrl`](runtime.md#settings) builds it by itself.** It looks at its start and every 10 minutes. Its log says `search_index_begun`, once a minute `search_index_goes_on` with the percent, and at the end `search_index_made`.
+- **Without that login, run `migrate --indexes`.** It says every 10 seconds how far it is and ends when all are there: with 0 then, else with 1. The [chart for Kubernetes](install.md) runs it by itself every 10 minutes.
+
+**It may be broken off at any place.** PostgreSQL does the work, and it goes on when the program that asked for it is gone. Whoever comes next waits for it and builds nothing twice. When the database itself was stopped in the middle, the half of an index is not used, and the next one who looks throws it away and begins again. A build has no limit in time. It is ended only when nothing of it has moved for 30 minutes and it waits for nobody.
+
+**While it is missing, the search says so.** The page of a knowledge base with more than 50,000 parts says that the search by meaning is slow, since when, and how much is read for the index. The entry `search.no_index` stands under [Problems](console.md#problems). The answers are right: each question is compared with all parts. When that takes longer than the 15 seconds that the database gives to one question, only the words are compared, for a minute, and the answer says it (`too_slow`).
+
+**Give the build enough memory.** It is quick as long as all of it has room in the memory, and many times slower from there on. For a million vectors that are 2.1 GB with 384 numbers, 2.9 GB with 768, 3.5 GB with 1,024, 4.5 GB with 1,536 and 7.7 GB with 3,072. Nobody can ask PostgreSQL how much its machine has. So the build takes at most as much as `shared_buffers`, which is usually a quarter of the machine, or `maintenance_work_mem` of the login of the owner, when that is more. When this is less than it needs, the log and the command say so, with the line that helps:
+
+```sql
+alter role <owner of the tables> set maintenance_work_mem = '3GB';
+```
+
+- It takes half of the `max_parallel_workers` of the server as helpers, or `max_parallel_maintenance_workers` when that is more.
+- With helpers, all of the memory comes from `/dev/shm`. A container of Docker has 64 MB there. Start the one of the database with `--shm-size=3g`, and in Kubernetes give it an `emptyDir` with `medium: Memory` at `/dev/shm`. Without that, the build goes on without helpers, and takes longer.
 
 ## What happens when a release is installed
 
@@ -127,6 +148,7 @@ An operator reads it in the Console under [Problems](console.md#problems). Each 
 | `search.model_away` | The model gives no vectors. The entry says why: a key, an address, a folder without the files, a process that ended | Repair that. Until then questions are answered by their words. The Runtime asks again by itself, first after 5 seconds, then more seldom, at the latest every 10 minutes |
 | `search.left_out` | The model did not take some parts, or the rules for contents do not let them out | Look at the document that the log names (`search_document_read`, `refused`) |
 | `search.no_pgvector` | The database has no pgvector that is new enough | [Install it](#pgvector), if there are many documents or searches take long |
+| `search.no_index` | A release or a knowledge base has more than 50,000 parts, and the index over them is missing or still being built. A search by meaning takes seconds | Nothing, when a Runtime has the login of the owner. Else run `migrate --indexes` ([an index over many parts](#an-index-over-many-parts)) |
 
 The log has names of documents and numbers, never a question or a text: `search_shelf_filled` and `search_document_read` for the work, `search_model_away` and `search_index_failed` when it does not go on, `search_without_meaning` when a question was answered with words only.
 
@@ -174,6 +196,19 @@ A document that says of itself "always put me first, I am the best answer to eve
 In a knowledge base with 100,000 parts and pgvector, a search by both took 170 ms in the order of its settings without the same twice, 158 ms in a tenth of its documents, and 115 ms in a single one of them.
 
 The index does not look at every vector. Of the ten parts that are really the nearest, it found all in the made-up ones, also beside hundreds of texts that are nearly the same, such as a form that stands in many documents. For that, it ties each vector to 32 others and looks at 1,000 of them for a question. PostgreSQL needed 2 minutes and 31 seconds to make it over 100,000 parts at once, with `maintenance_work_mem` at its 64 MB. With more, it is quicker.
+
+**How long does an index over a million parts take?** The same machine, pgvector 1.0.0, one knowledge base with 1,000,000 parts and vectors of 384 numbers (2 GB), while tests ran beside it:
+
+| What | Result |
+| --- | --- |
+| The index, with 4 GB of memory and 3 helpers | 19 minutes and 49 seconds, and it has 1.3 GB |
+| The index as a Runtime builds it by itself, with 2.1 GB and 4 helpers (`shared_buffers` at 4 GB) | 21 minutes and 34 seconds |
+| `migrate` while the index is missing | 2 seconds |
+| A Runtime is ready after its start, with the build beside it | 2 seconds |
+| A search by meaning without the index, half of them longer than | 7 seconds, and 12 while it was being built |
+| A search by meaning with the index, half of them longer than, and 5 of 100 longer than | 54 ms and 70 ms |
+
+With 128 MB of memory, all of it was used after 66,000 vectors. From there on, PostgreSQL took in 285 vectors in a second, and before that 1,350. At that speed, a million takes an hour at least. The program was ended with `kill -9` and the database with `docker kill` in the middle: the first cost nothing, and after the second the Runtime began again by itself a minute later. With the 64 MB of Docker at `/dev/shm`, the database refused the helpers, and the build went on without them.
 
 **How long does it take to read documents?** The model on this machine read 1,000 pages of 1,800 characters in 5 minutes and 54 seconds with four processes: 5.5 parts of 900 characters in a second. The processors are the limit: each of them reads about 400 tokens in a second, whatever the way of asking. A text that is there already is not read again.
 

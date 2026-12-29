@@ -101,29 +101,50 @@ export const vectorIndexName = (length: number, table = VECTOR_TABLE) => `${tabl
 /** Reserved connection of the migration runner. */
 type Runner = Ask & { unsafe(sql: string): PromiseLike<unknown> }
 
+/** An index that is not there, was left unfinished, or was made with other ties. */
+export interface MissingVectorIndex {
+  name: string
+  table: string
+  length: number
+  ties?: VectorTable['ties']
+  /** One of this name has to go first. */
+  isInTheWay: boolean
+}
+
+export async function missingVectorIndexes(conn: Ask, { name: table, lengths, ties }: VectorTable = KNOWLEDGE): Promise<MissingVectorIndex[]> {
+  const [found] = (await conn`select to_regclass(${`public.${table}` as never}) is not null as there`) as Array<{ there: boolean }>
+  if (!found?.there) return []
+  const existing = (await conn`
+    select c.relname as name, i.indisvalid as valid, coalesce(c.reloptions, '{}')::text[] as options from pg_index i join pg_class c on c.oid = i.indexrelid
+    where i.indrelid = to_regclass(${`public.${table}` as never})`) as Array<{ name: string; valid: boolean; options: string[] }>
+  const options = optionsOf(ties)
+  return lengths.flatMap((length) => {
+    const name = vectorIndexName(length, table)
+    const known = existing.find((x) => x.name === name)
+    if (known?.valid && known.options.join() === options.join()) return []
+    return [{ name, table, length, ...(ties && { ties }), isInTheWay: known !== undefined }]
+  })
+}
+
+const optionsOf = (ties: VectorTable['ties']): string[] => (ties ? [`m=${ties.neighbours}`, `ef_construction=${ties.chosenFrom}`] : [])
+
+/** Makes one that is missing, without holding up anyone who writes. One that is stopped in the middle stays there unfinished, and is missing. */
+export async function makeVectorIndex(conn: Runner, { name, table, length, ties, isInTheWay }: MissingVectorIndex): Promise<void> {
+  const options = optionsOf(ties)
+  // `name`, `table`, `length` and `options` are constants of the program, not input (OPS-05 custom rules).
+  // nosemgrep: sql-built-from-strings
+  if (isInTheWay) await conn.unsafe(`drop index concurrently if exists public.${name}`)
+  // nosemgrep: sql-built-from-strings
+  await conn.unsafe(`create index concurrently ${name} on public.${table} using hnsw ((embedding::halfvec(${length})) halfvec_cosine_ops) ${options.length > 0 ? `with (${options.join(', ')}) ` : ''}where cardinality(embedding) = ${length}`)
+}
+
 /**
  * Makes the index over the vectors of each length where it is missing, without holding up anyone who writes, and
  * answers which it made. No migration can: it needs pgvector, which may come to a database long after its migrations.
  * So the runner does this at the end of every run; an index a stopped run left unfinished is made again.
  */
-export async function ensureVectorIndexes(conn: Runner, { name: table, lengths, ties }: VectorTable = KNOWLEDGE): Promise<string[]> {
-  const made: string[] = []
-  const [found] = (await conn`select to_regclass(${`public.${table}` as never}) is not null as there`) as Array<{ there: boolean }>
-  if (!found?.there) return made
-  const existing = (await conn`
-    select c.relname as name, i.indisvalid as valid, coalesce(c.reloptions, '{}')::text[] as options from pg_index i join pg_class c on c.oid = i.indexrelid
-    where i.indrelid = to_regclass(${`public.${table}` as never})`) as Array<{ name: string; valid: boolean; options: string[] }>
-  const options = ties ? [`m=${ties.neighbours}`, `ef_construction=${ties.chosenFrom}`] : []
-  for (const length of lengths) {
-    const name = vectorIndexName(length, table)
-    const known = existing.find((x) => x.name === name)
-    if (known?.valid && known.options.join() === options.join()) continue
-    // `name`, `table`, `length` and `options` are constants of the program, not input (OPS-05 custom rules).
-    // nosemgrep: sql-built-from-strings
-    if (known) await conn.unsafe(`drop index concurrently public.${name}`)
-    // nosemgrep: sql-built-from-strings
-    await conn.unsafe(`create index concurrently ${name} on public.${table} using hnsw ((embedding::halfvec(${length})) halfvec_cosine_ops) ${options.length > 0 ? `with (${options.join(', ')}) ` : ''}where cardinality(embedding) = ${length}`)
-    made.push(name)
-  }
-  return made
+export async function ensureVectorIndexes(conn: Runner, table: VectorTable = KNOWLEDGE): Promise<string[]> {
+  const missing = await missingVectorIndexes(conn, table)
+  for (const one of missing) await makeVectorIndex(conn, one)
+  return missing.map(({ name }) => name)
 }

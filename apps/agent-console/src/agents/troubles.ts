@@ -72,6 +72,7 @@ export const TROUBLES = [
   'search.model_away',
   'index.own_away',
   'index.own_left',
+  'search.no_index',
   'search.no_model',
   'search.no_pgvector',
   'secret.line_break',

@@ -78,9 +78,10 @@ export interface FoundPart extends PartKey {
 /**
  * Why nothing was compared by meaning: nobody named a model, the vectors of the shelf are still being made, the model does not answer, or not in
  * time, the rules of the area keep this question from it, it gave nothing for this question, the question has nothing but codes and numbers, or an index
- * of the company has no vectors that fit the model.
+ * of the company has no vectors that fit the model. `too_slow`: the database did not compare so many parts in its time, because it has no index for
+ * them (yet), or is busy.
  */
-export type WithoutMeaning = 'no_model' | 'not_ready' | NoVector | 'only_codes' | 'no_vectors'
+export type WithoutMeaning = 'no_model' | 'not_ready' | NoVector | 'only_codes' | 'no_vectors' | 'too_slow'
 
 export interface SearchAnswer {
   /** The best one first. */
@@ -169,6 +170,8 @@ const MOST_UNDER = 20
 
 type Size = Awaited<ReturnType<typeof sizeOfEdition>>
 const SIZES_KEPT = 500
+/** After a comparison that took too long, so long the shelf is searched by words alone. Each try holds one of the few connections for all the time that the database gives it. */
+const TOO_SLOW_FOR_MS = 60_000
 
 export class DocumentSearch {
   private readonly oneByOne = new OneByOne()
@@ -177,6 +180,8 @@ export class DocumentSearch {
   private looked: { at: number; isReady: boolean } | null = null
   /** An edition never changes, and to count a large one takes longer than to search in it. */
   private readonly sizes = new Map<string, Size>()
+  /** Until when nobody compares the meaning in a shelf. */
+  private readonly tooSlow = new Map<string, number>()
 
   constructor(private readonly parts: DocumentSearchParts) {
     this.questions = parts.questions ?? new QuestionVectors({ clock: parts.clock, forVendor: parts.forVendor, ...(parts.questionWithinMs !== undefined && { withinMs: parts.questionWithinMs }) })
@@ -240,7 +245,9 @@ export class DocumentSearch {
     const between = drafted && 'vector' in drafted ? ofLengthOne(asked.vector.map((n, i) => n + drafted.vector[i]!)) : null
     const vector = between ?? asked.vector
     const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST }
-    const near = (shelf.kind === 'base' && (await this.parts.ownIndexes?.nearest(areaId, { ...what, base: shelf.owner }, signal))) || (await this.nearest(areaId, { ...what, parts: shelf.size.parts }, signal))
+    const own = shelf.kind === 'base' ? await this.parts.ownIndexes?.nearest(areaId, { ...what, base: shelf.owner }, signal) : null
+    const near = own || (await this.nearestInTime(areaId, { ...what, parts: shelf.size.parts }, signal))
+    if (!near) return this.without(areaId, 'too_slow', '')
     return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null, savedMs: asked.savedMs + (drafted && 'vector' in drafted ? drafted.savedMs : 0) }
   }
 
@@ -263,6 +270,20 @@ export class DocumentSearch {
     return 'not_ready'
   }
 
+  /** Null: the database did not compare them in the time that it gives to a question, or did not a moment ago. */
+  private async nearestInTime(areaId: string, what: Parameters<DocumentSearch['nearest']>[1], signal?: AbortSignal): Promise<NearPart[] | null> {
+    const now = performance.now()
+    if ((this.tooSlow.get(what.shelf) ?? 0) > now) return null
+    try {
+      return await this.nearest(areaId, what, signal)
+    } catch (err) {
+      if (!(err instanceof StoreError) || err.code !== 'too_slow') throw err
+      for (const [shelf, until] of this.tooSlow) if (until <= now) this.tooSlow.delete(shelf)
+      this.tooSlow.set(what.shelf, performance.now() + TOO_SLOW_FOR_MS)
+      return null
+    }
+  }
+
   private async nearest(areaId: string, what: Parameters<typeof nearestParts>[1] & { vector: Float32Array }, signal?: AbortSignal): Promise<NearPart[]> {
     const { store } = this.parts
     if (await this.hasPgvector(areaId)) {
@@ -270,7 +291,7 @@ export class DocumentSearch {
         return await store.inArea(areaId, (tx) => nearestParts(tx, what), 'search.near')
       } catch (err) {
         // somebody has taken the extension out of the database since the last look
-        if (!(err instanceof StoreError) || (await this.hasPgvector(areaId, true))) throw err
+        if (!(err instanceof StoreError) || err.code === 'too_slow' || (await this.hasPgvector(areaId, true))) throw err
       }
     }
     return store.inArea(areaId, (tx) => this.oneByOne.nearest(tx, { ...what, ...(signal && { signal }) }), 'search.one_by_one')

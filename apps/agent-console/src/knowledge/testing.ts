@@ -104,6 +104,7 @@ export const isOnly = (word: string | null): word is Only => (ONLY as readonly (
 /** The words of the Runtime for what a model did not do. A newer one can have others. */
 const WITHOUT: Readonly<Record<string, TextKey>> = {
   no_model: 'bases.how.noMeaning', not_ready: 'bases.test.without.notReady', away: 'bases.test.without.away', late: 'bases.test.without.late', kept: 'bases.test.without.kept', no_vector: 'bases.test.without.noVector', only_codes: 'bases.test.without.onlyCodes',
+  too_slow: 'bases.test.without.tooSlow',
 }
 const NOT_SORTED: Readonly<Record<string, TextKey>> = { no_model: 'bases.how.noSorts', away: 'bases.test.notSorted.away', late: 'bases.test.notSorted.late', kept: 'bases.test.notSorted.kept' }
 const NOT_DRAFTED: Readonly<Record<string, TextKey>> = {

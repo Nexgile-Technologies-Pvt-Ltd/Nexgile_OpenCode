@@ -18,6 +18,7 @@ import { useBaseDesk } from './AddFiles.tsx'
 import { Documents } from './Documents.tsx'
 import { Decision } from './Decision.tsx'
 import { StandsOutside } from './IndexPlace.tsx'
+import { Slow } from './Slow.tsx'
 import { Worse } from './Worse.tsx'
 
 /** What each part of the page gets. */
@@ -95,8 +96,13 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
           )}
           {base.latest > base.inUse && base.state === 'waits' && <Decision area={area} base={base} known={known} />}
           {base.worse && tab !== 'test' && (
-            <div className="mb-4">
+            <div className="mt-3 mb-4">
               <Worse area={area.id} base={base.id} worse={base.worse} />
+            </div>
+          )}
+          {base.slow && (
+            <div className="mt-3 mb-4">
+              <Slow slow={base.slow} timeZone={base.timeZone} />
             </div>
           )}
           <Tabs label={t('bases.tabs')} tabs={TABS.filter((one) => one === tab || (one === 'sources' ? base.may.change : one === 'facts' ? hasFacts(area, base) : one !== 'versions' || !standsOutside(base) || base.latest > 0)).map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />

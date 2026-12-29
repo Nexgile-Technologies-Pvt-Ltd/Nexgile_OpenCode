@@ -61,6 +61,13 @@ export async function hasTrouble(tx: AreaTx, { code, about }: Pick<NewTrouble, '
   return (await sqlOf(tx)`select 1 from troubles where area_id = ${tx.area} and id = ${idOf(code, about)}`).length > 0
 }
 
+/** Since when there are troubles with these codes, also of those that somebody took note of. */
+export async function troublesSince(tx: AreaTx, codes: readonly string[]): Promise<Array<Pick<TroubleRow, 'code' | 'about' | 'firstAt'>>> {
+  const rows = await sqlOf(tx)<Pick<TroubleRow, 'code' | 'firstAt'> & { about: string }>`
+    select code, about::text as about, first_at as "firstAt" from troubles where area_id = ${tx.area} and code in (select jsonb_array_elements_text(${JSON.stringify(codes)}::text::jsonb)) order by first_at, id`
+  return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as TroubleRow['about'] }))
+}
+
 /** What is over: this one trouble, or all with a code that began before a time. */
 export async function deleteTrouble(tx: AreaTx, { code, about, before }: Pick<NewTrouble, 'code'> & ({ about: NewTrouble['about']; before?: undefined } | { about?: undefined; before: Date })): Promise<void> {
   await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and (${about ? idOf(code, about) : null}::text is null or id = ${about ? idOf(code, about) : null}) and (${before ?? null}::timestamptz is null or first_at < ${before ?? null})`

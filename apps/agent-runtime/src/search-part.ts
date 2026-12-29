@@ -46,6 +46,8 @@ interface Base {
   outside: readonly OutsideCheck[]
   /** For knowledge bases that keep their vectors in a store of the company, too. */
   ownIndexes?: DocumentSearchParts['ownIndexes']
+  /** Bases whose parts are compared in an index of the company. */
+  isElsewhere?(areaId: string, base: string): boolean
   /** A document has its vectors now. */
   onVectors?(): void
   clock: Clock
@@ -91,7 +93,7 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, memoryServices, rules, outside, ownIndexes, onVectors, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, memoryServices, rules, outside, ownIndexes, isElsewhere, onVectors, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const remembers = (area: string): boolean => hasFeature(settings, area, 'memory')
   const memories = settings.areas.map(({ id }) => id).filter(remembers)
@@ -150,6 +152,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     areas: () => areas,
     releases: toSearch,
     hasPgvector: (areaId) => search.hasPgvector(areaId),
+    ...(isElsewhere && { isElsewhere }),
     onAnswers: () => reader.ring(),
     onVectors: () => onVectors?.(),
     ...counted,

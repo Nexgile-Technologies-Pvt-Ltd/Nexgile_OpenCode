@@ -278,6 +278,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | "… a pooler that gives each transaction another connection" | The address is that of PgBouncer or the like, on Azure the one with port 6432 | The address of the server itself, on Azure with port 5432: in step 5, and in `network.targets` of step 7 |
 | The log repeats `database_still_changing`, or the task of the tables does "It is still at it, or another program changes them" | An index of a large table is made, or another program changes the tables at the same moment. It waits, and goes on by itself. When a machine was lost in the middle, the server can keep its lock for hours | Look who holds it: `select pid, client_addr, backend_start from pg_locks join pg_stat_activity using (pid) where locktype = 'advisory' and (objid = 727001 or application_name = 'agent-engine-migrate')`. When that program is gone, `select pg_terminate_backend(<pid>)` |
 | A pod is `Running` but not ready | It cannot reach the database, the object store or the engine | `kubectl exec deployment/agents -- bun -e "console.log(await (await fetch('http://127.0.0.1:4150/health/ready')).text())"` names the part |
+| Problems shows `search.no_index`, and searches in a large knowledge base take seconds | The index over its parts is missing, or is still being built | `kubectl logs --selector app.kubernetes.io/component=indexes` says how far it is, and [how much memory makes it quick](search.md#an-index-over-many-parts) |
 | Sign-in comes back with an error | The address to come back to is another one than in step 4 | `<address>/sign-in/callback`, exactly |
 | Somebody signs in and sees no area | None of their groups has a role | `roles` of the area, and whether the service sends the claim `groups` |
 
@@ -307,6 +308,8 @@ With one replica, nobody is there until a new one has started, and the runs go o
 3. `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`
 
 The task brings the tables up to date, and then one replica after the other is replaced. A changed file with settings is put in place by the same command. When the task fails, the old version works on.
+
+Where agents search by meaning, no update waits for [an index over many parts](search.md#an-index-over-many-parts). A second task, `agents-indexes`, looks every 10 minutes whether one is missing and builds it while everybody works. `migration.indexes` in your values sets another time for it, or turns it off.
 
 While both versions are there, a request goes to one or the other, and each case goes on at a replica that can go on with it. A replica of a version from before 26 December 2026 cannot read what the newer one wrote about a run, and answers `500` when somebody decides or opens such a run. Nothing is lost: press once more, at the latest when all replicas are replaced.
 

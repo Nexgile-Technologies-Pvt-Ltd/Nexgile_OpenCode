@@ -504,5 +504,25 @@ export async function documentsWithDigest(tx: AreaTx, { shelf, edition, digests,
   return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as JsonObject }))
 }
 
+/** An index over vectors that PostgreSQL does not have, or that it is still building. */
+export interface MissingIndex {
+  index: string
+  isBuilding: boolean
+  /** So much of the table is read for it. Null: nobody builds it, or that is not counted now. */
+  percent: number | null
+}
+
+/** The index that finds the nearest vectors of this shelf, as long as it is not there (#2103). Null: it is, or the shelf has no vectors yet. Only with pgvector. */
+export async function missingIndexOf(tx: AreaTx, shelf: string): Promise<MissingIndex | null> {
+  // of the model that has read the shelf last, and by one of its vectors: they are all of the same size
+  const row = one(await sqlOf(tx)<MissingIndex>`
+    select w.name as index, b.name is not null as "isBuilding", case when b.phase like '%loading tuples' and b.total > 0 then least(99, floor(100.0 * b.done / b.total))::int end as percent
+    from (select (select 'search_vectors_near_' || cardinality(v.embedding) from search_vectors v where v.area_id = m.area_id and v.shelf_id = m.shelf_id and v.model = m.model limit 1) as name
+        from search_models m where m.area_id = ${tx.area} and m.shelf_id = ${shelf}::uuid and m.ready_at is not null order by m.ready_at desc limit 1) w
+      left join search_index_builds() b on b.name = w.name
+    where w.name is not null and not exists (select 1 from pg_index i where i.indexrelid = to_regclass('public.' || w.name) and i.indisvalid)`)
+  return row ?? null
+}
+
 /** Whether pgvector is in this database, and new enough. */
 export const vectorSupport = (tx: AreaTx): Promise<VectorSupport> => readVectorSupport(sqlOf(tx) as never)

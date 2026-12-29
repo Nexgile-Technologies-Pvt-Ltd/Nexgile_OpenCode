@@ -5,6 +5,7 @@
  *     bun run src/main.ts run        starts the Runtime, until it is told to stop (SIGTERM, Ctrl+C)
  *     bun run src/main.ts check      reads the settings and says everything that is wrong with them
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
+ *                                    with --indexes, it builds the indexes for the search by meaning that take long, while the programs work (indexes-part.ts)
  *     bun run src/main.ts record     checks and exports the record, finds the cases of a person, and deletes the personal data of a case (record-command.ts)
  *     bun run src/main.ts stops      stops runs, agents or everything, and lets them go on, also when the sign-in service or the Runtime is down (stops-command.ts)
  *     bun run src/main.ts keys       says what still needs each key of `encryptionKeys`, and encrypts everything anew with the first one (keys-command.ts)
@@ -29,6 +30,7 @@ import { openingError, StoreError } from '@nexgile/agent-runtime/store'
 import { BOXES_USAGE, boxesCommand, readBoxesCommand } from './boxes-command.ts'
 import { draftMap } from './draft-map.ts'
 import { IMPROVE_USAGE, improveCommand, readImproveCommand } from './improve-command.ts'
+import { buildIndexes } from './indexes-part.ts'
 import { KEYS_USAGE, keysCommand, readKeysCommand } from './keys-command.ts'
 import { migrateDatabase, startProgram, type Program } from './program.ts'
 import { OFFICE_USAGE, officeCommand, readOfficeCommand } from './office-command.ts'
@@ -165,9 +167,11 @@ export async function main(args: string[], output: Output, env: Record<string, s
     output.err(command === undefined ? `Name a command: ${COMMANDS}` : `Unknown command ${JSON.stringify(command)}. There are: ${COMMANDS}`)
     return 2
   }
+  const onlyIndexes = command === 'migrate' && rest.includes('--indexes')
+  if (onlyIndexes) rest.splice(rest.indexOf('--indexes'), 1)
   const [flag, path = env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS] = !own ? rest : own.settings === undefined ? [] : ['--settings', own.settings]
   if (!own && (rest.length > 2 || (flag !== undefined && (flag !== '--settings' || rest.length < 2)))) {
-    output.err(`Usage: ${command} [--settings <file>]`)
+    output.err(`Usage: ${command} ${command === 'migrate' ? '[--indexes] ' : ''}[--settings <file>]`)
     return 2
   }
   try {
@@ -181,7 +185,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
     if (command === 'migrate') {
       const { ownerUrl } = settings.database
       if (!ownerUrl) throw new SettingsError([{ field: 'database.ownerUrl', message: 'is missing: only the owner of the database can change its tables. The variable NEXGILE_AGENTS_DATABASE_OWNER_URL can hold it too' }])
-      const applied = await migrateDatabase(ownerUrl, settings.database.url, { onWait: () => output.err('The tables are not up to date yet. It is still at it, or another program changes them at the same moment.'), onAgain: (note) => output.err(`${note}.`) })
+      if (onlyIndexes) return (await buildIndexes(ownerUrl, output, untilStopped())) ? 0 : 1
+      const applied = await migrateDatabase(ownerUrl, settings.database.url, { onNote: (note, { left }) => left && output.out(`${note[0]!.toUpperCase()}${note.slice(1)}`), onWait: () => output.err('The tables are not up to date yet. It is still at it, or another program changes them at the same moment.'), onAgain: (note) => output.err(`${note}.`) })
       output.out(applied.length === 0 ? 'The tables are up to date.' : `Brought up to date: ${applied.join(', ')}`)
       return 0
     }

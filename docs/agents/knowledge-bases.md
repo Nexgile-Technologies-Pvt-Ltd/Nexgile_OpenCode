@@ -420,6 +420,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | "The parts stand in their first order" | The model that sorts is not there or is late: [Search by meaning](search.md#the-model-that-sorts) |
 | "The question was searched without a drafted answer" | The sentence says why: no model has the role, it has no price, or the money of the day is used up |
 | "Only words were compared this time" | The meaning of new documents is still being read ([search.md](search.md)) |
+| "The search by meaning is slow in this base since …" (`slow` of `GET …/knowledge-bases/{base}`) | The base has more than 50,000 parts, and the database has no index over them, or is still building it: [An index over many parts](search.md#an-index-over-many-parts) |
 | A question of a measurement does not count | `gone`: its document was taken out or says something else now, so mark the right part again. `notMarked`: nobody has said what is right |
 | A measurement stays `open` | The area is stopped, or a model answers slowly. `done` of `total` says how far it is |
 | No drafts of questions come | `drafting.why` says it: `no_model`, `no_price`, `no_money`, `away`, or `no_text` when every text of the base was looked at |

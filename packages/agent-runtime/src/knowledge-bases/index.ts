@@ -14,5 +14,6 @@ export { type ComparedWay, type MeasuredFilter, type MeasuredQuestion, type Meas
 export { type GivenQuestion, KnownQuestions, LONGEST_QUESTION, type MarkView, MOST_DRAFTED, MOST_QUESTIONS, type PartSeen, type QuestionProblem, type QuestionView, type RightPlace } from './questions.ts'
 export { type Asker, type BaseRights, EVERY_AGENT, isFromThere, isOpenTo, mayMake, NOBODY, readerOf, rightsOf } from './rights.ts'
 export { type AskedOfBase, BaseSearching, type BaseSearchingParts, type FoundInBase, type HowItSearches, type SearchAs, type SearchedBase } from './searching.ts'
+export type { SlowSearch } from './slow.ts'
 export { type LookedAt, type LookOptions, type RightsThere } from './there.ts'
 export { type BaseUser, basesIn, usersIn } from './users.ts'

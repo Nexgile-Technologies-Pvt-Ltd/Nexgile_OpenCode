@@ -315,7 +315,7 @@ export function questionIn(written: string): string | null {
 }
 
 /** What passes by itself. A model that the area does not have is not missing: that is how its bases are searched. */
-const PASSES: ReadonlySet<string> = new Set(['not_ready', 'away', 'late', 'no_money'])
+const PASSES: ReadonlySet<string> = new Set(['not_ready', 'away', 'late', 'too_slow', 'no_money'])
 function lacksOf(answer: SearchAnswer | null, notDrafted: NotDrafted | null): string | null {
   const lacks = [['meaning', answer?.without], ['sorting', answer?.notSorted], ['draft', notDrafted]].flatMap(([what, why]) => (why && PASSES.has(why) ? [`${what}: ${why}`] : []))
   return lacks.length === 0 ? null : lacks.join(', ')

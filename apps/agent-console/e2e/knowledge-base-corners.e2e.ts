@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { BASE_AREA as AREA, madeBase, rule } from './support/bases.ts'
+import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -159,4 +160,38 @@ test('times stand in the zone of the area, also in the two nights in which its c
   await page.goto(at(bench, `/${id}/versions`))
   for (const shown of ['28 March 2027 at 01:59', '28 March 2027 at 03:01', '25 October 2026 at 02:30']) await expect(main(page)).toContainText(shown)
   await expect(main(page).getByText('25 October 2026 at 02:30')).toHaveCount(2)
+})
+
+test('a base whose index is missing or being built says since when it is slow and how far that is, to everybody who searches in it', async ({ page, context, bench }) => {
+  const id = await madeBase(bench, { changes: [[{ key: 'hotel', title: 'Hotels', text: '# Hotels\n\nA hotel may cost up to 120 euros a night.' }]] })
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['support'] })
+  let slow: { since: string; isBuilding: boolean; percent: number | null } | null = { since: '2027-03-28T01:01:00Z', isBuilding: false, percent: null }
+  await page.route(/\/api\/.*\/knowledge-bases\/[^/]+(\?|$)/, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), timeZone: 'Europe/Berlin', slow } })
+  })
+  const notice = main(page).locator('[data-slow]')
+  await page.goto(at(bench, `/${id}`))
+  await expect(notice).toHaveAttribute('data-slow', 'missing')
+  await expect(notice).toContainText('The search by meaning is slow in this base since 28 March 2027 at 03:01.')
+  await expect(notice).toContainText('The database has no index for so many parts.')
+  await expectAccessible(page)
+  // on every tab, and the other tabs do not say it twice
+  await main(page).getByRole('link', { name: 'Test a search' }).click()
+  await expect(notice).toHaveCount(1)
+
+  slow = { ...slow, isBuilding: true, percent: 0 }
+  await page.reload()
+  await expect(notice).toContainText('The database is building the index that it needs. So far, 0 % is read. Until it is there, each question is compared with all parts.')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  slow = { ...slow, percent: null }
+  await page.reload()
+  await expect(notice).toHaveAttribute('data-slow', 'building')
+  await expect(notice).not.toContainText('%')
+
+  slow = null
+  await page.reload()
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(notice).toHaveCount(0)
 })
