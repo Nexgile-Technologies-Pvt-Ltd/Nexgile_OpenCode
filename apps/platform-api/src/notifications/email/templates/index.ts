@@ -1692,28 +1692,33 @@ function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPay
 const whyDeputy = (data: { standsInFor?: string | null }, ctx: RenderContext): Msg[] =>
   data.standsInFor === undefined ? [] : [{ key: `${P}.specs.deputy.why`, params: { name: data.standsInFor ?? String(ctx.t(`${P}.specs.deputy.somebody`)) } }]
 
-/** What a document's email names it by: its file, its spec and its project. Null for one without a spec, and for a guest (SGN-2). */
+/** The documents that every spec has: an email calls them what their page does, "Requirements", not `requirements.md` (QAL-1). */
+const SPEC_PAGES: ReadonlySet<string> = new Set(['requirements', 'bugfix', 'design', 'tasks'])
+const documentName = (data: { documentKind: string; fileName?: string | undefined }, ctx: RenderContext): string =>
+  data.fileName ?? (SPEC_PAGES.has(data.documentKind) ? String(ctx.t(`specs.approvals.document.${data.documentKind}`)) : `${data.documentKind}.md`)
+
+/** What a document's email names it by: its name, its spec and its project. Null for one without a spec, and for a guest (SGN-2). */
 function documentPlace(data: { projectKey: string; specSlug: string | null; documentKind: string; fileName?: string | undefined }, ctx: RenderContext): Msg | null {
   if (data.specSlug === null || ctx.guest) return null
-  return { key: `${P}.specs.document.place`, params: { file: data.fileName ?? `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
+  return { key: `${P}.specs.document.place`, params: { file: documentName(data, ctx), spec: data.specSlug, projectKey: data.projectKey } }
 }
 
-/** A line that says which document it is: many specs have a requirements.md. */
+/** A line that says which document it is: every spec has requirements. */
 function whichDocument(data: Parameters<typeof documentPlace>[0], ctx: RenderContext): Msg[] {
   const place = documentPlace(data, ctx)
   return place ? [{ key: `${P}.specs.document.which`, params: place.params ?? {} }] : []
 }
 
 /**
- * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the
- * phase), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
+ * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (by its
+ * name), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
  */
 function phaseEmail(
   kind: 'review.requested' | 'phase.approved' | 'phase.reopened' | 'phase.step_opened' | 'phase.step_reminder' | 'phase.sent_back' | 'phase.approval_outdated',
   data: NotificationPayload<'specs.phase.approved'> & { stepName?: string; standsInFor?: string | null },
   ctx: RenderContext,
 ): EmailBody {
-  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: `${data.documentKind}.md`, ...(data.stepName !== undefined ? { stepName: data.stepName } : {}) }
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: documentName(data, ctx), ...(data.stepName !== undefined ? { stepName: data.stepName } : {}) }
   const subject: Msg = { key: `${P}.specs.${kind}.subject`, params }
   // a signed approval of a phase without steps
   const body: Msg = kind === 'phase.approval_outdated' && !data.stepName ? { key: `${P}.specs.phase.approval_outdated.body_noStep`, params } : { key: `${P}.specs.${kind}.body`, params }
@@ -1729,8 +1734,8 @@ function phaseEmail(
 
 /**
  * SPC-05's comment emails: who did it and which document, never the comment's text; the link opens the document with
- * the thread (`?thread=`, SPC-16 step 9). A spec's document is named by its file, its spec and its project, as the
- * phase emails name it (`requirements.md of checkout in NC`: the link holds the same); a project's own document (no
+ * the thread (`?thread=`, SPC-16 step 9). A spec's document is named by its name, its spec and its project, as the
+ * phase emails name it (`Requirements of checkout in NC`: the link holds the same); a project's own document (no
  * spec), and every document for a guest (SGN-2), by the link only.
  */
 function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: NotificationPayload<'specs.comment.mentioned'>, ctx: RenderContext): EmailBody {
@@ -1739,7 +1744,7 @@ function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: Notifica
   const body: Msg =
     data.specSlug === null || ctx.guest
       ? { key: `${P}.specs.comment.${kind}.body` }
-      : { key: `${P}.specs.comment.${kind}.body_spec`, params: { file: data.fileName ?? `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
+      : { key: `${P}.specs.comment.${kind}.body_spec`, params: { file: documentName(data, ctx), spec: data.specSlug, projectKey: data.projectKey } }
   return {
     subject,
     heading: subject,

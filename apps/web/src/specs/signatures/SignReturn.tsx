@@ -7,7 +7,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SigningRequest, SigningResult } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -157,6 +156,7 @@ export function SignDialog({ client, orgId, id, onClose, onSigned }: SignReturnP
 /** What will be printed, or why it cannot be signed now (unit tests render it with `react-dom/server`). */
 export function SigningFacts({ request }: { request: SigningRequest }) {
   const { t, i18n } = useTranslation()
+  const documentName = useDocumentNames()
   if (request.state !== 'ready') {
     return (
       <div data-sign-state={request.state}>
@@ -167,7 +167,7 @@ export function SigningFacts({ request }: { request: SigningRequest }) {
   const facts = [
     { key: 'name', label: t('specs.signatures.file.name'), value: request.printedName ? signerWords({ ...request, printedName: request.printedName }, t) : '' },
     { key: 'meaning', label: t('specs.signatures.file.meaning'), value: request.meaning },
-    { key: 'text', label: t('specs.signatures.file.signed'), value: t('specs.signatures.sign.text', { file: SPEC_DOC_FILE_NAMES[request.phase], revision: request.revision }) },
+    { key: 'text', label: t('specs.signatures.file.signed'), value: t('specs.signatures.sign.text', { file: documentName(request.phase), revision: request.revision }) },
     { key: 'time', label: t('specs.signatures.file.when'), value: t('specs.signatures.sign.when', { zone: request.timeZone }) },
     ...(request.note ? [{ key: 'note', label: t('specs.signatures.file.note'), value: request.note }] : []),
   ]

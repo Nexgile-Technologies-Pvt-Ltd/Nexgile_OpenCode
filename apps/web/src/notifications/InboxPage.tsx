@@ -22,7 +22,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
-import { linesOf, notificationTypeInfo, titleKeyOf, type NotificationCategory } from './catalogue'
+import { lineWords, linesOf, notificationTypeInfo, titleKeyOf, type NotificationCategory } from './catalogue'
 import { dayKey, dayLabel, relativeTime } from './format'
 import { useInboxStore, type InboxItem, type InboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
@@ -215,7 +215,7 @@ interface InboxRowProps {
 const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, personal }: InboxRowProps) {
   const { t } = useTranslation()
   const link = itemLink(item)
-  const { subject, detail } = linesOf(item, { somebody: t('web.notifications.email.specs.deputy.somebody'), locale })
+  const { subject, detail } = linesOf(item, lineWords(t, locale))
   const unread = item.readAt === null
   const when = relativeTime(item.createdAt, new Date(minute), locale)
   const title = t(titleKeyOf(item.type), spaceWording({ personal }))

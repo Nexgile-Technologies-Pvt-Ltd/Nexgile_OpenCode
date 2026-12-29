@@ -383,10 +383,24 @@ describe('every type', () => {
     expect(types.length).toBeGreaterThan(10)
     for (const type of types) {
       const data = SAMPLE_PAYLOADS[type]
-      expect([type, renderEmail(type, data, ctx).text.includes('requirements.md of the spec sign-in-links in NEX')]).toEqual([type, true])
-      expect([type, renderDigest([{ type, data }], ctx).text.includes('(requirements.md of sign-in-links in NEX)')]).toEqual([type, true])
+      expect([type, /Requirements”? of the spec sign-in-links in NEX/.test(renderEmail(type, data, ctx).text)]).toEqual([type, true])
+      expect([type, renderDigest([{ type, data }], ctx).text.includes('(Requirements of sign-in-links in NEX)')]).toEqual([type, true])
       for (const email of [renderEmail(type, data, { ...ctx, guest: true }), renderDigest([{ type, data }], { ...ctx, guest: true })]) expect([type, /sign-in-links|NEX/.test(email.text)]).toEqual([type, false])
     }
+  })
+
+  test('QAL-1: a document is called what its page is called, not by its file; a contract, which has a name of its own, by that', () => {
+    const { ctx } = ctxRecording()
+    const asked = (more: object) => renderEmail('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], ...more }, ctx)
+    const names = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks' }
+    for (const [documentKind, name] of Object.entries(names)) {
+      const email = asked({ documentKind })
+      expect(email.subject).toEndWith(` asked you to review “${name}”`)
+      expect(email.text).toContain(`Open “${name}” and read it.`)
+      expect(email.text).toContain(`The document: ${name} of the spec sign-in-links in NEX.`)
+    }
+    for (const { type, email } of renderEveryBranch(ctx)) expect([type, /\b(?:requirements|bugfix|design|tasks)\.md\b/.exec(`${email.subject}\n${email.text}`)]).toEqual([type, null])
+    expect(asked({ documentKind: 'contract', fileName: 'orders.yaml' }).text).toContain('Open “orders.yaml” and read it.')
   })
 
   test('no remote image, no tracking pixel; every link stays on PLATFORM_PUBLIC_URL; the text part has the main link', () => {
@@ -625,10 +639,10 @@ describe('organisation detail', () => {
     expect(renderEmail('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctxRecording().ctx).subject).toBe('Someone gave you tests to run in NEX')
   })
 
-  test("SPC-05: a comment email names the spec's document (file, spec, project) and links to the thread; a project document's names none", () => {
+  test("SPC-05: a comment email names the spec's document (its name, spec, project) and links to the thread; a project document's names none", () => {
     for (const type of ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved'] as const) {
       const spec = renderEmail(type, SAMPLE_PAYLOADS[type], ctxRecording().ctx)
-      for (const part of [spec.text, spec.html]) expect(part).toContain('requirements.md of the spec sign-in-links in NEX')
+      for (const part of [spec.text, spec.html]) expect(part).toContain('“Requirements” of the spec sign-in-links in NEX')
       expect(spec.text).toContain('/o/acme/specs/NEX/s/sign-in-links/requirements?thread=')
       const project = renderEmail(type, { ...SAMPLE_PAYLOADS[type], specSlug: null, documentKind: 'steering' }, ctxRecording().ctx)
       expect(project.text).toContain('Open the document')

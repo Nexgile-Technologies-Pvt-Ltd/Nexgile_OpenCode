@@ -20,7 +20,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { expectFocusAt, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { clientOf, expect, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel, panelsOffered } from './support/side-panel.ts'
 
@@ -116,10 +116,13 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   await expect(row).toBeVisible()
   await expect(row.locator('[data-role]')).toHaveAttribute('data-role', 'commenter')
   await expect(row).toContainText(target.project.name)
+  // QAL-1: whoever is asked to read a page need not know which file it is in
+  await expect(row.locator('[data-shared-file]')).toHaveCount(HAS_NEW_SCREENS ? 0 : 1)
   await row.locator('[data-shared-link]').click()
   await expect(member.page).toHaveURL(new RegExp(`${sharedPath(team, documentId)}$`))
   await expect(member.page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(member.page.locator('[data-shared-notice="commenter"]')).toBeVisible()
+  await expect(member.page.locator('[data-shared-file]')).toHaveCount(HAS_NEW_SCREENS ? 0 : 1)
   await expect(editorContent(member.page)).toContainText(WORDS)
   // only the shared document's panels and actions
   const tabs = await panelsOffered(member.page)

@@ -17,7 +17,7 @@ import { SpecsHomeView } from '../../pages/SpecsHomePage'
 import { matchSpecsRoute, sharedDocumentPath } from '../../paths'
 import { en, ready, render, textOf } from '../../__tests__/fixtures'
 import { shareActionShown } from '../index'
-import { sharedFileName } from '../model'
+import { sharedFileName, showsSharedFile } from '../model'
 
 const DOC = '0190a4f2-7c1e-7d55-a9a3-1f2e3d4c5b6a'
 
@@ -73,6 +73,12 @@ describe('what a shared document shows', () => {
     expect(sharedFileName({ kind: 'tasks', name: null })).toBe('tasks.md')
     expect(sharedFileName({ kind: 'steering', name: 'tech' })).toBe('tech.md')
     expect(sharedFileName({ kind: 'system_design', name: null })).toBe('system_design.md')
+  })
+
+  test('QAL-1: on the new screens only the file of an API contract stands there: a title says the rest', () => {
+    const shown = (isNew: boolean) => (['requirements', 'tasks', 'steering', 'contract'] as const).filter((kind) => showsSharedFile({ kind }, isNew))
+    expect(shown(true)).toEqual(['contract'])
+    expect(shown(false)).toEqual(['requirements', 'tasks', 'steering', 'contract'])
   })
 })
 

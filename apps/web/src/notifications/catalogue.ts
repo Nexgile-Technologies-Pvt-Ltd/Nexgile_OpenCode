@@ -79,12 +79,28 @@ export function subjectOf(payload: unknown): string | null {
   return null
 }
 
+/** The documents that every spec has: called what their page is called, as in the emails (QAL-1). */
+const SPEC_PAGES: Readonly<Record<string, string>> = { requirements: 'specs.approvals.document.requirements', bugfix: 'specs.approvals.document.bugfix', design: 'specs.approvals.document.design', tasks: 'specs.approvals.document.tasks' }
+
+export interface LineWords {
+  somebody: string
+  locale: string
+  /** What a document of this kind is called; null for one that every spec has not. */
+  document: (kind: string) => string | null
+}
+
+export const lineWords = (t: (key: string) => string, locale: string): LineWords => ({
+  somebody: t('web.notifications.email.specs.deputy.somebody'),
+  locale,
+  document: (kind) => (Object.hasOwn(SPEC_PAGES, kind) ? t(SPEC_PAGES[kind]!) : null),
+})
+
 /**
  * Which thing of a project a notification is about when it carries no name: the key of a work item, an open point or a
  * test case, or the document of a spec. Payloads hold keys in place of titles, and "A work item was assigned to you"
  * without its key says nothing.
  */
-export function referenceOf(payload: unknown): string | null {
+export function referenceOf(payload: unknown, documentName: LineWords['document'] = () => null): string | null {
   if (!payload || typeof payload !== 'object') return null
   const record = payload as Record<string, unknown>
   const project = textOf(record, 'projectKey')
@@ -92,9 +108,9 @@ export function referenceOf(payload: unknown): string | null {
     const key = textOf(record, field)
     if (key) return project && !key.startsWith(`${project}-`) ? `${project} · ${key}` : key
   }
-  // The document as the emails name it (`tasks.md`), and the approval step; a knowledge note is no file of a spec (#1138)
+  // The document as the emails name it, and the approval step; a knowledge note is no file of a spec (#1138)
   const kind = textOf(record, 'documentKind')
-  const file = textOf(record, 'fileName') ?? (kind && kind !== 'knowledge' ? `${kind}.md` : null)
+  const file = textOf(record, 'fileName') ?? (kind && kind !== 'knowledge' ? (documentName(kind) ?? `${kind}.md`) : null)
   const place = [textOf(record, 'specSlug'), file, textOf(record, 'stepName')].filter(Boolean)
   return place.length > 0 ? [project, ...place].filter(Boolean).join(' · ') : null
 }
@@ -108,10 +124,10 @@ function gitConnectionOf({ type, payload }: { type: string; payload: unknown }):
 }
 
 /** The two short lines under a notification's title: what it is about, and what became of it. The project alone when there is neither. */
-export function linesOf(item: { type: string; payload: unknown }, words: { somebody: string; locale: string }): { subject: string | null; detail: NotificationDetail | null } {
+export function linesOf(item: { type: string; payload: unknown }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
   const detail = detailOf(item, words)
   const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
-  return { subject: gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload) ?? project, detail }
+  return { subject: gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document) ?? project, detail }
 }
 
 export interface NotificationDetail {
