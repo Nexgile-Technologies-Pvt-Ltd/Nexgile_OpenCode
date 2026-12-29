@@ -360,7 +360,8 @@ test('the card: nothing is made before the person agrees, what they change count
     const [withCard, slow] = [page.url(), gate()]
     await page.goto(specsPaths.project(team.orgSlug, 'SHOP'))
     await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })
-    await page.route(new RegExp(`/agent-chats/${chat}(\\?|$)`), async (route) => {
+    const opening = new RegExp(`/agent-chats/${chat}(\\?|$)`)
+    await page.route(opening, async (route) => {
       await slow.promise
       await route.continue().catch(() => {})
     })
@@ -369,7 +370,8 @@ test('the card: nothing is made before the person agrees, what they change count
     slow.open()
     await expect.poll(() => chatIn(page)).toBeNull()
     await expect(page.getByText(w('opening'))).toHaveCount(0)
-    await page.unrouteAll({ behavior: 'wait' })
+    // only this one: what is sent goes on taking three seconds
+    await page.unroute(opening)
     await expect(field(page)).toHaveValue('Customers rate what they bought')
     await expect(card(page)).toHaveCount(0)
     await page.goto(withCard)
