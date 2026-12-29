@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
+import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
 import { mongodb, type Owner, OWNERS, pgvector } from './owners.ts'
 
 const PLACES = Object.fromEntries((process.env.NEXGILE_INDEX_PROGRAMS ?? '').split(/[\s,]+/).filter((one) => one !== '').map((one) => [one.slice(0, one.indexOf('=')), one.slice(one.indexOf('=') + 1)])) as Partial<Record<StoreName, string>>
@@ -29,12 +30,15 @@ const inPlace = (address: string) => {
   return { host: hostname, port: Number(port), user: username, password, database: pathname.slice(1) }
 }
 
+const HEADERS: Partial<Record<StoreName, Record<string, string>>> = {
+  qdrant: { 'api-key': 'local-key' }, elasticsearch: { authorization: `Basic ${btoa('elastic:local-word')}` }, weaviate: { authorization: 'Bearer local-key' }, milvus: { authorization: 'Bearer root:Milvus' },
+}
 const ABOUT: Array<Omit<AboutTests, 'what'>> = [
-  { store: 'qdrant', without: { begins: true }, open: overHttp('qdrant', { store: 'qdrant', sign_in: 'key' }, 'local-key', { 'api-key': 'local-key' }) },
+  { store: 'qdrant', without: { begins: true }, open: overHttp('qdrant', { store: 'qdrant', sign_in: 'key' }, 'local-key', HEADERS.qdrant!) },
   { store: 'opensearch', open: overHttp('opensearch', { store: 'opensearch', sign_in: 'none' }, null, {}) },
-  { store: 'elasticsearch', about: 0.02, open: overHttp('elasticsearch', { store: 'elasticsearch', sign_in: 'password', user: 'elastic' }, 'local-word', { authorization: `Basic ${btoa('elastic:local-word')}` }) },
-  { store: 'weaviate', without: { begins: true, nestedFilters: true }, open: overHttp('weaviate', { store: 'weaviate', sign_in: 'key' }, 'local-key', { authorization: 'Bearer local-key' }) },
-  { store: 'milvus', open: overHttp('milvus', { store: 'milvus', sign_in: 'password', user: 'root' }, 'Milvus', { authorization: 'Bearer root:Milvus' }) },
+  { store: 'elasticsearch', about: 0.02, open: overHttp('elasticsearch', { store: 'elasticsearch', sign_in: 'password', user: 'elastic' }, 'local-word', HEADERS.elasticsearch!) },
+  { store: 'weaviate', without: { begins: true, nestedFilters: true }, open: overHttp('weaviate', { store: 'weaviate', sign_in: 'key' }, 'local-key', HEADERS.weaviate!) },
+  { store: 'milvus', open: overHttp('milvus', { store: 'milvus', sign_in: 'password', user: 'root' }, 'Milvus', HEADERS.milvus!) },
   { store: 'pinecone', without: { words: true, order: 'days', begins: true, refusal: true, make: true, nested: true }, open: aPinecone },
   {
     store: 'pgvector',
@@ -58,4 +62,14 @@ describe('the programs of this machine', () => {
     expect(Object.keys(PLACES).filter((name) => !PROGRAMS.some(({ store }) => store === name))).toEqual([])
   })
 })
-for (const about of PROGRAMS) if (PLACES[about.store] !== undefined) everyStore(about)
+for (const about of PROGRAMS) {
+  const { store } = about
+  const url = PLACES[store]
+  if (url === undefined) continue
+  everyStore(about)
+  if (!WAYS[store]) continue
+  otherWay(store, 'the program', async () => {
+    const opened = await about.open(16)
+    return { ...opened, fillOther: (parts, foreign) => (store === 'mongodb-atlas' ? itsOwnIds(url, parts) : WAYS[store]!.fill({ url, headers: HEADERS[store] ?? {} }, parts, foreign)) }
+  })
+}

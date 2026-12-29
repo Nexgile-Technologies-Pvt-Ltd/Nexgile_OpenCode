@@ -32,14 +32,14 @@ export interface Owner {
   fetch?: typeof fetch
 }
 type Send = (method: string, path: string, body?: unknown, takes?: number[]) => Promise<any>
-const sender = ({ url, headers, fetch: ask = fetch }: Owner): Send => async (method, path, body, takes = []) => {
+export const sender = ({ url, headers, fetch: ask = fetch }: Owner): Send => async (method, path, body, takes = []) => {
   const text = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body)
   const response = await ask(url + path, { method, headers: { ...headers, ...(text !== undefined && { 'content-type': typeof body === 'string' ? 'application/x-ndjson' : 'application/json' }) }, ...(text !== undefined && { body: text }) })
   const answer = await response.text()
   if (!response.ok && !takes.includes(response.status)) throw new Error(`${method} ${path}: HTTP ${response.status} ${answer.slice(0, 500)}`)
   return answer === '' ? null : JSON.parse(answer)
 }
-async function until(isThere: () => Promise<boolean>, what: string): Promise<void> {
+export async function until(isThere: () => Promise<boolean>, what: string): Promise<void> {
   for (let tries = 0; tries < 240; tries++) {
     if (await isThere()) return
     await Bun.sleep(250)

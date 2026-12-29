@@ -2,6 +2,7 @@
 import { startAzure, startLucene, startMilvus, startMongo, startNeptune, startPinecone, startQdrant, startWeaviate } from '../../../../../../infra/dev/fake-indexes/index.ts'
 import type { StoreName } from '../index.ts'
 import { type AboutTests, everyStore, type OpenedStore } from './every-store.ts'
+import { mongodb as itsOwnIds, otherWay, WAYS } from './other-ways.ts'
 import { mongodb, OWNERS, pineconeDocuments } from './owners.ts'
 
 interface Fake { url: string; called(): number; close(): Promise<void> }
@@ -42,3 +43,13 @@ const ABOUT: Array<Omit<AboutTests, 'what'> & { also?: string }> = [
   })),
 ]
 for (const { also, ...about } of ABOUT) everyStore({ ...about, what: also === undefined ? 'made up' : `made up, ${also}` })
+
+const HEADERS: Partial<Record<StoreName, Record<string, string>>> = { weaviate: { authorization: 'Bearer made-up-weaviate-key' }, milvus: { authorization: 'Bearer reader:made-up-word' } }
+// a second name for an index is something that only the programs themselves know
+for (const store of ['weaviate', 'milvus', 'mongodb-atlas'] as const) {
+  otherWay(store, 'made up', async () => {
+    const opened = await ABOUT.find((one) => one.store === store)!.open(16)
+    const { url, port } = opened.settings
+    return { ...opened, fillOther: (parts, foreign) => (store === 'mongodb-atlas' ? itsOwnIds(`mongodb://reader:made-up-word@127.0.0.1:${port}/?directConnection=true`, parts) : WAYS[store]!.fill({ url: url!, headers: HEADERS[store]! }, parts, foreign)) }
+  })
+}

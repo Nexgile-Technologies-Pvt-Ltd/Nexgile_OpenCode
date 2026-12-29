@@ -5,7 +5,7 @@
 import type { JsonObject } from '../contracts/index.ts'
 import { likelyFields, likelyRights, matched, type MatchedField } from './matching.ts'
 import { type AboutReaders, type OutsideIndex, type OutsideSearch, type OutsideSearchParts, type RightsIn } from './outside.ts'
-import { type Can, type FieldKind, type IndexFields, type IndexHit, type IndexLook, type IndexPlace } from './stores/index.ts'
+import { type Can, type FieldKind, IndexAway, type IndexFields, type IndexHit, type IndexLook, type IndexPlace } from './stores/index.ts'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import type { NoVector } from './question.ts'
 import type { VectorModel } from './vectors.ts'
@@ -57,7 +57,10 @@ export interface TryParts extends Pick<OutsideSearchParts, 'models' | 'questions
 /** `fields` null: nobody has matched them yet, and the likeliest ones are tried. Rejects with an `IndexAway` or a `StoreProblem`. */
 export async function tryIndex(parts: TryParts, areaId: string, index: Omit<OutsideIndex, 'fields'>, given: { fields: IndexFields | null; rights: RightsIn | null }, { withinMs, signal }: { withinMs: number; signal?: AbortSignal }): Promise<TriedIndex> {
   const around = { timeoutMs: withinMs, ...(signal && { signal }) }
-  const look = await index.run(around, (store, line, within) => store.look(line, index.index, within))
+  const look = await index.run(around, (store, line, within) => store.look(line, index.index, within)).catch((error: unknown) => {
+    // an account that may only ask is the usual one for a search, and it is not enough here
+    throw error instanceof IndexAway && error.code === 'not_allowed' ? new IndexAway(error.code, `${error.message} It has to read the definition of the index, too: which fields it has.`, error.mayPass) : error
+  })
   const samples = await index.run(around, (store, line, within) => store.some(line, allOf(index.index, look, given.fields), READ, within))
   const fields = given.fields ?? likelyFields(look, samples)
   const place: IndexPlace = { index: index.index, look, fields: { ...fields, text: fields.text ?? '' }, also: [] }
