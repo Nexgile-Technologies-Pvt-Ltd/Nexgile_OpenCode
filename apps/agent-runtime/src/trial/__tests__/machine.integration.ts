@@ -16,7 +16,7 @@ import { type Machine, readMachine, runMachine, startMachine, type SystemsBeside
 const ADDRESS = 'http://abc.trials.localhost:4100'
 const [door, models] = [randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')]
 const adminUrl = process.env.TEST_DATABASE_URL!
-const BESIDE: SystemsBeside = { connect: async (wanted) => wanted.map(({ name }) => ({ name, connection: { kind: 'http', settings: { url: 'http://127.0.0.1:1', sign_in: { header: 'X-Api-Key' } } }, secret: 'made-up-key' })) }
+const BESIDE: SystemsBeside = { connect: async (wanted) => wanted.map(({ name }) => ({ name, ownData: false, connection: { kind: 'http', settings: { url: 'http://127.0.0.1:1', sign_in: { header: 'X-Api-Key' } } }, secret: 'made-up-key' })) }
 let folder: string
 let name: string
 let lines: string[]

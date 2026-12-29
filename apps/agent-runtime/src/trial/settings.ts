@@ -73,8 +73,8 @@ const FEATURES = ['chat', 'files', 'flows', 'hosted', 'runs']
 export function trialSettings({ address, port, studio, models }: TrialPlace, holds: TrialHolds): string {
   const known = modelsOf(models)
   const main = known.find(({ role }) => role === 'main') ?? known[0]!
-  // a role that the platform has no model for is done by the usual one
-  const roles = new Map([...holds.models.map((role) => [role, main] as const), ...known.map((one) => [one.role, one] as const)])
+  // a role that the platform has no model for is done by the usual one, except the reserve: the same model would be away at the same time, and the Runtime takes no such settings
+  const roles = new Map([...holds.models.filter((role) => role !== 'reserve').map((role) => [role, main] as const), ...known.map((one) => [one.role, one] as const)])
   return JSON.stringify({
     address,
     listen: `127.0.0.1:${port}`,

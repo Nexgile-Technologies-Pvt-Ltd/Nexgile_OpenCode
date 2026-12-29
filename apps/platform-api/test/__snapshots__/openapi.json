@@ -92262,6 +92262,13 @@
                                 "maxLength": 1000
                               }
                             },
+                            "ownData": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 1000
+                              }
+                            },
                             "plan": {
                               "type": "object",
                               "properties": {
@@ -92441,6 +92448,7 @@
                             "activeAt",
                             "isReplaced",
                             "answered",
+                            "ownData",
                             "plan"
                           ],
                           "additionalProperties": false
@@ -92551,6 +92559,9 @@
                     "activeAt": "2026-12-28T09:30:00.000Z",
                     "isReplaced": false,
                     "answered": [
+                      "refund"
+                    ],
+                    "ownData": [
                       "refund"
                     ],
                     "plan": {
@@ -131518,6 +131529,13 @@
                                 "maxLength": 1000
                               }
                             },
+                            "ownData": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 1000
+                              }
+                            },
                             "plan": {
                               "type": "object",
                               "properties": {
@@ -131697,6 +131715,7 @@
                             "activeAt",
                             "isReplaced",
                             "answered",
+                            "ownData",
                             "plan"
                           ],
                           "additionalProperties": false
@@ -131838,6 +131857,9 @@
                     "activeAt": "2026-12-28T09:30:00.000Z",
                     "isReplaced": false,
                     "answered": [
+                      "refund"
+                    ],
+                    "ownData": [
                       "refund"
                     ],
                     "plan": {

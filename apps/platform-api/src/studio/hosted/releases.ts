@@ -45,7 +45,8 @@ interface SentRow {
   said: string | null
   activeAt: Date | null
   plan: StudioTrialPlan
-  systems: Record<string, boolean>
+  /** By connection whether its made-up system answered; `own_data`: it did, and could not hold what the examples of the package bring. */
+  systems: Record<string, boolean | 'own_data'>
   isReplaced: boolean
 }
 
@@ -63,7 +64,8 @@ const personOf = (id: string | null, name: string | null) => (id ? { id, name: n
 const sentJson = (s: SentRow): StudioTrialRelease => ({
   projectId: s.projectId, projectTitle: s.projectTitle, releaseId: s.releaseId, package: s.package, version: s.version, forTests: s.forTests, approvedBy: personOf(s.approvedBy, s.approvedByName),
   isTakenBack: s.releaseState === 'taken_back', askedBy: personOf(s.askedBy, s.askedByName), askedAt: s.askedAt.toISOString(), state: s.state, problem: s.problem, said: s.said,
-  activeAt: s.activeAt?.toISOString() ?? null, isReplaced: s.isReplaced, answered: Object.entries(s.systems).flatMap(([name, ok]) => (ok ? [name] : [])).sort(), plan: s.plan,
+  activeAt: s.activeAt?.toISOString() ?? null, isReplaced: s.isReplaced, answered: Object.entries(s.systems).flatMap(([name, ok]) => (ok ? [name] : [])).sort(),
+  ownData: Object.entries(s.systems).flatMap(([name, ok]) => (ok === 'own_data' ? [name] : [])).sort(), plan: s.plan,
 })
 
 /** The one that was sent last, of those whose project this person sees. */
@@ -197,7 +199,7 @@ const SAID_MOST = 1_000
 
 /** What came of it. Null: the machine did not answer. The answer is what is written down now: active, tried again, or failed. */
 export async function keepAnswer(tx: OrgTx, trialId: string, { releaseId, tries }: Pick<ToSend, 'releaseId' | 'tries'>, answer: SendAnswer | null, at: Date): Promise<StudioTrialRelease['state']> {
-  const systems = answer?.ok ? Object.fromEntries(answer.systems.map(({ name, ok }) => [name, ok])) : {}
+  const systems = answer?.ok ? Object.fromEntries(answer.systems.map(({ name, ok, ownData }) => [name, ok && ownData ? 'own_data' : ok])) : {}
   const problem: StudioTrialReleaseProblem | null = answer === null ? 'away' : !answer.ok ? answer.why : Object.values(systems).includes(false) ? 'systems' : null
   const wait = problem !== null && PASSES.has(problem) ? AGAIN_MS[tries] : undefined
   const state = problem === null ? 'active' : wait === undefined ? 'failed' : 'waiting'

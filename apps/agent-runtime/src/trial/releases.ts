@@ -98,9 +98,9 @@ export const SendRelease = z.strictObject({
   by: z.string().min(1).max(200),
 })
 
-/** `not_there`: Studio's list does not have it. `cannot`: a trial cannot have it (`obstacles`). `refused`: the Runtime says why, in `message`. `away`: Studio did not answer in time. `failed`: something in the machine did, and its log says what. */
+/** `ownData`: its made-up system could not hold what the examples bring, so an example may not find what it names. `not_there`: Studio's list does not have it. `cannot`: a trial cannot have it (`obstacles`). `refused`: the Runtime says why, in `message`. `away`: Studio did not answer in time. `failed`: something in the machine did, and its log says what. */
 export type SendAnswer =
-  | { ok: true; release: string; systems: Array<{ name: string; ok: boolean }> }
+  | { ok: true; release: string; systems: Array<{ name: string; ok: boolean; ownData: boolean }> }
   | { ok: false; why: 'not_there' | 'taken_back' | 'away' | 'cannot' | 'refused' | 'failed'; message: string; obstacles?: TrialObstacle[] }
 
 /** Studio tells a Runtime of a new release within seconds. */
@@ -114,6 +114,8 @@ export interface Desk {
   /** The Runtime as it runs now. */
   program(): Program
   sent(): Sent
+  /** The connections whose made-up system did not take the data of the examples. */
+  ownData(): ReadonlySet<string>
   /** Keeps it, and starts the Runtime once more with settings that have it. */
   change(sent: Sent): Promise<void>
 }
@@ -151,7 +153,7 @@ export async function sendRelease(desk: Desk, { digest, keys, by }: z.infer<type
     const { id } = installed.body.release as { id: string }
     const active = await call('POST', `/releases/${id}/activate`, { reason: `${by} pressed “Try it hosted” in Studio.` })
     if (!active.ok) return no('refused', active.message)
-    return { ok: true, release: id, systems: await testSystems(program, needs.systems, signal) }
+    return { ok: true, release: id, systems: (await testSystems(program, needs.systems, signal)).map((one) => ({ ...one, ownData: desk.ownData().has(one.name) })) }
   } finally {
     await call.end()
   }

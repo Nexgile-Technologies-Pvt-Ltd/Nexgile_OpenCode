@@ -47798,6 +47798,8 @@
   "studio.trial.way.systems": "Made-up systems connected",
   "studio.trial.way.systems.leftOut": "Left out: {{names}}",
   "studio.trial.way.systems.none": "No other system to connect",
+  "studio.trial.way.systems.ownData_one": "{{names}} could not take the data of your test cases and has its own. An example may not find what it names.",
+  "studio.trial.way.systems.ownData_other": "{{names}} could not take the data of your test cases and have their own. An example may not find what it names.",
   "studio.trial.way.systems.silent": "No answer from: {{names}}",
   "studio.trial.way.takenBack": "This release was taken back in Studio. Send a newer one.",
   "studio.trial.way.talkTo": "Talk to {{title}}",

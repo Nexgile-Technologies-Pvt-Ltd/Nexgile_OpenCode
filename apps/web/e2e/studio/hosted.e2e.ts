@@ -595,6 +595,9 @@ test('the second person is asked as always, then an editor sends it, a Viewer lo
     await expect(way(viewers)).toHaveAttribute('data-way-of', asked.id)
     await expect(way(viewers)).toHaveAttribute('data-way-state', 'active', { timeout: MADE_MS })
     await expect(way(viewers).locator('button, [data-way]')).toHaveCount(0)
+    // the test cases of this project know a field that the made-up accounting does not have: it works all the same, and the page says what that means
+    await expect(wayStep(viewers, 'systems')).toHaveAttribute('data-how', 'done')
+    await expect(wayStep(viewers, 'systems')).toContainText(en('studio.trial.way.systems.ownData_one', { names: 'Ledgerly, the finance system' }))
     await expect(wayStep(viewers, 'ready')).toHaveAttribute('data-how', 'done')
     await expect(wayStep(viewers, 'ready')).toContainText(en('studio.trial.whoOpens'))
     await viewers.goto(path)
@@ -614,7 +617,7 @@ const PLAN: StudioTrialPlan = {
 /** A release as the service would tell of it in a trial. */
 const sentOf = (releaseId: string, projectId: string, over: Partial<StudioTrialRelease> = {}): StudioTrialRelease => ({
   projectId, projectTitle: 'Refund a customer', releaseId, package: 'refund', version: '1.0.0', forTests: false, approvedBy: { id: READY.askedBy!.id, name: 'Olivia Owner' }, isTakenBack: false, askedBy: READY.askedBy, askedAt: at(-1),
-  state: 'active', problem: null, said: null, activeAt: at(0), isReplaced: false, answered: ['ledgerly'], plan: PLAN, ...over,
+  state: 'active', problem: null, said: null, activeAt: at(0), isReplaced: false, answered: ['ledgerly'], ownData: [], plan: PLAN, ...over,
 })
 
 test('at a release: what a trial makes up and leaves out, one that sleeps or is at its limit, and what no trial has', async ({ page, org, addMember, consoleGuard }) => {
