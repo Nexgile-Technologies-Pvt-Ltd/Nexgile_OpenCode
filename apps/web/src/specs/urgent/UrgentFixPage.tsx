@@ -34,7 +34,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, testCasePath, urgentFixesPath, workItemPath } from '../paths'
 import { EditUrgentFixDialog, WithdrawUrgentFixDialog } from './EditUrgentFix'
 import { FinishForm } from './FinishForm'
-import { CHANGE_KEYS, dayWords, draftPartKey, draftPartOf, draftSaid, PULL_REQUEST_STATE_KEYS, reasonWords, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
+import { CHANGE_KEYS, dayWords, draftPartKey, draftPartOf, draftSaid, PULL_REQUEST_STATE_KEYS, reasonWords, urgentFixProblem, withoutAgent, type OwnerChoice, type UrgentFixProblem } from './model'
 import { PullRequestLink, StateBadge } from './parts'
 import { useOwners } from './useOwners'
 
@@ -65,9 +65,10 @@ function RuleChange({ change, orgSlug, projectKey }: { change: UrgentFixRuleChan
 }
 
 /** What the agent wrote, or why it wrote nothing yet. */
-export function DraftSection({ projectId, fix, orgSlug, projectKey, busy, onDraft }: { projectId: string; fix: UrgentFix; orgSlug: string; projectKey: string; busy: boolean; onDraft(): void }) {
+export function DraftSection({ projectId, fix: found, orgSlug, projectKey, busy, usesAi = true, onDraft }: { projectId: string; fix: UrgentFix; orgSlug: string; projectKey: string; busy: boolean; usesAi?: boolean; onDraft(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const fix = usesAi ? found : withoutAgent(found)
   const part = draftPartOf(fix)
   const sentence = draftPartKey(fix)
   // a second try that failed leaves what the first one wrote
@@ -174,6 +175,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
   const { session } = useSession()
   const me = session?.user.id ?? ''
   const testsOn = useFlag('specs.tests', org.orgId)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const params = { orgId: org.orgId, fixId }
   const read = useCallback(() => client.call('specs.urgentFixes.get', { params: { orgId: org.orgId, fixId } }), [client, org.orgId, fixId])
   const { state, reload } = useQuietRead<UrgentFix>(read, org.orgId, project.id)
@@ -249,7 +251,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-urgent-fix={fix.id} data-urgent-version={fix.version}>
           <div className="flex min-w-0 flex-col gap-4 max-lg:order-2">
             {problem && <SpecsProblemNotice problem={problem} />}
-            <DraftSection {...at} projectId={project.id} fix={fix} busy={busy} onDraft={() => void run(() => client.call('specs.urgentFixes.draft', { params, body: { version: fix.version } }), t(draftSaid(fix)))} />
+            <DraftSection {...at} projectId={project.id} fix={fix} busy={busy} usesAi={usesAi} onDraft={() => void run(() => client.call('specs.urgentFixes.draft', { params, body: { version: fix.version } }), t(draftSaid(fix)))} />
             {fix.state !== 'open' && <ClosedSection {...at} fix={fix} now={now} busy={busy} onReopen={() => void run(() => client.call('specs.urgentFixes.reopen', { params, body: { version: fix.version } }), t('specs.urgentFixes.said.reopened'))} />}
             {fix.allowed.includes('close') && (
               <FinishForm {...at} fix={fix} busy={busy} client={client} orgId={org.orgId} projectId={project.id} testsOn={testsOn} onFinish={body => void run(() => close(body), t('specs.urgentFixes.said.done'))} onWithdraw={() => setWithdrawing(true)} />

@@ -6,10 +6,14 @@
  *
  * It also registers the `specs.` inbox links (`notification-links.ts`), which `notifications/runtime.ts` imports too.
  */
+import { useTranslation } from 'react-i18next'
+import { useFlag } from '../shell/flags'
 import NotFoundPage from '../shell/NotFoundPage'
+import { useCurrentOrg } from '../shell/OrgRoute'
 import { documentPage } from '../shell/read-ahead'
 import { useKeptPlaces } from '../shell/kept-place'
 import type { ShellPageProps } from '../shell/routes'
+import { UsesNoAiPage } from '../shell/UsesNoAiPage'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import './notification-links'
 import './components/segments.css'
@@ -178,7 +182,16 @@ export function SpecsArea({ params }: ShellPageProps) {
 
 
 
+/** The pages that are for agents only: in an organisation that uses no AI their links are gone, and a kept one says why. */
+const AGENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['connectAgent', 'skillsLibrary', 'librarySkill', 'skills', 'automations', 'automation', 'automationRuns'])
+
 function SpecsPage({ route }: { route: SpecsRoute }) {
+  const { t } = useTranslation()
+  const usesAi = useFlag('cloud.ai', useCurrentOrg().orgId)
+  return !usesAi && AGENT_PAGES.has(route.page) ? <UsesNoAiPage text={t('web.noAi.page')} /> : <PageOfRoute route={route} />
+}
+
+function PageOfRoute({ route }: { route: SpecsRoute }) {
   switch (route.page) {
     case 'home':
       return <SpecsHomePage />

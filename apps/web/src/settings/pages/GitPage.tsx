@@ -103,6 +103,7 @@ export default function GitPage() {
   const org = useCurrentOrg()
   const { canManage } = gitControls(org.role)
   const handed = org.handedStep !== undefined
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const wayBack = useWayBack(org.slug)
   const [returned] = useState(() => installReturnOf(window.location.search))
   const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
@@ -289,7 +290,7 @@ export default function GitPage() {
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* BRN-4: whose access the agent reads with */}
-      {!handed && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
+      {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
 
       {connecting && (
         <Connect

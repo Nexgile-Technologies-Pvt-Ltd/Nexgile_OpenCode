@@ -11,6 +11,7 @@ import { Notice } from '../../../pages/page-parts'
 import type { PageAnswer } from '../../../settings/components/paged-list'
 import { usePagedList } from '../../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
+import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { navigateShell } from '../../../shell/router'
 import { isBusyElsewhere } from '../../../shell/page-heading'
@@ -159,6 +160,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
     if (made || refused) outcome.current?.scrollIntoView({ block: 'nearest' })
   }, [made, refused])
 
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const [reports, reportList] = usePagedList<ThemeReport, PageAnswer<ThemeReport> & { total: number }>(`${org.orgId}:${themeId ?? ''}`, async (cursor) => {
     if (!themeId) return new Promise<never>(() => {})
     return client.call('specs.themeAnswers.reports', { params: { orgId: org.orgId, themeId }, query: cursor ? { limit: MORE_REPORTS, cursor } : { limit: FIRST_REPORTS } })
@@ -334,7 +336,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
     { id: 'copy-link', label: t('specs.pageBar.settings.copyLink'), icon: Link, run: () => void copyLink(themePath(org.slug, project.key, theme.key)) },
     ...(canTriage
       ? [
-          ...(theme.status !== 'archived' ? [{ id: 'look', label: t('specs.feedback.desk.menu.look'), icon: WandSparkles, run: () => void ask() }] : []),
+          ...(usesAi && theme.status !== 'archived' ? [{ id: 'look', label: t('specs.feedback.desk.menu.look'), icon: WandSparkles, run: () => void ask() }] : []),
           ...(mark ? [{ id: 'mark-live', label: t('specs.feedback.desk.menu.markLive'), icon: Rocket, run: mark }] : theme.live.now ? [{ id: 'not-live', label: t('specs.feedback.desk.menu.notLive'), icon: RotateCcw, run: () => live.unmark() }] : []),
           { id: 'work-item', label: t('specs.feedback.desk.menu.workItem'), icon: SquareKanban, apart: true, run: () => view.onCreateWorkItem() },
           { id: 'spec', label: t('specs.feedback.desk.menu.spec'), icon: FileText, run: () => view.onCreateSpec() },

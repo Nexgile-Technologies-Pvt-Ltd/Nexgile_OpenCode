@@ -20,8 +20,15 @@ const ORG = 'acme-dev'
 const PART_TABS = new Set(['specs', 'items', 'tests', 'features', 'knowledge', 'ask'])
 const GUEST_TABS = new Set([...PART_TABS, 'product', 'design', 'openPoints'])
 
+/** Everything in them is an agent's work: an organisation that uses no AI has none of the three (Settings > AI). */
+const OF_AGENTS = new Set(['skills', 'ask', 'automations'])
+
 /** The tabs as they were built before there was a list of places. */
-function tabsBefore({ project, isOn, agentOff }: PlaceAccess): Array<{ id: string; label: string; href: string }> {
+function tabsBefore(at: PlaceAccess) {
+  return at.isOn('cloud.ai') ? everyTabBefore(at) : everyTabBefore(at).filter(({ id }) => !OF_AGENTS.has(id))
+}
+
+function everyTabBefore({ project, isOn, agentOff }: PlaceAccess): Array<{ id: string; label: string; href: string }> {
   const orgSlug = ORG
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
   const toCheckOn = isOn('specs.requirement_sources') && (isOn('specs.source_changes') || isOn('specs.rule_evidence'))
@@ -108,6 +115,13 @@ describe('the places of a project', () => {
       for (const { id } of tabsBefore(at)) if (!reached.has(id as PlaceId)) lost.push(`${id}: ${who}`)
     }
     expect(lost).toEqual([])
+  })
+
+  test('of an organisation that uses no AI: what people do is there, and no group of agents', () => {
+    const at = (usesAi: boolean): PlaceAccess => ({ project: { key: 'NEX', myRole: 'owner', allowed: ALLOWED.owner } as Project, isOn: flag => usesAi || flag !== 'cloud.ai', agentOff: !usesAi })
+    const [before, now] = [placesFor(at(true)), placesFor(at(false))]
+    expect(before.filter(place => !now.includes(place)).map(place => place.id)).toEqual(['skills', 'ask', 'automations'])
+    expect(groupsOf(MENU_GROUPS, now).map(group => group.id)).toEqual(['plan', 'build', 'learn'])
   })
 
   test('that are new are for people with the whole project, behind the switch of their page', () => {

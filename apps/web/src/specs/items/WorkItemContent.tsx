@@ -133,6 +133,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   const { people, assignees, specs, statuses, phases } = lookups
   // SGN-7: the code, tickets, urgent fixes and other projects are for people with a role on the whole project
   const part = seesLess(project)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const cloudRuns = useCloudRuns(client, org.orgId, itemKey, !part)
   // the dialog: open with the workspace to prefer (one just created for it), from the address once
   const [runDialog, setRunDialog] = useState<{ preferWorkspaceId: string | null } | null>(() => {
@@ -312,7 +313,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   const activeRun = activeRunOf(cloudRuns.runs)
   const startedRun = started ? cloudRuns.runs.find(r => r.id === started) : undefined
   const startedPending = started !== null && (!startedRun || startedRun.status === 'queued' || startedRun.status === 'starting')
-  const buttonState = item && !part ? runButtonState({ status: item.status, canWrite: itemRights(project.allowed).edit, activeRunId: activeRun?.id ?? null }) : null
+  const buttonState = item && !part && usesAi ? runButtonState({ status: item.status, canWrite: itemRights(project.allowed).edit, activeRunId: activeRun?.id ?? null }) : null
   const viewRun = () => {
     setRunDialog(null)
     void cloudRuns.reload()
@@ -462,7 +463,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       {asking && item && <AskProjectDialog org={org} project={project} client={client} subject={{ kind: 'item', id: item.id, key: item.key }} onClose={() => setAsking(false)} onSent={() => { setAsking(false); void load() }} />}
       {recording && item && <RecordUrgentFixDialog org={org} project={project} client={client} item={item} onClose={() => setRecording(false)} />}
       {/* a link can open it for a person or an item whose button is off: the button says why then */}
-      {item && runDialog && !part && !buttonState?.disabled && (
+      {item && runDialog && buttonState && !buttonState.disabled && (
         <RunInCloudDialog
           client={client}
           orgId={org.orgId}

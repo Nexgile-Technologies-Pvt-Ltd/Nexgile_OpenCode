@@ -10,6 +10,8 @@ import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell, whenWorkspaceActive } from '../../shell/router'
 import { sessionStore, useKnownSession } from '../../shell/session'
+import { ShellLink } from '../../shell/ShellLink'
+import { UsesNoAiPage } from '../../shell/UsesNoAiPage'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { agentsPath, canCreateWorkspace, canInstallApp, workspacePath } from './agents-model'
 import { PersonalComposer } from './PersonalComposer'
@@ -31,6 +33,7 @@ export default function CoworkPage() {
   const { orgId, slug, role } = useCurrentOrg()
   const userId = useKnownSession().session?.user.id
   const creationOn = useFlag('cloud.workspace.create', orgId)
+  const usesAi = useFlag('cloud.ai', orgId)
   const direct = useFlagOffByDefault('cloud.cowork.direct', orgId)
   const useDirect = direct === 'on' && canCreateWorkspace(role)
   const [entry, setEntry] = useState<Entry>()
@@ -38,7 +41,7 @@ export default function CoworkPage() {
   const fromHome = !!chat
   useEffect(() => {
     // Home already owns the workspace lookup and the send, even if the runner is warm.
-    if (!userId || fromHome || direct === 'wait') return
+    if (!userId || fromHome || direct === 'wait' || !usesAi) return
     if (useDirect) {
       // Populate the switcher and prior chats without reserving or starting a machine.
       void workspacesStoreFor(orgId).refresh()
@@ -57,9 +60,10 @@ export default function CoworkPage() {
       if (!controller.signal.aborted) setEntry({ problem: agentsProblem(error) })
     })
     return () => controller.abort()
-  }, [userId, orgId, slug, role, creationOn, fromHome, direct, useDirect])
+  }, [userId, orgId, slug, role, creationOn, fromHome, direct, useDirect, usesAi])
 
   if (!userId) return <LoadingScreen label={t('cloud.cowork.opening')} />
+  if (!usesAi) return <UsesNoAiPage text={t('web.noAi.cowork')}><ShellLink className="text-accent underline underline-offset-2" href={agentsPath(slug)}>{t('web.noAi.workspaces')}</ShellLink></UsesNoAiPage>
   // Mounting the disconnected app here would bind this document to a temporary
   // host and force a full reload to install the real runner a moment later.
   if (chat && !entry) return <HomeChat key={chat.request.key} chat={chat} slug={slug} orgId={orgId} userId={userId} />

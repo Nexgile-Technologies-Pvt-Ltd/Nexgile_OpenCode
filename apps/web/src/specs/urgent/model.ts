@@ -76,6 +76,13 @@ export function draftPartOf(fix: Pick<UrgentFix, 'draft' | 'pullRequest'>): Draf
   return fix.pullRequest.state === 'merged' ? 'merged' : 'not_merged'
 }
 
+/**
+ * A fix as it is shown where the organisation uses no AI: that the agent could not write there is nothing to report. What it wrote before
+ * stays, and so does the reason why the pull request could not be read.
+ */
+export const withoutAgent = <F extends Pick<UrgentFix, 'draft' | 'pullRequest' | 'report'>>(fix: F): F =>
+  fix.draft === null || fix.draft.state === 'ready' || fix.pullRequest?.state === null ? fix : { ...fix, draft: fix.report ? { ...fix.draft, state: 'ready', reason: null } : null }
+
 /** Whether the pull request can no longer be another one: the agent read it. One that could not be read can be corrected. */
 export const pullRequestFixed = (fix: Pick<UrgentFix, 'draft' | 'pullRequest'>): boolean => fix.draft !== null && fix.pullRequest?.state !== null
 

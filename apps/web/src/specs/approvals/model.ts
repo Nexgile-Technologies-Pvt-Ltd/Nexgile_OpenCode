@@ -16,10 +16,11 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
  * Whether a change of this document's text changes what the bar says about the approvals of the current phase, so
  * that the page reads them again. In steps and with signatures an approval is for the exact text. Without either it
  * goes on counting and the bar says "Approved an earlier text, which still counts": that is news once, for each
- * approval that does not say so yet.
+ * approval that does not say so yet. The first words in a document that held its template only are news too: there is
+ * something to review now, and "Skip" becomes "Approve".
  */
 export const textChangeShows = (approvals: Pick<SpecApprovals, 'phases'>, documentId: string | undefined): boolean =>
-  approvals.phases.some((p) => p.state === 'current' && p.documentId === documentId && p.approvals.length > 0 && (p.steps !== undefined || p.approvals.some((a) => a.signature || !a.earlierText)))
+  approvals.phases.some((p) => p.state === 'current' && p.documentId === documentId && (unwritten(p) || (p.approvals.length > 0 && (p.steps !== undefined || p.approvals.some((a) => a.signature || !a.earlierText)))))
 
 /** `waiting`: an earlier phase is not approved yet; `inReview`: the current phase, with open review requests. */
 export type StepState = 'waiting' | 'current' | 'inReview' | 'approved'

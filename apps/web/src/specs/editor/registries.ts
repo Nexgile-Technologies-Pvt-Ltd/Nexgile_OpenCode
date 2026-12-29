@@ -101,6 +101,8 @@ export interface SpecSidePanel {
    * chosen, and seen once the person opens the panel.
    */
   openBehind?(search: string): boolean
+  /** As at an action: an agent fills it, so it is not there on a page without one (`ctx.withoutAgent`). */
+  needsAgent?: boolean
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
   /** SGN-2.2: also shown to a guest (`ctx.guest`): it reads only routes that let guests in. */

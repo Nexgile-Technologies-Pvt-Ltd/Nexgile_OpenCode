@@ -18,6 +18,7 @@ import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts
 import { serverNow } from '../../../server-clock'
 import { nameProps } from '../../../shell/display'
 import NotFoundPage from '../../../shell/NotFoundPage'
+import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
@@ -81,12 +82,13 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
     if (status) reloadItem()
   }, [status, run?.prUrl, reloadItem])
   const actions = useSearchAndAgent(org, project)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const isOfItem = !run || run.itemKey === itemKey || run.itemKeys.includes(itemKey)
   if (state.is === 'missing' || !isOfItem || (run && run.projectId !== project.id)) return <NotFoundPage />
   const now = serverNow()
   const allowed = project.allowed
   const me = session?.user.id ?? ''
-  const next = run && <NextAfterRun client={client} org={org} project={project} run={run} seen={`${run.status} ${run.round} ${item?.status ?? ''} ${item?.version ?? ''}`} />
+  const next = run && usesAi && <NextAfterRun client={client} org={org} project={project} run={run} seen={`${run.status} ${run.round} ${item?.status ?? ''} ${item?.version ?? ''}`} />
   return (
     <ProjectFrame
       orgSlug={org.slug}
@@ -178,6 +180,7 @@ function WhereToMerge({ orgSlug, run }: { orgSlug: string; run: CloudRun }) {
 /** The page as data (unit tests render it with `react-dom/server`). */
 export function RunOnPage({ org, project, itemKey, item, run, me, now, client, isStopping, onStop, onAsk, onReload, next }: OfRun & { me: string; client: SpecsClient; /** Which item would be next, once the run is over. */ next?: ReactNode; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void>; onReload(): void }) {
   const { t, i18n } = useTranslation()
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const locale = i18n.language || 'en'
   const [isAsking, setIsAsking] = useState(false)
   const [draft, setDraft] = useState('')
@@ -202,7 +205,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
             </SecondaryButton>
           )}
           <ReadPullRequest run={run} />
-          {item && mayTryAgain(run, item, itemRights(project.allowed).edit) && <ShellLink href={runInCloudHref(org.slug, project.key, itemKey)} className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-try-again="">{t('specs.cloudRun.page.tryAgain')}</ShellLink>}
+          {item && usesAi && mayTryAgain(run, item, itemRights(project.allowed).edit) && <ShellLink href={runInCloudHref(org.slug, project.key, itemKey)} className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-try-again="">{t('specs.cloudRun.page.tryAgain')}</ShellLink>}
         </div>
       </div>
       {/* above the steps: at their end it was out of sight, and whoever does not work with code took the pull request for their own part (QAL-1) */}

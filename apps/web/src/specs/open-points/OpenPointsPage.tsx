@@ -152,14 +152,17 @@ export interface PointFiltersBarProps {
   specs: ReadonlyArray<{ id: string; title: string }>
   me: string
   view?: PointView
+  /** Where no AI is used nothing is proposed by an agent; what one proposed before is still offered. */
+  usesAi?: boolean
   onFilters(next: PointFilters): void
 }
 
-export function PointFiltersBar({ at, filters, counts, found = null, members, specs, me, view = null, onFilters }: PointFiltersBarProps) {
+export function PointFiltersBar({ at, filters, counts, found = null, members, specs, me, view = null, usesAi = true, onFilters }: PointFiltersBarProps) {
   const { t } = useTranslation()
   const id = useId()
   const owner = filters.owner === me ? 'me' : filters.owner
   const words = (state: PointFilters['state']) => (counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: countOf(counts, state) }) : t(POINT_STATE_KEYS[state]))
+  const states = statesOf(filters.kind, view).filter((state) => state !== 'proposed' || usesAi || filters.state === 'proposed' || (counts !== null && countOf(counts, 'proposed') > 0))
   const [typed, setTyped] = useTypedSearch(filters.q, (q) => onFilters({ ...filters, q }))
   const hasSearch = useHasSearch(counts ? countOf(counts, 'all') : 0, typed)
   const fields = (
@@ -217,7 +220,7 @@ export function PointFiltersBar({ at, filters, counts, found = null, members, sp
       >
         <PointsNav at={at} current={view ?? 'points'} />
         <select aria-label={t('specs.openPoints.filter.state')} value={filters.state} onChange={(e) => onFilters({ ...filters, state: e.target.value as PointFilters['state'] })} className={`${FIELD} !w-auto`} data-point-filter-state={filters.state}>
-          {statesOf(filters.kind, view).map((state) => <option key={state} value={state}>{words(state)}</option>)}
+          {states.map((state) => <option key={state} value={state}>{words(state)}</option>)}
         </select>
         {search}
       </FilterFold>
@@ -276,7 +279,9 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
   const words = WORDS[view ?? 'points']
   const odditiesOn = useFlag('specs.oddities', org.orgId)
   const on = useFlag('specs.open_points', org.orgId) && (view === null || odditiesOn)
-  const oldSpecsOn = useFlag('specs.old_specs', org.orgId) && view === null && !seesLess(project) && project.guest !== true
+  // the agent compares them
+  const [comparesOn, usesAi] = [useFlag('specs.old_specs', org.orgId), useFlag('cloud.ai', org.orgId)]
+  const oldSpecsOn = comparesOn && usesAi && view === null && !seesLess(project) && project.guest !== true
   const agent = usePointsAgent(org.orgId, project)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
 
@@ -305,7 +310,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
     <ProjectFrame orgSlug={org.slug} project={project} current="openPoints" own={own}>
       <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-open-points={view ?? ''}>
         <h2 id={`${id}-title`} className="sr-only">{t(words.title)}</h2>
-        <PointFiltersBar at={at} filters={filters} counts={last?.counts ?? null} found={filters.q !== '' && list.status === 'ready' ? countOf(list.counts, filters.state) : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
+        <PointFiltersBar at={at} usesAi={usesAi} filters={filters} counts={last?.counts ?? null} found={filters.q !== '' && list.status === 'ready' ? countOf(list.counts, filters.state) : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
         <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void reads.loadMore()} onRetry={() => void reads.load()} onState={(state) => setFilters({ ...filters, state })} />
       </section>
       {adding && view === 'oddities' && (

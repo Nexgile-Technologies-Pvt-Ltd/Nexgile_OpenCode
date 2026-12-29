@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ListChecks, Plus, X } from 'lucide-react'
 import { STANDARDS_API_LIMITS, type PlatformClient, type Standards } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import { costWords } from '../agent/model'
 import { WithoutPrice } from '../agent/without-price'
 import { SpecsProblemNotice } from '../components/parts'
@@ -36,6 +37,7 @@ const fieldsOf = (standards: Standards) => ({ enabled: standards.enabled, cost: 
 export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd, isUnpriced, onSaved, onChanged }: StandardsSettingsFormProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
+  const usesAi = useFlag('cloud.ai', orgId)
   // what somebody else saves comes into the fields that this person left as they were
   const { values: { enabled, cost }, setValues, set, theirs } = useLiveForm(standards, fieldsOf)
   const [ownKinds, setOwnKinds] = useState<{ out: readonly string[]; put: readonly string[] }>(NO_KINDS)
@@ -101,8 +103,9 @@ export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd,
         }}
       >
         <SpecsSectionHeading id={`${id}-h`} icon={ListChecks}>{t('specs.standards.settings.title')}</SpecsSectionHeading>
-        <div className="grid min-w-0 gap-5 lg:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-4">
+        <div className={usesAi ? 'grid min-w-0 gap-5 lg:grid-cols-2' : 'min-w-0'}>
+          {/* the check is an agent's work; the kinds are for whoever reads the rules */}
+          {usesAi && <div className="flex min-w-0 flex-col gap-4">
             <div className="flex min-w-0 flex-col gap-1.5">
               <label className="flex min-w-0 items-start gap-2 text-label-sm font-medium">
                 <input type="checkbox" checked={enabled} disabled={busy} onChange={(event) => set({ enabled: event.target.checked })} aria-describedby={`${id}-enabled-hint`} className="mt-0.5 size-4 shrink-0 accent-accent-solid" data-standards-enabled="" />
@@ -126,8 +129,8 @@ export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd,
               />
               {isUnpriced && <p className="mt-1.5 text-label-sm text-foreground/70"><WithoutPrice of="amount" /></p>}
             </div>
-          </div>
-          <div className="min-w-0 border-t border-border pt-4 lg:border-s lg:border-t-0 lg:ps-5 lg:pt-0">
+          </div>}
+          <div className={usesAi ? 'min-w-0 border-t border-border pt-4 lg:border-s lg:border-t-0 lg:ps-5 lg:pt-0' : 'min-w-0'}>
             <fieldset className="flex min-w-0 flex-col gap-3" data-standards-kinds={kinds.length}>
               <legend className="mb-1.5 text-label-sm font-medium">{t('specs.standards.project.kinds')}</legend>
               <p className="text-label-sm text-foreground/70">{t('specs.standards.settings.kindsHint')}</p>

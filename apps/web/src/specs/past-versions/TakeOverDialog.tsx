@@ -13,6 +13,7 @@ import type { PastVersion, PastVersionFacts, PastVersionList } from '@nexgile/pl
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useFlag } from '../../shell/flags'
 import { AgentSetupCard } from '../agent/AgentSetupCard'
 import { JobTrouble } from '../agent/JobTrouble'
 import { agentProblem, isActive } from '../agent/model'
@@ -142,7 +143,7 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [tried, setTried] = useState<ReadonlySet<string>>(new Set())
   const [withoutNames, setWithoutNames] = useState(false)
-  const [way, setWay] = useState<Way>('agent')
+  const usesAi = useFlag('cloud.ai', orgId)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<Words | null>(null)
   /** Where the last thing went wrong: at an entry, at all of them, or at the way that was used. */
@@ -150,7 +151,9 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
   const area = useRef<HTMLDivElement>(null)
   /** One change at a time, also for a double click that comes before the page is drawn again. */
   const working = useRef(false)
-  const ways: Way[] = manage.sourceKinds.length > 0 ? ['agent', 'source', 'hand'] : ['agent', 'hand']
+  const ways: Way[] = [...(usesAi ? (['agent'] as const) : []), ...(manage.sourceKinds.length > 0 ? (['source'] as const) : []), 'hand']
+  const [chosen, setWay] = useState<Way | null>(null)
+  const way = chosen ?? ways[0]!
 
   const reading = isActive(manage.agent.job)
   useEffect(() => {

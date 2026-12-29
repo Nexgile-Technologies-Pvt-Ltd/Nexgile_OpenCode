@@ -193,12 +193,12 @@ function focusAfterDelete(): void {
 }
 
 /** What the page's bar has. A project without a feature has the button in its empty place, and one that is full has none. */
-export function featuresInBar(t: TFunction, { count, mayCreate, onNew, onDesigns }: { count: number; mayCreate: boolean; onNew(): void; onDesigns(): void }): OwnInBar {
+export function featuresInBar(t: TFunction, { count, mayCreate, usesAi = true, onNew, onDesigns }: { count: number; mayCreate: boolean; /** The list of designs is for having the agent write them; each feature's page names its own. */ usesAi?: boolean; onNew(): void; onDesigns(): void }): OwnInBar {
   const isStarted = count > 0
   return {
     fact: t('specs.features.page.fact'),
     action: isStarted && count < SPEC_FEATURE_LIMITS.perProject && mayCreate && { id: 'new', label: t('specs.features.page.newFeature'), icon: Plus, data: { 'data-new-feature': '' }, onSelect: onNew },
-    entries: [isStarted && { id: 'designs', label: t('specs.featureDesigns.dialog.title'), icon: Workflow, data: { 'data-feature-designs-open': '' }, onSelect: onDesigns }],
+    entries: [isStarted && usesAi && { id: 'designs', label: t('specs.featureDesigns.dialog.title'), icon: Workflow, data: { 'data-feature-designs-open': '' }, onSelect: onDesigns }],
   }
 }
 
@@ -220,6 +220,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const rechecksOn = useFlag('specs.feature_rechecks', org.orgId)
   const compareOn = useFlag('specs.compare_systems', org.orgId)
   const forksOn = useFlag('specs.product_forks', org.orgId)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const [query, setQuery] = useInAddress(readTreeQuery, treeQuerySearch)
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
@@ -266,6 +267,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const own = featuresInBar(t, {
     count: nodes?.length ?? 0,
     mayCreate: projectAllows(project, 'spec.create'),
+    usesAi,
     onNew: () => setDialog({ kind: 'new' }),
     onDesigns: () => setDialog({ kind: 'designs' }),
   })

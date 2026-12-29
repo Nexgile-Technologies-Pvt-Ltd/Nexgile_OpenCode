@@ -63,6 +63,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
 
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
   'web.notifications.email.setup.step_received.body_git': 'team',
+  'web.notifications.email.setup.step_received.body_git_noAi': 'team',
   'web.notifications.email.setup.step_received.body_limits': 'team',
   'web.notifications.email.setup.step_received.body_sign_in': 'team',
   'web.notifications.email.setup.step_received.subject_git': 'team',

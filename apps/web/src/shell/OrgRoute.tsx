@@ -32,7 +32,7 @@ import NotFoundPage from './NotFoundPage'
 import { navigateShell, useShellHash, useShellPath } from './router'
 import { sessionStore, useSession, type Membership, type SessionStore } from './session'
 import { SessionErrorScreen } from './SignedInRoute'
-import { SpaceWording } from './space-wording'
+import { SpaceWording, WordingOfOrg } from './space-wording'
 import { SuspendedPage } from './SuspendedPage'
 
 export interface CurrentOrg {
@@ -146,7 +146,7 @@ export function WithinOrg({ slug, children }: { slug: string; children: ReactNod
   if (!org) return null
   return (
     <CurrentOrgContext.Provider value={currentOrgOf(org)}>
-      <SpaceWording personal={org.personal === true}>{children}</SpaceWording>
+      <WordingOfOrg orgId={org.orgId} personal={org.personal === true}>{children}</WordingOfOrg>
     </CurrentOrgContext.Provider>
   )
 }
@@ -215,7 +215,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   // A personal space's pages read their own wording of every sentence that names the space (ADR 0014)
   return (
     <CurrentOrgContext.Provider value={value}>
-      <SpaceWording personal={value.personal}>{children}</SpaceWording>
+      <WordingOfOrg orgId={value.orgId} personal={value.personal}>{children}</WordingOfOrg>
     </CurrentOrgContext.Provider>
   )
 }

@@ -50,7 +50,10 @@ export function useWalk(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumentC
   const store = walkStoreFor(client, comments)
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   // a guest is not of the organisation, whose switches are not theirs to read
-  const isOn = useFlag('specs.suggestion_answers', ctx.guest ? null : ctx.orgId) && mayWalk(ctx)
+  const answersOn = useFlag('specs.suggestion_answers', ctx.guest ? null : ctx.orgId)
+  // the agent writes the answers to choose from: where the organisation uses no AI, each finding is decided on its own
+  const usesAi = useFlag('cloud.ai', ctx.guest ? null : ctx.orgId)
+  const isOn = answersOn && usesAi && mayWalk(ctx)
   const isRead = isOn && (hasFindings || state.isOpen)
   const isWriting = isOn && state.isOpen && state.walk?.writing.state === 'writing'
   useEffect(() => {

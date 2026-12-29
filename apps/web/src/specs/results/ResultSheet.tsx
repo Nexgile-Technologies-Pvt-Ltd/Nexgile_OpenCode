@@ -43,11 +43,13 @@ export interface ResultSheetProps {
   results: ProjectResults | null
   points: readonly string[]
   client: SpecsClient
+  /** The numbers of the page, which the sheet goes through (`shownNumbers`). */
+  shown: readonly ResultNumberName[]
 }
 
 type About = { total: number; release: { id: string; name: string; frozenAt: string } | null; work: ReadonlyArray<{ work: ResultWork; times: number; usd: number; unknown: number }> }
 
-export function ResultSheet({ place, sheet, number, period, results, points, client }: ResultSheetProps) {
+export function ResultSheet({ place, sheet, number, period, results, points, client, shown }: ResultSheetProps) {
   const { t, i18n } = useTranslation()
   const words = { t, locale: i18n.language || 'en' }
   const n = results?.numbers[number]
@@ -58,8 +60,8 @@ export function ResultSheet({ place, sheet, number, period, results, points, cli
   )
   const about = useSaidBeside(snapshot)
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
-  const at = RESULT_NUMBERS.indexOf(number)
-  const beside = (by: number): SheetRef | null => (RESULT_NUMBERS[at + by] ? { kind: RESULT_SHEET, id: RESULT_NUMBERS[at + by]! } : null)
+  const at = shown.indexOf(number)
+  const beside = (by: number): SheetRef | null => (shown[at + by] ? { kind: RESULT_SHEET, id: shown[at + by]! } : null)
   const day = (iso: string) => formatDate(iso, { locale: words.locale })
   return (
     <SideSheet sheet={sheet} title={said?.name ?? sayResult(number, NOTHING, words).name} before={beside(-1)} after={beside(1)} startWidth="half">

@@ -7,7 +7,7 @@
  */
 import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookPlus, Sparkles } from 'lucide-react'
+import { BookPlus, FilePlus2, Sparkles } from 'lucide-react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { greetingFor } from '../../home/greeting'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -56,7 +56,7 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
   const [search, agent] = useSearchAndAgent(org, project)
   const connected = useConnectionsAction(connections)
   const copyLink = useCopyLinkEntry()
-  const door = newChange && { id: 'newChange', label: t('specs.newChange.title'), icon: Sparkles, primary: true, href: startChangePath(org.slug, project.key), data: { 'data-new-change-door': '' } }
+  const door = newChange && { id: 'newChange', label: t('specs.newChange.title'), icon: withAgent ? Sparkles : FilePlus2, primary: true, href: startChangePath(org.slug, project.key), data: { 'data-new-change-door': '' } }
   const adds = newChange && !seesLess(project) && canManageKnowledge({ projectRole: project.myRole })
   const knowledge = adds && { id: 'addKnowledge', label: t('specs.project.home.addKnowledge'), icon: BookPlus, href: knowledgePath(org.slug, project.key) }
   const main = door || (own?.action ? { primary: true, ...own.action } : false)

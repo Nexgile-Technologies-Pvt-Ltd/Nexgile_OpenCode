@@ -5,6 +5,7 @@
  * and a hot reload removes the registration before the module runs again.
  */
 import { createElement } from 'react'
+import { flagsStore } from '../../shell/flags'
 import { registerSpecSidePanel } from '../editor/registries'
 import { isProjectDocKind } from '../editor/status'
 import { FrontMatterPanel } from './FrontMatterPanel'
@@ -16,7 +17,8 @@ if (typeof window !== 'undefined') {
     titleKey: 'specs.productDocs.frontMatter.title',
     order: 10,
     component: ({ ctx }) => createElement(FrontMatterPanel, { ctx }),
-    visible: ctx => isProjectDocKind(ctx.kind),
+    // it says how agents find the document
+    visible: ctx => flagsStore.isOn(ctx.orgId, 'cloud.ai') && isProjectDocKind(ctx.kind),
   })
   const removeText = registerSpecSidePanel({
     id: 'front-matter-text',

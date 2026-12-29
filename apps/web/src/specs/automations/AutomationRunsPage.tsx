@@ -133,7 +133,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
           fact={state.status === 'ready' ? runsFact(state, (key, values) => t(key, values)) : null}
           actions={[
             { id: 'automations', label: t('specs.automations.runsPage.back'), icon: Zap, href: automationsPath(org.slug, project.key) },
-            { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) },
+            drawer.project !== null && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) },
           ]}
         />
       }

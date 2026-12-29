@@ -62,7 +62,7 @@ describe("the server's clock", () => {
   it('a link that a colleague got for a step of the setup is not over because this computer is two days ahead', () => {
     const handover = { id: '00000000-0000-4000-8000-000000000070', step: 'git' as const, email: 'it@acme.test', createdAt: '2026-12-25T10:00:00.000Z', expiresAt: '2026-12-27T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
     computerAt(SERVER + 48 * 60 * MINUTE)
-    const git = setupSteps(setup({ handovers: [handover] }), { personal: false, role: 'owner' }).find(step => step.id === 'git')
+    const git = setupSteps(setup({ handovers: [handover] }), { personal: false, role: 'owner', usesAi: true }).find(step => step.id === 'git')
     expect(git?.handed?.key).toBe('web.setup.handed.sent')
     // The page behind the link, for the colleague whose computer it is
     expect(handoverOf([{ ...handover, slug: 'acme' } as unknown as MySetupHandover], 'acme', 'git')).toBeDefined()

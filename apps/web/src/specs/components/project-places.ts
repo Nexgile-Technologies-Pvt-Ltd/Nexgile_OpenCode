@@ -37,7 +37,7 @@ type PlaceProject = Pick<SpecProjectDetail, 'key' | 'kind' | 'allowed' | 'myRole
 export interface PlaceAccess {
   project: PlaceProject
   isOn(flag: FlagKey): boolean
-  /** SGN-10: the organisation does not let its guests use the agent. */
+  /** The person has no agent here: a guest whose organisation wants it so (SGN-10), or everybody where no AI is used. */
   agentOff: boolean
 }
 
@@ -88,15 +88,15 @@ export const PLACES: readonly Place[] = [
   { id: 'features', name: 'specs.project.tabs.features', icon: Layers3, path: (org, { key }) => featuresPath(org, key), tab: { words: 'specs.project.tabs.features', icon: Layers3 } },
   { id: 'design', name: 'specs.menu.place.designs', icon: Network, letter: 'd', path: (org, { key }) => designPath(org, key), tab: { words: 'specs.project.tabs.design', icon: Palette } },
   // SSK-1: the project's skills for its agent
-  { id: 'skills', name: 'specs.project.tabs.skills', icon: Sparkles, letter: 's', path: (org, { key }) => skillsPath(org, key), tab: { words: 'specs.project.tabs.skills', icon: Sparkles } },
+  { id: 'skills', name: 'specs.project.tabs.skills', icon: Sparkles, letter: 's', path: (org, { key }) => skillsPath(org, key), shownWhen: on('cloud.ai'), tab: { words: 'specs.project.tabs.skills', icon: Sparkles } },
   // SAG-09: the person's own chats with the project's agent, and those shared with them
   {
     id: 'ask', name: 'specs.menu.tool.ask', says: 'specs.menu.tool.askSays', also: 'specs.menu.tool.askAlso', icon: MessageCircle, path: (org, { key }) => askPath(org, key),
-    shownWhen: ({ project, agentOff }) => !(agentOff && seesLess(project)),
+    shownWhen: ({ project, isOn, agentOff }) => isOn('cloud.ai') && !(agentOff && seesLess(project)),
     tab: { words: 'specs.project.tabs.ask', icon: Bot },
   },
   // SAG-04: the project's automations
-  { id: 'automations', name: 'specs.project.tabs.automations', icon: Zap, letter: 'a', path: (org, { key }) => automationsPath(org, key), tab: { words: 'specs.project.tabs.automations', icon: Zap } },
+  { id: 'automations', name: 'specs.project.tabs.automations', icon: Zap, letter: 'a', path: (org, { key }) => automationsPath(org, key), shownWhen: on('cloud.ai'), tab: { words: 'specs.project.tabs.automations', icon: Zap } },
   // IMP-10: for the people who may see one, or whom new ones go to
   {
     id: 'security', name: 'specs.project.tabs.security', says: 'specs.menu.tool.securitySays', icon: ShieldAlert, path: (org, { key }) => securityFindingsPath(org, key),

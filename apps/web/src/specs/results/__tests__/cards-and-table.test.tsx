@@ -56,6 +56,18 @@ describe('the cards', () => {
     }
   })
 
+  test('five where no AI is used: neither a card nor a column speaks of agents', () => {
+    const shown = RESULT_NUMBERS.filter((name) => name !== 'cost')
+    const some = { agreed: counted(3.5), cost: none('no_agent') }
+    const html = render(<ResultCards shown={shown} numbers={numbersOf(some)} points={points} linkOf={(name, words) => <a href={`#${name}`}>{words}</a>} isCounting={false} onRetry={() => undefined} />)
+    expect([...html.matchAll(/data-result="([^"]+)"/g)].map((m) => m[1])).toEqual(shown)
+    const table = render(<ResultsTable shown={shown} results={{ projects: [project('Shop', some), project('New', {})], moreProjects: 0 }} problem={null} isRetrying={false} onRetry={() => undefined} current={null} sort={BY_NAME} onSort={() => undefined} hrefOf={(p) => `/${p.key}`} />)
+    expect([...table.matchAll(/data-results-cell="([^"]+)"/g)].map((m) => m[1])).toEqual(shown)
+    expect(table.match(/role="columnheader"/g)).toHaveLength(6)
+    expect(table).toContain('aria-colspan="5"')
+    expect(textOf(table)).not.toContain(en('specs.results.table.cost'))
+  })
+
   test('better and worse are said, not only coloured', () => {
     const before = (value: number) => ({ value, from: 9, part: 3 })
     const html = cards({ agreed: { ...counted(3), before: before(5) }, sentBack: { ...counted(0.3), before: before(0.2) }, tested: { ...counted(0.5), before: before(0.5) } })

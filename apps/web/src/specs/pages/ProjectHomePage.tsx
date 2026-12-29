@@ -41,6 +41,7 @@ import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useFlag } from '../../shell/flags'
 import { PageHomeContext } from '../../shell/page-home'
 import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -63,7 +64,7 @@ import { RightsHold, useOwnRights } from '../hooks/use-own-rights'
 import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import { agentDrawerSnapshot, questionContext } from '../agent/chat/drawer-state'
 import { openForQuestion } from '../agent/setup-wanted'
-import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
+import { useMayAsk } from '../agent/may-ask'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
@@ -133,7 +134,6 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   // RPL-4: the next step of each area of a product partly built, partly new
   const areas = home.status === 'ready' && !part ? home.home.areas : null
   // SGN-10: an organisation lets its guests use the agent or not; without it their home asks nothing
-  const agentForGuest = useAgentReadiness(org.guest ? platform : null, org.orgId, project.id)
   // the drawer's chat store (shared with the Agent page), made when the person asks: a page view reads no chats
   const agent = useCallback((): HomeAgent => ({
     chat: chatStoreFor(platform, { orgId: org.orgId, projectId: project.id }),
@@ -173,7 +173,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   )
 
   const locale = i18n.language || 'en'
-  const mayAsk = guestMayAsk(org.guest, agentForGuest)
+  const mayAsk = useMayAsk(org, project.id)
+  const usesAi = useFlag('cloud.ai', org.orgId)
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
@@ -196,7 +197,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
             onWalk={mayAsk ? (shown, from) => void fillFromHome(agent(), t('specs.project.waits.walk.prompt', { count: shown }), from) : null}
           />
           <div className="flex min-w-0 flex-col gap-4">
-            {!part && home.status !== 'error' && (homeWork || home.status === 'loading') && <AgentsAtWorkView {...atWork} place={place} now={clock} locale={locale} />}
+            {!part && usesAi && home.status !== 'error' && (homeWork || home.status === 'loading') && <AgentsAtWorkView {...atWork} place={place} now={clock} locale={locale} />}
             <GoOnView
               recents={recents}
               opened={opened}

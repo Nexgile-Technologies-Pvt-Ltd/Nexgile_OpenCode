@@ -131,13 +131,17 @@ export const pointNames = (period: ResultPeriod, words: ResultWords): string[] =
 
 // ── the text ────────────────────────────────────────────────────────────────
 
+/** The numbers that a page shows: what agents cost is no question where no AI is used, unless they worked before. */
+export const shownNumbers = (numbers: ProjectResults['numbers'] | null, usesAi: boolean): readonly ResultNumberName[] =>
+  usesAi || numbers?.cost.state === 'counted' ? RESULT_NUMBERS : RESULT_NUMBERS.filter((name) => name !== 'cost')
+
 /** The page as plain text for a mail or a report: a line for each number with what it was counted from and how, then the projects. */
-export function resultsText(of: { name: string; results: ProjectResults | OrgResults }, projects: readonly OrgResultsProject[], more: number, words: ResultWords): string {
+export function resultsText(of: { name: string; results: ProjectResults | OrgResults }, projects: readonly OrgResultsProject[], more: number, words: ResultWords, shown: readonly ResultNumberName[] = RESULT_NUMBERS): string {
   const { t, locale } = words
   const { period, madeAt, numbers } = of.results
   const [when, before] = [resultPeriodWords(period.kind, period.from, words), resultPeriodWords(period.kind, period.beforeFrom, words)]
   const made = dateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(madeAt))
-  const lines = RESULT_NUMBERS.map((name) => {
+  const lines = shown.map((name) => {
     const n = sayResult(name, numbers[name], words)
     const value = n.change === null ? n.value : t('specs.results.text.changed', { value: n.value, change: n.change })
     return `${t('specs.results.text.line', { name: n.name, value })}\n  ${[n.from, n.how].filter(Boolean).map((s) => (/[.!?]$/.test(s) ? s : `${s}.`)).join(' ')}`

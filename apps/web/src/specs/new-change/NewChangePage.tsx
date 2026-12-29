@@ -271,6 +271,14 @@ function NewChange({ org, project, client }: OfProject) {
     void goOn.current()
   }, [isTime])
 
+  // Nobody helps here, and their words were sent on the page before: the page begins with them, without the same question again
+  const writeNow = useRef(writeIt)
+  writeNow.current = writeIt
+  const isBegun = waits && handed !== null && !isChatOn
+  useEffect(() => {
+    if (isBegun) void writeNow.current()
+  }, [isBegun])
+
   async function writeIt(isAnother = false) {
     // a question that does not get through, or an answer that takes long, holds nobody up
     if (isMaking) return

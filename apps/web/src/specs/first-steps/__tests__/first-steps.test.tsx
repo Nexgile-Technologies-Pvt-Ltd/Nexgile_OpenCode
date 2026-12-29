@@ -70,6 +70,17 @@ describe('where a step leads', () => {
     expect(to('build')).toEqual({ href: '/o/acme/specs/SHOP/items', controls: ['[data-next-item]', '[data-next-way]', '[data-place-empty] [data-piece-action="main"]'] })
   })
 
+  test('without an agent: to the text itself, for there is nobody to ask', () => {
+    const basket = { slug: 'saved-basket', title: 'Saved basket' }
+    const next = { ...NOTHING, requirement: { ...basket, begins: 'requirements' as const }, design: basket, workItems: { ...basket, hasTasks: false }, build: 'SHOP-4' }
+    const alone = (step: ProjectFirstStep) => stepPlace(step, next, { orgSlug: 'acme', projectKey: 'SHOP', mayConnect: true, mayAsk: false })
+    for (const step of ['requirement', 'design', 'work_items'] as const) {
+      expect(alone(step)).toEqual({ href: to(step, next)!.href, controls: ['[data-spec-editor-content][contenteditable="true"]'] })
+      expect(to(step, next)!.ask).toBeDefined()
+    }
+    for (const step of ['documents', 'code', 'build'] as const) expect(alone(step)).toEqual(to(step, next))
+  })
+
   test('to what is there already: the text with the first sentence for the agent, the button that makes the work items, the item to build', () => {
     const basket = { slug: 'saved-basket', title: 'Saved basket' }
     expect(to('requirement', { requirement: { ...basket, begins: 'requirements' } })).toMatchObject({ href: expect.stringContaining('/saved-basket'), ask: { key: 'specs.firstSteps.ask.requirement', title: 'Saved basket' } })
@@ -90,6 +101,10 @@ describe('where a step leads', () => {
     const ways = (mayAddPeople: boolean) => waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople }).map((way) => [way.id, way.href])
     expect(ways(true)).toEqual([['next', '/o/acme/specs/SHOP/new'], ['codingAgent', '/o/acme/specs/connect-agent'], ['people', '/o/acme/specs/SHOP/settings/members']])
     expect(ways(false).at(-1)).toEqual(['work', '/o/acme/specs/SHOP/items/board'])
+    // where no AI is used nobody connects a coding agent
+    const alone = (mayAddPeople: boolean) => waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople, usesAi: false }).map((way) => way.id)
+    expect(alone(true)).toEqual(['next', 'work', 'people'])
+    expect(alone(false)).toEqual(['next', 'work'])
   })
 })
 

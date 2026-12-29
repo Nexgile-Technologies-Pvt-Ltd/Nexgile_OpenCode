@@ -58,7 +58,8 @@ function storeFor(key: string, make: () => HomeStore): HomeStore {
 export interface HomeViewProps {
   person: { id: string; displayName: string | null; workArea?: Parameters<typeof productsFor>[0] }
   org: { orgId: string; slug: string; name: string; personal: boolean; role: OrgRole }
-  products: { specs: boolean; studio: boolean }
+  /** `ai`: the organisation uses AI (Settings > AI). */
+  products: { specs: boolean; studio: boolean; ai: boolean }
   home: OrgHome
   setup: OrgSetup | null
   now: number
@@ -88,7 +89,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
   const fits = suggestProduct(text, products, { files: files.files.length > 0, repository: repository !== null })
   const order = useRef<Order>('quiet')
   if (isEmpty) order.current = orderOf(home)
-  const steps = setup ? setupSteps(setup, org) : []
+  const steps = setup ? setupSteps(setup, { ...org, usesAi: on.ai }) : []
   const left = steps.filter(step => !step.done).length
   const hide = (next: boolean) => {
     setHidden(next)
@@ -134,7 +135,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
       )}
       {home.today.length > 0 && <Today entries={home.today} orgName={org.name} orgSlug={org.slug} now={now} />}
       {org.role === 'viewer' && start && ask}
-      <Facts facts={home.facts}>
+      <Facts facts={home.facts} usesAi={on.ai}>
         {left > 0 && hidden && <li><button type="button" className="home-quiet" onClick={() => hide(false)} data-home-setup-show="">{t('web.home.setup.show', { count: left })}</button></li>}
       </Facts>
     </div>
@@ -145,7 +146,7 @@ export default function HomePage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const user = useKnownSession().session?.user
-  const { specsOn, studioOn } = useProductFlags(org.orgId)
+  const { specsOn, studioOn, aiOn } = useProductFlags(org.orgId)
   const mayManage = roleAllows(org.role, 'org.update')
   const key = `${user?.id}/${org.orgId}/${org.role}`
   const store = useMemo(() => storeFor(key, () => new HomeStore(platform, org.orgId, mayManage)), [key, org.orgId, mayManage])
@@ -158,5 +159,5 @@ export default function HomePage() {
       ? <LoadingRows className="w-full p-4 sm:p-8" label={t('web.home.loading')} />
       : <ErrorScreen title={t('web.home.failed')} message={t('web.home.failedHint')} onRetry={() => void store.read()} />
   }
-  return <HomeView key={key} person={user} org={{ ...org, personal: org.personal === true }} products={{ specs: specsOn, studio: studioOn }} home={home} setup={setup} now={serverNow()} />
+  return <HomeView key={key} person={user} org={{ ...org, personal: org.personal === true }} products={{ specs: specsOn, studio: studioOn, ai: aiOn }} home={home} setup={setup} now={serverNow()} />
 }

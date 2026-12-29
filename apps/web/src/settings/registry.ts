@@ -44,6 +44,8 @@ export interface OrgSettingsPageDef {
   minRole?: OrgRole
   /** A page about the other people of an organisation: not shown in a personal space, which has none. */
   teamOnly?: boolean
+  /** A page about agents: not in the navigation of an organisation that uses no AI, and its address says why. */
+  aboutAgents?: boolean
   load: () => Promise<{ default: ComponentType }>
 }
 

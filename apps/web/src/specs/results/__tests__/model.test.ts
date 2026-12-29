@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { RESULT_NUMBERS, type OrgResults, type OrgResultsProject, type ResultNumberName } from '@nexgile/platform-client'
 import { resultPeriodFrom, resultPeriodName } from '@nexgile/shared/specs/project-results'
 import { en } from '../../__tests__/fixtures'
-import { BY_NAME, isHardlyCounted, nearestPoint, neighbours, nextSort, ofKind, pointNames, readResultsView, resultsSearch, resultsText, sortProjects, trendLines } from '../model'
+import { BY_NAME, isHardlyCounted, nearestPoint, neighbours, nextSort, ofKind, pointNames, readResultsView, resultsSearch, resultsText, shownNumbers, sortProjects, trendLines } from '../model'
 import { counted, none, numbersOf, project, results } from './made-up'
 
 const NOW = Date.parse('2026-12-28T12:00:00Z')
@@ -160,3 +160,22 @@ describe('the text that is copied', () => {
   })
 })
 
+
+describe('an organisation that uses no AI', () => {
+  test('is not told what agents cost, unless they worked before', () => {
+    const others = RESULT_NUMBERS.filter((name) => name !== 'cost')
+    expect(shownNumbers(null, true)).toEqual(RESULT_NUMBERS)
+    expect(shownNumbers(null, false)).toEqual(others)
+    expect(shownNumbers(numbersOf({ cost: none('no_agent') }), false)).toEqual(others)
+    expect(shownNumbers(numbersOf({ cost: none('no_agent') }), true)).toEqual(RESULT_NUMBERS)
+    expect(shownNumbers(numbersOf({ cost: counted(3) }), false)).toEqual(RESULT_NUMBERS)
+  })
+
+  test('and the text that is copied leaves it out too', () => {
+    const made = results(numbersOf({ cost: none('no_agent') }))
+    const text = (usesAi: boolean) => resultsText({ name: 'Shop', results: made }, [], 0, words, shownNumbers(made.numbers, usesAi))
+    expect(text(true)).toContain(en('specs.results.cost.name'))
+    expect(text(false)).not.toContain(en('specs.results.cost.name'))
+    expect(text(false)).toContain(en('specs.results.agreed.name'))
+  })
+})

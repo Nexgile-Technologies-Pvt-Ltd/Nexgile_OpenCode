@@ -143,12 +143,14 @@ describe('the draft on its way', () => {
 
 describe('the products of the first page', () => {
   test('the one of the person\'s work comes first, and only what is on is offered', () => {
-    const on = { specs: true, studio: true }
+    const on = { specs: true, studio: true, ai: true }
     expect(productsFor(null, on)).toEqual(['agents', 'specs', 'studio'])
     expect(productsFor('product', on)).toEqual(['specs', 'agents', 'studio'])
     expect(productsFor('operations', on)).toEqual(['studio', 'agents', 'specs'])
-    expect(productsFor('operations', { specs: true, studio: false })).toEqual(['agents', 'specs'])
-    expect(productsFor('product', { specs: false, studio: false })).toEqual(['agents'])
+    expect(productsFor('operations', { specs: true, studio: false, ai: true })).toEqual(['agents', 'specs'])
+    expect(productsFor('product', { specs: false, studio: false, ai: true })).toEqual(['agents'])
+    // an organisation that uses no AI has nothing to ask an agent
+    for (const area of [null, 'engineering', 'operations'] as const) expect(productsFor(area, { specs: true, studio: false, ai: false })).toEqual(['specs'])
   })
   test('each begins on a page of its own', () => {
     expect(ALL.map(product => startPath('a b', product))).toEqual(['/o/a%20b/agents/open', '/o/a%20b/specs/start', '/o/a%20b/studio/start'])

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { ComparedFeature, ComparedProject, FeatureComparison } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
+import { useFlag } from '../../shell/flags'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { shortName } from '../../shell/display'
@@ -39,6 +40,8 @@ export interface ComparisonViewProps {
 export function ComparisonView({ orgId, orgSlug, comparison: c, busy, onCompare, onStop, onTakeOut, onDelete }: ComparisonViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
+  // an agent compares them
+  const usesAi = useFlag('cloud.ai', orgId)
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const running = isAtWork(c)
   const failure = jobFailure(c)
@@ -72,7 +75,7 @@ export function ComparisonView({ orgId, orgSlug, comparison: c, busy, onCompare,
             !running && <p>{t('specs.compareSystems.notComparedYet')}</p>
           )}
         </div>
-        {c.enabled && !running && <p className="max-w-3xl text-label-sm text-foreground/70">{t(c.mayChange ? 'specs.compareSystems.one.compareHelp' : 'specs.compareSystems.one.compareReader')}</p>}
+        {c.enabled && !running && usesAi && <p className="max-w-3xl text-label-sm text-foreground/70">{t(c.mayChange ? 'specs.compareSystems.one.compareHelp' : 'specs.compareSystems.one.compareReader')}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {c.mayCompare && <Compare disabled={busy} onClick={once(onCompare)} data-compare-start="">{t(c.comparedAt ? 'specs.compareSystems.one.compareAgain' : 'specs.compareSystems.one.compare')}</Compare>}
           {c.job?.mayStop && <SecondaryButton disabled={busy} onClick={once(onStop)} data-compare-stop="">{t('specs.compareSystems.one.stop')}</SecondaryButton>}

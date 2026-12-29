@@ -78,6 +78,7 @@ import { ClosedToRole } from '../components/ClosedToRole'
 import { ConnectedRepositories } from '../components/ConnectedRepositories'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
+import { NewCodeNotices } from '../drift/NewCodeNotices'
 import { GuestsSettings } from '../guests/GuestsSettings'
 import { DesignCategoriesSettings } from '../design-docs/DesignCategoriesSettings'
 import { useLiveForm } from '../edit-version'
@@ -166,12 +167,15 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   const publishingOn = useFlag('specs.publishing', org.orgId)
   const areasOn = useFlag(AREAS_FLAG, org.orgId)
   const variantsOn = useFlag(VARIANTS_FLAG, org.orgId)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   // SGN-2.2: with the switch off nobody is invited, but who is there can still be seen and ended
   const allowed = visibleSettingsTabs(project).filter(item => (item !== 'guests' && item !== 'parts') || !org.personal)
   const off: Partial<Record<SettingsTab, FlagKey>> = {
     ...(!areasOn && { parts: AREAS_FLAG }),
     ...(!variantsOn && { variants: VARIANTS_FLAG }),
     ...(!testsOn && { 'test-accounts': 'specs.tests' }),
+    // the agent that tests signs in with these
+    ...(!usesAi && { 'test-accounts': 'cloud.ai' }),
     ...(!urgentOn && { 'urgent-fixes': 'specs.urgent_fixes' }),
     ...(!requestsOn && { requests: 'specs.project_requests' }),
     ...(!ticketsOn && { tickets: 'specs.trackers' }),
@@ -278,7 +282,8 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {opened === 'guests' && <GuestsSettings org={org} project={project} client={client} />}
           {opened === 'repositories' && (projectAllows(project, 'repositories.manage') ? <RepositoriesSettings org={org} project={project} client={client} /> : <ConnectedRepositories org={org} project={project} client={client} />)}
           {opened === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
-          {opened === 'drift-checks' && <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {/* an agent checks for differences; what new code no document names is found without one */}
+          {opened === 'drift-checks' && (usesAi ? <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} /> : <NewCodeNotices org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />)}
           {opened === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {opened === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {opened === 'terms' && <TermsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}

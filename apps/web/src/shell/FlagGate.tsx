@@ -7,7 +7,7 @@
  * A flag that is off by default (`offByDefault`, STU-1's Studio) is asked for first: the page of an area that most people do
  * not have must not flash before the answer says that it is off.
  */
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FlagKey } from '@nexgile/platform-client'
 import { useFlag, useFlagOffByDefault } from './flags'
@@ -15,7 +15,19 @@ import { LoadingScreen } from './LoadingScreen'
 import { useOptionalCurrentOrg } from './OrgRoute'
 import { usePageHeadingFocus } from './page-heading'
 
+// its links know the pages of the settings, which the first page of the app should not load
+const UsesNoAiPage = lazy(() => import('./UsesNoAiPage').then(module => ({ default: module.UsesNoAiPage })))
+
 export function FeatureDisabledPage({ flag }: { flag: FlagKey }) {
+  const { t } = useTranslation()
+  const org = useOptionalCurrentOrg()
+  const usesAi = useFlag('cloud.ai', org?.orgId ?? null)
+  // where nobody uses AI, what agents are for is not away for a while. Studio is where agents are built
+  const why = org && !usesAi ? { 'studio.enabled': 'web.noAi.studio', 'cloud.ai': 'web.noAi.page' }[flag as string] : undefined
+  return why ? <Suspense fallback={<LoadingScreen />}><UsesNoAiPage text={t(why)} /></Suspense> : <DisabledForNow flag={flag} />
+}
+
+function DisabledForNow({ flag }: { flag: FlagKey }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   return (

@@ -20,6 +20,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { saveBlobAs } from '../../settings/audit-export'
+import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -40,7 +41,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { resultsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { askOf, isHardlyCounted, neighbours, ofKind, pointNames, readResultsView, RESULT_SHEET, resultsSearch, resultsText, sortProjects, type ResultsView } from './model'
+import { askOf, isHardlyCounted, neighbours, ofKind, pointNames, readResultsView, RESULT_SHEET, resultsSearch, resultsText, shownNumbers, sortProjects, type ResultsView } from './model'
 import { ResultCards, type CardLink } from './ResultCards'
 import { numberOfSheet, ResultSheet } from './ResultSheet'
 import { ResultsTable } from './ResultsTable'
@@ -234,10 +235,12 @@ function ProjectResultsView({ org, project, client }: { org: CurrentOrg; project
   const key = `${ask.period}:${ask.from}`
   const own = useCounted(key, () => client.call('specs.results.get', { params: { orgId: org.orgId, projectId: project.id }, query: ask }))
   const all = useCounted(key, () => client.call('specs.results.org', { params: { orgId: org.orgId }, query: ask }))
+  const usesAi = useFlag('cloud.ai', org.orgId)
+  const ownShown = shownNumbers(own.results?.numbers ?? null, usesAi)
   const { actions, news } = useTakeAway(
     {
       counted: own,
-      text: () => (own.results ? resultsText({ name: project.name, results: own.results }, [], 0, words) : ''),
+      text: () => (own.results ? resultsText({ name: project.name, results: own.results }, [], 0, words, ownShown) : ''),
       file: (query) => client.download('specs.results.file', { params: { orgId: org.orgId, projectId: project.id }, query }),
     },
     period,
@@ -253,11 +256,11 @@ function ProjectResultsView({ org, project, client }: { org: CurrentOrg; project
         <PeriodLine name={project.name} view={view} results={own.results} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
         {news}
         {own.isCounting && <p role="status" className="sr-only">{t('specs.results.counting')}</p>}
-        {own.problem ? <SpecsProblemNotice problem={own.problem} onRetry={own.retry} retrying={own.isCounting} /> : <ResultCards numbers={own.results?.numbers ?? null} points={points} linkOf={linkOf} isCounting={own.isCounting} onRetry={own.retry} />}
-        <ResultsTable results={all.results} problem={all.problem} isRetrying={all.isCounting} onRetry={all.retry} current={project.id} sort={sort} onSort={(next) => show({ sort: next })} hrefOf={(p) => `${resultsPath(org.slug, p.key)}${resultsSearch(view, now)}`} />
+        {own.problem ? <SpecsProblemNotice problem={own.problem} onRetry={own.retry} retrying={own.isCounting} /> : <ResultCards shown={ownShown} numbers={own.results?.numbers ?? null} points={points} linkOf={linkOf} isCounting={own.isCounting} onRetry={own.retry} />}
+        <ResultsTable shown={shownNumbers(all.results?.numbers ?? null, usesAi)} results={all.results} problem={all.problem} isRetrying={all.isCounting} onRetry={all.retry} current={project.id} sort={sort} onSort={(next) => show({ sort: next })} hrefOf={(p) => `${resultsPath(org.slug, p.key)}${resultsSearch(view, now)}`} />
         <PeopleLine />
       </section>
-      {sheet && number && <ResultSheet key={`${number}:${key}`} place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} sheet={sheet} number={number} period={period} results={own.results} points={points} client={client} />}
+      {sheet && number && <ResultSheet shown={ownShown} key={`${number}:${key}`} place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} sheet={sheet} number={number} period={period} results={own.results} points={points} client={client} />}
     </ProjectFrame>
   )
 }
@@ -270,10 +273,11 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
   const { period, sort } = view
   const ask = askOf(period)
   const all = useCounted(`${ask.period}:${ask.from}`, () => client.call('specs.results.org', { params: { orgId: org.orgId }, query: ask }))
+  const shown = shownNumbers(all.results?.numbers ?? null, useFlag('cloud.ai', org.orgId))
   const { actions, news } = useTakeAway(
     {
       counted: all,
-      text: () => (all.results ? resultsText({ name: org.personal ? t('specs.results.yourProjects') : org.name, results: all.results }, sortProjects(all.results.projects, sort, words.locale), all.results.moreProjects, words) : ''),
+      text: () => (all.results ? resultsText({ name: org.personal ? t('specs.results.yourProjects') : org.name, results: all.results }, sortProjects(all.results.projects, sort, words.locale), all.results.moreProjects, words, shown) : ''),
       file: (query) => client.download('specs.results.orgFile', { params: { orgId: org.orgId }, query }),
     },
     period,
@@ -302,8 +306,8 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
           <SpecsProblemNotice problem={all.problem} onRetry={all.retry} retrying={all.isCounting} />
         ) : (
           <>
-            <ResultCards numbers={all.results?.numbers ?? null} points={pointNames(period, words)} linkOf={linkOf} isCounting={all.isCounting} onRetry={all.retry} />
-            <ResultsTable results={all.results} problem={null} isRetrying={false} onRetry={all.retry} current={null} sort={sort} onSort={(next) => show({ sort: next })} hrefOf={(p) => `${resultsPath(org.slug, p.key)}${resultsSearch({ ...view, sort: { by: 'name', isDown: false } }, now)}`} headingRef={table} />
+            <ResultCards shown={shown} numbers={all.results?.numbers ?? null} points={pointNames(period, words)} linkOf={linkOf} isCounting={all.isCounting} onRetry={all.retry} />
+            <ResultsTable shown={shown} results={all.results} problem={null} isRetrying={false} onRetry={all.retry} current={null} sort={sort} onSort={(next) => show({ sort: next })} hrefOf={(p) => `${resultsPath(org.slug, p.key)}${resultsSearch({ ...view, sort: { by: 'name', isDown: false } }, now)}`} headingRef={table} />
           </>
         )}
         <PeopleLine />

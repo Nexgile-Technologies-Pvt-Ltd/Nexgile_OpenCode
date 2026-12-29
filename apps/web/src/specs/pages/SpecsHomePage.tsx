@@ -152,6 +152,8 @@ export interface SpecsHomeViewProps {
   shared?: ReactNode
   /** SCP-7: the organisation's lists of controls are turned on. */
   controlsOn?: boolean
+  /** False where no AI is used: the library of skills and the page for coding agents are for agents only. */
+  aiOn?: boolean
   /** RPO-16: whether systems can be compared here. */
   compareOn?: boolean
 }
@@ -212,7 +214,7 @@ export function projectsOnHome(projects: readonly SpecProjectListItem[], { q, sh
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false, aiOn = true }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
@@ -313,8 +315,8 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
       <nav aria-label={t('specs.project.home.title')} className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:grid-rows-2">
         <PageLink href={myWorkPath(orgSlug)} icon={ListTodo} color="accent" label={t('specs.views.myWork.title')} description={t('specs.project.home.pages.myWork')} data-my-work-link="" />
         <PageLink href={orgResultsPath(orgSlug)} icon={ChartLine} color="info" label={t('specs.results.title')} description={t('specs.project.home.pages.results')} data-org-results-link="" />
-        <PageLink href={connectAgentPath(orgSlug)} icon={Plug} color="neutral" label={t('specs.connectAgent.title')} description={t('specs.project.home.pages.connect')} data-connect-agent-link="" />
-        <PageLink href={skillsLibraryPath(orgSlug)} icon={Library} color="success" label={t('specs.skillsLibrary.title')} description={t('specs.project.home.pages.skills')} data-skills-library-link="" />
+        {aiOn && <PageLink href={connectAgentPath(orgSlug)} icon={Plug} color="neutral" label={t('specs.connectAgent.title')} description={t('specs.project.home.pages.connect')} data-connect-agent-link="" />}
+        {aiOn && <PageLink href={skillsLibraryPath(orgSlug)} icon={Library} color="success" label={t('specs.skillsLibrary.title')} description={t('specs.project.home.pages.skills')} data-skills-library-link="" />}
         <PageLink href={standardsPath(orgSlug)} icon={Scale} color="info" label={t('specs.standards.title')} description={t('specs.project.home.pages.standards')} data-standards-link="" />
         <PageLink href={orgQualityPath(orgSlug)} icon={Gauge} color="success" label={t('specs.quality.entries.title')} description={t('specs.project.home.pages.quality')} data-quality-questions-link="" />
         <PageLink href={orgTopicsPath(orgSlug)} icon={ListChecks} color="accent" label={t('specs.topics.own.title')} description={t('specs.project.home.pages.topics')} data-org-topics-link="" />
@@ -338,6 +340,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
   const { snapshot, store } = useSpecsProjects(orgId, client)
   const controlsOn = useFlag('specs.controls', orgId)
   const compareOn = useFlag('specs.compare_systems', orgId)
+  const aiOn = useFlag('cloud.ai', orgId)
   const archived = useArchivedProjects(orgId, client)
   const [notice, setNotice] = useState<string | null>(() => peekHomeNotice(orgId))
   const [restoringId, setRestoringId] = useState<string | null>(null)
@@ -406,6 +409,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       search={<SpecsSearchBar embedded {...(client ? { client } : {})} />}
       programmes={<ProgrammesBlock orgId={orgId} orgSlug={orgSlug} mayCreate={mayCreate} {...(client ? { client } : {})} />}
       controlsOn={controlsOn}
+      aiOn={aiOn}
       compareOn={compareOn}
       shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />

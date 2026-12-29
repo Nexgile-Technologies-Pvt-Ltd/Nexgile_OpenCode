@@ -49,6 +49,6 @@ registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.
 // SRC-7: the copies that nobody can read, with the reason
 registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', minRole: 'admin', load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
-registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
+registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
 
 export { orgSettingsRegistry }

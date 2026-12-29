@@ -286,7 +286,7 @@ function TestDataSetController({ org, project, setId, client }: { org: CurrentOr
           headingRef={heading}
           state={set && { label: t(STATE_KEYS[set.state]), tone: STATE_TONES[set.state] }}
           fact={set && isReal(set) ? t('specs.tests.data.real.chip') : null}
-          actions={[{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
+          actions={[drawer.project !== null && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
           menu={[
             {
               id: 'set',

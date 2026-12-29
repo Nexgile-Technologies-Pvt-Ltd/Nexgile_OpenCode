@@ -17,7 +17,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
-import { agentShortcutLabel, toggleAgentDrawer } from '../agent/chat/drawer-state'
+import { agentShortcutLabel, toggleAgentDrawer, useHasAgent } from '../agent/chat/drawer-state'
 import { useWithoutPrice } from '../agent/without-price'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar } from '../components/PageBar'
@@ -162,6 +162,7 @@ export function FirstSystem({ view, project, orgSlug, takesUploads = false, onAd
 }
 
 function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const hasAgent = useHasAgent()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const userId = useSession().session?.user.id
@@ -270,7 +271,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
           fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.oldSystem.spent', { spent: usd(system.spentUsd) }) : null}
           actions={[words, publish]}
           menu={[
-            { id: 'agent', entries: [{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }] },
+            { id: 'agent', entries: [hasAgent && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }] },
             {
               id: 'system',
               label: t('specs.oldSystem.one'),

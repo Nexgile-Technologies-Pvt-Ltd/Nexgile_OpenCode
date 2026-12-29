@@ -9,6 +9,7 @@ import { createIdempotencyKey, SPEC_TERM_LANGUAGES, WORD_CHANGE_LIMITS, type Spe
 import { formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
+import { useFlag } from '../../shell/flags'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { CardChoice } from '../components/CardChoice'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -138,9 +139,12 @@ export interface WordsFormProps {
   onStale(): void
 }
 
-export function WordsForm({ client, params, seq, form, onForm, otherId, onOther, onMade, onStale }: WordsFormProps) {
+export function WordsForm({ client, params, seq, form: given, onForm, otherId, onOther, onMade, onStale }: WordsFormProps) {
   const { t } = useTranslation()
   const id = useId()
+  // writing rules again and putting the grammar in order is an agent's work: without AI the words are exchanged, and nothing else
+  const usesAi = useFlag('cloud.ai', params.orgId)
+  const form = useMemo<Form>(() => (usesAi ? given : { ...given, way: 'exchange', grammar: false }), [given, usesAi])
   const { busy, problem: refused, send } = useSendOf(wordsProblem, onStale)
   const [touched, setTouched] = useState(false)
   const wrong = formProblem(form)
@@ -185,7 +189,7 @@ export function WordsForm({ client, params, seq, form, onForm, otherId, onOther,
           }}
         >
           <h2 id={`${id}-way`} className="text-label-lg font-semibold">{t('specs.wordChanges.form.title')}</h2>
-          <CardChoice
+          {usesAi && <CardChoice
             label={{ by: `${id}-way` }}
             name="words-way"
             value={form.way}
@@ -195,7 +199,7 @@ export function WordsForm({ client, params, seq, form, onForm, otherId, onOther,
               { value: 'rewrite', name: t('specs.wordChanges.way.rewrite'), hint: t('specs.wordChanges.way.rewriteHint') },
             ]}
             onPick={(way) => change({ way })}
-          />
+          />}
           {form.rows.map((row, i) => (
             <Row
               key={row.id}
@@ -239,7 +243,7 @@ export function WordsForm({ client, params, seq, form, onForm, otherId, onOther,
               <textarea id={`${id}-writing`} dir="auto" rows={4} className={SPECS_AREA} value={form.writing} disabled={busy} onChange={(event) => change({ writing: event.target.value })} aria-invalid={writingFault ? true : undefined} aria-describedby={describedBy(`${id}-writing`, true, writingFault !== null)} data-words-field="writing" />
             </Field>
           )}
-          {form.way === 'exchange' && <Tick id={`${id}-grammar`} name="grammar" on={form.grammar} busy={busy} label={t('specs.wordChanges.form.grammar')} hint={t('specs.wordChanges.form.grammarHint')} onChange={(grammar) => change({ grammar })} />}
+          {usesAi && form.way === 'exchange' && <Tick id={`${id}-grammar`} name="grammar" on={form.grammar} busy={busy} label={t('specs.wordChanges.form.grammar')} hint={t('specs.wordChanges.form.grammarHint')} onChange={(grammar) => change({ grammar })} />}
           <Tick id={`${id}-keep`} name="keep" on={form.keep} busy={busy} label={t('specs.wordChanges.form.keep')} hint={t('specs.wordChanges.form.keepHint')} onChange={(keep) => change({ keep })} />
           <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">
             {found && !found.problem && !nothing && (

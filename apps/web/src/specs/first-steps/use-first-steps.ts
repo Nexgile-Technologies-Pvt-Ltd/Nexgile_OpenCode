@@ -22,6 +22,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
+import { useMayAsk } from '../agent/may-ask'
 import { holdPanel, isRoomForSteps, useFrameChoice, usePanelRoom, type PanelOfPage } from '../editor/document-frame'
 import { useMedia } from '../hooks/use-media'
 import { roomInWindow, windowFrom } from '../components/text-scale'
@@ -66,6 +67,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const mine = org && project && hasFirstSteps(project) ? { org, project } : null
   const orgId = mine?.org.orgId ?? ''
   const projectId = mine?.project.id ?? null
+  const mayAsk = useMayAsk(mine?.org ?? null, projectId ?? '')
   const [choice, choose] = useStepsChoice({ userId: session?.user.id ?? null, orgId, projectId })
 
   // ── the room ────────────────────────────────────────────────────────────────
@@ -154,7 +156,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const leave = useCallback(() => choose('closed'), [choose])
   const goOn = (step: ProjectFirstStep, from: Element | null) => {
     if (!mine || !now) return
-    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage') })
+    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage'), mayAsk })
     if (!to) return
     // Over the page it would hide what it leads to
     if (roomInWindow() < DRAWER_BESIDE_MIN_PX) choose('closed')

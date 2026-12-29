@@ -11,6 +11,7 @@ import type { FeatureDesign, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
+import { useFlag } from '../../shell/flags'
 import type { AgentProblem } from '../agent/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { NewDesignDocDialog } from '../design-docs/NewDesignDocDialog'
@@ -48,7 +49,9 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   const [isWriting, setWriting] = useState(false)
   const { busy, problem, run } = useOneAction<AgentProblem>(writeProblem)
   const design = state.status === 'ready' ? state.data[0] : undefined
-  const mayWrite = projectAllows(project, 'document.edit')
+  // the agent writes it: where the organisation uses no AI, a person does
+  const usesAi = useFlag('cloud.ai', orgId)
+  const mayWrite = usesAi && projectAllows(project, 'document.edit')
   const write = () =>
     run(async () => {
       if (featureId === undefined) return

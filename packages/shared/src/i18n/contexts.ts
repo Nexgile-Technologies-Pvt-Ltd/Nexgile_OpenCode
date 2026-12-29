@@ -16,11 +16,16 @@
  *   its own, so what is kept "for all workspaces" on a person's computer (the global settings files) reaches this one
  *   workspace only. The web app mounts the shared app with it (the same file); where a key has both variants, this one
  *   is read.
+ * - `noAi`: how a sentence about agents reads in an organisation that uses no AI (docs/cloud/organisation-ai.md), where nobody can do what it
+ *   offers. The web app sets it for the pages of such an organisation (the same file); where a key has a personal variant too, this one is read.
  */
-export const KEY_CONTEXTS: readonly string[] = ['personalSpace', 'cloudWorkspace']
+export const KEY_CONTEXTS: readonly string[] = ['personalSpace', 'cloudWorkspace', 'noAi']
 
 /** The context that asks for a personal space's wording (ADR 0014). */
 export const PERSONAL_SPACE_CONTEXT = 'personalSpace'
 
 /** The context that asks for the wording of a cloud workspace. */
 export const CLOUD_WORKSPACE_CONTEXT = 'cloudWorkspace'
+
+/** The context that asks for the wording of an organisation that uses no AI. */
+export const NO_AI_CONTEXT = 'noAi'

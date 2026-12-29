@@ -563,6 +563,9 @@ describe('a deputy (SGN-8)', () => {
     expect(textChangeShows(plain([approval(1, { earlierText: true })]), id(300))).toBe(false)
     // nobody approved, another document, or a phase that is not the current one
     expect(textChangeShows(plain([]), id(300))).toBe(false)
+    // the first words in an empty document: it can be reviewed now, and is no longer skipped
+    const starter = (more: object) => ({ phases: plain([]).phases.map((p) => ({ ...p, starter: true, pendingSuggestions: 0, ...more })) })
+    expect([textChangeShows(starter({}), id(300)), textChangeShows(starter({}), id(301)), textChangeShows(starter({ state: 'waiting' }), id(300)), textChangeShows(starter({ starter: false }), id(300))]).toEqual([true, false, false, false])
     expect(textChangeShows(plain([approval(1)]), id(301))).toBe(false)
     expect(textChangeShows({ phases: plain([approval(1)]).phases.map((p) => ({ ...p, state: 'approved' as const })) }, id(300))).toBe(false)
     // in steps and with a signature an approval is for the exact text, as before

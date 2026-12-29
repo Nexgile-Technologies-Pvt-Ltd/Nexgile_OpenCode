@@ -4,6 +4,8 @@
  * (`secret.org.manage` for connections, `org.update` for policies), and the others read it with no key data
  * (`keyLast4` is null for them).
  *
+ * - AI in this organisation (`UsesAiPanel.tsx`): whether it uses AI at all. While it uses none, the page has that switch and the
+ *   connections that are kept, and nothing else.
  * - Shared connections: name (with the slug a workspace sees, `org-<slug>`), provider, models, workspaces, the key's
  *   last four characters (`••••abcd`), the last error a workspace reported, updated; Add connection (refused before any
  *   request at 50), Edit, Replace key and Delete (typed confirmation; sessions running on it stop working at their next
@@ -59,6 +61,7 @@ import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
+import { UsesAiPanel, useUsesAi } from './UsesAiPanel'
 import {
   connectionChoiceName,
   aiPageControls,
@@ -140,7 +143,10 @@ function AiSettings() {
   const atLimit = snapshot.status !== 'loading' && atConnectionLimit(connections.length, limit.current)
   const takenSlugs = useMemo(() => connections.map(c => c.slug), [connections])
 
-  const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit
+  const [readUsesAi, setUsesAi] = useUsesAi(org.orgId)
+  // an organisation without AI sees its switch, and the connections that it may want to delete
+  const usesAi = readUsesAi !== false
+  const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit && usesAi
   useEffect(() => {
     if (!mayOpen) return
     const onHash = () => {
@@ -258,18 +264,20 @@ function AiSettings() {
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.ai.title')}>{t('web.settings.ai.description')}</SettingsPageHeading>
-        {controls.manageConnections && (
+        {controls.manageConnections && usesAi && (
           <PrimaryButton ref={addButton} className="min-h-9 gap-2 max-sm:w-full" onClick={() => open({ kind: 'add' })} disabled={atLimit} aria-disabled={atLimit} data-ai-control="add">
             <Plus aria-hidden="true" className="size-4" />
             {t('web.settings.ai.add')}
           </PrimaryButton>
         )}
       </div>
-      <SettingsCard
+      {readUsesAi !== null && <UsesAiPanel key={org.orgId} canEdit={controls.editPolicy} usesAi={usesAi} onChanged={setUsesAi} />}
+
+      {(usesAi || connections.length > 0) && <SettingsCard
         id="settings-ai-connections"
         icon={Cable}
         title={<>{t('web.settings.ai.connectionsTitle')}{snapshot.status === 'ready' && <ListCount count={connections.length} />}</>}
-        footer={<p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.connectionsHelp')}</p>}
+        footer={<p className="text-label-sm leading-relaxed text-secondary">{t(usesAi ? 'web.settings.ai.connectionsHelp' : 'web.settings.ai.use.kept')}</p>}
       >
         {controls.manageConnections && atLimit && <Notice tone="info">{t('web.settings.ai.limitReached', { max: limit.current })}</Notice>}
         {!controls.manageConnections && <p className="text-label-sm text-secondary" data-ai-read-only="">{t('web.settings.ai.readOnly')}</p>}
@@ -286,8 +294,9 @@ function AiSettings() {
           onLoadMore={() => {}}
           onRetry={() => void list.load()}
         />
-      </SettingsCard>
+      </SettingsCard>}
 
+      {usesAi && <>
       <HostedModelPanel reads={hostedReads + policyReads} />
 
       <SettingsCard icon={ShieldCheck} id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
@@ -311,6 +320,7 @@ function AiSettings() {
       <SettingsCard icon={ListTodo} id="settings-ai-cowork-specs" title={t('web.settings.ai.coworkSpecs.title')}>
         <CoworkSpecsPanel canEdit={controls.editPolicy} />
       </SettingsCard>
+      </>}
 
       {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (
         <ConnectionDialog

@@ -59,12 +59,13 @@ const usd = (amount: number) => formatDollars(amount)
 
 /**
  * The steps for this person. A personal space has nobody to invite and no company sign-in. A plan without a company sign-in
- * leaves that step out: nobody can finish it. Company sign-in is the owner's (`org.sso.manage`).
+ * leaves that step out: nobody can finish it. Company sign-in is the owner's (`org.sso.manage`). An organisation that uses no AI has
+ * decided about the model, and has no limits to look at.
  */
-export function setupSteps(setup: OrgSetup, { personal, role }: { personal: boolean; role: OrgRole }, now = serverNow()): SetupStep[] {
+export function setupSteps(setup: OrgSetup, { personal, role, usesAi }: { personal: boolean; role: OrgRole; usesAi: boolean }, now = serverNow()): SetupStep[] {
   const { people, git, limits } = setup
   const steps: (Omit<SetupStep, 'handStep' | 'handovers' | 'handed'> | null)[] = [
-    {
+    !usesAi ? { id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', done: true, state: { key: 'web.home.setup.ai.unused' }, action: 'web.home.setup.change' } : {
       id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', ...(setup.aiModel === 'own' ? {} : { part: '#connect' }), done: setup.aiModel !== 'none',
       state: { key: setup.aiModel === 'own' ? 'web.home.setup.ai.own' : setup.aiModel === 'starter' ? 'web.home.setup.ai.starter' : 'web.home.setup.ai.none' },
       action: setup.aiModel === 'own' ? 'web.home.setup.change' : setup.aiModel === 'starter' ? 'web.home.setup.ai.useOwn' : 'web.home.setup.ai.connect',
@@ -86,7 +87,7 @@ export function setupSteps(setup: OrgSetup, { personal, role }: { personal: bool
       state: git.connections > 0 ? { key: 'web.home.setup.git.repositories', values: { count: git.repositories } } : { key: 'web.home.setup.git.none' },
       action: git.connections > 0 ? 'web.home.setup.change' : 'web.home.setup.git.connect',
     },
-    {
+    !usesAi ? null : {
       id: 'limits', name: 'web.home.setup.limits.name', page: 'ai', done: limits.policySaved && !limits.withoutPrice,
       // a limit in dollars counts what a model costs: without a price it stops nothing, and saying "up to $5" would be wrong
       state: limits.withoutPrice

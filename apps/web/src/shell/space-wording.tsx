@@ -25,7 +25,8 @@
 import { useContext, type ReactElement, type ReactNode } from 'react'
 import type { i18n as I18n } from 'i18next'
 import { getI18n, I18nContext, I18nextProvider } from 'react-i18next'
-import { CLOUD_WORKSPACE_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
+import { CLOUD_WORKSPACE_CONTEXT, NO_AI_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
+import { useFlag } from './flags'
 import { useKnownSession } from './session'
 
 /**
@@ -66,6 +67,15 @@ function withContext(args: Args, context: string): unknown[] {
   // Spread last: a caller's `context`, also one it sets to undefined (`spaceWording()` for an organisation), wins
   if (typeof second === 'string') return [key, { defaultValue: second, context, ...(isOptions(third) ? third : {}) }]
   return [key, { context, ...(isOptions(second) ? second : {}) }]
+}
+
+/** The context only for a key that has the variant: the others keep the one that `base` or the caller asks for. */
+function withVariant(context: string) {
+  return (args: Args, base: I18n): unknown[] => {
+    const [key, ...rest] = args
+    // with the options, for a variant with a plural is found by its count
+    return typeof key === 'string' && base.exists(`${key}_${context}`, rest.find(isOptions)) ? withContext(args, context) : [...args]
+  }
 }
 
 /**
@@ -121,10 +131,13 @@ export const personalSpaceI18n = scopedInstances(withPersonalSpaceContext)
  * `base` as the shared app reads it in a cloud workspace: a key that has a `_cloudWorkspace` variant is read with it,
  * every other one as `base` reads it (in a personal space with the personal wording).
  */
-export const cloudWorkspaceI18n = scopedInstances((args, base) => {
-  const key = args[0]
-  return typeof key === 'string' && base.exists(`${key}_${CLOUD_WORKSPACE_CONTEXT}`) ? withContext(args, CLOUD_WORKSPACE_CONTEXT) : [...args]
-})
+export const cloudWorkspaceI18n = scopedInstances(withVariant(CLOUD_WORKSPACE_CONTEXT))
+
+/**
+ * `base` in an organisation that uses no AI: a sentence that offers or explains what an agent does has a `_noAi` variant, which says what
+ * people do there; every other sentence is read as `base` reads it.
+ */
+export const noAiI18n = scopedInstances(withVariant(NO_AI_CONTEXT))
 
 /**
  * The instance this part of the page reads its words from: under a personal space's route, the one that asks for
@@ -148,8 +161,14 @@ export function wordingOf(i18n: I18n | undefined): (children: ReactElement) => R
  * The pages of one space: in a personal space every string below reads its personal wording where it has one. The
  * provider is there for an organisation too, so going from one space to another keeps the pages' place in the tree.
  */
-export function SpaceWording({ personal, children }: { personal: boolean; children: ReactNode }) {
+export function SpaceWording({ personal, usesAi = true, children }: { personal: boolean; usesAi?: boolean; children: ReactNode }) {
   // The instance itself (see `usePageWording`), so the personal one is made once and its language is never a copy's
   const i18n = usePageWording() ?? getI18n()
-  return <I18nextProvider i18n={personal ? personalSpaceI18n(i18n) : i18n}>{children}</I18nextProvider>
+  const own = personal ? personalSpaceI18n(i18n) : i18n
+  return <I18nextProvider i18n={usesAi ? own : noAiI18n(own)}>{children}</I18nextProvider>
+}
+
+/** `SpaceWording` for the space with this id, which also knows whether it uses AI. */
+export function WordingOfOrg({ orgId, personal, children }: { orgId: string; personal: boolean; children: ReactNode }) {
+  return <SpaceWording personal={personal} usesAi={useFlag('cloud.ai', orgId)}>{children}</SpaceWording>
 }

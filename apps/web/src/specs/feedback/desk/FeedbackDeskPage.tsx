@@ -20,6 +20,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-part
 import { serverNow } from '../../../server-clock'
 import { usePagedList } from '../../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
+import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { typingIn, usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
@@ -94,6 +95,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const [search, agent] = useSearchAndAgent(org, project)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const canTriage = mayTriage(project)
   const canSend = !project.switchedOff
   const userId = useSession().session?.user.id ?? null
@@ -370,7 +372,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
                     now={now}
                     chosen={chosen}
                     saving={moves.saving}
-                    sorts={sorts}
+                    sorts={usesAi ? sorts : null}
                     sortsWaiting={waiting}
                     onChoose={choose}
                     onMove={setMoving}

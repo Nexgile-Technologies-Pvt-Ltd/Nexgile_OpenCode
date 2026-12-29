@@ -33,7 +33,7 @@ const FIRST: Readonly<Record<WorkArea, readonly HomeProduct[]>> = {
   it: ['agents', 'specs', 'studio'],
 }
 
-/** The products that are on, the one of the person's work first (`WORK_AREAS`); Cowork first for whoever said nothing. */
-export function productsFor(area: WorkArea | null | undefined, on: { specs: boolean; studio: boolean }): HomeProduct[] {
-  return FIRST[area ?? 'engineering'].filter(product => product === 'agents' || on[product])
+/** The products that are on, the one of the person's work first (`WORK_AREAS`); Cowork first for whoever said nothing. An organisation without AI has Specs. */
+export function productsFor(area: WorkArea | null | undefined, on: { specs: boolean; studio: boolean; ai: boolean }): HomeProduct[] {
+  return FIRST[area ?? 'engineering'].filter(product => product === 'agents' ? on.ai : on[product])
 }

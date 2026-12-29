@@ -15,6 +15,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, retryAfterOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useChangedSettings } from '../hooks/use-changed-settings'
@@ -183,6 +184,7 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [rescanned, setRescanned] = useState<string | null>(null)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const params = { orgId: org.orgId, projectId: project.id }
 
   const load = useCallback(async () => {
@@ -225,7 +227,7 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
       busy={busy}
       rescanned={rescanned}
       problem={problem}
-      videos={settings.runVideos && (
+      videos={usesAi && settings.runVideos && (
         <RunVideos
           settings={settings.runVideos}
           canManage={projectAllows(project, 'project.manage')}

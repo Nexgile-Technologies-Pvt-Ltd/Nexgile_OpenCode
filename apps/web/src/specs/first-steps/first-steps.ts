@@ -65,7 +65,11 @@ export interface StepsPlace {
   projectKey: string
   /** `repositories.manage` */
   mayConnect: boolean
+  /** Whether there is an agent to ask (`useMayAsk`); without one a step leads to the text itself. */
+  mayAsk?: boolean
 }
+
+const TEXT = ['[data-spec-editor-content][contenteditable="true"]']
 
 /** What begins the first item, in the place of the list. */
 const WORK_EMPTY = '[data-place-empty] [data-piece-action="main"]'
@@ -74,7 +78,12 @@ const WORK_EMPTY = '[data-place-empty] [data-piece-action="main"]'
  * Null: the person cannot do it, and reads who can. Each place names a control to lead to: the person may stand on that page already, and the
  * address alone would then change nothing.
  */
-export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'], { orgSlug, projectKey, mayConnect }: StepsPlace): StepPlace | null {
+export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'], place: StepsPlace): StepPlace | null {
+  const to = placeWithAgent(step, next, place)
+  return to?.ask && place.mayAsk === false ? { href: to.href, controls: TEXT } : to
+}
+
+function placeWithAgent(step: ProjectFirstStep, next: ProjectFirstSteps['next'], { orgSlug, projectKey, mayConnect }: StepsPlace): StepPlace | null {
   switch (step) {
     case 'documents':
       return { href: knowledgePath(orgSlug, projectKey), controls: ['[data-knowledge-home] [data-piece-action="main"]', '[data-bar-action="add-files"]'] }
@@ -110,12 +119,13 @@ export interface WayOn {
   href: string
 }
 
-export function waysOn({ orgSlug, projectKey, mayAddPeople }: { orgSlug: string; projectKey: string; mayAddPeople: boolean }): WayOn[] {
+export function waysOn({ orgSlug, projectKey, mayAddPeople, usesAi = true }: { orgSlug: string; projectKey: string; mayAddPeople: boolean; usesAi?: boolean }): WayOn[] {
+  const work: WayOn = { id: 'work', title: 'specs.firstSteps.on.work', says: 'specs.firstSteps.on.workSays', href: workItemsPath(orgSlug, projectKey, 'board') }
   return [
     { id: 'next', title: 'specs.firstSteps.on.next', says: 'specs.firstSteps.on.nextSays', href: startChangePath(orgSlug, projectKey) },
-    { id: 'codingAgent', title: 'specs.firstSteps.on.codingAgent', says: 'specs.firstSteps.on.codingAgentSays', href: connectAgentPath(orgSlug) },
+    ...(usesAi ? [{ id: 'codingAgent' as const, title: 'specs.firstSteps.on.codingAgent', says: 'specs.firstSteps.on.codingAgentSays', href: connectAgentPath(orgSlug) }] : mayAddPeople ? [work] : []),
     mayAddPeople
       ? { id: 'people', title: 'specs.firstSteps.on.people', says: 'specs.firstSteps.on.peopleSays', href: projectSettingsPath(orgSlug, projectKey, 'members') }
-      : { id: 'work', title: 'specs.firstSteps.on.work', says: 'specs.firstSteps.on.workSays', href: workItemsPath(orgSlug, projectKey, 'board') },
+      : work,
   ]
 }

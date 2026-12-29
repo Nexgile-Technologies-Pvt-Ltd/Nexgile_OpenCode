@@ -249,6 +249,7 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.check-design', needsAgent: true, icon: Ruler, labelKey: CHECK_DESIGN_ACTION_KEY, placement: 'toolbar', place: 'menu', group: 'agent', visible: (ctx) => checkDesignShown(ctx), run: checkDesign }),
     registerSpecSidePanel({
       id: ANALYZE_PANEL_ID,
+      needsAgent: true,
       titleKey: 'specs.agent.analyze.tab',
       // after the Agent tab
       order: 115,
@@ -261,7 +262,8 @@ if (typeof window !== 'undefined') {
       // after SPC-04's Suggestions, which stays the tab that opens first
       order: 110,
       component: ({ ctx }) => createElement(AgentJobPanel, { ctx, deps }),
-      visible: (ctx) => agentTargetOf(ctx) !== null,
+      // by the flag and not by `needsAgent`: the drawer knows its project a moment later than an address asks for this tab
+      visible: (ctx) => flagsStore.isOn(ctx.orgId, 'cloud.ai') && agentTargetOf(ctx) !== null,
       openOnLoad: asksForAgentPanel,
     }),
     // SAG-09: everyone with a role on the project may ask, in every mode; AGT-1: in the drawer, which the tab opens
