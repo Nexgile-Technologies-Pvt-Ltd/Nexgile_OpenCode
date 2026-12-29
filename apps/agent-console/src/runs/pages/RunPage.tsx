@@ -28,6 +28,7 @@ import type { StepLine } from '../steps.ts'
 import { storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import { nameIn } from '../types.ts'
+import { eachOnce } from '../used.ts'
 import { waitSentences } from '../waits.ts'
 import { placeOf } from '../words.ts'
 import { Cost } from './Cost.tsx'
@@ -194,7 +195,7 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
       : [
           'runs.head.uses',
           <ul className="space-y-1">
-            {uses.map((one) => (
+            {eachOnce(uses).map((one) => (
               <li key={`${one.package} ${one.range}`} data-uses={one.package}>{one.version === null ? t('runs.head.uses.none', { package: titleOf(one.package), range: visible(one.range) }) : `${titleOf(one.package)} ${visible(one.version)}`}</li>
             ))}
           </ul>,

@@ -14,6 +14,7 @@ import { scoredFacts } from './scored.ts'
 import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
+import { eachOnce } from './used.ts'
 import { type Fact, placeOf, type Words } from './words.ts'
 
 export type Tone = 'plain' | 'good' | 'waiting' | 'bad'
@@ -615,6 +616,6 @@ function usedPackages(uses: Extract<RunEvent, { type: 'run.started'; v: 2 }>['us
   if (uses === undefined || uses.length === 0) return null
   return {
     label: words.t('runs.fact.uses'),
-    values: uses.map((one) => ({ name: nameIn(words.names.others ?? {}, one.package)?.title ?? one.package, value: one.version ?? words.t('runs.fact.uses.none', { range: one.range }) })),
+    values: eachOnce(uses).map((one) => ({ name: nameIn(words.names.others ?? {}, one.package)?.title ?? one.package, value: one.version ?? words.t('runs.fact.uses.none', { range: one.range }) })),
   }
 }

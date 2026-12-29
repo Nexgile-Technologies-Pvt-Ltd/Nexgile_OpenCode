@@ -4,6 +4,7 @@ import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentHarm, Content
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
+import { eachOnce } from '../used.ts'
 import { placeOf, Words } from '../words.ts'
 import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 
@@ -429,6 +430,9 @@ test('the first event says which releases of other packages the run has chosen, 
   const { text, facts } = sentenceOf(told[0]!, other, wordsFor('en', told, { ...NAMES, ...OTHERS }))
   expect(text).toBe('Mia Member started “Refund a customer”.')
   expect(facts).toContainEqual({ label: 'Other packages', values: [{ name: 'Credit check', value: '3.2.0' }, { name: 'gone', value: 'none fits ~1.0' }] })
+  // two steps ask for the same release in two ways: it is one
+  const [one, none] = [{ package: 'credit-check', version: '3.2.0' }, { package: 'gone', version: null }]
+  expect(eachOnce([{ ...one, range: '^3.2' }, { ...none, range: '~1.0' }, { ...one, range: '^3.2.0' }, { ...none, range: '^2.0' }, { ...none, range: '~1.0' }, { ...one, range: '3.1.0', version: '3.1.0' }]).map(({ range }) => range)).toEqual(['^3.2', '~1.0', '^2.0', '3.1.0'])
 })
 
 test('an agent of another package has its own name and that of its package, and its run is one step away', () => {

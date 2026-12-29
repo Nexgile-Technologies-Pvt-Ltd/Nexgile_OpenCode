@@ -141,3 +141,55 @@ describe('what stands', () => {
     await expect(world.inner.start({ parent, key: 'late', workflow: 'flow', input: {}, rests: { input: [], because: [] }, subject: null })).rejects.toThrow('The run that starts another one is over')
   })
 })
+
+describe('somebody stops something while the other flow waits for a person', () => {
+  const twice = flow(`${step('check')}\n${step('again', ', after: [check]')}`, 'output: { may: "${steps.again.output.may}" }')
+  const otto = { kind: 'person', id: 'otto' } as const
+  type Stopped = { covers: 'area' | 'workflow' | 'run'; id: string | null }
+  type Place = [what: string, of: (run: string) => Stopped]
+  const area: Place = ['the area', () => ({ covers: 'area', id: null })]
+  const theFlow: Place = ['the flow that calls', () => ({ covers: 'workflow', id: 'flow' })]
+  const theRun: Place = ['the run that calls', (run) => ({ covers: 'run', id: run })]
+  const stop = async (stopped: Stopped, form: 'pause' | 'end'): Promise<string> => {
+    const set = await world.switches.set('finance', { ...stopped, form, reason: 'Look first.' }, otto)
+    if (set.kind !== 'set') throw new Error(set.message)
+    return set.stop.stopId
+  }
+  const asked = async (): Promise<{ run: string; inner: string }> => {
+    const run = await world.start(twice)
+    const inner = innerRunId(run, 'check')
+    await world.question(inner)
+    return { run, inner }
+  }
+  beforeAll(async () => {
+    await world.activate(await world.install(creditCheck('3.9.0')))
+  })
+
+  for (const [what, stopped] of [area, theFlow, theRun]) {
+    test(`a pause of ${what}: the person can answer, nothing new begins, and it goes on when the pause is over`, async () => {
+      const { run, inner } = await asked()
+      const stopId = await stop(stopped(run), 'pause')
+      await says(inner)
+      await world.until(async () => (await world.keeper.round(), (await world.row(run)).state === 'paused'), 'the pause')
+      expect(await inArea((tx) => getRun(tx, innerRunId(run, 'again')))).toBeNull()
+      expect(await world.switches.lift('finance', stopId, 'All is well.', otto)).toBe('lifted')
+      const next = innerRunId(run, 'again')
+      await world.until(async () => (await world.keeper.round(), (await inArea((tx) => getRun(tx, next))) !== null), 'the second call')
+      await says(next, 'no')
+      expect(await world.over(run)).toMatchObject({ result: 'done', output: { may: 'no' } })
+    })
+  }
+
+  for (const [what, stopped] of [theFlow, theRun]) {
+    test(`an end of ${what}: the other flow ends with it, and nobody is asked any more`, async () => {
+      const { run, inner } = await asked()
+      const { questionId } = await world.question(inner)
+      const stopId = await stop(stopped(run), 'end')
+      await world.until(async () => (await world.keeper.round(), (await world.row(run)).state === 'canceled'), 'the end')
+      expect((await world.row(inner)).state).toBe('canceled')
+      expect(await world.questions.answer({ areaId: 'finance', questionId, person: 'lea', answer: { may: 'yes' } })).toMatchObject({ question: { state: 'withdrawn' } })
+      expect(await inArea((tx) => getRun(tx, innerRunId(run, 'again')))).toBeNull()
+      await world.switches.lift('finance', stopId, 'All is well.', otto)
+    })
+  }
+})

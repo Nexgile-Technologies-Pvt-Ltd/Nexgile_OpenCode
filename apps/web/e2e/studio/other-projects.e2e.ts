@@ -231,16 +231,20 @@ test('1,000 projects are there within a second, can be searched, and any name is
   // two of the same title are told apart by their names
   await expect(options.filter({ hasText: /^Twice the same \(credit-3\)$/ })).toHaveCount(1)
 
+  // from the press on the step to the whole list. The start of the application before it is the same for every page
   const times: number[] = []
   for (let round = 0; round < 10; round += 1) {
-    await page.goto(projectPath(org, project, { workflow: 'refund', step: 'check-the-customer' }))
+    await page.goto(projectPath(org, project, { workflow: 'refund' }))
+    await expect(step(page, 'check-the-customer')).toBeVisible()
     times.push(await page.evaluate(async () => {
-      while (document.querySelectorAll('[data-other-project] option').length < 1_001) await new Promise((resolve) => setTimeout(resolve, 10))
-      return performance.now()
+      const from = performance.now()
+      ;(document.querySelector('[data-step="check-the-customer"]') as HTMLElement).click()
+      while (document.querySelectorAll('[data-other-project] option').length < 1_001) await new Promise((resolve) => setTimeout(resolve, 5))
+      return performance.now() - from
     }))
   }
-  test.info().annotations.push({ type: 'from opening the page to 1,000 projects, in ms', description: times.map(Math.round).join(' ') })
-  console.log('ms to 1,000 projects', times.map(Math.round).join(' '))
+  test.info().annotations.push({ type: 'from the press on the step to 1,000 projects, in ms', description: times.map(Math.round).join(' ') })
+  expect(Math.max(...times)).toBeLessThan(1_000)
 
   await other(page).locator('[data-other-search]').fill('bonität')
   await expect(options).toHaveCount(2)
@@ -308,4 +312,73 @@ test('with the keyboard alone, and an agent asks one of another project', async 
   const { files } = await filesOf(page.request, org, project)
   const text = files.find(({ path }) => path === 'agents/letter-reader.yaml')!.content
   for (const part of [/package: credit-check/, /agent: credit-expert/, /release: ["']?\^3\.2\.0/, /question/]) expect(text).toMatch(part)
+})
+
+test('with the switch off, a flow of before is as it was, nothing asks for other projects, and one that calls them stays whole', async ({ page, org }) => {
+  await setGaps(page.request, org, 'flw', false)
+  const asked: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/studio/packages')) asked.push(request.url())
+  })
+  const project = await makeProject(page.request, org, 'Offer', calling())
+  await page.goto(projectPath(org, project, { workflow: 'refund' }))
+  await page.locator('[data-insert="after:invoice"]').click()
+  const fresh = page.locator('[data-new-step]')
+  await expect(fresh).toContainText(en('studio.canvas.about.workflow'))
+  await expect(fresh).not.toContainText(en('studio.canvas.about.anyWorkflow'))
+
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'check-customer' }))
+  await expect(step(page, 'check-customer')).toContainText('credit-check/check-customer', { timeout: 30_000 })
+  const before = await flowOf(page, org, project)
+  await field(form(page), 'title').getByRole('textbox').fill('Ask Finance')
+  await page.keyboard.press('Tab')
+  await expect(step(page, 'check-customer')).toContainText('Ask Finance')
+  await isSaved(page)
+  await expect.poll(() => flowOf(page, org, project)).toBe(before.replace('title: Check the customer', 'title: Ask Finance'))
+  expect(asked).toEqual([])
+})
+
+test('a second tab, a session that ends, twice the size and a small phone take nothing away', async ({ page: ofTheRun, org, browser }) => {
+  test.slow()
+  const project = await makeProject(ofTheRun.request, org, 'Offer', calling())
+  const here = projectPath(org, project, { workflow: 'refund', step: 'check-customer' })
+  const newest = [{ name: 'credit-check', title: 'Credit check', version: '3.2.0' }]
+  // a browser of its own: this test ends a session, and other tests act as the same person with the one that is kept for all of them
+  const context = await browser.newContext()
+  try {
+    const page = await context.newPage()
+    const second = await context.newPage()
+    for (const tab of [page, second]) await madeUp(tab, newest)
+    await signInAs(page, org.owner.email, here, { fresh: true })
+    await second.goto(here)
+    await expect(other(second).locator('[data-wants="amount"]')).toContainText(en('studio.others.gets.missing'), { timeout: 30_000 })
+    await field(form(page), 'with.amount').getByRole('textbox').fill('1200.00')
+    await page.keyboard.press('Tab')
+    await isSaved(page)
+    await expect(other(second).locator('[data-wants="amount"]')).toContainText('1,200.00', { timeout: 30_000 })
+    // Back and Forward: the same step, and nothing happens twice
+    await page.goto(projectPath(org, project))
+    await page.goBack()
+    await expect(other(page)).toHaveAttribute('data-other-flow', 'credit-check', { timeout: 30_000 })
+
+    await context.clearCookies()
+    await page.reload()
+    await page.waitForURL(/sign-in/)
+    await signInAs(page, org.owner.email, here, { fresh: true })
+    await expect(other(page).locator('[data-wants="amount"]')).toContainText('1,200.00', { timeout: 30_000 })
+    expect((await flowOf(page, org, project)).match(/package: credit-check/g)).toHaveLength(1)
+
+    for (const [width, height] of [[1280, 800], [640, 450], [390, 844], [320, 640]] as const) {
+      await page.setViewportSize({ width, height })
+      await chooser(page).scrollIntoViewIfNeeded()
+      await expect(chooser(page)).toBeInViewport()
+      await expectNoSidewaysScroll(page, `${width} px`)
+      const [box, inside] = await Promise.all([chooser(page).boundingBox(), form(page).boundingBox()])
+      expect(box!.x + box!.width).toBeLessThanOrEqual(inside!.x + inside!.width)
+      expect(box!.height).toBeGreaterThanOrEqual(32)
+      await expectAccessible(page)
+    }
+  } finally {
+    await context.close()
+  }
 })
