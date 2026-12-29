@@ -80,6 +80,9 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   approved document only for people who may [reopen it](approvals.md), and the panel says so to everybody else who could decide. When an
   accepted suggestion deletes all the text of a list item, a paragraph, a heading or a row of a table, the item, paragraph,
   heading or row goes too.
+- **Reject and say why**, beside **Reject** in this tab, opens a field for the reason (up to 2,000 characters). It stands with the suggestion
+  under **Decided**, where everybody who can open the document reads it, and whoever suggested it is [told](#notifications) that it is there.
+  Your own suggestions do not have it.
 - The spec agent and other programs can suggest rows of a table: a row that comes or goes is marked by itself, the other rows stay as they are, and
   other suggestions in the table can wait beside it.
 - Filter by **Author** and **Source**, then **Accept all from…** or **Reject all from…** decides every suggestion
@@ -235,7 +238,11 @@ A document's link from the chat opens it with the Suggestions panel showing only
 
 - When someone accepts or rejects your suggestion, you get a notification (in the inbox, and by email unless you turned
   it off) that says who did which of the two. A bulk decision is one notification with the number of your suggestions it
-  decided. Deciding your own suggestion tells nobody.
+  decided. Deciding your own suggestion tells nobody. The notification opens the document with your suggestion marked under **Decided**
+  (of several, the first).
+- When someone accepts another suggestion for the same text, so that yours becomes **Outdated**, you are told that too: "Ann Owner
+  accepted another change of the same text, so your suggestion no longer applies". Not when both were yours and one was decided.
+- When the reason of a rejection was written, the notification says that there is one. The reason itself is under **Decided** only.
 - When the spec agent or an automation suggests changes, the people who may accept them are told, at most once per
   document every 10 minutes. The email goes out ten minutes later, and not at all when every one of them was decided by then.
 - Notifications and emails name the document and who decided, never the suggested text.

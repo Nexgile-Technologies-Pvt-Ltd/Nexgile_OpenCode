@@ -1309,6 +1309,79 @@ describe('notifications', () => {
     for (const t of ['one!', 'two!', 'three!']) expect(JSON.stringify(rows).includes(t) || outbox.includes(t)).toBe(false)
   })
 
+  test('whose suggestion goes with an accepted one is told that; not of their own two, not when it is rejected, and not who decided', async () => {
+    const told = async (doc: { id: string }) => (await notificationsOf('specs.suggestion.decided', doc.id)).map((n) => [n.userId, n.payload.decision, n.payload.count, n.payload.suggestionId])
+    const replace = (who: Person, doc: Doc, exact: string, text: string) => create(who, doc, { kind: 'replace', anchor: { quote: { exact } }, text })
+
+    // a deletion takes the words with it that somebody else suggested inside
+    const doc = await newDoc('A link lasts. Nobody else opens it.')
+    const inside = await replace(P.commenter, doc, 'Nobody else', 'No other person')
+    const all = await create(P.editor, doc, { kind: 'delete', anchor: { quote: { exact: ' Nobody else opens it.' } } })
+    expect((await decide(P.owner, all.body.id, 'accept')).status).toBe(200)
+    expect(await statusOf(inside.body.id)).toBe('outdated')
+    expect(await told(doc)).toEqual(expect.arrayContaining([
+      [P.editor.userId, 'accepted', 1, all.body.id],
+      [P.commenter.userId, 'overtaken', 1, inside.body.id],
+    ]))
+    expect(await told(doc)).toHaveLength(2)
+
+    // rejected, it takes nothing with it
+    const kept = await newDoc('A link lasts. Nobody else opens it.')
+    const waits = await replace(P.commenter, kept, 'Nobody else', 'No other person')
+    const not = await create(P.editor, kept, { kind: 'delete', anchor: { quote: { exact: ' Nobody else opens it.' } } })
+    expect((await decide(P.owner, not.body.id, 'reject')).status).toBe(200)
+    expect(await statusOf(waits.body.id)).toBe('pending')
+    expect(await told(kept)).toEqual([[P.editor.userId, 'rejected', 1, not.body.id]])
+
+    // both of one author: the notice of the accepted one says enough
+    const own = await newDoc('A link lasts. Nobody else opens it.')
+    const first = await replace(P.commenter, own, 'Nobody else', 'No other person')
+    const second = await create(P.commenter, own, { kind: 'delete', anchor: { quote: { exact: ' Nobody else opens it.' } } })
+    expect((await decide(P.owner, second.body.id, 'accept')).status).toBe(200)
+    expect(await statusOf(first.body.id)).toBe('outdated')
+    expect(await told(own)).toEqual([[P.commenter.userId, 'accepted', 1, second.body.id]])
+
+    // one call that accepts one of an author and takes another one of theirs away: two notices, not one; the decider's own tells nobody
+    const many = await newDoc('Price ten. A link lasts. Nobody else opens it.')
+    const price = await replace(P.commenter, many, 'ten', 'twelve')
+    const theirs = await replace(P.commenter, many, 'Nobody', 'No one')
+    const mine = await replace(P.owner, many, 'opens', 'reads')
+    const cut = await create(P.editor, many, { kind: 'delete', anchor: { quote: { exact: ' Nobody else opens it.' } } })
+    expect((await bulk(P.owner, many, { decision: 'accept', ids: [price.body.id, cut.body.id] })).body.decided).toHaveLength(2)
+    expect([await statusOf(theirs.body.id), await statusOf(mine.body.id)]).toEqual(['outdated', 'outdated'])
+    const after = await told(many)
+    expect(after).toEqual(expect.arrayContaining([
+      [P.commenter.userId, 'accepted', 1, price.body.id],
+      [P.commenter.userId, 'overtaken', 1, theirs.body.id],
+      [P.editor.userId, 'accepted', 1, cut.body.id],
+    ]))
+    expect(after).toHaveLength(3)
+  })
+
+  test('a rejection with a reason says that there is one, and never the reason; a blank one, and an accepted one with a note, do not', async () => {
+    const doc = await newDoc('Reason one. Reason two. Reason three.')
+    const [one, two, three] = [
+      await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'one' } }, text: 'eins' }),
+      await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'two' } }, text: 'zwei' }),
+      await create(P.commenter, doc, { kind: 'replace', anchor: { quote: { exact: 'three' } }, text: 'drei' }),
+    ]
+    const reason = 'Legal wants the word as it is.\nAsk again in May.'
+    const rejected = await decide(P.owner, one.body.id, 'reject', { note: reason })
+    expect(rejected.body).toMatchObject({ status: 'rejected', decisionNote: reason })
+    await decide(P.owner, two.body.id, 'reject', { note: '  ' })
+    await decide(P.owner, three.body.id, 'accept', { note: 'Agreed' })
+    const rows = await notificationsOf('specs.suggestion.decided', doc.id)
+    expect(rows.map((n) => [n.payload.suggestionId, n.payload.decision, n.payload.hasReason])).toEqual([
+      [one.body.id, 'rejected', true],
+      [two.body.id, 'rejected', undefined],
+      [three.body.id, 'accepted', undefined],
+    ])
+    const outbox = JSON.stringify(await w.t.admin`select data from email_outbox where template = 'specs.suggestion.decided' and data::text like ${`%${doc.id}%`}`)
+    expect(JSON.stringify(rows) + outbox).not.toContain('Legal')
+    // whoever suggested it reads the reason with it
+    expect((await w.call(P.commenter, 'GET', onePath(one.body.id))).body.decisionNote).toBe(reason)
+  })
+
   test('people who may decide are told of an agent’s suggestions once per document in 10 minutes; Commenters and Viewers are not', async () => {
     const doc = await newDoc(items(4).join(' '))
     for (const i of [0, 1, 2]) await createSuggestion(agentEnv(), agentOf('run_notify'), A, doc.id, { kind: 'delete', anchor: { quote: { exact: `Item 00${i}.` } } })

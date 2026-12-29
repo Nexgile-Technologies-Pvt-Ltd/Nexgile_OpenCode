@@ -28,7 +28,7 @@
  * chosen in the store, so the bar says none is left here and its Next document goes on with it.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageSquarePlus } from 'lucide-react'
 import type { Editor } from '@tiptap/core'
@@ -41,6 +41,7 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
+import { SPECS_AREA } from '../components/specs-styles'
 import { choosingWords } from '../editor/chosen-words'
 import { uncoverText } from '../editor/document-frame'
 import { showPlace } from '../editor/reveal'
@@ -161,7 +162,8 @@ export interface SuggestionsPanelViewProps {
   onOpenThread?(threadId: string): void
   /** SYNC-4: false while `specs.suggestion_answers` is off: accepting then leaves the comment open, and the card says so. */
   answersOn?: boolean
-  onDecide(id: string, decision: Decision): void
+  /** `why`: the reason that the person wrote, for whoever suggested it. */
+  onDecide(id: string, decision: Decision, why?: string): void
   /** The person signed in: who may only suggest takes their own suggestion back (whoever decides rejects it instead). */
   me?: string | null
   onWithdraw?(id: string): void
@@ -230,8 +232,55 @@ function When({ at, now }: { at: string; now: number }) {
   )
 }
 
+/** The button of a pending suggestion that opens the field for the reason of a rejection; it gets the focus back. */
+const whyButton = (id: string) => document.querySelector<HTMLElement>(`[data-suggestions-pending] [data-suggestion-id="${CSS.escape(id)}"] [data-suggestion-why]`)
+
+/** Rejects a suggestion with the reason: whoever suggested it is told that there is one, and reads it under Decided. */
+function RejectWithReason({ record, author, busy, onReject, onClose }: { record: Pick<Suggestion, 'id'>; author: string; busy: boolean; onReject(why: string): void; onClose(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [why, setWhy] = useState('')
+  // at the lower edge of the panel the field alone would be in view, and not its buttons
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    form.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  const close = () => {
+    onClose()
+    focusSoon(() => whyButton(record.id))
+  }
+  return (
+    <form
+      ref={form}
+      aria-label={t('specs.suggestions.panel.rejectWhyOne', { name: author })}
+      className="flex min-w-0 flex-col gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!busy) onReject(why.trim())
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        // the panel around it stays
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+      }}
+      data-suggestion-rejecting=""
+    >
+      <label htmlFor={`${id}-why`} className="text-label-sm font-medium">{t('specs.suggestions.panel.whyNot')}</label>
+      <textarea id={`${id}-why`} autoFocus rows={3} maxLength={SUGGESTION_LIMITS.noteChars} value={why} onChange={(event) => setWhy(event.target.value)} aria-describedby={`${id}-hint`} className={SPECS_AREA} disabled={busy} data-suggestion-why-field="" />
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.whyNotHint')}</p>
+      <div className="flex flex-wrap gap-1.5">
+        <SecondaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={busy} data-suggestion-reject-why="">{t('specs.suggestions.panel.reject')}</SecondaryButton>
+        <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={close}>{t('specs.suggestions.panel.cancel')}</SecondaryButton>
+      </div>
+    </form>
+  )
+}
+
 function PendingItem({ record, props }: { record: Suggestion; props: SuggestionsPanelViewProps }) {
   const { t } = useTranslation()
+  const [isSayingWhy, setIsSayingWhy] = useState(false)
   const author = authorOf(record, t)
   const shown = props.inDocument.has(record.id)
   const changed = props.changed.has(record.id)
@@ -293,14 +342,30 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
           {t('specs.suggestions.panel.changedAfterProposal')}
         </p>
       )}
-      {props.canDecide && (
-        <div className="flex gap-1.5">
+      {props.canDecide && isSayingWhy && (
+        <RejectWithReason record={record} author={author} busy={props.busy} onReject={(why) => props.onDecide(record.id, 'reject', why || undefined)} onClose={() => setIsSayingWhy(false)} />
+      )}
+      {props.canDecide && !isSayingWhy && (
+        <div className="flex flex-wrap items-center gap-1.5">
           <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.acceptOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id }) : props.onDecide(record.id, 'accept'))} data-suggestion-accept="">
             {t('specs.suggestions.panel.accept')}
           </SecondaryButton>
           <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => props.onDecide(record.id, 'reject')} data-suggestion-reject="">
             {t('specs.suggestions.panel.reject')}
           </SecondaryButton>
+          {/* nobody has to tell themselves why */}
+          {!(record.source === 'person' && record.authorUserId !== null && record.authorUserId === props.me) && (
+            <button
+              type="button"
+              className="rounded-sm px-1 text-label-sm text-accent underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent disabled:text-foreground/50"
+              disabled={props.busy}
+              aria-label={t('specs.suggestions.panel.rejectWhyOne', { name: author })}
+              onClick={() => setIsSayingWhy(true)}
+              data-suggestion-why=""
+            >
+              {t('specs.suggestions.panel.rejectWhy')}
+            </button>
+          )}
         </div>
       )}
       {!props.canDecide && props.onWithdraw && record.authorUserId !== null && record.authorUserId === props.me && (
@@ -335,6 +400,11 @@ function DecidedItem({ record, now, chatHref, isAsked = false }: { record: Sugge
         <span data-suggestion-decision="">{decidedWords(record, t)}</span>
         <When at={record.decidedAt ?? record.updatedAt} now={now} />
       </p>
+      {record.decisionNote?.trim() && (
+        <p className="break-words whitespace-pre-line text-label-sm" data-suggestion-decision-note="">
+          <span className="font-medium">{t(record.status === 'rejected' ? 'specs.suggestions.panel.why' : 'specs.suggestions.panel.note')}</span> <span dir="auto">{record.decisionNote.trim()}</span>
+        </p>
+      )}
     </li>
   )
 }
@@ -713,11 +783,11 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   )
 
   const decideOne = useCallback(
-    (id: string, decision: Decision) => {
+    (id: string, decision: Decision, why?: string) => {
       setReopening(null)
       void run(async () => {
         const at = Date.now()
-        await asMine([id], () => client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId: ctx.orgId, suggestionId: id } }))
+        await asMine([id], () => client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId: ctx.orgId, suggestionId: id }, ...(why ? { body: { note: why } } : {}) }))
         latestRemember.current(decision, [id], at)
         if (!alive.current) return
         setChanged((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c))

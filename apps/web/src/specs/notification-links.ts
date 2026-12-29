@@ -8,8 +8,9 @@
  *   a project nobody sees);
  * - an API contract (DSI-1, document kind `contract`): its page, `/o/<slug>/specs/<KEY>/s/<specSlug>/contract/<documentId>`,
  *   with a comment's thread open; without a usable document id, the spec;
- * - suggestion, review and phase types (SPC-04, SPC-07), and any other type naming a spec: the document
+ * - review and phase types (SPC-07), suggestions that came (SPC-04), and any other type naming a spec: the document
  *   `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>`, or the spec without a document kind;
+ * - suggestions that somebody decided (SPC-04, `specs.suggestion.decided`): the document with the first of them, `?suggestion=<id>`;
  * - a version of a skill of the organisation's Skills Library (#1308, `skills.version.*`): the skill's page, `/o/<slug>/specs/skills-library/<skillId>`;
  * - the same types for a document of the project itself (a feature, a design, a product or steering document, a skill): its page by its
  *   name (`docName`), `/o/<slug>/specs/<KEY>/features/<name>?thread=<id>`; the project's home without a usable name;
@@ -88,7 +89,7 @@
 import { PAGE_ALERT_KINDS } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
+import { alertHref, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, suggestionHref, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -100,13 +101,19 @@ const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
 /** A notice about several things at once names the first of them, and opens the list. */
 const isOfSeveral = (item: Pick<InboxItem, 'payload'>): boolean => typeof item.payload?.more === 'number'
 
+/** The document's page with the suggestion that a notice is about: a decided one is not in the text any more, and the page lists it. */
+export function withDecided(href: string, item: Pick<InboxItem, 'type' | 'payload'>): string {
+  const id = item.type === 'specs.suggestion.decided' ? payloadString(item, 'suggestionId') : null
+  return id && isDocumentId(id) ? suggestionHref(href, id.toLowerCase()) : href
+}
+
 export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
   // KB-3: a knowledge note is opened by its document's id
   if (payloadString(item, 'documentKind') === 'knowledge') {
     const documentId = payloadString(item, 'documentId')
     if (!documentId || !isDocumentId(documentId)) return specsHomePath(org.slug)
     const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
-    return knowledgeNotePath(org.slug, documentId, thread && THREAD_ID.test(thread) ? thread : null)
+    return withDecided(knowledgeNotePath(org.slug, documentId, thread && THREAD_ID.test(thread) ? thread : null), item)
   }
   // QAL-1: a document that is all the person sees of its project has a page of its own; anybody else opens it where it is
   if (item.type === 'specs.document.shared' && payloadString(item, 'role')) {
@@ -278,19 +285,19 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   const threadId = thread && THREAD_ID.test(thread) ? thread : null
   // PGE-6: the page, with the alert that somebody means
   const told = item.type === 'specs.alert.told' ? PAGE_ALERT_KINDS.find((k) => k === payloadString(item, 'kind')) : undefined
-  const withAlert = (href: string) => (told ? alertHref(href, told) : href)
+  const withIts = (href: string) => (told ? alertHref(href, told) : withDecided(href, item))
   if (!specSlug || !isSpecSlug(specSlug)) {
     // a document of the project itself: a feature, a design, a product or steering document, a skill
     const name = payloadString(item, 'docName')
-    return kind && name && isProjectDocName(name) ? withAlert(ownDocPath(org.slug, key, { kind, name }, threadId)) : home
+    return kind && name && isProjectDocName(name) ? withIts(ownDocPath(org.slug, key, { kind, name }, threadId)) : home
   }
   // DSI-1: a spec has up to ten contracts, so one is opened by its document's id
   if (kind === 'contract') {
     const documentId = payloadString(item, 'documentId')
-    return documentId && isDocumentId(documentId) ? specContractPath(org.slug, key, specSlug, documentId, { threadId }) : specPath(org.slug, key, specSlug)
+    return documentId && isDocumentId(documentId) ? withIts(specContractPath(org.slug, key, specSlug, documentId, { threadId })) : specPath(org.slug, key, specSlug)
   }
   if (!kind || !isDocumentKind(kind)) return specPath(org.slug, key, specSlug)
-  return withAlert(specPath(org.slug, key, specSlug, kind, threadId))
+  return withIts(specPath(org.slug, key, specSlug, kind, threadId))
 }
 
 export function automationsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {

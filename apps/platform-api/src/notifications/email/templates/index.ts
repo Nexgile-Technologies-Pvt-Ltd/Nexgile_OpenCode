@@ -81,8 +81,8 @@ export function specsDocumentPath(ctx: PathContext, data: DocumentPlace): string
   return data.docName ? `${project}/${OWN_DOC_PAGES[data.documentKind] ?? 'product'}/${enc(data.docName)}` : project
 }
 
-/** Whether a document's link can open one comment thread: that of a document with a page of its own, or a knowledge note (KB-3). */
-const threadLinkable = (data: DocumentPlace) => data.specSlug !== null || data.docName !== undefined || (data.documentKind === 'knowledge' && Boolean(data.documentId))
+/** Whether a document's link can open one comment thread or suggestion: that of a document with a page of its own, or a knowledge note (KB-3). */
+const hasItsOwnPage = (data: DocumentPlace) => data.specSlug !== null || data.docName !== undefined || (data.documentKind === 'knowledge' && Boolean(data.documentId))
 
 /** The subject of a thread type: with the thread's title, or without it (no title, or `minimal` detail). */
 function threadSubject(type: ThreadType, data: NotificationPayload<ThreadType>, ctx: RenderContext): Msg {
@@ -605,13 +605,13 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   },
   'specs.suggestion.decided': (data, ctx) => {
     const params = { count: data.count, deciderName: data.deciderName ?? String(ctx.t(`${P}.specs.suggestion.someone`)) }
-    const subject: Msg = { key: `${P}.specs.suggestion.decided.${data.decision}`, params }
+    const subject: Msg = data.hasReason ? { key: `${P}.specs.suggestion.decided.withReason`, params: { deciderName: params.deciderName } } : { key: `${P}.specs.suggestion.decided.${data.decision}`, params }
     return {
       subject,
       heading: subject,
-      paragraphs: [...whichDocument(data, ctx), { key: `${P}.specs.suggestion.decided.body`, params: { count: data.count } }],
+      paragraphs: [...whichDocument(data, ctx), data.hasReason ? { key: `${P}.specs.suggestion.decided.bodyReason` } : { key: `${P}.specs.suggestion.decided.body`, params: { count: data.count } }],
       about: documentPlace(data, ctx),
-      action: { label: { key: `${P}.specs.suggestion.action` }, href: specsDocumentPath(ctx, data) },
+      action: { label: { key: `${P}.specs.suggestion.action` }, href: hasItsOwnPage(data) ? `${specsDocumentPath(ctx, data)}?suggestion=${enc(data.suggestionId)}` : specsDocumentPath(ctx, data) },
       reason: reason(ctx),
     }
   },
@@ -1908,7 +1908,7 @@ function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: Notifica
     heading: subject,
     paragraphs: [body],
     about: documentPlace(data, ctx),
-    action: { label: { key: `${P}.specs.comment.action` }, href: threadLinkable(data) ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
+    action: { label: { key: `${P}.specs.comment.action` }, href: hasItsOwnPage(data) ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }
 }

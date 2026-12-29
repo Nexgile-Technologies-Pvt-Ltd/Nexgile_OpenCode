@@ -319,6 +319,11 @@ describe('detailOf (SGN-8)', () => {
     expect(decided({})).toBe('Olivia accepted your suggestion')
     expect(decided({ decision: 'rejected' })).toBe('Olivia rejected your suggestion')
     expect(decided({ count: 3, deciderName: null })).toBe('somebody accepted 3 of your suggestions')
+    expect(decided({ decision: 'rejected', hasReason: true })).toBe('Olivia rejected your suggestion and said why')
+    expect([1, 2].map((count) => decided({ decision: 'overtaken', count }))).toEqual([
+      'Olivia accepted another change of the same text, so your suggestion no longer applies',
+      'Olivia accepted another change of the same text, so 2 of your suggestions no longer apply',
+    ])
     expect(decided({ decision: 'later' })).toBeNull()
     expect(sentence('specs.suggestion.proposed', { reason: 'proposed', source: 'agent' })).toBeNull()
     expect(sentence('specs.suggestion.proposed', { reason: 'paused', source: 'agent' })).toContain('200')

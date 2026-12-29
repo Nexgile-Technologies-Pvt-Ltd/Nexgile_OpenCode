@@ -392,6 +392,7 @@ const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
 const SUGGESTION_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['accepted', 'web.notifications.email.specs.suggestion.decided.accepted'],
   ['rejected', 'web.notifications.email.specs.suggestion.decided.rejected'],
+  ['overtaken', 'web.notifications.email.specs.suggestion.decided.overtaken'],
 ])
 
 const OPEN_POINT_KEYS: ReadonlyMap<unknown, string> = new Map([
@@ -467,8 +468,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.phase.done_for_you': ({ act, actorName }, { somebody }) => typeof act === 'string' && Object.hasOwn(DONE_FOR_YOU_KEYS, act) ? { key: DONE_FOR_YOU_KEYS[act]!, values: { actorName: personName(actorName, somebody) } } : null,
   'specs.change_request.decided': (payload, { somebody }) => ofRequest(payload, somebody, 'decided'),
   // the document is the item's subject; which words they were stands there, never here
-  'specs.suggestion.decided': ({ decision, count, deciderName }, { somebody }) => {
-    const key = SUGGESTION_KEYS.get(decision)
+  'specs.suggestion.decided': ({ decision, count, deciderName, hasReason }, { somebody }) => {
+    const key = decision === 'rejected' && hasReason === true ? 'web.notifications.email.specs.suggestion.decided.withReason' : SUGGESTION_KEYS.get(decision)
     return key && typeof count === 'number' ? { key, values: { count, deciderName: personName(deciderName, somebody) } } : null
   },
   'specs.suggestion.proposed': ({ reason }) => (reason === 'paused' ? { key: 'web.notifications.inbox.suggestionsPaused', values: {} } : null),

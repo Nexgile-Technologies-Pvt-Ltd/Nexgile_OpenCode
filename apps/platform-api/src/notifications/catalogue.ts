@@ -728,9 +728,12 @@ export const NOTIFICATION_TYPES = {
     owner: 'SPC-04',
     payload: SpecsDocumentPayload.extend({
       suggestionId: Id,
-      decision: z.enum(['accepted', 'rejected']),
+      // `overtaken`: another suggestion for the same text was accepted, and this one can no longer be applied
+      decision: z.enum(['accepted', 'rejected', 'overtaken']),
       count: z.number().int().min(1).max(500),
       deciderName: Display.nullable(),
+      // whoever rejected it wrote why; the reason itself is in the document only
+      hasReason: z.literal(true).optional(),
     }),
     defaults: { inApp: true, email: true },
     batch: true,

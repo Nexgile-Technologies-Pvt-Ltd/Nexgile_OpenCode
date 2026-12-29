@@ -565,7 +565,8 @@ the checks themselves in [docs/specs/checks.md](../../docs/specs/checks.md)):
 
 - `specs.suggestion.decided` to the author of a suggestion someone else accepted or rejected: one per author and call,
   with `count` (a bulk decision of 12 of theirs is one notification) and the decider's name. Deciding one's own tells
-  nobody.
+  nobody. `decision` is `overtaken` for one that became outdated because another suggestion for the same text was accepted
+  (not when one decision was about two of the same author); `hasReason` says that whoever rejected it wrote why (`decisionNote`).
 - `specs.suggestion.proposed` to the people who may decide (`specs.suggestion.decide` on the document) when an agent or
   automation suggests: at most once per document in 10 minutes (`dedupeKey` `suggestions:<documentId>:<window>`;
   the person the program acts for is not told of their own program's work), and once per pause (`reason: 'paused'`).
