@@ -113,8 +113,9 @@ function piecesOf(text: string, room: number): string[] {
     let end = ends.findLast((at) => at > most / 3) ?? (space > most / 3 ? space : most)
     // the two halves of one sign stay together
     if (/[\uD800-\uDBFF]/.test(rest[end - 1]!)) end--
-    pieces.push(rest.slice(0, end).trim())
-    rest = rest.slice(end).trim()
+    pieces.push(rest.slice(0, end).trimEnd())
+    // a line of code that comes next keeps its spaces
+    rest = rest[end - 1] === '\n' ? rest.slice(end).trimEnd() : rest.slice(end).trim()
   }
   return eachStruck(rest === '' ? pieces : [...pieces, rest]).map(written)
 }

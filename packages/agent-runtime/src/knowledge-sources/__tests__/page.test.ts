@@ -15,6 +15,13 @@ describe('a page for a knowledge base', () => {
     expect(page.notes).toEqual([])
   })
 
+  test('code as somebody would copy it, a sign that is no heading, and no line in every part that says nothing', () => {
+    const lines = ['groups:', '  - read', '  - - edit', '    - files: ^src/.*\\.sql$'].map((line) => `<div class="line"><span>${line}</span></div>`).join('')
+    const page = read(`<main><h1>Modes</h1><div><h2 id="how">How</h2><a href="#how"><span class="sr-only">Section titled “How”</span></a></div><pre data-language="yaml"><code>${lines}</code></pre><p># is a sign, and <code>a\\.b_c_</code> is code.</p></main>`)
+    expect(page.text).toBe('# Modes\n\n## How\n\n```yaml\ngroups:\n  - read\n  - - edit\n    - files: ^src/.*\\.sql$\n```\n\n\\# is a sign, and `a\\.b_c_` is code.')
+    expect(page.anchors).toEqual({ 'Modes > How': 'how' })
+  })
+
   test('its links in one way of writing, each of them once', () => {
     const { links, canonical, goesTo } = read('<base href="/help/"><link rel=canonical href="returns?utm_source=a"><a href="a#b">1</a><a href="A">2</a><a href="./a">3</a><a href="#here">4</a><a href="mailto:owner@acme.test">5</a><a href="https://www.acme.test/x">6</a>')
     expect(links).toEqual(['https://help.acme.test/help/a', 'https://help.acme.test/help/A', 'https://www.acme.test/x'])

@@ -148,6 +148,10 @@ test('the signs of the converted text are gone where they only draw it, and stay
   expect(plainText('| a \\| b | **c** |')).toBe('| a \\| b | c |')
   expect(plainText('```\n**kept** \\_\n```\n**not kept**')).toBe('```\n**kept** \\_\n```\nnot kept')
   expect(plainText('~~14 days~~ 30 days')).toBe('~~14 days~~ 30 days')
+  // the readers write nothing into code, so nothing of it is taken out
+  expect(plainText('**Use `^INV\\.\\d+$` and `_id_`** for INV\\_1, not ``a ` \\. b``')).toBe('Use `^INV\\.\\d+$` and `_id_` for INV_1, not ``a ` \\. b``')
+  expect(plainText('A \\`sign\\_ and a ` alone\\_')).toBe('A `sign_ and a ` alone_')
+  expect(plainText('a \uE0000\uE000 `b\\_`')).toContain('\uE0000\uE000')
   // a line that is made to be slow is not
   const [hard, started] = [`${'**a '.repeat(50_000)}${'_a '.repeat(50_000)}`, performance.now()]
   plainText(hard)

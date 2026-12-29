@@ -18,6 +18,31 @@ describe('the length of a part', () => {
   })
 })
 
+describe('code in a text', () => {
+  const textOf = (body: string, cutting?: Cutting) => parts(body, cutting).map(({ text }) => text).join('\n----\n')
+
+  test('keeps the spaces and the empty lines that say what it means, and the text around it is as it always was', () => {
+    const yaml = '```yaml\ngroups:\n  - read\n  - - edit\n    - files:   ^src/.*\\.sql$\n\n\tsteps:  ~~two~~\n```'
+    expect(textOf(`# Modes\n\nWrite   it so:\n  and save it.\n${yaml}\nThen   start again.\n\n    A line that begins far in.\n`)).toBe(`Write it so:\nand save it.\n${yaml}\nThen start again.\nA line that begins far in.`)
+  })
+
+  test('a block in a list is written from its own beginning on', () => {
+    expect(textOf('1.  Save it:\n\n    ```\n    if late:\n        pay()\n    ```\n')).toBe('1. Save it:\n```\nif late:\n    pay()\n```')
+  })
+
+  test('what looks like the end of a block and is none, and a line that only has code in it', () => {
+    expect(textOf('````md\n```\n  a\n```\n  # no heading\n````\n\n# Two\n\n  b  c')).toBe('````md\n```\n  a\n```\n  # no heading\n````\n----\nb c')
+    expect(textOf('```so``` is a sign.\n\n# Two\n\n  b  c')).toBe('```so``` is a sign.\n----\nb c')
+  })
+
+  test('a long one is cut between two lines, and the next part begins with the spaces of its first line', () => {
+    const lines = Array.from({ length: 60 }, (_, i) => `${'  '.repeat(1 + (i % 3))}step ${i + 1} of the plan`)
+    const cut = parts(`\`\`\`\n${lines.join('\n')}\n\`\`\``, { length: 300, shared: 0 })
+    expect(cut.length).toBeGreaterThan(4)
+    expect(cut.map(({ text }) => text).join('\n').split('\n').slice(1, -1)).toEqual(lines)
+  })
+})
+
 describe('what two parts share', () => {
   test.each([[800, 100], [800, 400], [200, 100], [1_600, 1]])('%i letters, %i of them shared: whole sentences, and never more than a part has room for', (length, shared) => {
     const cut = parts(LONG, { length, shared }).filter(({ place }) => place === 'One')

@@ -1,5 +1,6 @@
 /** Files that are text already: how their signs are written, and where the headings of Markdown and the first line of a table are. */
 import { Blocks, unreadable, type Converted } from './blocks.ts'
+import { fences } from './fences.ts'
 import { plainWords, struck } from './struck.ts'
 
 /** The first line of a table stands before each part of it, so a longer one is cut there. */
@@ -52,6 +53,7 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
   }
   let from = 0
   let paragraph: string[] = []
+  const kindOf = fences()
   let isCode = false
   /** The paragraph is a piece of code, or has one in it. */
   let hasCode = false
@@ -59,12 +61,12 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
   /** The table that is read, and the line of its first row. */
   let table: { number: number; from: number } | undefined
   const flush = () => {
-    blocks.add({ text: sayStruck(paragraph.join('\n')), line: from + 1 })
+    blocks.add({ text: sayStruck(paragraph.join('\n')), line: from + 1 }, hasCode)
     paragraph = []
     hasCode = isCode
   }
   for (const [i, line] of lines.entries()) {
-    const isFence = form === 'markdown' && /^\s*(?:```|~~~)/.test(line)
+    const isFence = form === 'markdown' && kindOf(line) === 'fence'
     if (isFence) [isCode, hasCode] = [!isCode, true]
     const heading = form === 'markdown' && !isCode ? /^(#{1,6})\s+(\S.*)$/.exec(line) : null
     if (heading || (line.trim() === '' && !isCode)) flush()
@@ -81,7 +83,7 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
       continue
     }
     if (heading) blocks.add({ text: sayStruck(withoutEnd(heading[2]!)), level: heading[1]!.length, line: i + 1 })
-    else if (line.trim() !== '') {
+    else if (line.trim() !== '' || isCode) {
       if (paragraph.length === 0) from = i
       paragraph.push(line)
     }

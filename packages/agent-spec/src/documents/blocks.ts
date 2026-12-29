@@ -1,4 +1,5 @@
 /** What a file becomes before anybody chooses from it: its text in the order of reading, with what says where each piece stands. */
+import { fences } from './fences.ts'
 import { written, writtenLength } from './struck.ts'
 
 export interface Block {
@@ -103,6 +104,21 @@ export const MOST_CHARACTERS = 6_000_000
 /** What stands again at the beginning of each part of a table. */
 const MOST_HEAD = 400
 
+const tidy = (text: string): string => text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim()
+
+/** Code keeps the spaces of its lines: without them a YAML file or a Python program says something else. Those of the whole block, as in a list, go. */
+function withCode(text: string): string {
+  const kindOf = fences()
+  let before = 0
+  return text.split('\n').flatMap((line) => {
+    const kind = kindOf(line)
+    if (kind === 'fence') before = line.length - line.trimStart().length
+    if (kind !== 'code') return tidy(line) === '' ? [] : [tidy(line)]
+    const own = line.length - line.trimStart().length
+    return [line.slice(Math.min(before, own)).trimEnd()]
+  }).join('\n')
+}
+
 /** Collects the text, and stops when it is enough. */
 export class Blocks {
   readonly all: Block[] = []
@@ -111,8 +127,9 @@ export class Blocks {
   private characters = 0
   isFull = false
 
-  add(block: Block): void {
-    const text = block.text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim()
+  /** `hasCode`: a block of code of a Markdown text is in it. */
+  add(block: Block, hasCode = false): void {
+    const text = hasCode ? withCode(block.text) : tidy(block.text)
     if (this.isFull || written(text) === '') return
     const free = MOST_CHARACTERS - this.characters
     this.characters += text.length
