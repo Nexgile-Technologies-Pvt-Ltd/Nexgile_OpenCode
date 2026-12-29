@@ -1299,6 +1299,18 @@ export function agentChatStandardLines(standard: RequirementsStandard & { source
 }
 
 /**
+ * What of a project the menu shows to somebody who sees less than a member: with a role on a part of it, or as a guest. The guides
+ * list what members have, so without this the agent sent a guest to the settings. `guides.test.ts` of the web app holds it to the menu.
+ */
+export const AGENT_CHAT_FEWER_PLACES = {
+  part: ['Home', 'Requirements', 'Features', 'Work', 'Tests', 'Knowledge', 'All conversations'],
+  guest: ['Home', 'Requirements', 'Features', 'Product', 'Designs', 'Work', 'Tests', 'Knowledge', 'Open points', 'All conversations'],
+} as const;
+
+const fewerPlacesLine = (who: keyof typeof AGENT_CHAT_FEWER_PLACES): string =>
+  `- Of the pages that the guides name they have these: ${AGENT_CHAT_FEWER_PLACES[who].map((name) => `**${name}**`).join(', ')}, and what is in them. They have no settings of the project (so no list of its members or repositories), no **All tools**, and none of the other pages. Never send them to one and never link to it: say that an Owner or Admin of the project can look, or do it.`;
+
+/**
  * SGN-7: the lines before a question of somebody with a role on parts of the project only (`titles`, the features that are
  * their parts). Every tool answers them as the person, so what is outside cannot be found; the lines keep the agent from taking
  * that for "does not exist", and from guessing.
@@ -1313,6 +1325,23 @@ export function agentChatPartLines(titles: readonly string[]): string[] {
       : 'The person who asks had a role on a part of this project, and that part is deleted. Your tools show them nothing of the project.',
     '- When something is not found, say that it is not in the part of the project they can open, and that an Owner or Admin of the project can say more. Do not say that it does not exist, and do not guess what it may be.',
     "- You cannot read the project's code here, and you cannot make, rename, move or delete a document. You can comment, suggest changes and work on work items where the person may.",
+    fewerPlacesLine('part'),
+    '',
+  ];
+}
+
+/**
+ * SGN-10: the lines before a question of a guest with a role on the project. The agent took what guests are not shown for what is not
+ * there: "no repository is connected", "no comments at all".
+ */
+export function agentChatGuestLines(): string[] {
+  return [
+    '## The person who asks is a guest',
+    '',
+    'They work outside of the organisation and have a role on this project. The documents above and all your tools show what a guest is shown, and some things are for members only: the code and its repositories, comments that were kept for members, who works in the project.',
+    '- When something is not found, say that it is not in what they are shown as a guest, and that an Owner or Admin of the project can say more. Do not say that it does not exist, and do not guess what it may be.',
+    "- Asked for code, say that a project's code is for its members. Never say that no repository is connected.",
+    fewerPlacesLine('guest'),
     '',
   ];
 }

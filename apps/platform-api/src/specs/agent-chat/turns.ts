@@ -67,6 +67,7 @@ import {
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
   agentChatLanguageLines,
+  agentChatGuestLines,
   agentChatPartLines,
   agentChatStandardLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -736,7 +737,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const standardLines = writes ? agentChatStandardLines(standard) : []
       const about = context?.kind === 'document' && context.document.markdown ? writingLanguageOf({ kind: context.document.kind, markdown: context.document.markdown }, [], language) : null
       const index = foldersOn && mayRead ? await agentIndex(tx, project.id, areas === true) : null
-      const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : []
+      const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : guest ? agentChatGuestLines() : []
       const paid = all.reduce((sum, m) => sum + (m.role === 'agent' && m.id !== answer.id ? (m.costUsd ?? 0) : 0), 0)
       const costLines = paid > 0 && agentChatAsksCost(question.text) ? [agentChatCostLine(paid)] : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)

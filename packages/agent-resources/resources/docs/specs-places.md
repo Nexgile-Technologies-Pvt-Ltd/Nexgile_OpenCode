@@ -29,6 +29,12 @@ Below the line stand **All tools**, **Settings** and, until the first change is 
 You see only the places that you may use and that your organisation has not switched off. In a programme, which holds
 several projects together, **Projects** is in the menu too.
 
+Two kinds of people have fewer pages, and neither the settings nor **All tools**:
+
+- **Who works on a part of the project:** **Home**, **Requirements**, **Features**, **Work**, **Tests**, **Knowledge** and
+  **All conversations**.
+- **A guest with a role in the project:** the same, and also **Product**, **Designs** and **Open points**. The code is for members.
+
 The keys `G` and then `H`, `R`, `D`, `W`, `T`, `F`, `K`, `A` or `S` open these places. `?` shows all keys.
 
 ## All tools

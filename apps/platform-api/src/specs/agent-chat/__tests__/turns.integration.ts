@@ -232,7 +232,7 @@ beforeAll(async () => {
     runnerCalls: runner.deps,
     runners: {
       async createAgentWorkspace(input) {
-        const id = await agentWorkspace(input.specProjectId, 'Made by the first chat')
+        const id = await agentWorkspace(input.specProjectId, 'Made by the first chat', input.accessKey ?? null)
         created.push(id)
         return { id } as Awaited<ReturnType<AgentChatTurnsDeps['runners']['createAgentWorkspace']>>
       },
@@ -371,12 +371,13 @@ beforeEach(() => {
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
-async function agentWorkspace(project: string, name: string): Promise<string> {
+/** The project's own, or with `accessKey` the one of a person who sees less of it. */
+async function agentWorkspace(project: string, name: string, accessKey: string | null = null): Promise<string> {
   const id = Bun.randomUUIDv7()
   await w.t.admin`
-    insert into workspaces (id, org_id, name, owner_user_id, kind, spec_project_id, desired_state, state, provider)
-    values (${id}, ${A}, ${`${name} ${id.slice(-6)}`}, ${P.owner.userId}, 'specs_agent', ${project}, 'running', 'running', 'fake')`
-  await w.t.admin`update spec_projects set agent_workspace_id = ${id} where id = ${project}`
+    insert into workspaces (id, org_id, name, owner_user_id, kind, spec_project_id, spec_access_key, desired_state, state, provider)
+    values (${id}, ${A}, ${`${name} ${id.slice(-6)}`}, ${P.owner.userId}, 'specs_agent', ${project}, ${accessKey}, 'running', 'running', 'fake')`
+  if (accessKey === null) await w.t.admin`update spec_projects set agent_workspace_id = ${id} where id = ${project}`
   return id
 }
 
@@ -1898,6 +1899,10 @@ describe('a runner that fails', () => {
       for (const [code, who] of [['plan_limit', P.editor], ['plan_limit', guest], ['runner_time_limit', P.editor], ['runner_time_limit', guest]] as const) {
         const s = await sent(who, await newChat(who), 'Then the workspace stops.')
         await until(() => message(s.messageId), (m) => m.text === 'Before the stop', 5000, 'the first text')
+        // SGN-10: and what the agent is told of a guest, who has no settings and sees no code
+        const { prompt } = requests.find((request) => request.messageId === s.messageId)!
+        expect(prompt.includes('## The person who asks is a guest')).toBe(who === guest)
+        expect(prompt.includes('Never say that no repository is connected.')).toBe(who === guest)
         if (code === 'runner_time_limit' && who !== guest) await w.t.admin`insert into quota_notices (org_id, limit_key, period_start, threshold, sent_at, grace_notice_at) values (${A}, 'runner.seconds.monthly', current_date, 100, now(), now())`
         await stop('quota')
         runner.end('specs:agentChatEvent')

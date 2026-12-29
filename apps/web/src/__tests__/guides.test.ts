@@ -13,11 +13,11 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { agentChatAppGuidesLine } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_FEWER_PLACES, agentChatAppGuidesLine } from '@nexgile/shared/specs/agent-chat-prompt'
 import en from '../../../../packages/shared/src/i18n/locales/en.json'
 import { orgSettingsRegistry } from '../settings/registry'
 import '../settings/pages'
-import { MENU_GROUPS, PLACES, REQUIREMENT_PLACES, TOOL_GROUPS, type PlaceId } from '../specs/components/project-places'
+import { MENU_GROUPS, placesFor, PLACES, REQUIREMENT_PLACES, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../specs/components/project-places'
 import { SIDE_TABS } from '../specs/editor/side-panel-places'
 import { SETTINGS_TAB_KEYS } from '../specs/pages/ProjectSettingsPage'
 import { SETTINGS_TAB_GROUPS } from '../specs/pages/settings-groups'
@@ -98,6 +98,21 @@ describe('the guides that the agent is sent to', () => {
     // every guide of Specs, but the one for coding agents outside of the app
     expect(guides.map(entry => entry.name).filter(name => !named.includes(name))).toEqual(['specs-mcp.md'])
     expect(line).toContain(`[${placeName('items')}](${workItemsPath('org', 'KEY')})`)
+  })
+})
+
+describe('who sees less than a member', () => {
+  const less = { key: 'KEY', kind: 'project', allowed: ['project.view', 'document.read', 'document.edit', 'spec.create'], myRole: 'editor' }
+  const namesOf = (project: object) => placesFor({ project: project as PlaceAccess['project'], isOn: () => true, agentOff: false }).map(place => placeName(place.id)).toSorted()
+
+  it('has the places that the agent is told, and the guide the same', () => {
+    expect<readonly string[]>(AGENT_CHAT_FEWER_PLACES.part.toSorted()).toEqual(namesOf({ ...less, areas: [] }))
+    expect<readonly string[]>(AGENT_CHAT_FEWER_PLACES.guest.toSorted()).toEqual(namesOf({ ...less, guest: true }))
+    const text = guide('specs-places.md').read
+    const says = (from: string, to: string) => [...text.slice(text.indexOf(from) + from.length, text.indexOf(to)).matchAll(/\*\*([^*]+)\*\*/g)].map(match => match[1]!)
+    const part = says('**Who works on a part of the project:**', '**A guest with a role in the project:**')
+    expect(part.toSorted()).toEqual(namesOf({ ...less, areas: [] }))
+    expect([...part, ...says('**A guest with a role in the project:**', 'The code is for members')].toSorted()).toEqual(namesOf({ ...less, guest: true }))
   })
 })
 
