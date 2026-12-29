@@ -53,6 +53,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.releases.runTests': { says: 'Start the tests of a version in a connected Runtime. The report is kept with the project.', body: { version: 13, runtimeId: RUN.runtime.id, area: 'try-out' } },
   'studio.releases.stopTests': { says: 'Stop a run of the tests.' },
   // projects and versions
+  'studio.tours.list': { says: 'The short tours of Studio that you have seen, and where you left one.' },
+  'studio.tours.keep': { says: 'Keep where you left a tour, or that no tour comes by itself any more.' },
   'studio.home.get': { says: 'How many projects there are, and what waits for you.' },
   'studio.units.list': { says: 'The units of the organisation that you see.' },
   'studio.projects.list': { says: 'The projects that you see.' },

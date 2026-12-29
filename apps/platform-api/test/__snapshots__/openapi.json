@@ -68799,6 +68799,20 @@
                     "steps"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "steps": [
+                    {
+                      "workflow": "refund",
+                      "step": "read-letter",
+                      "cases": 12,
+                      "marked": 1,
+                      "measured": {
+                        "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                        "at": "2026-12-28T09:30:00.000Z"
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -69357,6 +69371,74 @@
                     "places"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "cases": [
+                    {
+                      "id": "01a2b3c4-7a10-705a-80eb-4305a0eb4300",
+                      "characters": 1,
+                      "excerpt": "Thank you for your letter.",
+                      "class": "complaint",
+                      "markedBy": {
+                        "id": "01a2b3c4-7a10-70eb-8844-720eb8447200",
+                        "name": "Eddie Editor"
+                      },
+                      "markedAt": "2026-12-28T09:30:00.000Z",
+                      "said": {
+                        "class": "complaint",
+                        "score": "0.92"
+                      }
+                    }
+                  ],
+                  "limit": 50,
+                  "measurement": {
+                    "id": "01a2b3c4-7a10-7953-8a0c-74953a0c7400",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "results": {
+                    "id": "01a2b3c4-7a10-7416-8b3c-0e416b3c0e00",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "places": [
+                    {
+                      "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                      "name": "refund",
+                      "area": "finance",
+                      "isThere": true,
+                      "isTooOld": false,
+                      "roles": [
+                        "refund"
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -69606,6 +69688,25 @@
                     "reason"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "case": {
+                    "id": "01a2b3c4-7a10-7002-8e7b-30002e7b3000",
+                    "characters": 1,
+                    "excerpt": "Thank you for your letter.",
+                    "class": "complaint",
+                    "markedBy": {
+                      "id": "01a2b3c4-7a10-70eb-8844-720eb8447200",
+                      "name": "Eddie Editor"
+                    },
+                    "markedAt": "2026-12-28T09:30:00.000Z",
+                    "said": {
+                      "class": "complaint",
+                      "score": "0.92"
+                    }
+                  },
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "reason": "The auditors read it until Friday."
                 }
               }
             }
@@ -70164,6 +70265,74 @@
                     "places"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "cases": [
+                    {
+                      "id": "01a2b3c4-7a10-705a-80eb-4305a0eb4300",
+                      "characters": 1,
+                      "excerpt": "Thank you for your letter.",
+                      "class": "complaint",
+                      "markedBy": {
+                        "id": "01a2b3c4-7a10-70eb-8844-720eb8447200",
+                        "name": "Eddie Editor"
+                      },
+                      "markedAt": "2026-12-28T09:30:00.000Z",
+                      "said": {
+                        "class": "complaint",
+                        "score": "0.92"
+                      }
+                    }
+                  ],
+                  "limit": 50,
+                  "measurement": {
+                    "id": "01a2b3c4-7a10-7953-8a0c-74953a0c7400",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "results": {
+                    "id": "01a2b3c4-7a10-7416-8b3c-0e416b3c0e00",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "places": [
+                    {
+                      "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                      "name": "refund",
+                      "area": "finance",
+                      "isThere": true,
+                      "isTooOld": false,
+                      "roles": [
+                        "refund"
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -70414,6 +70583,24 @@
                     "costUsd"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "id": "01a2b3c4-7a10-7000-8000-000000000000",
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "runtime": "Finance",
+                  "area": "finance",
+                  "model": "careful-1",
+                  "startedBy": {
+                    "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                    "name": "Eddie Editor"
+                  },
+                  "startedAt": "2026-12-28T09:30:00.000Z",
+                  "state": "waiting",
+                  "endedAt": null,
+                  "message": "Build 4711: a lower limit",
+                  "cases": 12,
+                  "none": 1,
+                  "costUsd": "0.0142"
                 }
               }
             }
@@ -70467,6 +70654,11 @@
                   "area"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                "area": "finance"
               }
             }
           }
@@ -70677,6 +70869,24 @@
                     "costUsd"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "id": "01a2b3c4-7a10-7000-8000-000000000000",
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "runtime": "Finance",
+                  "area": "finance",
+                  "model": "careful-1",
+                  "startedBy": {
+                    "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                    "name": "Eddie Editor"
+                  },
+                  "startedAt": "2026-12-28T09:30:00.000Z",
+                  "state": "waiting",
+                  "endedAt": null,
+                  "message": "Build 4711: a lower limit",
+                  "cases": 12,
+                  "none": 1,
+                  "costUsd": "0.0142"
                 }
               }
             }
@@ -71235,6 +71445,74 @@
                     "places"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "cases": [
+                    {
+                      "id": "01a2b3c4-7a10-705a-80eb-4305a0eb4300",
+                      "characters": 1,
+                      "excerpt": "Thank you for your letter.",
+                      "class": "complaint",
+                      "markedBy": {
+                        "id": "01a2b3c4-7a10-70eb-8844-720eb8447200",
+                        "name": "Eddie Editor"
+                      },
+                      "markedAt": "2026-12-28T09:30:00.000Z",
+                      "said": {
+                        "class": "complaint",
+                        "score": "0.92"
+                      }
+                    }
+                  ],
+                  "limit": 50,
+                  "measurement": {
+                    "id": "01a2b3c4-7a10-7953-8a0c-74953a0c7400",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "results": {
+                    "id": "01a2b3c4-7a10-7416-8b3c-0e416b3c0e00",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "places": [
+                    {
+                      "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                      "name": "refund",
+                      "area": "finance",
+                      "isThere": true,
+                      "isTooOld": false,
+                      "roles": [
+                        "refund"
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -130465,6 +130743,7 @@
     "/api/v1/orgs/{orgId}/studio/tours": {
       "get": {
         "operationId": "studio.tours.list",
+        "summary": "The short tours of Studio that you have seen, and where you left one.",
         "security": [
           {
             "bearerAuth": [
@@ -130585,6 +130864,7 @@
     "/api/v1/orgs/{orgId}/studio/tours/{tour}": {
       "put": {
         "operationId": "studio.tours.keep",
+        "summary": "Keep where you left a tour, or that no tour comes by itself any more.",
         "security": [
           {
             "bearerAuth": [
