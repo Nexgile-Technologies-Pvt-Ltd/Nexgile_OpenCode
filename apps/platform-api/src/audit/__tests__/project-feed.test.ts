@@ -27,6 +27,7 @@ const NOT_TOLD: Readonly<Record<string, string>> = {
   'specs.private_area.handed_over': PRIVATE,
   'specs.agent_chat.turn_finished': PRIVATE,
   'specs.agent_chat.proposal_applied': OWN_LINE,
+  'specs.agent_chat.proposal_taken_back': OWN_LINE,
   'specs.agent_chat.deleted': PRIVATE,
   'specs.agent_chat.shared': PRIVATE,
   'specs.agent_chat.unshared': PRIVATE,

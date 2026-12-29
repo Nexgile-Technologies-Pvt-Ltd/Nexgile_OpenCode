@@ -626,8 +626,21 @@ project Editor, Admin or Owner can create these test cases", and the route answe
   the button (the proposal was applied in another tab) says "This proposal was already applied." and then shows what
   was made. An answer carries at
   most 30 proposals. An answer that failed or was canceled keeps those it had made by then.
-- With your next question the agent is told which of its proposals you applied since your last one, with the ids of what
-  they made, and which still wait. So "continue organising features" can move a feature under one you just created.
+- **Take back** stands on a card of work items, of changes to work items or of Draft test cases for a day after you
+  pressed its button, so that one press undoes what one press did. What nobody worked on since goes, or has again what it
+  had; the rest stays, and the card names it with a link: "Taken back. NEX-13 and NEX-20 stay: somebody worked on them
+  since." The card can then be pressed again.
+  - A new work item is deleted; one of a spec is canceled, which takes its line out of `tasks.md`. It stays once anybody,
+    you too, changed it, commented, attached a file, linked something to it, made it wait for another item, gave it a
+    sub-item or a run, or a program did. A phase that the card made goes when nothing is left in it.
+  - A changed work item gets back the phase it was in, or the status it had before the cancel (Blocked with its reason),
+    and the two notes of a merge go. It stays as it is when somebody set its phase or status since, or when its earlier
+    phase is gone.
+  - A Draft test case is deleted, unless it is Active by now, or somebody changed it, commented on it, attached a
+    file, linked it to a bug or ran it. **Update** of a test case that was there already is not taken back: its History shows what it said.
+  - It needs the right that the button needed. Two presses, or two tabs, do it once.
+- With your next question the agent is told which of its proposals you applied or took back since your last one, with the
+  ids of what they made, and which still wait. So "continue organising features" can move a feature under one you just created.
 - A proposal names each item by its title when the agent proposed it. Once a **Rename** of the answer is applied, the
   answer's other proposals naming that item (a move of it or under it, its deletion, another rename) name it by its new
   title, on their cards and in their dialogs (GRN-5.2: a reorganisation renames a feature, then moves another under it).

@@ -137,6 +137,7 @@ export function applyProblem(error: unknown): AgentProblem {
     // something it was drafted from left the text, or somebody gave it another name
     if (reason === 'criterion_gone') return { key: 'specs.agent.chat.errors.criterionGone', values: { id: detailString(error, 'criterionId') ?? '' } }
     if (reason === 'renamed') return { key: 'specs.agent.chat.errors.renamed', values: { name: detailString(error, 'name') ?? '' } }
+    if (reason === 'not_kept' || reason === 'not_applied') return { key: 'specs.agent.chat.errors.notKept' }
     if (reason === 'spec_gone') return { key: 'specs.agent.chat.errors.applyGone' }
     if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
     if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }

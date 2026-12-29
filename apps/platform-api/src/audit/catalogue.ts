@@ -4493,6 +4493,13 @@ export const AUDIT_ACTIONS = {
       'Someone applied a proposal of an Ask the agent answer: suggestions (Suggest this change), work items or a new document (Create; count is how many suggestions or items were made), a rename, move or deletion (target_type and target_id name the item), or Draft test cases (Create drafts, TST-2; count is how many cases were made, target_id their spec), or a change to the project\'s feedback (Apply, FB-3: kind feedback; the theme, item, quote and link changes have their own feedback.* rows).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'suggestion', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2, skipped_count: 0 },
   },
+  'specs.agent_chat.proposal_taken_back': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description:
+      'Someone took back what a card of an Ask the agent answer did, within a day (Take back): work items, changes to work items or Draft test cases. count is how many went or have again what they had, skipped_count how many stayed because somebody worked on them since. Each item and test case has its own row, too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'work_items', count: 12, skipped_count: 2 },
+  },
   'specs.agent_chat.deleted': {
     targetType: 'spec_agent_chat',
     details: AgentChatDetails,

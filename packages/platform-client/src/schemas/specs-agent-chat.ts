@@ -541,9 +541,25 @@ export const AgentChatNewChange = z.strictObject({
 })
 export type AgentChatNewChange = z.infer<typeof AgentChatNewChange>
 
-/** What happened when the person pressed the proposal's button (each proposal is applied at most once). */
+/** How long what a card made or changed can be taken back in one press (`specs.agentChats.takeBack`). */
+export const AGENT_CHAT_TAKE_BACK_MS = 24 * 60 * 60_000
+
+/**
+ * What the last press of **Take back** did (#1865): `gone` things that the card made went, or have again what they had before the card. The
+ * ones that somebody worked on since `stay` as they are, each with its name (`NEX-13`, `TC-4`).
+ */
+export const AgentChatTakenBack = z.strictObject({
+  at: Timestamp,
+  gone: z.number().int().min(0),
+  stays: z.array(z.strictObject({ id: Id, name: z.string().max(40) })).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
+})
+export type AgentChatTakenBack = z.infer<typeof AgentChatTakenBack>
+
+/** What happened when the person pressed the proposal's button (each proposal is applied at most once, unless it is taken back). */
 export const AgentChatApplied = z.strictObject({
   at: Timestamp,
+  /** Until when it can be taken back. Absent: it cannot. */
+  backUntil: Timestamp.optional(),
   /**
    * Suggest this change: the suggestions made, and how many changes found no unique place in the document. A new
    * document (AGT-2): the suggestions its sections became, and how many could not be made.
@@ -708,6 +724,7 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     phase: z.strictObject({ id: Id.nullable(), name: z.string().min(1).max(100) }).optional(),
     items: z.array(AgentChatProposedItem).min(1).max(AGENT_CHAT_LIMITS.workItemsPerProposal),
     applied: AgentChatApplied.nullable(),
+    takenBack: AgentChatTakenBack.optional(),
   }),
   z.strictObject({
     id: ProposalId,
@@ -815,6 +832,7 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     /** TST-7: the bug the cases guard against: applying links each case to it (the bug's page lists them). */
     bug: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
     applied: AgentChatApplied.nullable(),
+    takenBack: AgentChatTakenBack.optional(),
   }),
   z.strictObject({
     id: ProposalId,
@@ -827,6 +845,7 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     summary: z.string().max(300),
     changes: z.array(AgentChatItemChange).min(1).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
     applied: AgentChatApplied.nullable(),
+    takenBack: AgentChatTakenBack.optional(),
   }),
   z.strictObject({
     id: ProposalId,
@@ -1465,6 +1484,9 @@ export const ApplyAgentChatProposalBody = z.strictObject({
 })
 export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
 
+export const TakeBackAgentChatProposalBody = z.strictObject({ proposalId: ProposalId })
+export type TakeBackAgentChatProposalBody = z.infer<typeof TakeBackAgentChatProposalBody>
+
 export const AppliedAgentChatProposal = z.strictObject({ message: AgentChatMessage, proposal: AgentChatProposal })
 export type AppliedAgentChatProposal = z.infer<typeof AppliedAgentChatProposal>
 
@@ -1838,6 +1860,23 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply',
     params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
     body: ApplyAgentChatProposalBody,
+    response: AppliedAgentChatProposal,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 1024,
+  }),
+  /**
+   * Takes back what a card of work items, of changes to work items or of test cases did, within a day (`applied.backUntil`): what nobody
+   * touched since goes, or has again what it had; the rest stays and is named (`takenBack`). The card can be applied again afterwards.
+   * 409 `conflict` with `details.reason` `not_kept` later than that; pressed twice it is done once.
+   */
+  'specs.agentChats.takeBack': defineRoute({
+    id: 'specs.agentChats.takeBack',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/take-back',
+    params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
+    body: TakeBackAgentChatProposalBody,
     response: AppliedAgentChatProposal,
     auth: 'session',
     scope: 'org',

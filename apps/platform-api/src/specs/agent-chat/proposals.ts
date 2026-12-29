@@ -19,7 +19,7 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTakenBack, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -69,6 +69,7 @@ import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkIt
 import { criteriaNow, draftedKeys, rewordedSince } from './drafted-from.ts'
 import { isAboutNewChange, openChange } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
+import type { ItemBefore } from './take-back.ts'
 import { readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
 
 /** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
@@ -551,16 +552,41 @@ async function placeUnder(tx: OrgTx, s: ProposalServices, person: SpecsChangeAct
 
 /**
  * What became of the chat's proposals, for the prompt of its next answer (`agentChatProposalStateLines`): those applied after `since`
- * (the person's last question), with what each made, and those of the latest answer with proposals that nobody applied.
+ * (the person's last question), with what each made, those that they took back after it, with what stayed, and those of the latest
+ * answer with proposals that nobody applied.
  */
-export function proposalStates(answers: ReadonlyArray<{ proposals: readonly AgentChatProposal[] }>, since: Date): { applied: AgentChatPastProposal[]; waiting: AgentChatPastProposal[] } {
+export function proposalStates(
+  answers: ReadonlyArray<{ proposals: readonly AgentChatProposal[] }>,
+  since: Date,
+): { applied: AgentChatPastProposal[]; waiting: AgentChatPastProposal[]; takenBack: AgentChatPastProposal[] } {
   const past = (p: AgentChatProposal): AgentChatPastProposal => ({ id: p.id, summary: p.summary, made: p.applied ? madeBy(p, p.applied) : [] })
   const latest = answers.findLast((m) => m.proposals.length > 0)
   return {
     applied: answers.flatMap((m) => m.proposals.filter((p) => p.applied && Date.parse(p.applied.at) > since.getTime()).map(past)),
-    waiting: (latest?.proposals ?? []).filter((p) => !p.applied).map(past),
+    waiting: (latest?.proposals ?? []).filter((p) => !p.applied && !takenBackOf(p)).map(past),
+    takenBack: answers.flatMap((m) =>
+      m.proposals.flatMap((p) => {
+        const back = takenBackOf(p)
+        return back && Date.parse(back.at) > since.getTime() ? [{ id: p.id, summary: p.summary, made: back.stays.map((s) => ({ what: s.name, id: s.id })) }] : []
+      }),
+    ),
   }
 }
+
+/**
+ * The key of the item that the `n`th of a card's items (from 1) is by now: the one that Create made of it, or the one that was there already.
+ * `applied.workItems` holds only those that were made, so it is not in the order of the card once one was left out.
+ */
+export function proposedItemKey(proposal: AgentChatProposal | undefined, n: number): string | null {
+  if (proposal?.kind !== 'work_items' || !proposal.applied) return null
+  const made = [...(proposal.applied.workItems ?? [])]
+  const left = [...(proposal.applied.duplicates ?? [])]
+  let key: string | null = null
+  for (const item of proposal.items.slice(0, n)) key = (left[0]?.title === item.title ? left.shift() : made.shift())?.key ?? null
+  return n > proposal.items.length ? null : key
+}
+
+const takenBackOf = (p: AgentChatProposal): AgentChatTakenBack | null => ('takenBack' in p && !p.applied ? (p.takenBack ?? null) : null)
 
 /** A new spec's id is its first document's (`AgentChatApplied.created`). */
 const MADE_NAMES: Record<AgentChatDocumentType, string> = {
@@ -880,9 +906,10 @@ export const mergedFromNote = (duplicate: string) => `${duplicate} was canceled 
  *   are the person's comments, not limited by the 30 a minute (a proposal holds 100 changes at most); a discussion that
  *   holds the most comments it may keeps its note out.
  *
- * Answers the items changed, by id and key, in the proposal's order.
+ * Answers the items changed, by id and key, in the proposal's order, and what those that are different now had before
+ * (`take-back.ts`).
  */
-export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, proposal: ItemChangesProposal): Promise<NonNullable<AgentChatApplied['changed']>> {
+export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, proposal: ItemChangesProposal): Promise<{ changed: NonNullable<AgentChatApplied['changed']>; before: ItemBefore[] }> {
   const [items, phases] = await Promise.all([planItems(tx, projectId), projectPhases(tx, projectId)])
   const byId = new Map(items.map((i) => [i.id, i]))
   const phaseIds = new Set(phases.map((p) => p.id))
@@ -908,6 +935,14 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
   }
   // the phases: one bulk edit per phase, all in this transaction
   const byPhase = new Map<string | null, typeof proposal.changes>()
+  const before = new Map<string, ItemBefore>()
+  const had = (key: string): ItemBefore => {
+    const known = before.get(key)
+    if (known) return known
+    const made: ItemBefore = { id: proposal.changes.find((ch) => ch.item.key === key)!.item.id, key }
+    before.set(key, made)
+    return made
+  }
   for (const ch of proposal.changes) {
     if (ch.phase === undefined) continue
     const key = ch.phase?.id ?? null
@@ -915,7 +950,8 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
   }
   for (const [phase, list] of byPhase) {
     try {
-      await bulkUpdateWorkItems(tx, c, actor, projectId, { items: list.map((ch) => ({ key: ch.item.key, version: ch.version })), set: { phase } })
+      const done = await bulkUpdateWorkItems(tx, c, actor, projectId, { items: list.map((ch) => ({ key: ch.item.key, version: ch.version })), set: { phase } })
+      for (const was of done.before) had(was.key).phaseId = was.phaseId ?? null
     } catch (err) {
       // the bulk edit names its stale items: the first is the one the person reads about
       if (!(err instanceof ApiError && err.code === 'version_conflict')) throw err
@@ -929,8 +965,10 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
   const notes: WorkItemsContext = { ...c, rateLimits: undefined }
   for (const ch of proposal.changes) {
     if (!ch.cancel) continue
+    const was = await readItem(tx, ch.item.id)
     try {
       await cancelWorkItem(tx, c, actor, ch.item.id, ch.version)
+      if (was && was.status !== 'canceled') had(ch.item.key).canceled = { blockedReason: was.status === 'blocked' ? was.blockedReason : null }
     } catch (err) {
       if (!(err instanceof ApiError)) throw err
       const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
@@ -942,13 +980,15 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
       [ch.duplicateOf.id, mergedFromNote(ch.item.key)],
     ] as const) {
       try {
-        await addComment(tx, notes, actor, itemId, { body })
+        const note = await addComment(tx, notes, actor, itemId, { body })
+        const own = before.get(ch.item.key)
+        if (own) own.notes = [...(own.notes ?? []), note.id]
       } catch (err) {
         if (!(err instanceof ApiError && err.code === 'limit_reached')) throw err
       }
     }
   }
-  return proposal.changes.map((ch) => ({ id: ch.item.id, key: ch.item.key }))
+  return { changed: proposal.changes.map((ch) => ({ id: ch.item.id, key: ch.item.key })), before: [...before.values()] }
 }
 
 /** A work item of the project by id, or 404. */

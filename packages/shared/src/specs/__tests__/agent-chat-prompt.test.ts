@@ -2405,6 +2405,16 @@ describe('what became of the proposals', () => {
     expect(lines.at(-1)).toBe('')
   })
 
+  it('what the person took back, with what stayed because somebody worked on it', () => {
+    const lines = agentChatProposalStateLines([], [past('p4', 'Move Till')], [past('p1', 'Create the work', [{ what: 'SHOP-3', id: 'w-3' }]), past('p2', 'Draft tests')])
+    expect(lines.join('\n')).not.toContain('The person applied these since their last question')
+    expect(lines).toContain('- p1 "Create the work": taken back. Somebody worked on this since, so it is still there: SHOP-3, id w-3.')
+    expect(lines).toContain('- p2 "Draft tests": taken back.')
+    expect(lines.join('\n')).toContain('Do not propose the same again unless the person asks for it.')
+    const both = agentChatProposalStateLines([past('p3', 'Rename Till')], [], [past('p1', 'Create the work')])
+    expect(both.indexOf('- p3 "Rename Till": applied.')).toBeLessThan(both.indexOf('- p1 "Create the work": taken back.'))
+  })
+
   it('a long list is counted after its first ones', () => {
     const made = Array.from({ length: AGENT_CHAT_MADE_NAMED + 3 }, (_, i) => ({ what: `the work item SHOP-${i + 1}`, id: `w-${i + 1}` }))
     const [line] = agentChatProposalStateLines([past('p1', 'Track it', made)], []).filter((l) => l.startsWith('- '))

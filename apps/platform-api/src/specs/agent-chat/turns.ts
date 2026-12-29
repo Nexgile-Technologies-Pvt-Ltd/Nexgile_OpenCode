@@ -732,7 +732,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const heldLines = texts ? agentChatHeldTextLines(texts.decided, texts.waiting) : []
       // AGT-2.2: which of its proposals the person applied since then, with the ids of what they made
       const states = before ? proposalStates(all.filter((m) => m.role === 'agent' && m.id !== answer.id), before.createdAt) : null
-      const proposalLines = states ? agentChatProposalStateLines(states.applied, states.waiting) : []
+      const proposalLines = states ? agentChatProposalStateLines(states.applied, states.waiting, states.takenBack) : []
       // RPO-7.2: a person writes in a chat that worked on a long recovery run: what that work was told holds no more
       const ofRun = await runDocumentsOfChat(tx, chat.id)
       const runLines = (withTools: boolean) => (ofRun ? afterRunLines(ofRun, { writes: writes && withTools }) : [])

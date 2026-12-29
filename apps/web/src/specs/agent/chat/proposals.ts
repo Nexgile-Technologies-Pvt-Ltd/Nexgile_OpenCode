@@ -8,10 +8,11 @@
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { contentsPath, designDocPath, featurePath, knowledgeFilePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
+import { contentsPath, designDocPath, featurePath, knowledgeFilePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath, workItemPath } from '../../paths'
 import { cardSentence, isChange } from '../../new-change/change-card'
 import type { ChatPlace } from './answer'
 import { countsLine, structureCounts } from './structure'
+import { formatList } from '../../../format'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -274,6 +275,47 @@ function doneLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string
       return made ? t('specs.agent.chat.proposal.structureCreated', { made }) : t('specs.agent.chat.proposal.structureNothing')
     }
   }
+}
+
+/** The pages of what the card's sentences name: the items and test cases that it made, those that were there already, and what stayed. */
+export function madeLinks(p: AgentChatProposal, place: ChatPlace): Map<string, string> {
+  const links = new Map<string, string>()
+  const item = (key: string) => links.set(key, workItemPath(place.orgSlug, place.projectKey, key))
+  const testCase = (number: number) => links.set(testCaseKey(number), testCasePath(place.orgSlug, place.projectKey, number))
+  for (const w of [...(p.applied?.workItems ?? []), ...(p.applied?.duplicates ?? [])]) item(w.key)
+  for (const c of p.applied?.testCases ?? []) testCase(c.number)
+  for (const s of 'takenBack' in p && !p.applied ? (p.takenBack?.stays ?? []) : []) {
+    if (p.kind === 'test_cases') testCase(Number(s.name.slice(s.name.lastIndexOf('-') + 1)))
+    else item(s.name)
+  }
+  return links
+}
+
+/** A sentence in parts, those that are one of the names with its address. A name inside a longer one (`NEX-1` in `NEX-12`) is none. */
+export function linkedParts(text: string, links: ReadonlyMap<string, string>): Array<{ text: string; href?: string }> {
+  if (links.size === 0) return [{ text }]
+  return text.split(/([\p{L}\p{N}]+-\d+)/u).flatMap((part) => {
+    const href = links.get(part)
+    return part === '' ? [] : [href ? { text: part, href } : { text: part }]
+  })
+}
+
+/** Whether what the card did can be taken back in one press: for a day, by those who could press its button. */
+export const mayTakeBack = (p: AgentChatProposal, now: number, testsWrite?: boolean | null): boolean =>
+  p.applied?.backUntil !== undefined && now < Date.parse(p.applied.backUntil) && !(p.kind === 'test_cases' && testsWrite === false)
+
+/** How many names of what stayed a sentence holds before "and 4 more". */
+const STAYS_NAMED = 10
+
+/** What Take back did, on a card that was not applied again since; null on any other. */
+export function takenBackLine(p: AgentChatProposal, t: T, locale: string): string | null {
+  const back = 'takenBack' in p && !p.applied ? p.takenBack : undefined
+  if (!back) return null
+  if (back.stays.length === 0) return t('specs.agent.chat.proposal.takenBack')
+  const named = back.stays.slice(0, STAYS_NAMED).map((s) => s.name)
+  const rest = back.stays.length - named.length
+  const names = formatList(rest > 0 ? [...named, t('specs.agent.chat.code.more', { count: rest })] : named, { locale })
+  return t(back.gone > 0 ? 'specs.agent.chat.proposal.takenBackSome' : 'specs.agent.chat.proposal.takenBackNone', { count: back.stays.length, names })
 }
 
 /** WI-2: the note before Apply changes, saying only what this plan does: phases, cancels, merges. */

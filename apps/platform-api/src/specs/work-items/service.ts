@@ -1024,13 +1024,16 @@ export async function restoreWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Wor
   return updateWorkItem(tx, c, actor, itemId, { status: back })
 }
 
-/** Delete an item (admins): refused (409 `work_item_linked`) while pull requests, threads or web addresses are linked. Its number is never used again. */
-export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string): Promise<void> {
+/**
+ * Delete an item (admins): refused (409 `work_item_linked`) while pull requests, threads or web addresses are linked, unless they go
+ * with it (`withLinks`: a card of the chat is taken back, with the address it gave the item). Its number is never used again.
+ */
+export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, opts: { withLinks?: boolean } = {}): Promise<void> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   const links = await tx.named('specs.work_items.link_count')<{ n: number }>`
     select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`
-  if ((links[0]?.n ?? 0) > 0) throw new ApiError('work_item_linked', undefined, { details: { links: links[0]?.n ?? 0 } })
+  if (!opts.withLinks && (links[0]?.n ?? 0) > 0) throw new ApiError('work_item_linked', undefined, { details: { links: links[0]?.n ?? 0 } })
   await requestsLoseItem(tx, c, row.id, actor.userId)
   await tx.named('specs.work_items.delete')`delete from work_items where id = ${row.id} and org_id = ${tx.orgId}`
   await recordItem(tx, c, 'specs.work_item.deleted', row, { source: actor.source, userId: actor.userId, actor }, [])

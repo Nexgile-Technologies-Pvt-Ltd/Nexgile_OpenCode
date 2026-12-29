@@ -227,6 +227,7 @@ const ROUTES = [
   'specs.agentChats.stopHelper',
   'specs.agentChats.decideChanges',
   'specs.agentChats.apply',
+  'specs.agentChats.takeBack',
   'specs.agentChats.attachments',
   'specs.agentChats.attachment',
   'specs.agentChats.readAttachment',

@@ -284,6 +284,8 @@ export interface ChatStore {
   remove(chatId: string): Promise<boolean>
   /** AGT-2.2: `confirm` once the person confirmed a move or a delete in its dialog. HLP-2: `change`, the card of a new change as the person changed it. */
   apply(messageId: string, proposalId: string, confirm?: boolean, change?: ApplyAgentChatProposalBody['change']): Promise<AgentChatProposal | null>
+  /** Takes back what a card made or changed, where nobody worked on it since. */
+  takeBack(messageId: string, proposalId: string): Promise<AgentChatProposal | null>
   showProblem(problem: AgentProblem | null): void
   /** AGT-4.3: adds chips (each once); answers how many were added, and says in `notices` why others were not. */
   addReferences(refs: readonly DraftReference[]): number
@@ -1486,6 +1488,24 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // WI-1's hand test: applied meanwhile in another tab, which this tab still showed with its button: show the
         // chat as it is now, with what was made, and keep the sentence that says so
         if (codeOf(error) === 'proposal_applied' && state.chatId === chatId) await openWithProblem(chatId)
+        return null
+      }
+    },
+
+    async takeBack(messageId, proposalId) {
+      const chatId = state.chatId
+      if (!chatId || state.busy || stopped) return null
+      set({ busy: true, problem: null })
+      try {
+        const out = await o.client.call('specs.agentChats.takeBack', { params: { orgId: o.orgId, chatId, messageId }, body: { proposalId } }, { idempotencyKey: newKey() })
+        if (stopped) return null
+        set({ busy: false })
+        if (state.chatId === chatId) replaceMessage(out.message)
+        tellTabs(chatId)
+        return out.proposal
+      } catch (error) {
+        if (stopped) return null
+        set({ busy: false, problem: problemOf(error, applyProblem, { messageId, proposalId }) })
         return null
       }
     },

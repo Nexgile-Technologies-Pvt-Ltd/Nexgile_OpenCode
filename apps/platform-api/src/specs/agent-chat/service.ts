@@ -31,6 +31,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import {
   AGENT_CHAT_CONFIRMED_KINDS,
+  AGENT_CHAT_TAKE_BACK_MS,
   AGENT_CHAT_LIMITS,
   WORK_ITEM_LIMITS,
   type AgentChatAnswers,
@@ -133,6 +134,7 @@ import {
   relabelRenamed,
   firstDocumentKind,
   proposalSources,
+  proposedItemKey,
   suggestSections,
   type DocumentProposal,
   type ProposalServices,
@@ -149,6 +151,7 @@ import { recoveryAnswerEnded, recoveryDocumentCreated, recoveryTurnOf } from '..
 import { citedReleases, finalCodeRead } from './code-read.ts'
 import { endHelpers } from './helpers.ts'
 import { endSteps } from './steps.ts'
+import { cardTakenBack, giveItemsBack, takeCasesBack, takeItemsBack, type CardUndo, type TakenBackOut, type WithUndo } from './take-back.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -1308,8 +1311,18 @@ async function lockedProposal(tx: OrgTx, input: ApplyInput): Promise<{ chat: Age
   return { chat, message, proposal }
 }
 
-async function setApplied(tx: OrgTx, message: AgentChatMessageRow, proposalId: string, applied: AgentChatApplied | null): Promise<AgentChatMessageRow> {
-  const proposals = message.proposals.map((p) => (p.id === proposalId ? { ...p, applied } : p))
+/** `undo`: what Take back needs (take-back.ts); without it the card cannot be taken back. A card that is applied again says nothing any more of the time before. */
+async function setApplied(tx: OrgTx, message: AgentChatMessageRow, proposalId: string, applied: AgentChatApplied | null, undo?: CardUndo): Promise<AgentChatMessageRow> {
+  const proposals = message.proposals.map((p) => {
+    if (p.id !== proposalId) return p
+    const { undo: _undo, takenBack: _takenBack, ...card } = p as AgentChatProposal & WithUndo & { takenBack?: unknown }
+    if (!applied || !undo) return { ...card, applied } as AgentChatProposal
+    return { ...card, applied: { ...applied, backUntil: new Date(Date.parse(undo.doneAt) + AGENT_CHAT_TAKE_BACK_MS).toISOString() }, undo } as AgentChatProposal
+  })
+  return storeProposals(tx, message, proposals)
+}
+
+async function storeProposals(tx: OrgTx, message: AgentChatMessageRow, proposals: AgentChatProposal[]): Promise<AgentChatMessageRow> {
   await tx.named('specs.agent_chat.proposal_applied')`
     update spec_agent_chat_messages set proposals = ${JSON.stringify(proposals)}::text::jsonb where id = ${message.id} and org_id = ${tx.orgId}`
   const row = await readMessage(tx, message.id)
@@ -1327,10 +1340,12 @@ function auditTargetOf(proposal: AgentChatProposal, applied: AgentChatApplied | 
   return {}
 }
 
-async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: ApplyInput, chat: AgentChatRow, proposal: AgentChatProposal, count: number, skipped: number, applied: AgentChatApplied | null = null): Promise<void> {
+type CardAction = 'specs.agent_chat.proposal_applied' | 'specs.agent_chat.proposal_taken_back'
+
+async function auditApplied(env: AgentChatEnv, tx: OrgTx, input: ApplyInput, chat: AgentChatRow, proposal: AgentChatProposal, count: number, skipped: number, applied: AgentChatApplied | null = null, action: CardAction = 'specs.agent_chat.proposal_applied'): Promise<void> {
   await env.audit.record(
     {
-      action: 'specs.agent_chat.proposal_applied',
+      action,
       orgId: tx.orgId,
       actor: { type: 'user', id: input.actor.userId },
       target: { type: 'spec_agent_chat', id: chat.id },
@@ -1444,9 +1459,15 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           // GRN-1.3: the proposal's phase by its name (one renamed or deleted since is looked up by the name again), or a
           // new phase of that name, made with the first item Create makes (none made: no phase either)
           let phaseId: string | null = null
+          let madePhase: CardUndo['phase']
           const phaseOfItems = async (): Promise<string | null> => {
             if (!proposal.phase || phaseId) return phaseId
-            phaseId = (await phaseNamed(tx, chat.projectId, proposal.phase.name))?.id ?? (await createPhase(tx, input.workItems, changer, chat.projectId, { name: proposal.phase.name })).id
+            const there = await phaseNamed(tx, chat.projectId, proposal.phase.name)
+            if (!there) {
+              const { id, name } = await createPhase(tx, input.workItems, changer, chat.projectId, { name: proposal.phase.name })
+              madePhase = { id, name }
+            }
+            phaseId = (there ?? madePhase)?.id ?? null
             return phaseId
           }
           // JSY-1.2: a ticket copied from Jira that got its work item meanwhile is left out and named, too
@@ -1507,16 +1528,17 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             for (const id of item.criteria ?? []) usedCriteria.add(id)
           }
           const reworded = rewordedSince(criteria, proposal).filter((id) => usedCriteria.has(id))
-          const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}), ...(reworded.length > 0 ? { reworded } : {}) })
+          const undo = made.length > 0 ? { doneAt: new Date(env.now()).toISOString(), ...(madePhase ? { phase: madePhase } : {}) } : undefined
+          const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}), ...(reworded.length > 0 ? { reworded } : {}) }, undo)
           await auditApplied(env, tx, input, chat, proposal, made.length, duplicates.length)
           return { kind: 'done', message: row }
         }
         case 'work_item_changes': {
           // WI-2: the phases, cancels and merges of the planning skills, as the person, all or none
           await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
-          const changed = await applyItemChanges(tx, input.workItems, changer, chat.projectId, proposal)
+          const { changed, before } = await applyItemChanges(tx, input.workItems, changer, chat.projectId, proposal)
           const applied: AgentChatApplied = { at, changed }
-          const row = await setApplied(tx, message, proposal.id, applied)
+          const row = await setApplied(tx, message, proposal.id, applied, before.length > 0 ? { doneAt: new Date(env.now()).toISOString(), items: before } : undefined)
           await auditApplied(env, tx, input, chat, proposal, changed.length, 0, applied)
           return { kind: 'done', message: row }
         }
@@ -1528,7 +1550,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           const actor = { ...changer, source: 'agent' as const, sourceRef: `agent-chat:${chat.id}` }
           const { made: testCases, reworded } = await createProposedTestCases(tx, input.tests, actor, chat.projectId, proposal)
           const applied: AgentChatApplied = { at, testCases, ...(reworded.length > 0 ? { reworded } : {}) }
-          const row = await setApplied(tx, message, proposal.id, applied)
+          // a case that was there already was changed, not made: its page has its history
+          const row = await setApplied(tx, message, proposal.id, applied, proposal.update ? undefined : { doneAt: new Date(env.now()).toISOString() })
           await auditApplied(env, tx, input, chat, proposal, testCases.length, 0, applied)
           return { kind: 'done', message: row }
         }
@@ -1665,7 +1688,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
         applied = { at: new Date(env.now()).toISOString() }
       }
     } catch (err) {
-      await takeBack(env, input)
+      await notApplied(env, input)
       throw err
     }
   }
@@ -1693,9 +1716,60 @@ async function withProposalLinks(tx: OrgTx, projectId: string, proposals: readon
     select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${projectId}`
   const place = rows[0]
   return resolveAgentChatProposalLinks(markdown, (id, n) => {
-    const made = proposals.find((p) => p.id === id && p.kind === 'work_items')?.applied?.workItems?.[n - 1]
-    return made && place ? { key: made.key, url: `/o/${encodeURIComponent(place.slug)}/specs/${encodeURIComponent(place.key)}/items/${encodeURIComponent(made.key)}` } : null
+    const key = proposedItemKey(proposals.find((p) => p.id === id), n)
+    return key && place ? { key, url: `/o/${encodeURIComponent(place.slug)}/specs/${encodeURIComponent(place.key)}/items/${encodeURIComponent(key)}` } : null
   })
+}
+
+/**
+ * Take back (take-back.ts): what a card made or changed, and nobody touched since, within a day. All in one transaction, as the person,
+ * with the rights that Create or Apply needs. The card is not applied any more and says what stayed. One that was taken back already is
+ * answered as it is, so two presses, or two tabs, do it once.
+ */
+export async function takeBackProposal(env: AgentChatEnv, input: ApplyInput): Promise<Applied> {
+  const changer: SpecsChangeActor = { userId: input.actor.userId, source: 'person', ...(input.actor.meta ? { meta: input.actor.meta } : {}) }
+  const message = await env.db.withOrg(
+    input.orgId,
+    async (tx) => {
+      const locked = await lockedProposal(tx, input)
+      const { chat, message } = locked
+      const proposal = locked.proposal as AgentChatProposal & WithUndo
+      const { applied, undo } = proposal
+      if (!applied && 'takenBack' in proposal && proposal.takenBack) return message
+      if (!applied || !undo) throw new ApiError('conflict', 'This cannot be taken back.', { details: { reason: applied ? 'not_kept' : 'not_applied' } })
+      if (env.now() > Date.parse(undo.doneAt) + AGENT_CHAT_TAKE_BACK_MS) throw new ApiError('conflict', 'This can be taken back for a day only.', { details: { reason: 'not_kept' } })
+      const at = new Date(env.now()).toISOString()
+      let out: TakenBackOut
+      let versions: Map<string, number> | undefined
+      switch (proposal.kind) {
+        case 'work_items':
+          await env.checkSpecs(tx, changer, 'workItem.write', { projectId: chat.projectId })
+          out = await takeItemsBack(tx, input.workItems, changer, applied.workItems ?? [], undo, proposal.source?.documentId ?? null)
+          break
+        case 'work_item_changes': {
+          await env.checkSpecs(tx, changer, 'workItem.write', { projectId: chat.projectId })
+          const back = await giveItemsBack(tx, input.workItems, changer, undo)
+          versions = back.versions
+          out = back
+          break
+        }
+        case 'test_cases':
+          if (!input.tests) throw new ApiError('unavailable', 'Test cases cannot be changed here.')
+          if (!(await mayOnTests(tx, changer.userId, chat.projectId, 'tests.write'))) throw new ApiError('forbidden', 'Your role does not allow changing test cases in this project.')
+          out = await takeCasesBack(tx, input.tests, changer, chat.projectId, applied.testCases ?? [], undo, proposal.bug?.id ?? null)
+          break
+        default:
+          throw new ApiError('conflict', 'This cannot be taken back.', { details: { reason: 'not_kept' } })
+      }
+      const card = cardTakenBack(proposal, { at, gone: out.gone, stays: out.stays }, versions)
+      const row = await storeProposals(tx, message, message.proposals.map((p) => (p.id === card.id ? card : p)))
+      await auditApplied(env, tx, input, chat, proposal, out.gone, out.stays.length, applied, 'specs.agent_chat.proposal_taken_back')
+      return row
+    },
+    { userId: input.actor.userId, name: 'specs.agent_chat.take_back' },
+  )
+  const [proposal] = shownProposals(message.proposals.filter((p) => p.id === input.proposalId)) as [AgentChatProposal]
+  return { message, proposal }
 }
 
 function appliedOut(env: AgentChatEnv, message: AgentChatMessageRow, proposalId: string): Applied {
@@ -1735,11 +1809,11 @@ async function applySuggestionRest(env: AgentChatEnv, input: ApplyInput, chat: A
       }
     }
   } catch (err) {
-    await takeBack(env, input)
+    await notApplied(env, input)
     throw err
   }
   if (made.length === 0) {
-    await takeBack(env, input)
+    await notApplied(env, input)
     throw firstAnchorError ?? new ApiError('anchor_not_found', undefined, { details: { reason: 'not_found' } })
   }
   const message = await env.db.withOrg(
@@ -1788,7 +1862,7 @@ async function suggestChange(env: AgentChatEnv, actor: SuggestionActor, orgId: s
 }
 
 /** Takes back a suggestion's mark when nothing was made, so the person may press again. */
-async function takeBack(env: AgentChatEnv, input: ApplyInput): Promise<void> {
+async function notApplied(env: AgentChatEnv, input: ApplyInput): Promise<void> {
   await env.db.withOrg(
     input.orgId,
     async (tx) => {

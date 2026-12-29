@@ -2591,17 +2591,28 @@ export const AGENT_CHAT_MADE_NAMED = 10;
 /**
  * What became of the proposals since the person's last question. The turn that proposes ends before anyone presses a
  * button, and a session that holds the chat does not get the list of documents again: without this the agent looks for
- * a new document with its search, does not find it yet, and says that nothing was applied.
+ * a new document with its search, does not find it yet, and says that nothing was applied. `takenBack`: those that the person took back
+ * (Take back), whose `made` is what stayed, because somebody had worked on it.
  */
-export function agentChatProposalStateLines(applied: readonly AgentChatPastProposal[], waiting: readonly AgentChatPastProposal[]): string[] {
+export function agentChatProposalStateLines(applied: readonly AgentChatPastProposal[], waiting: readonly AgentChatPastProposal[], takenBack: readonly AgentChatPastProposal[] = []): string[] {
   // nothing new: what waits was said by the answer that proposed it
-  if (applied.length === 0) return [];
+  if (applied.length === 0 && takenBack.length === 0) return [];
   const named = (p: AgentChatPastProposal) => `${p.id} "${cut(oneLine(p.summary), AGENT_CHAT_ANSWER_QUOTE_CHARS)}"`;
-  const out = ['## What became of your proposals', '', 'The person applied these since their last question. They are done, whatever a search says (it finds a new document only after a while): do not propose them again. An id given here works in your tools at once, also as the parent of a move.'];
+  const out = ['## What became of your proposals', ''];
+  if (applied.length > 0) out.push('The person applied these since their last question. They are done, whatever a search says (it finds a new document only after a while): do not propose them again. An id given here works in your tools at once, also as the parent of a move.');
   for (const p of applied) {
     const made = p.made.slice(0, AGENT_CHAT_MADE_NAMED).map((m) => `${oneLine(m.what)}, id ${m.id}`);
     const rest = p.made.length - made.length;
     out.push(`- ${named(p)}: applied.${made.length > 0 ? ` It made ${made.join('; ')}${rest > 0 ? `; and ${rest} more` : ''}.` : ''}`);
+  }
+  if (takenBack.length > 0) {
+    if (applied.length > 0) out.push('');
+    out.push('The person applied these and then took them back: what they made is not there any more, and they are not what the person wants as they are. Do not propose the same again unless the person asks for it.');
+    for (const p of takenBack) {
+      const stays = p.made.slice(0, AGENT_CHAT_MADE_NAMED).map((m) => `${oneLine(m.what)}, id ${m.id}`);
+      const rest = p.made.length - stays.length;
+      out.push(`- ${named(p)}: taken back.${stays.length > 0 ? ` Somebody worked on this since, so it is still there: ${stays.join('; ')}${rest > 0 ? `; and ${rest} more` : ''}.` : ''}`);
+    }
   }
   if (waiting.length > 0) out.push('', `Not applied: ${waiting.map(named).join('; ')}. Each still has its button under your answer.`);
   out.push('');

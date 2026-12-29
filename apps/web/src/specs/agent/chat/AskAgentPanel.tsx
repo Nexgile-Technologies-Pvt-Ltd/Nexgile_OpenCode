@@ -43,7 +43,7 @@
  */
 import { serverNow } from '../../../server-clock'
 import { LoadingStatus } from '../../../shell/LoadingState'
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type MouseEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, AtSign, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
@@ -94,7 +94,7 @@ import { useAssigneesApart } from './assignees-apart'
 import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
-import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
@@ -144,6 +144,8 @@ export interface AskAgentViewProps {
   onApply(messageId: string, proposalId: string): void
   /** DOC-7: **Create all**: these proposals of an answer one after the other, until one is refused. */
   onApplyAll?(messageId: string, proposalIds: readonly string[]): void
+  /** Takes back what a card made or changed, where nobody worked on it since. */
+  onTakeBack?(messageId: string, proposalId: string): void
   /** DOC-7: sends this request of a button of an answer. */
   onAsk?(text: string): void
   /** DOC-7: a new chat offers to write, order or update the specification. */
@@ -671,6 +673,23 @@ function ChatProblem({ problem }: { problem: AgentProblem }) {
   )
 }
 
+const NO_LINKS: ReadonlyMap<string, string> = new Map()
+
+const SAID = 'rounded text-label-sm text-foreground/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+/** A sentence whose names (`NEX-12`, `TC-4`) open their pages. */
+function LinkedNames({ text, links, onFollow }: { text: string; links: ReadonlyMap<string, string>; onFollow?(): void }) {
+  return linkedParts(text, links).map((part, i) =>
+    part.href ? (
+      <ShellLink key={i} href={part.href} className="text-accent underline-offset-2 hover:underline" onClick={(event) => plainClick(event) && onFollow?.()} data-proposal-made={part.text}>
+        {part.text}
+      </ShellLink>
+    ) : (
+      <Fragment key={i}>{part.text}</Fragment>
+    ),
+  )
+}
+
 function ProposalCard({
   message,
   proposal,
@@ -678,7 +697,9 @@ function ProposalCard({
   place,
   testsWrite,
   problem,
+  locale,
   onApply,
+  onTakeBack,
   onAskConfirm,
   onFollow,
   onWrite,
@@ -691,7 +712,9 @@ function ProposalCard({
   place: ChatPlace | null
   /** TST-2: the person may create test cases (Create drafts). */
   testsWrite?: boolean | null | undefined
+  locale: string
   onApply(messageId: string, proposalId: string): void
+  onTakeBack?: AskAgentViewProps['onTakeBack']
   onAskConfirm?: AskAgentViewProps['onAskConfirm']
   onFollow?(): void
   /** DOC-7: asks the agent to write the specs a structure made. */
@@ -701,15 +724,33 @@ function ProposalCard({
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
   const href = createdHref(proposal, place)
+  const back = takenBackLine(proposal, t, locale)
+  const backId = useId()
+  const links = place ? madeLinks(proposal, place) : NO_LINKS
+  // the pressed button goes away with what it did: whoever pressed it goes on at the sentence that says so, and hears it
+  const said = useRef<HTMLParagraphElement>(null)
+  const isPressed = useRef(false)
+  const state = applied ? 'applied' : back
+  useEffect(() => {
+    if (isPressed.current) said.current?.focus()
+    isPressed.current = false
+  }, [state])
   // an answer can propose twenty documents: each "Create" says of which proposal it is
   const aboutId = useId()
   const Button = proposal.kind === 'delete' ? DangerButton : PrimaryButton
-  const press = () =>
+  /** The second click of a double click may land on the button that stands there by then, and would do the opposite. */
+  const once = (go: () => void) => (event: MouseEvent) => {
+    if (event.detail > 1) return
+    isPressed.current = true
+    go()
+  }
+  const press = once(() =>
     pressProposal(
       proposal,
       () => onApply(message.id, proposal.id),
       (p) => onAskConfirm?.(message.id, p),
-    )
+    ),
+  )
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2" data-chat-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <p id={line === null ? aboutId : undefined} className="break-words text-label-sm font-medium">
@@ -763,9 +804,14 @@ function ProposalCard({
           {t('specs.agent.chat.proposal.noteLinksNote')}
         </p>
       )}
+      {back !== null && (
+        <p ref={said} tabIndex={-1} className={`${SAID} break-words`} data-proposal-taken-back="">
+          <LinkedNames text={back} links={links} {...(onFollow ? { onFollow } : {})} />
+        </p>
+      )}
       {applied ? (
-        <p className="text-label-sm text-foreground/70" data-proposal-applied="">
-          {appliedLine(proposal, applied, t)}
+        <p ref={said} tabIndex={-1} className={SAID} data-proposal-applied="">
+          <LinkedNames text={appliedLine(proposal, applied, t)} links={links} {...(onFollow ? { onFollow } : {})} />
           {href && (
             <>
               {' '}
@@ -780,6 +826,16 @@ function ProposalCard({
           {applyLabel(proposal, t)}
         </Button>
       ) : null}
+      {onTakeBack && mayTakeBack(proposal, Date.now(), testsWrite) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={once(() => onTakeBack(message.id, proposal.id))} aria-describedby={`${aboutId} ${backId}`} data-proposal-take-back={proposal.id}>
+            {t('specs.agent.chat.proposal.takeBack')}
+          </SecondaryButton>
+          <span id={backId} className="min-w-0 text-label-sm text-foreground/70">
+            {t('specs.agent.chat.proposal.takeBackNote')}
+          </span>
+        </div>
+      )}
       {/* a long answer is several screens high: above the chat nobody who pressed this button would see the sentence */}
       {problem && <ChatProblem problem={problem} />}
     </div>
@@ -951,7 +1007,9 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
             place={props.place}
             testsWrite={props.state.testsWrite}
             problem={problemIsAt(props.state.problem, message.id, p.id) ? props.state.problem : null}
+            locale={props.locale}
             onApply={props.onApply}
+            onTakeBack={props.onTakeBack}
             onAskConfirm={props.onAskConfirm}
             onWrite={props.onAsk && props.state.messages.at(-1)?.id === message.id ? () => props.onAsk?.(t('specs.agent.chat.proposal.structureWriteRequest')) : undefined}
             {...(props.onFollow ? { onFollow: props.onFollow } : {})}
@@ -1958,6 +2016,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onDelete={onDelete}
         onApply={(messageId, proposalId) => void create(messageId, proposalId)}
         onApplyAll={(messageId, proposalIds) => void createAll(messageId, proposalIds)}
+        onTakeBack={(messageId, proposalId) => void store.takeBack(messageId, proposalId)}
         onAsk={(text) => void store.ask(text)}
         starters={starters}
         onAnswer={(answers) => void store.answer(answers)}

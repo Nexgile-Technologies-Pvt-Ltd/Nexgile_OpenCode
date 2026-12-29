@@ -46,7 +46,7 @@ import { chatAttachmentHandlers } from './attachments.ts'
 import { decideChatChanges, readChatChanges, turnChanges, type ChatChangesEnv } from './changes.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
 import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
-import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
+import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, takeBackProposal, type AgentChatEnv, type ChatActor } from './service.ts'
 import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { modelsToChoose } from './models.ts'
@@ -341,6 +341,25 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         })
         // Create of a document proposal adds its suggestions to what the answer changed
         return { message: await answerJson(ctx, params.orgId, applied.message), proposal: applied.proposal }
+      },
+    },
+
+    'specs.agentChats.takeBack': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_APPLIES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params, body }) {
+        const back = await takeBackProposal(envOf(), {
+          orgId: params.orgId,
+          chatId: params.chatId,
+          messageId: params.messageId,
+          proposalId: body.proposalId,
+          actor: chatActor(actorOf(ctx)),
+          workItems: workItemsContext(deps, ctx),
+          specs: specsContext(deps, ctx),
+          tests: testsEnv(deps, ctx),
+        })
+        return { message: await answerJson(params.orgId, actorOf(ctx).userId, back.message), proposal: back.proposal }
       },
     },
 
