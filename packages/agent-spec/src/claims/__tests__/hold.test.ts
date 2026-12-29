@@ -186,6 +186,16 @@ describe('a number that differs from its source by one digit is always found, wi
       const [whole, part] = [1 + random.below(400), 1 + random.below(9)]
       return { source: random.pick([`${whole}.${part} kg`, `${whole},${part}kg`, `${whole}.${part}kg`]), answer: random.pick([`${whole}.${part} kg`, `${whole},${part}kg`, `${whole}.${part}kg`]) }
     },
+    // so much for each month, and an hour with its seconds
+    (random: ReturnType<typeof randomFrom>) => {
+      const amount = `${1 + random.below(2_000)}.${String(random.below(100)).padStart(2, '0')}`
+      const all = [`€${amount}/month`, `EUR ${amount}/Monat`, `${amount.replace('.', ',')} €/month`, `${amount}€/kg`, `EUR ${amount} per month`]
+      return { source: random.pick(all), answer: random.pick(all) }
+    },
+    (random: ReturnType<typeof randomFrom>) => {
+      const time = [10 + random.below(14), 10 + random.below(50), 10 + random.below(50)].join(':')
+      return { source: random.pick([time, `2026-05-04T${time}Z`]), answer: time }
+    },
     // the address of a computer, a version, the number of an article
     (random: ReturnType<typeof randomFrom>) => {
       const dotted = `${random.pick(['', '', 'B'])}${Array.from({ length: 3 + random.below(3) }, () => 1 + random.below(random.pick([9, 250]))).join('.')}`
@@ -194,19 +204,19 @@ describe('a number that differs from its source by one digit is always found, wi
   ]
   const around = ['We pay you {} for it.', 'It is {}.', 'Wir nennen Ihnen {}, wie besprochen.', '- {}', 'Le montant : {}', '| What | Value |\n| --- | --- |\n| it | {} |']
 
-  test('amounts, lengths of time, numbers of orders, shares and phone numbers: 4,000 of each kind', () => {
-    for (const [kind, write] of writings.entries())
-      for (let seed = 0; seed < 4_000; seed++) {
-        const random = randomFrom(seed * 7 + kind)
-        const { source, answer } = write(random)
-        const read = new ReadIndex([{ title: 'a', isData: source.startsWith('{'), parts: [{ place: '', text: source.startsWith('{') ? source : `The case says ${source} and nothing else.` }] }])
-        const put = (value: string): string[] => claimsOf(random.pick(kind === 0 ? [...around, 'It is about {}.', 'Das sind rund {}.'] : around).replace('{}', () => value)).flatMap((claim) => read.missing(claim))
-        expect({ seed, source, answer, missing: put(answer) }).toEqual({ seed, source, answer, missing: [] })
-        const wrong = wrongDigit(answer, random)
-        const found = put(wrong)
-        if (found.length === 0) expect({ kind, seed, source, wrong }).toBeNull()
-      }
-  })
+  test.each(['amounts', 'lengths of time', 'numbers of orders', 'shares', 'phone numbers', 'weights', 'prices for each month', 'hours', 'addresses and versions'].map((name, kind) => [name, kind] as const))('4,000 %s', (_, kind) => {
+    for (let seed = 0; seed < 4_000; seed++) {
+      const random = randomFrom(seed * 7 + kind)
+      const { source, answer } = writings[kind]!(random)
+      const read = new ReadIndex([{ title: 'a', isData: source.startsWith('{'), parts: [{ place: '', text: source.startsWith('{') ? source : `The case says ${source} and nothing else.` }] }])
+      const put = (value: string): string[] => claimsOf(random.pick(kind === 0 ? [...around, 'It is about {}.', 'Das sind rund {}.'] : around).replace('{}', () => value)).flatMap((claim) => read.missing(claim))
+      const missing = put(answer)
+      if (missing.length > 0) expect({ seed, source, answer, missing }).toEqual({ seed, source, answer, missing: [] })
+      const wrong = wrongDigit(answer, random)
+      const found = put(wrong)
+      if (found.length === 0) expect({ kind, seed, source, wrong }).toBeNull()
+    }
+  }, 30_000)
 
   test('days: each other day of the year, and each other year', () => {
     const read = new ReadIndex([{ title: 'a', parts: [{ place: '', text: 'It was sent on 14 May 2026.' }] }])
@@ -231,6 +241,22 @@ describe('the same in other words and signs', () => {
     ['https://acme.test/returns', 'See acme.test.'], ['https://www.acme.test/returns', 'See acme.test/returns.'], ['help@acme.test', 'See www.acme.test.'],
     // whoever writes the answer has counted
     ['Unplug it. Wait 30 seconds.', 'Step 1: Unplug it.\nStep 2: Wait 30 seconds.'], ['Unplug it.', 'Option 1 – unplug it.'],
+    // so much for each of them, and seconds
+    ['€12.50/month', 'You pay EUR 12.50 per month.'], ['You pay 12,50 € pro Monat', 'It is €12.50/month.'], ['EUR 1.250/Jahr', 'It costs €1,250 a year.'], ['€12/month', 'Das sind 12 € im Monat.'], ['5kg/box', 'There are 5 kg in a box.'], ['8h/day', 'Acht Stunden am Tag.'], ['5kg', 'It weighs 5kg/box.'],
+    ['at 12:30:45', 'It was at 12:30.'], ['2026-05-04T12:30:45Z', 'On 4 May at 12:30:45.'], ['at 12:30', 'It was at 12:30:00.'], ['at 14:00:00', 'It was at 2 pm.'], ['14:00:00', 'Um 14 Uhr.'], ['2:30:15 pm', 'It was 14:30:15.'],
+    ['4 May', '4. Mai: Beginn der Arbeit.'], ['1 May 2026', '1. Mai 2026 ist der Beginn.'], ['+49 30 1234567', 'Call 0049 30 1234567.'], ['030 1234567', 'Call +49 30 1234567.'],
+    // words that are joined to a number, as in German
+    ['within 14 days', 'Es gilt die 14-Tage-Frist.'], ['14-Tage-Frist', 'You have 14 days.'], ['24 months', 'Sie haben eine 2-Jahres-Garantie.'], ['EUR 50', 'Das ist ein 50-Euro-Gutschein.'], ['rated 5 stars', 'ein 5-Sterne-Hotel'], ['a wait of 30 days', 'a 30-day-long wait'], ['size A4', 'Auf A4-Papier.'], ['INV-4711', 'Ihre INV-4711-Rechnung.'],
+    // hours and minutes
+    ['90 minutes', 'It takes 1 hour 30 minutes.'], ['90 minutes', 'Es dauert 1 Std. 30 Min. ohne Pause.'], ['1 hour and 30 minutes', 'It takes 90 minutes.'], ['1h30', 'It takes 90 minutes.'], ['à 14h30', 'It begins at 2:30 pm.'], ['1:30 h', 'It takes 90 minutes.'], ['one and a half hours', 'Es dauert 90 Minuten.'], ['1 hour, or 30 minutes', 'It takes 1 hour and 30 minutes.'],
+    ['Open Mon-Fri 9-17', 'We are open from 9 am to 5 pm.'], ['Open 9 to 5', 'Bis 17:00 geöffnet.'], ['Open 09:00–17:00', 'We are open from 9 to 5.'], ['18:00', 'Um 6 Uhr abends.'], ['from 9 to 17 people', 'From 9 to 17 people.'],
+    // how often, the how manieth, and parts
+    ['twice a year', 'It happens 2 times a year.'], ['einmal im Monat', '1 time each month.'], ['every other week', 'It comes every 2 weeks.'], ['jede zweite Woche', 'Alle 14 Tage.'], ['on the third floor', 'It is on the 3rd floor.'], ['the first of May', 'Am 1. Mai.'], ['am zwölften Dezember', 'On 12 December.'], ['3/4 of it', 'That is 75 %.'], ['three quarters of the price', 'You pay 75 %.'],
+    ['2026/27', 'In 2026 and 2027.'], ['from 2026 to 2027', 'In 2026/27.'],
+    // a word of another language is no wrong name
+    ['Der Versand ist im Dezember, und die Nummer steht auf dem Produkt.', 'We send it in December, and the Number is on the Product.'], ['Er kommt im Oktober.', 'It comes in October.'], ['We send it in December.', 'Der Versand ist im Dezember.'],
+    // a long code with other gaps
+    ['ORD-2026-00118', 'Your order ORD 2026 00118.'], ['order ORD 2026 00118', 'Your order ORD-2026-00118.'], ['SW1A 1AA', 'It is SW1A1AA.'], ['ISO 27001', 'It follows ISO27001.'], ['1Z 999 AA1 01 2345 6784', 'It is 1Z999AA10123456784.'], ['version 3.4.0', 'It is version 3.4.'], ['2 TB', 'You have 2000 GB.'], ['75 cl', 'A bottle has 0,75 l.'],
     // these are no numbers and no addresses
     ['We pay.', 'Tausend Dank.'], ['We pay.', 'Hunderttausende Kunden warten seit jahrhundertelanger Zeit, das ist hundertprozentig so.'], ['We pay.', 'We pay.Then we stop.'],
   ])('%s: %s', (source, answer) => expect(held(source, answer)).toEqual([]))
@@ -242,8 +268,16 @@ describe('the same in other words and signs', () => {
     ['10.0.0.12', 'Its address is 10.0.0.21.', '10.0.0.21'], ['version 2.10.1', 'It is v2.10.2.', 'v2.10.2'], ['Part B2.5', 'Part B2.6.', 'B2.6'],
     ['05/2026', 'Im Juni 2026.', 'Juni 2026'], ['Order 2026-05', 'Your order 2026-06 is here.', '2026-06'],
     ['https://acme.test/returns', 'See acme.test/refund.', 'acme.test/refund'], ['https://acme.test/returns', 'Pay at acme-test.com.', 'acme-test.com'],
+    ['€12.50/month', 'It is €13.50/month.', '€13.50'], ['€12.50/month', 'You pay 12.80 € a month.', '12.80 €'], ['€12/month', 'It is €21/month.', '€21'], ['5kg/box', 'It has 6kg/box.', '6kg'],
+    ['at 12:30:45', 'It was at 12:30:46.', '12:30:46'], ['at 12:30:45', 'It was at 12:30:00.', '12:30:00'], ['at 12:30', 'It was at 12:30:10.', '12:30:10'], ['2026-05-04T12:30:45Z', 'At 12:30:54.', '12:30:54'],
+    ['4 May', '5. Mai: Beginn der Arbeit.', '5. Mai'], ['within 14 days', 'Es gilt die 30-Tage-Frist.', '30-Tage'], ['24 months', 'Sie haben eine 3-Jahres-Garantie.', '3-Jahres'], ['size A4', 'Auf A3-Papier.', 'A3'], ['INV-4711', 'Ihre INV-4712-Rechnung.', 'INV-4712'], ['the room srv-12-prod', 'It is srv-12-test.', 'srv-12-test'],
+    ['1 hour 30 minutes', 'It takes 1 hour 50 minutes.', '50 minutes'], ['1h 15min', 'It takes 1h 75min.', '75min'], ['1h 15min', 'It takes 0h 15min.', '0h'], ['1h30', 'It takes 80 minutes.', '80 minutes'], ['Open 9-17', 'We are open until 6 pm.', '6 pm'], ['The parts 9-17', 'We are open until 5 pm.', '5 pm'],
+    ['twice a year', 'It happens 3 times a year.', '3'], ['every other week', 'It comes every 3 weeks.', '3 weeks'], ['the first of May', 'Am 2. Mai.', '2. Mai'], ['3/4 of it', 'That is 70 %.', '70 %'], ['2026/27', 'In 2028.', '2028'],
+    ['ORD-2026-00118', 'Your order ORD 2026 00181.', '00181'], ['SW1A 1AA', 'It is SW1A1AB.', 'SW1A1AB'], ['ISO 27001', 'It follows ISO27002.', 'ISO27002'], ['ISO 270010', 'It follows ISO27001.', 'ISO27001'], ['XISO 27001', 'It follows ISO27001.', 'ISO27001'], ['ISO 27. 001 pieces', 'It follows ISO-27-1.', 'ISO-27-1'],
+ ['+49 30 1234567', 'Call +09 30 1234567.', '+09 30 1234567'],
     ['Unplug it. Wait 30 seconds.', 'Step 2: Wait 40 seconds.', '40 seconds'], ['Unplug it.', 'Point 7 says so.', '7'],
     ['Tom Berger leads it', 'Tim Berger leads it.', 'Tim'],
+    ['Frau Weber leitet das Team, und sie ist im Haus.', 'We asked Ms Webber for it.', 'Webber'], ['Tom Berger leitet das Team, und er ist im Haus.', 'We asked Tom Burger for it.', 'Burger'], ['The team is led by Weber.', 'We asked Webber for it.', 'Webber'],
   ])('%s, and not: %s', (source, answer, missing) => expect(held(source, answer)).toEqual([missing]))
 
   test.each<[string, string, string[]]>([
