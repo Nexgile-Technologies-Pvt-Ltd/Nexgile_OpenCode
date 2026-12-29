@@ -4,7 +4,7 @@
  */
 export { checkCell, sayCell, sayWhen } from './cells.ts'
 export type { CellCheck } from './cells.ts'
-export { numbersIn, readCondition, readResult, writeCondition, writeResult } from './cell-text.ts'
+export { isOfNumbers, numbersIn, readCondition, readResult, writeCondition, writeResult } from './cell-text.ts'
 export type { ReadCellOptions, ReadCondition, ReadResult, Writing, Wrong } from './cell-text.ts'
 export { addColumn, changeColumn, changeFits, changeWhole, columnsIn, columnsOf, fieldsUsed, hasNewNames, newNames, removeColumn, renameRow, sidesOf, valuesIn, wholeIn, wholeOf, withNames, withNewFields } from './columns.ts'
 export type { ColumnSaid, NewNames, Scalar, TableColumn, Whole } from './columns.ts'
@@ -12,7 +12,7 @@ export { clarified, draftOf, emptyRow, newRowIds, paste, readDraft, sheetOf, tid
 export type { CellMistake, DraftCheck, DraftRow, Pasted, PasteOptions, TableDraft } from './draft.ts'
 export { joinDrafts } from './join-drafts.ts'
 export type { BothChanged, DraftSide, JoinedDraft } from './join-drafts.ts'
-export { MOST_SHEET_CELLS, readSheet, writeSheet } from './sheet.ts'
+export { MOST_SHEET_CELLS, readSheet, writeSheet, writeSheetHtml } from './sheet.ts'
 export { checkTable } from './table-check.ts'
 export type { NeverReached, Overlap, TableCheck, TableCheckOptions } from './table-check.ts'
 export type { Cases } from './cases.ts'

@@ -11,7 +11,7 @@ import { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, us
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
-import { writeSheet, type DraftRow, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
+import { isOfNumbers, writeSheet, writeSheetHtml, type DraftRow, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
 import { usePrinting } from '../../printing'
 import { eachRow, withRow } from '../../specs/views/model/grid-nav'
 import { chosen, completed, isOpen, newRowOf, otherwiseRowOf, textAt } from './edits'
@@ -257,7 +257,9 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
   const onCopy = (event: ClipboardEvent<HTMLDivElement>) => {
     if (now.current !== 'ready' || event.target !== field.current) return
     event.preventDefault()
-    event.clipboardData.setData('text/plain', writeSheet(chosen(table, area)))
+    const [rows, { left }] = [chosen(table, area), edges(area)]
+    event.clipboardData.setData('text/plain', writeSheet(rows))
+    event.clipboardData.setData('text/html', writeSheetHtml(rows, (column) => left + column < columns.length && isOfNumbers(columns[left + column]!.schema)))
     if (event.type === 'cut' && mayEdit) props.onCommand({ do: 'clear' })
   }
   const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {

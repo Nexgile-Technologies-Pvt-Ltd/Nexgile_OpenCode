@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
 import type { Rule, Table } from '../../schema/rules.ts'
-import { clarified, columnsOf, draftOf, emptyRow, newRowIds, paste, readDraft, readSheet, sheetOf, type TableDraft, tidied, writeSheet } from '../index.ts'
+import { clarified, columnsOf, draftOf, emptyRow, newRowIds, paste, readDraft, readSheet, sheetOf, type TableDraft, tidied, writeSheet, writeSheetHtml } from '../index.ts'
 
 const rule: Pick<Rule, 'id' | 'input' | 'output' | 'table'> = {
   id: 'who-approves',
@@ -128,7 +128,28 @@ describe('from a spreadsheet and back', () => {
     // a mark that is never closed is a mark
     expect(readSheet('"open\tb\nc\td')).toEqual([['"open', 'b'], ['c', 'd']])
     const rows = [['', 'a "b"', 'x\ty'], ['=1+1', '-5', '- a'], ['@x', '+49 30', 'two\nlines']]
-    expect(readSheet(writeSheet(rows))).toEqual([['', 'a "b"', 'x\ty'], ["'=1+1", '-5', "'- a"], ["'@x", '+49 30', 'two\nlines']])
+    expect(writeSheet(rows).split('\n')[1]).toBe("'=1+1\t-5\t'- a")
+    expect(readSheet(writeSheet(rows))).toEqual(rows)
+    // an apostrophe of a person stays
+    expect(readSheet("'s-Hertogenbosch\t'\t''\t'5")).toEqual([["'s-Hertogenbosch", "'", "''", "'5"]])
+  })
+
+  test('for a spreadsheet, each cell says whether it is a number or a text, so that nothing becomes a day or loses its zeros', () => {
+    const html = (cell: string, isNumber = false) => /<tr>(.*)<\/tr>/.exec(writeSheetHtml([[cell]], () => isNumber))![1]!
+    const text = (shown: string) => `<td x:str style='mso-number-format:"\\@"' sdnum="1033;0;@">${shown}</td>`
+    for (const cell of ['00123', '3/4', '1E5', '2027-04-03', 'any', '4.5']) expect(html(cell)).toBe(text(cell))
+    expect(html('<b> & "c"')).toBe(text('&lt;b&gt; &amp; &quot;c&quot;'))
+    expect(html('a  b')).toBe(text('a &nbsp;b'))
+    expect(tidied({ kind: 'input', name: 'x', title: 'x', schema: { type: 'string' }, isRequired: false }, 'a \u00a0b')).toBe('a  b')
+    expect(html('=1+1\na')).toBe(text('\'=1+1<br style="mso-data-placement:same-cell">a'))
+    expect(html('4.50', true)).toBe(`<td x:num="4.50" style='mso-number-format:"0\\.00"' sdval="4.50" sdnum="1033;0;0.00">4.50</td>`)
+    expect(html('-1200', true)).toBe(`<td x:num="-1200" style='mso-number-format:"0"' sdval="-1200" sdnum="1033;0;0">-1200</td>`)
+    // three digits behind the point could be a part of the number when they come back
+    expect(html('1.234', true)).toContain('sdnum="1033;0;0.0000"')
+    // what is no plain number, or has more digits than a spreadsheet keeps, stays as it is
+    for (const cell of ['any', '>= 1000.00', '00123', '1,5', '1e5', '-', '', '.', '1.', '1234567890123456', '0.1234567890123456']) expect(html(cell, true)).toBe(text(cell.replace('>', '&gt;')))
+    expect(html('999999999999999', true)).toContain('x:num="999999999999999"')
+    expect(writeSheetHtml([['1', '1']], (column) => column === 1).match(/x:(?:num|str)/g)).toEqual(['x:str', 'x:num'])
   })
 
   test('the whole table goes out and comes back as the same', () => {

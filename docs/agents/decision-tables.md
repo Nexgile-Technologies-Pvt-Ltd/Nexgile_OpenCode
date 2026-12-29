@@ -141,6 +141,14 @@ Writing into the empty line below the rows makes a new row. A paste with more li
 line of a paste has the names of the columns, the columns are found by their names. **Copy the table** gives the whole table with this line,
 so that it can go into a spreadsheet and come back.
 
+**What is copied is the same in the spreadsheet.** The copy says for each cell whether it is a number or a text, because a spreadsheet guesses
+otherwise: it makes `123` of the code `00123`, a day of `3/4`, `100000` of `1E5`, and calculates a cell that begins with `=`. A number is a
+number there in every country, so that it can be sorted and added up, and is shown with the comma or the point of that computer. Two things
+to know:
+
+- `4.50` can come back as `4.5`. It is the same amount.
+- A number with three decimals, such as `1.234`, comes back from a German spreadsheet as `1,234`. That can mean two things, so the page asks.
+
 With a finger, a tap chooses a cell and a second tap changes its text. A tap on the number of a row chooses the row. **Paste here** does what
 Ctrl+V does, from the chosen cell on; the browser may ask first.
 

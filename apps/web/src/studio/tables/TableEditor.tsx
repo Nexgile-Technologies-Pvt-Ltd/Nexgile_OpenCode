@@ -8,8 +8,9 @@ import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, Clipb
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { hasOrder, type Fits } from '@nexgile/agent-spec/schema'
-import { addColumn, changeColumn, changeFits, changeWhole, clarified, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, type BothChanged, type TableDraft, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
+import { addColumn, changeColumn, changeFits, changeWhole, clarified, isOfNumbers, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, writeSheetHtml, type BothChanged, type TableDraft, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
 import { formatDateTime, formatList } from '../../format'
+import { copyTable } from '../../specs/components/copy-text'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -200,7 +201,9 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const copyAll = async () => {
     grid.current?.flush()
     try {
-      await navigator.clipboard.writeText(writeSheet(sheetOf(columns, now().draft)))
+      const rows = sheetOf(columns, now().draft)
+      // the first column has the names of the rows, and the last one the notes
+      await copyTable({ text: writeSheet(rows), html: writeSheetHtml(rows, (column) => column > 0 && column <= columns.length && isOfNumbers(columns[column - 1]!.schema)) })
       setTold(t('studio.tables.told.copied'))
     } catch {
       setTold(t('studio.tables.told.notCopied'))

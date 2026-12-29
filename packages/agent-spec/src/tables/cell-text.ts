@@ -74,6 +74,9 @@ function insideOf(text: string): string | null {
   return [...inside].some((sign) => sign === text[0] || sign === text.at(-1)) ? null : inside.trim()
 }
 
+/** Whole numbers and amounts. */
+export const isOfNumbers = (schema: DataSchema): boolean => schema.type === 'integer' || (schema.type === 'string' && schema.format === 'decimal')
+
 /** `value` of a field that is no list. The text is trimmed and not empty. */
 function readValue(text: string, schema: DataSchema, writing: Partial<Writing>): Read<Scalar> {
   const inside = insideOf(text)
@@ -87,7 +90,7 @@ function readValue(text: string, schema: DataSchema, writing: Partial<Writing>):
   if (schema.type === 'string' && schema.format === 'date-time' && !/(?:Z|UTC|GMT|[+-]\d{2}:?\d{2}|:\d{2}\s?[+-]\d{2})$/i.test(plain) && /\d:\d{2}|\s\d{1,2}\.\d{2}(?!\d)/.test(plain)) return wrong(`Say the time zone of ${shown(plain)} too: "Z" at its end for UTC, or "+01:00".`)
   // a moment in the form of the files is taken as it stands, with its parts of a second
   if (schema.type === 'string' && schema.format === 'date-time' && checkData({ type: 'string', format: 'date-time' }, plain).length === 0) return fitting(plain, schema)
-  const isNumber = schema.type === 'integer' || (schema.type === 'string' && schema.format === 'decimal')
+  const isNumber = isOfNumbers(schema)
   // digits behind the point have no place in a whole number, so these three are a part of it
   if (schema.type === 'integer' && THREE_BEHIND.test(plain)) return fitting(Number(plain.replace(/[.,]/, '')), schema)
   if (isNumber && /^[+-]?0[.,]\d+$/.test(plain)) return finished(readCell(plain, schema, { decimal: plain.includes(',') ? ',' : '.', days: 'ymd' }), schema)
