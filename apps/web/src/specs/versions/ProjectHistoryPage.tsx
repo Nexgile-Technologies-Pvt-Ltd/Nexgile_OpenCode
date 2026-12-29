@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DOCUMENT_VERSION_KINDS, SPEC_ACTIVITY_PROGRAMS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
+import { DOCUMENT_VERSION_KINDS, SPEC_ACTIVITY_AREAS, SPEC_ACTIVITY_PROGRAMS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
 import { ArrowRight, CalendarDays, FileSpreadsheet, History } from 'lucide-react'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -37,6 +37,7 @@ import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } fro
 import {
   activityFiltersOfSearch,
   type ActivityFilters,
+  AREA_KEYS,
   filtersOfSearch,
   type HistoryShows,
   notesToName,
@@ -214,6 +215,13 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
           {done.userId && done.userId !== me && !others.some((m) => m.userId === done.userId) && <option value={done.userId}>{nameOf(done.userId) ?? t('specs.versions.someone')}</option>}
           <option value="agent">{t('specs.project.activity.byAgent')}</option>
           <option value="automation">{t('specs.project.activity.byAutomation')}</option>
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-label-sm">
+        {t('specs.versions.done.about')}
+        <select className={field} value={done.about} onChange={(e) => setDone({ about: SPEC_ACTIVITY_AREAS.find((one) => one === e.target.value) ?? '' })} data-history-filter="about">
+          <option value="">{t('specs.versions.done.aboutAll')}</option>
+          {SPEC_ACTIVITY_AREAS.map((area) => <option key={area} value={area}>{t(AREA_KEYS[area])}</option>)}
         </select>
       </label>
       {dates(done, setDone)}

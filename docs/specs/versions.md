@@ -43,7 +43,9 @@ is named to nobody (AGT-2.4).
     folder of Knowledge, a question set, an automation, a setting. The name is the one it has now. What was deleted has the name that it had at
     the end, and no link; a file of Knowledge has it until it is deleted for good, 30 days later. A name that you may not read, such as a restricted file's or somebody's own view, is left out for you.
     Lines that say the same one after the other are one line with their number. **Filters** narrows it to one person (yourself first in the list),
-    to what an agent or an automation did, and to days. A person's own acts are those without what an agent did for them.
+    to what an agent or an automation did, to days, and with **About** to one place of the menu: "who changed the settings?" is **About**: Settings.
+    A person's own acts are those without what an agent did for them. What was said or changed in a text stands where its document does: a comment
+    on a design under Designs, one on a skill under Agents (`apps/platform-api/src/specs/activity-areas.ts`).
   - **Document versions**: the versions of every document of the project the person can read, narrowed by spec, document, person, kind
     and dates. **Open** shows that version on its document. **Project history** in the tab History of a document opens it narrowed to that
     document.

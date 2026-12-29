@@ -37408,6 +37408,8 @@
   "specs.versions.compare.viewLabel": "Show changes",
   "specs.versions.compare.where": "Line {{from}} before, line {{to}} after",
   "specs.versions.dismiss": "Dismiss",
+  "specs.versions.done.about": "About",
+  "specs.versions.done.aboutAll": "Everything",
   "specs.versions.done.all": "Everything",
   "specs.versions.done.by": "Who",
   "specs.versions.done.fact": "Everything that was done here, the newest first",

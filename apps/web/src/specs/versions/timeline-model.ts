@@ -6,7 +6,9 @@ import {
   type DocumentVersionSummary,
   OPEN_POINT_KEY_PATTERN,
   type ProjectVersionTimelineQuery,
+  SPEC_ACTIVITY_AREAS,
   SPEC_ACTIVITY_PROGRAMS,
+  type SpecActivityArea,
   type SpecActivityEntry,
   type SpecActivityQuery,
   TEST_BUG_KEY_PATTERN,
@@ -65,12 +67,31 @@ export function searchOfVersions(filters: TimelineFilters): string {
 export interface ActivityFilters extends Pick<TimelineFilters, 'userId' | 'since' | 'until'> {
   /** What an agent, or an automation, did; '' for everyone. */
   by: (typeof SPEC_ACTIVITY_PROGRAMS)[number] | ''
+  /** What it is about, by the places of the menu; '' for everything. */
+  about: SpecActivityArea | ''
+}
+
+/** The words of the areas: those of the menu, so that people find what they changed where they changed it. */
+export const AREA_KEYS: Readonly<Record<SpecActivityArea, string>> = {
+  requirements: 'specs.menu.place.requirements',
+  designs: 'specs.menu.place.designs',
+  work: 'specs.menu.place.work',
+  tests: 'specs.project.tabs.tests',
+  feedback: 'specs.project.tabs.feedback',
+  knowledge: 'specs.project.tabs.knowledge',
+  agents: 'specs.menu.group.agents',
+  quality: 'specs.menu.group.quality',
+  planning: 'specs.menu.group.planning',
+  old_systems: 'specs.menu.group.oldSystems',
+  settings: 'specs.project.tabs.settings',
 }
 
 export function activityFiltersOfSearch(search: string): ActivityFilters {
   const { userId, since, until } = filtersOfSearch(search)
-  const by = SPEC_ACTIVITY_PROGRAMS.find((one) => one === new URLSearchParams(search).get('by')) ?? ''
-  return { userId: by ? '' : userId, by, since, until }
+  const params = new URLSearchParams(search)
+  const by = SPEC_ACTIVITY_PROGRAMS.find((one) => one === params.get('by')) ?? ''
+  const about = SPEC_ACTIVITY_AREAS.find((one) => one === params.get('about')) ?? ''
+  return { userId: by ? '' : userId, by, about, since, until }
 }
 
 export function searchOfActivity(filters: Partial<ActivityFilters>): string {
@@ -86,6 +107,7 @@ export function activityQuery(filters: ActivityFilters, limit: number, cursor?: 
     ...(cursor ? { cursor } : {}),
     ...(filters.userId ? { userId: filters.userId } : {}),
     ...(filters.by ? { source: filters.by } : {}),
+    ...(filters.about ? { area: filters.about } : {}),
     ...(since ? { since } : {}),
     ...(until ? { until } : {}),
   }

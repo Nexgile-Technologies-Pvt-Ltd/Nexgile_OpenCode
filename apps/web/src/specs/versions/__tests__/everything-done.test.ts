@@ -3,7 +3,7 @@
  * leads to. (The sentences: `../../__tests__/activity.test.ts`; the page in a browser: `e2e/specs/specs-versions.e2e.ts`.)
  */
 import { describe, expect, test } from 'bun:test'
-import { SpecActivityQuery, type SpecActivityEntry } from '@nexgile/platform-client'
+import { SPEC_ACTIVITY_AREAS, SpecActivityQuery, type SpecActivityEntry } from '@nexgile/platform-client'
 import { activityRows } from '../../components/ActivityList'
 import { en } from '../../__tests__/fixtures'
 import { activityFiltersOfSearch, activityQuery, NO_FILTERS, placeOfEntry, searchOfActivity, searchOfVersions, showsOfSearch, type TimelineDocument } from '../timeline-model'
@@ -11,7 +11,7 @@ import { activityFiltersOfSearch, activityQuery, NO_FILTERS, placeOfEntry, searc
 const MIA = '00000000-0000-4000-8000-0000000000e1'
 const SPEC = '00000000-0000-4000-8000-0000000000e3'
 const [REQUIREMENTS, PRODUCT, GONE] = ['00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d2', '00000000-0000-4000-8000-0000000000d9']
-const NO_ACTIVITY_FILTERS = { userId: '', by: '', since: '', until: '' } as const
+const NO_ACTIVITY_FILTERS = { userId: '', by: '', about: '', since: '', until: '' } as const
 
 const entry = (over: Partial<SpecActivityEntry>): SpecActivityEntry => ({ id: '1', verb: 'specs.comment.replied', objectType: 'spec_comment', objectId: 'c', source: 'person', sourceRef: null, chainDepth: 0, actorUserId: MIA, data: {}, at: '2026-12-01T10:00:00.000Z', ...over })
 const document = (id: string, label: string, href: string): [string, TimelineDocument] => [id, { id, label, href, specId: null }]
@@ -36,17 +36,26 @@ describe('what the address shows', () => {
   })
 
   test('the filters of what was done: a person, or an agent, never both; what is none is left out', () => {
-    expect(activityFiltersOfSearch(`?userId=${MIA}&since=2026-12-01`)).toEqual({ userId: MIA, by: '', since: '2026-12-01', until: '' })
-    expect(activityFiltersOfSearch(`?userId=${MIA}&by=agent`)).toEqual({ userId: '', by: 'agent', since: '', until: '' })
-    expect(activityFiltersOfSearch('?by=somebody&since=yesterday&userId=mia')).toEqual(NO_ACTIVITY_FILTERS)
+    expect(activityFiltersOfSearch(`?userId=${MIA}&since=2026-12-01`)).toEqual({ ...NO_ACTIVITY_FILTERS, userId: MIA, since: '2026-12-01' })
+    expect(activityFiltersOfSearch(`?userId=${MIA}&by=agent`)).toEqual({ ...NO_ACTIVITY_FILTERS, by: 'agent' })
+    expect(activityFiltersOfSearch('?by=somebody&since=yesterday&userId=mia&about=money')).toEqual(NO_ACTIVITY_FILTERS)
     expect(searchOfActivity(NO_ACTIVITY_FILTERS)).toBe('')
     expect(searchOfActivity({ ...NO_ACTIVITY_FILTERS, by: 'automation', until: '2026-12-02' })).toBe('?by=automation&until=2026-12-02')
+  })
+
+  test('one place of the menu, beside a person and days: it stays in the address and the server is asked for it', () => {
+    const filters = activityFiltersOfSearch(`?about=settings&userId=${MIA}`)
+    expect(filters).toEqual({ ...NO_ACTIVITY_FILTERS, userId: MIA, about: 'settings' })
+    expect(activityFiltersOfSearch(searchOfActivity(filters))).toEqual(filters)
+    expect(showsOfSearch('?about=settings')).toBe('all')
+    expect(activityQuery(filters, 50)).toEqual({ limit: 50, userId: MIA, area: 'settings' })
+    for (const area of SPEC_ACTIVITY_AREAS) expect(SpecActivityQuery.safeParse(activityQuery({ ...NO_ACTIVITY_FILTERS, about: area }, 50)).success).toBe(true)
   })
 })
 
 test('the server is asked for whole days of the person, and takes what it is asked', () => {
   expect(activityQuery(NO_ACTIVITY_FILTERS, 50)).toEqual({ limit: 50 })
-  const query = activityQuery({ userId: MIA, by: '', since: '2026-12-01', until: '2026-12-01' }, 50, 'next')
+  const query = activityQuery({ ...NO_ACTIVITY_FILTERS, userId: MIA, since: '2026-12-01', until: '2026-12-01' }, 50, 'next')
   expect(query).toMatchObject({ limit: 50, cursor: 'next', userId: MIA })
   expect(Date.parse(String(query.until)) - Date.parse(String(query.since))).toBe(24 * 3_600_000)
   expect(SpecActivityQuery.safeParse(query).success).toBe(true)

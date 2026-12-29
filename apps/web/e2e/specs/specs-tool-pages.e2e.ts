@@ -231,7 +231,7 @@ test('SHL-6: the owner finds the name, the first thing to do and everything else
     // what the owner did themselves is there, not only versions of documents
     for (const verb of ['specs.change_request.created', 'specs.release.created', 'specs.demand.created', 'specs.spec.created']) await expect(page.locator(`[data-activity-verb="${verb}"]`).first()).toBeVisible()
     await expect(page.locator('[data-history-row]')).toHaveCount(0)
-    const change = page.locator('[data-activity-verb="specs.change_request.created"] [data-history-place]').filter({ hasText: /^CR-1$/ })
+    const change = page.locator('[data-activity-verb="specs.change_request.created"] [data-history-place]').filter({ hasText: 'CR-1 Pay with points' })
     await expect(change).toHaveCount(1)
     await expectNoSeriousViolations(page)
     // an agent did nothing here, and the owner did

@@ -3,13 +3,14 @@
  *
  * - A line names its thing as it is called now and leads to it; what was deleted has the name that it had, and no link. The status before and after
  *   stands under the sentence, and so does the role that somebody had. The home's recent activity says the same.
+ * - **About** narrows it to one place of the menu, together with a person; the address keeps both.
  * - Somebody else's own view is told without its name; a Viewer, and a guest with a role on the project, read what they may open and get no link to
  *   settings that they do not have.
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { sideways } from '../support/sideways.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { closeGuests, letInProject } from './support/specs-guests.ts'
 
 const KIM = 'editor@acme.test'
@@ -79,6 +80,31 @@ test('each line says who did what to which thing and what changed, for everybody
     expect(await sideways(owner)).toEqual([])
     await owner.screenshot({ path: test.info().outputPath('history-320.png'), fullPage: true })
     await owner.setViewportSize(wide)
+  })
+
+  await test.step('"who changed the settings?": the lines of one place of the menu, with a person, in the address and by keyboard', async () => {
+    const [about, by, open] = [owner.locator('[data-history-filter="about"]'), owner.locator('[data-history-filter="by"]'), owner.locator('[data-filters-open]')]
+    const verbs = () => owner.locator('[data-history-entry]').evaluateAll((all) => [...new Set(all.map((one) => (one as HTMLElement).dataset.activityVerb))].sort())
+    await open.press('Enter')
+    await about.selectOption({ label: 'Planning' })
+    await expect.poll(verbs).toEqual(['specs.release.created', 'specs.release.deleted', 'specs.release.updated'])
+    await expect(owner).toHaveURL(/\?about=planning$/)
+    await about.selectOption({ label: 'Settings' })
+    await expect.poll(verbs).toEqual(['specs.member.added', 'specs.member.role_changed', 'specs.project.created', 'specs.term.created'])
+    // the editor changed work, and no setting
+    await by.selectOption(kim.userId)
+    await expect(owner.locator('[data-history-empty]')).toHaveText('Nothing matches these filters.')
+    await about.selectOption({ label: 'Work' })
+    await expect.poll(verbs).toEqual(['specs.view.created', 'specs.work_item.updated'])
+    await expect(open).toHaveAttribute('data-filters-open', '2')
+    await expectNoSeriousViolations(owner, { include: '[data-project-history]' })
+    // a link that was sent shows the same
+    await reloadShown(owner, team, lines(owner, 'specs.work_item.updated'))
+    await expect.poll(verbs).toEqual(['specs.view.created', 'specs.work_item.updated'])
+    await expect(open).toHaveAttribute('data-filters-open', '2')
+    await owner.locator('[data-filters-clear]').press('Enter')
+    await expect(lines(owner, 'specs.release.updated')).toBeVisible()
+    await expect(owner).toHaveURL(/\/history$/)
   })
 
   await test.step('a link opens the thing', async () => {

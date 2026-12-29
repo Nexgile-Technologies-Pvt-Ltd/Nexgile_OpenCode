@@ -23,7 +23,7 @@
  * idempotent: a job can run again after a crash.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import type { PullRequestHost, SPECS_ROUTES } from '@nexgile/platform-client'
+import type { PullRequestHost, SpecActivityArea, SPECS_ROUTES } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../audit/catalogue.ts'
 import { PROJECT_FEED_CHANNEL } from '../audit/project-feed.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
@@ -32,6 +32,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { type ActivityAbout, keptNames, namesOfActivity } from './activity-about.ts'
+import { isInArea } from './activity-areas.ts'
 import { VERBS_FOR_GUESTS } from './activity-for-guests.ts'
 import type { SpecsActor } from './authz.ts'
 import { projectResource, READS } from './http.ts'
@@ -111,10 +112,11 @@ export interface ShownActivity extends ActivityEntry {
   about: ActivityAbout | null
 }
 
-/** What the feed is narrowed to: one person's own acts, what an agent or an automation did, and from when until when. */
+/** What the feed is narrowed to: one person's own acts, what an agent or an automation did, what it is about, and from when until when. */
 export interface ActivityFilter {
   userId?: string | undefined
   source?: 'agent' | 'automation' | undefined
+  area?: SpecActivityArea | undefined
   since?: string | undefined
   until?: string | undefined
 }
@@ -270,6 +272,7 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
     where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and (${before}::bigint is null or a.id < ${before}::bigint)
       and (${page.userId ?? null}::uuid is null or (a.actor_user_id = ${page.userId ?? null}::uuid and a.source not in ('agent', 'automation')))
       and (${page.source ?? null}::text is null or a.source = ${page.source ?? null}::text)
+      and ${page.area ? isInArea(tx, page.area) : tx.fragment`true`}
       and (${page.since ?? null}::timestamptz is null or a.at >= ${page.since ?? null}::timestamptz)
       and (${page.until ?? null}::timestamptz is null or a.at < ${page.until ?? null}::timestamptz)
       and ((select public.no_guest()) or a.verb = any(${`{${VERBS_FOR_GUESTS.join(',')}}`}::text[])
