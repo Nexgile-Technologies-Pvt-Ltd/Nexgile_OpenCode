@@ -161,6 +161,8 @@ is decided in one go, also without the mouse.
   [wrote them from the code](old-systems.md), which ask once with the numbers, and shows the changes that a filter hides. After the last one the bar says "All changes are decided", with what was accepted and
   rejected, and has **Approve** when you may approve the text now. While flags are open in the document it says how many, and **Go through them with me** stands in
   the place of **Approve**: a flag is a question about the text, and its answer can change it. You can still approve from the page's bar.
+- **Approve waits for you**: when you look at another page first, the bar is gone when you come back, and a card over the chat has
+  **Approve** instead, until it is approved or you press **Not now**.
 - **Documents** go in the order of [Next document](#the-review-bar): with a chat's filter, the documents that the chat changed.
 - **Undo** takes back your last decision, also **Accept all**, then the one before it, up to 100 decisions of the last day. It knows what you decided in
   this browser tab, also in the Suggestions panel and in another document, and also after a reload; it says in which document changes wait again and

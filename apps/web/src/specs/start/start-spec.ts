@@ -109,6 +109,11 @@ export class SpecStarter {
 
   constructor(private readonly client: SpecsClient, private readonly orgId: string, private readonly deps: Omit<DocumentDeps, 'client'> = {}) {}
 
+  /** The project `name`, if this page made it: whoever goes on later goes on with it. */
+  madeAs(name: string): SpecProjectDetail | null {
+    return this.made?.name === name ? this.made.project : null
+  }
+
   /** The new project `name`, made now: a place in a document system is connected to a project that is there. */
   async project(name: string): Promise<SpecProjectDetail> {
     if (this.made?.name === name) return this.made.project

@@ -1,6 +1,6 @@
 /** HLP: from the settings of an organisation back to the project that somebody came from (`way-back.ts`). */
 import { describe, expect, test } from 'bun:test'
-import { noteWayBack, WAY_BACK_KEY, WAY_BACK_MAX_AGE_MS, wayBackTo } from '../way-back'
+import { noteWayBack, WAY_BACK_KEY, WAY_BACK_MAX_AGE_MS, wayBackTo, wayBackWords } from '../way-back'
 
 const kept = () => {
   const values = new Map<string, string>()
@@ -30,6 +30,14 @@ describe('the way back to a project', () => {
     noteWayBack(REPOSITORIES, GIT, store, 0)
     noteWayBack(from, GIT, store, 1)
     expect(wayBackTo('acme', store, 2)).toBeNull()
+  })
+
+  test('a spec that is only begun is one too, and the button says what waits there (QAL-1)', () => {
+    const store = kept()
+    noteWayBack('/o/acme/specs/start?project=SHOP', GIT, store, 0)
+    expect(wayBackTo('acme', store, 1)).toBe('/o/acme/specs/start?project=SHOP')
+    for (const path of ['/o/acme/specs/start', '/o/acme/specs/start?project=SHOP']) expect(wayBackWords(path)).toEqual({ back: 'specs.start.wayBack', installed: 'specs.start.installed' })
+    for (const path of [REPOSITORIES, '/o/acme/specs/START', '/o/acme/specs/SHOP/start']) expect(wayBackWords(path)).toEqual({ back: 'specs.firstSteps.wayBack', installed: 'specs.firstSteps.installed' })
   })
 
   test('it goes with the first page outside the settings', () => {

@@ -37,9 +37,10 @@ export function handoverState(handover: SetupHandover, now: number): HandoverSta
 
 export const isOpen = (handover: SetupHandover, now: number) => handover.finishedAt === null && Date.parse(handover.expiresAt) > now
 
-/** What a step says of one colleague. */
-export function handedWords(handover: SetupHandover, now: number): Words {
-  return { key: `web.setup.handed.${handoverState(handover, now)}`, values: { email: handover.email, date: formatDate(handover.finishedAt ?? handover.expiresAt) } }
+/** What a step says of one colleague. `isDone`: the step is, whoever did it, so the link that still works stands for nothing that is left (QAL-1). */
+export function handedWords(handover: SetupHandover, now: number, isDone = false): Words {
+  const state = handoverState(handover, now)
+  return { key: `web.setup.handed.${isDone && (state === 'sent' || state === 'opened') ? 'notNeeded' : state}`, values: { email: handover.email, date: formatDate(handover.finishedAt ?? handover.expiresAt) } }
 }
 
 /** The line about all of them: somebody who is done comes first, because the step waits for whoever reads it then. */

@@ -83,8 +83,10 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
   const [sent, setSent] = useState<Sent | null>(null)
   const [asked, setAsked] = useState<Asked | null>(null)
   const handable = steps.filter(isHandable)
+  /** One step was handed over: the page asks for no other one by itself after that. */
+  const [isAskedEnough, setAskedEnough] = useState(false)
   // by itself the panel is about a step that nobody has yet
-  const step = handable.find(one => one.id === chosen) ?? handable.find(one => one.handovers.length === 0)
+  const step = handable.find(one => one.id === chosen) ?? (isAskedEnough ? undefined : handable.find(one => one.handovers.length === 0))
   const panelId = useId()
   const emailRef = useRef<HTMLInputElement>(null)
   const isSentHere = useRef(chosen !== null && step?.id === chosen)
@@ -124,7 +126,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
                 <StepRow
                   key={one.id}
                   step={one}
-                  panelId={panelId}
+                  panelId={step || sent ? panelId : undefined}
                   isChosen={!sent && one.id === step?.id}
                   onHandOver={isHandable(one)
                     ? () => {
@@ -151,8 +153,8 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
                 isDone={steps.some(one => one.id === sent.step.id && one.done)}
                 onDone={() => {
                   setSent(null)
-                  // the step that was just handed over is not asked about again by itself
                   setChosen(null)
+                  setAskedEnough(true)
                   requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-setup-step="${sent.step.id}"] a`)?.focus())
                 }}
               />
@@ -203,7 +205,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
 
 const QUIET = 'inline-flex min-h-10 items-center rounded-md px-3 text-label font-semibold text-accent hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent'
 
-function StepRow({ step, panelId, isChosen, onHandOver, onAsk }: { step: SetupStep; panelId: string; isChosen: boolean; onHandOver?: () => void; onAsk(what: Asked['what'], handover: SetupHandover): void }) {
+function StepRow({ step, panelId, isChosen, onHandOver, onAsk }: { step: SetupStep; panelId: string | undefined; isChosen: boolean; onHandOver?: () => void; onAsk(what: Asked['what'], handover: SetupHandover): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const Icon = step.done ? Check : SETUP_ICONS[step.id]
@@ -234,7 +236,7 @@ function StepRow({ step, panelId, isChosen, onHandOver, onAsk }: { step: SetupSt
       </div>
       {step.handovers.length > 0 && (
         <ul aria-label={t('web.setup.handed.list', { step: name })} className="flex basis-full flex-col gap-3 sm:ps-14">
-          {step.handovers.map(handover => <ColleagueRow key={handover.id} handover={handover} stepName={name} onAsk={what => onAsk(what, handover)} />)}
+          {step.handovers.map(handover => <ColleagueRow key={handover.id} handover={handover} stepName={name} isDone={step.done} onAsk={what => onAsk(what, handover)} />)}
         </ul>
       )}
     </li>
@@ -244,12 +246,12 @@ function StepRow({ step, panelId, isChosen, onHandOver, onAsk }: { step: SetupSt
 const STATE_ICONS = { sent: Mail, opened: HandHelping, finished: CircleCheck, unopened: Clock, unfinished: Clock } as const
 
 /** One colleague of a step: how far they are, what they wrote, and what whoever handed it over can do now. */
-function ColleagueRow({ handover, stepName, onAsk }: { handover: SetupHandover; stepName: string; onAsk(what: Asked['what']): void }) {
+function ColleagueRow({ handover, stepName, isDone, onAsk }: { handover: SetupHandover; stepName: string; isDone: boolean; onAsk(what: Asked['what']): void }) {
   const { t } = useTranslation()
   const now = Date.now()
   const state = handoverState(handover, now)
   const Icon = STATE_ICONS[state]
-  const words = handedWords(handover, now)
+  const words = handedWords(handover, now, isDone)
   const button = (what: Asked['what'], label: string) => (
     <button type="button" className={QUIET} aria-label={t('web.setup.handed.of', { action: label, email: handover.email, step: stepName })} onClick={() => onAsk(what)} {...{ [what === 'extend' ? 'data-extend' : 'data-take-back']: '' }}>
       {label}
@@ -263,7 +265,7 @@ function ColleagueRow({ handover, stepName, onAsk }: { handover: SetupHandover; 
         {handover.note && <blockquote className="mt-1 whitespace-pre-line border-s-2 border-border ps-3 text-secondary">{handover.note}</blockquote>}
       </div>
       <div className="ms-4 flex flex-wrap items-center gap-1">
-        {mayExtend(handover, now) && button('extend', t('web.setup.extend.action', { count: SETUP_HANDOVER_DAYS }))}
+        {!isDone && mayExtend(handover, now) && button('extend', t('web.setup.extend.action', { count: SETUP_HANDOVER_DAYS }))}
         {button('takeBack', t(state === 'sent' || state === 'opened' ? 'web.setup.takeBack.action' : 'web.setup.remove'))}
       </div>
     </li>

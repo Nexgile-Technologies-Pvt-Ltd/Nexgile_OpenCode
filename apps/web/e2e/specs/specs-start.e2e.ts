@@ -10,6 +10,8 @@
  * - On the new screens the project and its documents are made ready here, and the words go on to the project's page **New change**
  *   (`specs-new-change.e2e.ts`): no spec is made before the person agrees there. The tests of the spec that opens at once are of
  *   the screens of before.
+ * - The page leads to the settings in the middle: what was begun is here again, and after a reload the files that the browser did not
+ *   keep are named. The only repository is chosen by itself, and an AI is connected on the page (QAL-1).
  * - With runner containers: the first draft is written from the documents that were given; the spec opens on the Agent tab,
  *   and a file that cannot be read is named and holds up nothing.
  */
@@ -186,7 +188,8 @@ test('a page of Confluence is chosen while the project is only a name, and is co
   await openShown(page, team, start(team), page.locator('[data-spec-start-go]:enabled'))
   await expect(already(page, 'documents')).toContainText(en('specs.start.already.documentsDoes'))
   await box(page).fill('Returns by post. The label is in the parcel.')
-  await already(page, 'documents').click()
+  // what was chosen on the first visit still is
+  await expect(already(page, 'documents')).toHaveAttribute('aria-pressed', 'true')
   await expectNoSeriousViolations(page)
   await page.getByLabel(en('specs.start.projectName')).fill('Post')
   await page.locator('[data-spec-place]', { hasText: 'Company wiki' }).click()
@@ -255,6 +258,104 @@ test('on the new screens: the project and its documents are made here, and the w
   await page.locator('[data-change-go="write"]').click()
   await expect(page).toHaveURL(/\/s\/customers-should-keep/, { timeout: 30_000 })
   expect(await specs()).toHaveLength(1)
+})
+
+test('who goes to the settings in the middle finds what was begun, also after a reload; the only repository is chosen, and an AI is connected right here', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }) => {
+  test.setTimeout(180_000)
+  const model = await scriptedModel(() => ({ content: 'Which customers do you mean?' }), { reply: 'ok' })
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  const words = 'Customers should keep their basket when they sign in.'
+  const name = page.getByLabel(en('specs.start.projectName'))
+  const back = page.locator('[data-way-back]')
+  const lost = page.locator('[data-spec-files-lost]')
+  const isAt = (path: string) => expect(page).toHaveURL(url => url.pathname === `/o/${team.orgSlug}${path}`)
+  await openShown(page, team, start(team), page.locator('[data-spec-start-go]:enabled'))
+  await box(page).fill(words)
+  await name.fill('Shop')
+  await already(page, 'documents').click()
+  await pick(page, [RULES])
+  await already(page, 'code').click()
+
+  // there and back by the line above the settings: the file is here, too
+  await page.locator('[data-spec-code] a[href*="/settings/git"]').first().click()
+  await isAt('/settings/git')
+  await expectNoSeriousViolations(page, { include: '[data-org-settings]' })
+  await expect(back).toHaveText(en('specs.start.wayBack'))
+  await back.click()
+  await isAt('/specs/start')
+  await expect(box(page)).toHaveValue(words)
+  await expect(name).toHaveValue('Shop')
+  await expect(page.locator('[data-chat-file]')).toContainText(['Basket rules.md'])
+  await expect(lost).toHaveCount(0)
+
+  // over GitHub, which loads the page again: the file is named, and added once more
+  await page.locator('[data-spec-code] a[href*="/settings/git"]').first().click()
+  await isAt('/settings/git')
+  const [repo] = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories
+  await page.goto(`/o/${team.orgSlug}/settings/git?installed=1&account=acme`)
+  const installed = page.locator('[data-git-installed]')
+  await expect(installed).toContainText(en('specs.start.installed'))
+  await installed.getByRole('button', { name: en('specs.start.wayBack') }).click()
+  await isAt('/specs/start')
+  await expect(box(page)).toHaveValue(words)
+  await expect(lost).toHaveText(en('specs.start.documents.lost_one', { names: 'Basket rules.md' }))
+  await expectNoSeriousViolations(page)
+  await pick(page, [RULES])
+  await expect(lost).toHaveCount(0)
+
+  // one repository is no question; "none for now" is an answer that stays
+  const only = page.locator(`[data-code-choice="${repo!.fullName}"] input`)
+  const none = page.locator('[data-spec-code] [data-code-choice=""] input')
+  await expect(only).toBeChecked()
+  await none.check()
+  await page.locator('[data-no-model]').scrollIntoViewIfNeeded()
+  await expect(none).toBeChecked()
+  await page.goto(`/o/${team.orgSlug}/specs`)
+  await page.goBack()
+  await expect(none).toBeChecked({ timeout: 30_000 })
+  await expect(lost).toHaveCount(1)
+  await pick(page, [RULES])
+  await only.check()
+
+  // the AI is connected without leaving the page, and the button promises a draft now
+  await expect(go(page)).toHaveText(en('specs.start.goAlone'))
+  await page.locator('[data-no-model-connect]').focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.locator('[data-settings-dialog="add-ai-connection"]')
+  const field = (one: string) => dialog.locator(`[data-ai-field="${one}"]`)
+  await expect(dialog).toBeVisible()
+  await expectNoSeriousViolations(page)
+  // Escape leads back to the button, with nothing changed
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-no-model-connect]')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await field('preset').selectOption('custom')
+  await field('name').fill('Team model')
+  await field('baseUrl').fill(model.baseUrl)
+  await field('models').fill(model.model)
+  await field('apiKey').fill('e2e-fake-model-key')
+  await dialog.locator('[data-ai-connection-save]').click()
+  await expect(dialog).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.locator('[data-no-model]')).toHaveCount(0)
+  await expect(go(page)).toHaveText(en('specs.start.go'))
+  await expect(go(page)).toBeFocused()
+  await expect(box(page)).toHaveValue(words)
+  await isAt('/specs/start')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL((url) => /\/specs\/[A-Z0-9]+\/new$/.test(url.pathname), { timeout: 60_000 })
+  const client = clientOf(team)
+  const [project] = (await client.call('specs.projects.list', { params: { orgId: team.orgId }, query: {} })).items
+  expect(project!.name).toBe('Shop')
+  const at = { orgId: team.orgId, projectId: project!.id }
+  expect((await client.call('specs.repositories.list', { params: at, query: {} })).items.map(one => one.fullName)).toEqual([repo!.fullName])
+  expect((await client.call('specs.knowledge.project.list', { params: at, query: {} })).items.map(one => one.name)).toEqual(['Basket rules.md'])
+
+  // what was sent is not begun any more
+  await openShown(page, team, start(team), page.locator('[data-spec-start-go]:enabled'))
+  await expect(box(page)).toHaveValue('')
+  await expect(page.locator('[data-spec-code], [data-spec-documents]')).toHaveCount(0)
 })
 
 test('an old system: Home suggests Specs, and the project that is made goes on with reading its code', async ({ page, browser, specsTeam, fakeGithub }) => {

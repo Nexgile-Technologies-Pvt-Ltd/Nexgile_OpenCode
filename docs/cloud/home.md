@@ -238,7 +238,7 @@ Three choices below the box. The last two can both be chosen:
 | Choice | What it does |
 | --- | --- |
 | **Only the idea** | Nothing more is asked |
-| **Existing code** | The repositories your organisation connected and code that somebody uploaded, in one list with a search. The chosen one is connected to the project, and the agent reads it before it writes |
+| **Existing code** | The repositories your organisation connected and code that somebody uploaded, in one list with a search. The chosen one is connected to the project, and the agent reads it before it writes. Where there is only one, it is chosen already; **None for now** takes it off |
 | **Documents** | Files from your computer (Word, PDF, PowerPoint, Excel and others). They are kept as [knowledge](../specs/knowledge.md) of the project, and the first draft is written from them |
 
 - **A project that has code already** says which repository its agent reads, and does not ask again. Only an Owner or Admin of
@@ -251,8 +251,12 @@ Three choices below the box. The last two can both be chosen:
   When the documents are not all read after a minute and a half, the agent begins without the rest, and the page says so.
   A picture that does not open is said when you choose it. On the new screens the next page lists your files with what
   became of each, and **Why?** beside one that could not be read opens it in the project's Knowledge.
-- **Without an AI model** the page says so before you begin, with the way to connect one, and its button is **Begin the page**:
-  you write it yourself.
+- **Without an AI model** the page says so before you begin, and its button is **Begin the page**: you write it yourself. An
+  Owner or Admin connects one with **Connect one**, on the new screens without leaving the page.
+- **You leave in the middle**, for example to connect a Git account: your words, your choices and your files are still there when
+  you come back. The Settings have **Go on with what you began** above the page, also after the trip to GitHub. When the browser
+  loaded the page again it did not keep the files, and the page names them. All of it stays in this tab, for you alone, and goes
+  when you begin the project or sign out.
 - The page shows each step: the project, the code, the documents, the spec. When one fails, everything you gave is still
   there, and **Write the first draft** goes on where it stopped: nothing is made twice.
 

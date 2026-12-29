@@ -24,7 +24,8 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget, type PointsOfSpec } from './ApproveDialog'
-import { isMyTurn, nameOf, nextToWrite, rehearsalOf, shortWords, stepsOf, textChangeShows, unwritten, withNobodyElse, type SpecItems, type StepAction, type StepView } from './model'
+import { dropLeftToApprove, useLeftToApprove } from './left-to-approve'
+import { isMyTurn, nameOf, nextToWrite, readyToApprove, rehearsalOf, shortWords, stepsOf, textChangeShows, unwritten, withNobodyElse, type SpecItems, type StepAction, type StepView } from './model'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
 import { dayWords } from '../deputies/model'
@@ -191,7 +192,24 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const last = steps.at(-1)
   const isAgreed = hasApproved && state?.status === 'ready' && state.value.gated && !state.value.currentPhase && last?.phase === 'tasks' && !unwritten(last)
   const next = mayWrite && state?.status === 'ready' && state.value.gated ? nextToWrite(steps, shown) : null
+  // the review of this page ended with Approve, and the bar that offered it went with another page (`left-to-approve.ts`)
+  const shownStep = state?.status === 'ready' ? steps.find((step) => step.phase === shown) : undefined
+  const shownId = state?.status === 'ready' ? (state.value.phases.find((phase) => phase.phase === shown)?.documentId ?? null) : null
+  const isLeft = useLeftToApprove(shownId)
+  const canApprove = shownStep?.actions.includes('approve') === true
+  useEffect(() => {
+    if (isLeft && shownId !== null && !canApprove) dropLeftToApprove(shownId)
+  }, [canApprove, isLeft, shownId])
   useDocumentAlerts('approvals', [
+    isLeft && canApprove && readyToApprove(shownStep) && state?.status === 'ready' && !isMyTurn(state.value, shownStep, userId) && {
+      id: `approve-${shownStep.phase}`,
+      weight: 61.2,
+      kind: 'question',
+      title: t('specs.frame.alert.left.title', { file: shownStep.file }),
+      text: t('specs.frame.alert.left.text'),
+      main: { label: t('specs.approvals.actions.approve'), onPress: () => act('approve', shownStep), data: { 'data-alert-approve': '' } },
+      quiet: { label: t('specs.frame.alert.notNow'), onPress: () => shownId !== null && dropLeftToApprove(shownId) },
+    },
     ...steps.filter((step) => state?.status === 'ready' && isMyTurn(state.value, step, userId)).map((step) => ({
       id: `approve-${step.phase}`,
       weight: 90,

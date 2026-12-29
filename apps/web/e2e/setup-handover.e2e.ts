@@ -208,10 +208,16 @@ test('the step is done while its link is still on the page: the page says so by 
   await expectNoSeriousViolations(page)
   await page.getByRole('button', { name: en('web.settings.members.done'), exact: true }).click()
   await expect(panel).toHaveCount(0)
-  // the panel goes on to a step that nobody has yet
-  await expect(page.locator('[data-hand-over-panel]')).toHaveCount(1)
-  await expect(page.locator('[data-hand-over-panel="git"]')).toHaveCount(0)
+  // one is handed over: the page asks for no other one by itself, and each step still has its button (QAL-1)
+  await expect(page.locator('[data-hand-over-panel]')).toHaveCount(0)
   await expect(page.locator('[data-setup-step="git"] a').first()).toBeFocused()
+  // the colleague's line says that nothing waits for them, and the link can still be taken back
+  const line = page.locator('[data-setup-step="git"] [data-handover="sent"]')
+  await expect(line).toContainText(/^The step is done\. The link of .+ still works until /)
+  await expect(line.getByRole('button')).toHaveText([en('web.setup.takeBack.action')])
+  await expectNoSeriousViolations(page)
+  await page.locator('[data-setup-step="limits"] [data-hand-over]').click()
+  await expect(page.locator('[data-hand-over-panel="limits"]')).toHaveCount(1)
 })
 
 test('two colleagues have one step; one is done, too early, and gets 7 more days; the owner reads the note', async ({ page, browser, org, signInNew }, testInfo) => {
@@ -221,6 +227,7 @@ test('two colleagues have one step; one is done, too early, and gets 7 more days
   const first = await handOver(page, 'git', dns)
   await page.getByRole('button', { name: en('web.settings.members.done'), exact: true }).click()
   await expect(row.locator('[data-hand-over]')).toHaveText(en('web.setup.addColleague'))
+  await expect(page.locator('[data-hand-over-panel]')).toHaveCount(0)
   await handOver(page, 'git', identity)
   await expect(row.locator('[data-handover="sent"]')).toHaveCount(2)
 

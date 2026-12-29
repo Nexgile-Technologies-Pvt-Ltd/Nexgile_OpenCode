@@ -123,6 +123,15 @@ test('each of the seven kinds: its card on its page says what is open, one press
       await expect(main(page, kind)).toHaveText(button)
       await main(page, kind).click()
       await leads(page)
+      if (kind === 'ready') {
+        // whoever may approve it asks nobody (QAL-1)
+        const owner = team.owner.page
+        await open(owner, pages, { on: pageOf(kind) })
+        await expect(alertCard(owner, kind)).toContainText('Nothing is open on this page. You can approve it.')
+        await expect(main(owner, kind)).toHaveText('Approve')
+        await main(owner, kind).click()
+        await expect(owner.getByRole('dialog', { name: /^Approve / })).toBeVisible(soon)
+      }
       if (made) {
         await settle(pages, made)
         await expect(alertCard(page, kind)).toHaveCount(0, soon)

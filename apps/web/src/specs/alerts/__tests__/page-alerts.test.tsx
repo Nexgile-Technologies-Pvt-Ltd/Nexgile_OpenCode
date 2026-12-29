@@ -63,6 +63,11 @@ describe('the words', () => {
     })
   })
 
+  test('a page that is ready asks whoever may approve it, and nobody else, to do so', () => {
+    expect(alertWords(ALERTS.ready, 'requirements', en, true)).toEqual({ title: 'Ready for approval', text: 'Nothing is open on this page. You can approve it.' })
+    expect(alertWords(ALERTS.flags, 'requirements', en, true)).toEqual(words(ALERTS.flags))
+  })
+
   test('of several, of a design, and of a question that may not be told', () => {
     expect(words({ ...ALERTS.difference, count: 3 }).title).toBe('Code and requirements differ in 3 places')
     expect(words(ALERTS.difference, 'design').title).toBe('Code and design differ')

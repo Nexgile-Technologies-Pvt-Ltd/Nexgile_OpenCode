@@ -49,6 +49,7 @@ import { useCountdown } from '../components/use-countdown'
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useWayBack } from '../components/WayBack'
+import { wayBackWords } from '../../shell/way-back'
 import { formatNumber } from '../../format'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
@@ -177,9 +178,9 @@ export default function GitPage() {
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-tint p-5" role="status" data-git-installed="">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1 text-label-sm">
             <p className="font-semibold" {...(installedOn ? { 'data-git-installed-on': installedOn } : {})}>{installedOn ? t('cloud.github.installed.titleOn', { account: installedOn }) : t('cloud.github.installed.title')}</p>
-            <p className="text-foreground/70">{t(wayBack ? 'specs.firstSteps.installed' : 'cloud.github.installed.description')}</p>
+            <p className="text-foreground/70">{t(wayBack ? wayBackWords(wayBack).installed : 'cloud.github.installed.description')}</p>
           </div>
-          {wayBack && <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(wayBack)}>{t('specs.firstSteps.wayBack')}</PrimaryButton>}
+          {wayBack && <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(wayBack)}>{t(wayBackWords(wayBack).back)}</PrimaryButton>}
           {!wayBack && !handed && canCreateWorkspace(org.role) && (
             <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
           )}

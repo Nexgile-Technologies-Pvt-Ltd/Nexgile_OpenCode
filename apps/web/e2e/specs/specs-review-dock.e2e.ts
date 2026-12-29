@@ -787,6 +787,32 @@ test('QAL-1: with open flags the bar leads through them in place of the approval
   await expect(page.getByRole('dialog', { name: 'Approve Requirements' })).toBeVisible()
   await page.keyboard.press('Escape')
 
+  // the bar goes with a look at another page; whoever comes back finds the approval as a card, once, also after a reload
+  const card = page.locator('[data-document-alert="approve-requirements"]')
+  const isBack = async () => {
+    await expect(card).toContainText('Requirements: all changes are decided', { timeout: 20_000 })
+    await expect(dock(page)).toHaveCount(0)
+  }
+  await expect(card).toHaveCount(0)
+  await page.locator('a[href*="/design"]').first().click()
+  await expect(page).toHaveURL(/\/design/)
+  await expect(card).toHaveCount(0)
+  await page.goBack()
+  await isBack()
+  await expectNoSeriousViolations(page)
+  await page.reload()
+  await isBack()
+  await card.getByRole('button', { name: 'Approve', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Approve Requirements' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  // "Not now" is an answer
+  await card.getByRole('button', { name: 'Not now' }).click()
+  await expect(card).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect(card).toHaveCount(0)
+
   // with another document next, the way on stays the main one: its flags are asked about when it is the last
   await comment(team, saved, { exact: 'on every device', kind: 'missing', body: 'For how long?' })
   await agent.change([

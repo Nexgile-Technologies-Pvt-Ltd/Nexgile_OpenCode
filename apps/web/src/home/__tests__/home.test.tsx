@@ -13,7 +13,7 @@ import { createWebPlatformClient } from '../../shell/platform'
 import { matchShellRoute } from '../../shell/router'
 import { HomeView, orderOf, type HomeViewProps } from '../HomePage'
 import { HomeStore } from '../home-store'
-import { hasRoom, setupSteps } from '../setup-steps'
+import { handedWords, hasRoom, setupSteps } from '../setup-steps'
 import { waitingId } from '../WaitingCards'
 import { chatPath, waitingWords, type Words } from '../waiting-words'
 import { ago, home, id, NOW, RECENT, RUNNING, setup, TODAY, WAITING } from './fixtures'
@@ -232,6 +232,11 @@ describe('the setup list', () => {
     // over, and said so
     const late = Date.parse('2026-12-31T10:00:00.000Z')
     expect([say(git([opened], {}, late).handed!), say(git([handover], {}, late).handed!)]).toEqual(['it@acme.test had the step until Dec 30, 2026 and did not say that it is done.', 'it@acme.test did not open the link. It worked until Dec 30, 2026.'])
+    // the step is done while a link still works: the line says so, and who had it longer ago is as before (QAL-1)
+    const row = (one: OrgSetup['handovers'][number], now: number, isDone: boolean) => say(handedWords(one, now, isDone))
+    expect([row(handover, at, true), row(opened, at, true)]).toEqual(Array(2).fill('The step is done. The link of it@acme.test still works until Dec 30, 2026.'))
+    expect(row(finished, at, true)).toBe('kim@acme.test is done, since Dec 28, 2026.')
+    expect(row(handover, late, true)).toBe(row(handover, late, false))
     // done is said as done, whoever did it; who still has it can be taken off
     const connected = git([opened, finished], { git: { connections: 1, repositories: 12 } })
     expect([say(connected.state), connected.handed, connected.handovers.map(one => one.email)]).toEqual(['12 repositories are connected.', null, ['it@acme.test']])

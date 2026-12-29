@@ -29,6 +29,7 @@ import type { ChatPlace } from '../agent/chat/answer'
 import { outcomeWords } from '../agent/chat/changes'
 import { useChatChanges } from '../agent/chat/changes-live'
 import { GoesOn } from '../agent/chat/TodoCard'
+import { useApproveInBar } from '../approvals/left-to-approve'
 import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { inOrder, isOpenFinding } from '../comments/kinds'
@@ -856,6 +857,9 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const { state: approvals } = useSpecApprovals(client, orgId, ctx.shared || ctx.part ? null : ctx.specId)
   const phase = approvals?.status === 'ready' ? approvals.value.phases.find((p) => p.documentId === documentId) : undefined
   const approvePhase = phase?.state === 'current' && phase.mayApprove && !phase.starter && waiting.length === 0 ? phase.phase : null
+
+  // the bar goes with this page; what it offers waits for the person who comes back (`left-to-approve.ts`)
+  useApproveInBar(documentId, isVisible && isCounted && approvePhase !== null)
 
   if (!isVisible) return null
   const menu: PageBarGroup[] = [
