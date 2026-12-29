@@ -679,7 +679,7 @@ For `classify`, `rank`, `improve`:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `agent` | yes | text | A file in agents/. |
-| `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says. |
+| `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
 | `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |

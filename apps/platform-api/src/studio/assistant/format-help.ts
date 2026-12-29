@@ -51,6 +51,8 @@ export const formatPartsAbout = ({ hasScripts = false, hasFiles = false }: { has
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')
 const KINDS = 'The kinds of steps'
+/** The fields of `sources` of a step are those of an agent, which stand in the part "agents". */
+const AS_AT_AN_AGENT = /^\| `sources\..*\n/gm
 const APART = Object.values(PARTS).flatMap(({ kinds = [] }) => kinds)
 
 /** The sections of a page by their headings, each without the sections below it. Lines in an example never are headings. */
@@ -90,5 +92,5 @@ export function formatHelp(part: StudioFormatPart): string {
   const steps = textUnder(KINDS, 'package-format')
   const fields = kinds.map((kind) => fieldsOf(kind).exec(steps)![0].trim())
   const texts = [own, ...(also ? [also] : [])].flatMap(({ headings, page = 'package-format' }) => headings.map((heading) => textUnder(heading, page)))
-  return [...fields, ...texts.map((text) => (text === steps ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), steps) : text))].join('\n\n')
+  return [...fields, ...texts.map((text) => (text === steps ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), steps).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n')
 }

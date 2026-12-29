@@ -5,7 +5,7 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-ch
 import { SPECS_STUDIO_TOOLS } from '../../../mcp/client-tools.ts'
 import { assistantPrompt, nextMessage, noteText, type PromptMessage, type PromptProject } from '../prompt.ts'
 
-const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, hasSystems: true, hasScripts: true, hasScores: true, hasFiles: true }
+const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, hasSystems: true, hasScripts: true, hasScores: true, hasFiles: true, hasSources: true }
 const person = (text: string): PromptMessage => ({ role: 'person', text, questions: null, note: null })
 const assistant = (text: string, questions: PromptMessage['questions'] = null): PromptMessage => ({ role: 'assistant', text, questions, note: null })
 const note = (kind: 'accepted' | 'refused' | 'outdated', files: string[]): PromptMessage => ({ role: 'note', text: '', questions: null, note: kind === 'accepted' ? { kind, version: 4, files } : { kind, files } })
@@ -59,8 +59,16 @@ describe('what a new session of the assistant is told', () => {
     const off = { ...PROJECT, hasFiles: false }
     expect([has(PROJECT), has(off), has({ ...off, files: [...PROJECT.files, 'templates/claim.docx'] })]).toEqual([true, false, true])
     expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('names it with ${steps.<id of the step>.output.file}, or whoever is asked cannot open it.\n- A file that goes to a system')
-    expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('or for its name.\n- Each action')
-    expect(assistantPrompt(off, [person('Hi')])).toContain('The same holds for "as: multipart", "as: file" and "answer: { kind: file }" in a call.\n- Each action')
+    expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('or for its name.\n- An agent whose sentences')
+    expect(assistantPrompt(off, [person('Hi')])).toContain('The same holds for "as: multipart", "as: file" and "answer: { kind: file }" in a call.\n- An agent whose sentences')
+  })
+
+  test('it has the sentences of an answer held against sources, and writes rules for texts, only where Studio offers it (SAF-5)', () => {
+    const [on, off] = [PROJECT, { ...PROJECT, hasSources: false }].map((project) => assistantPrompt(project, [person('Write to the customer.')])) as [string, string]
+    expect(on).toContain('gets the field "sources" with "every_sentence: true"')
+    expect(on).toContain('what the agent reads has to say it.\n- Each action')
+    expect(off).not.toContain('every_sentence')
+    expect(off).toContain('- Do not write the fields "sources" and "content_rules" into a package that has none of them: this organisation cannot use them yet.\n- Each action')
   })
 
   test('what it showed on a card stands in the conversation, so that "the first one" means something', () => {

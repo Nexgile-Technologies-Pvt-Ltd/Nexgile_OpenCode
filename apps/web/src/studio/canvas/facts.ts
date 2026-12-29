@@ -7,7 +7,7 @@ import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Pi
 import { formatLanguageName, formatList } from '../../format'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
-import { calculates, classOfStep, columnsOf, count as counted, money, scoredBy, scriptLanguage, scriptLimits, setRight, type Speaker, writes } from '../changes/values'
+import { calculates, classOfStep, columnsOf, count as counted, money, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, writes } from '../changes/values'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
 
 /** What the words need beside the step. */
@@ -254,6 +254,9 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     if (agent.write_files) rows.push({ label: t('studio.canvas.row.writes'), text: writes(agent.write_files as Json, saying) })
     if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => usedTitle(context, 'agents', helper.agent)) })
   }
+  // The step says it in place of the agent
+  const sources = step.known === 'agent' ? (value.sources ?? agent?.sources) : undefined
+  if (sources !== undefined) say('sources', t('studio.canvas.row.sources'), sourcesOfAnswer(sources as Json, saying))
   if (step.known === 'classify' || step.known === 'rank' || step.known === 'improve') scoreRows(context, step, say, saying)
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map((field) => formLine(field as Json, saying)))

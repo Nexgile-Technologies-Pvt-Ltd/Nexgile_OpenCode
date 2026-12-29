@@ -1,0 +1,147 @@
+/** "Every sentence needs a source" of an agent and of a step (SAF-5): what stands there, and what a press does to the files. */
+import { describe, expect, test } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { pictureOf } from '@nexgile/agent-picture'
+import { checkPackage } from '@nexgile/agent-spec/check'
+import { edit, type StepAt } from '@nexgile/agent-spec/edit'
+import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
+import type { Json, StepPath } from '@nexgile/agent-spec/schema'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { SourcesRow } from '../SourcesRow'
+import type { SwitchRowProps } from '../SwitchRow'
+import { ThingForm } from '../ThingForm'
+import type { Editing } from '../use-editing'
+import { example } from './examples'
+
+setupI18n()
+const READER = 'agents/letter-reader.yaml'
+const REFUND = 'workflows/refund.yaml'
+const refund = example('refund')
+const set = (files: PackageFiles, file: string, path: StepPath, value: Json): PackageFiles => {
+  const done = edit(files, { do: 'setField', file, path, value })
+  if (!done.ok) throw new Error(done.problem.message)
+  return done.files
+}
+const ofAgent = (value: Json) => set(refund, READER, ['sources'], value)
+const steps = pictureOf(REFUND, lookAt(refund, REFUND)!.value).steps
+const letter = steps.find(({ id }) => id === 'read-letter')!
+const ofStep = (files: PackageFiles, value: Json) => set(files, REFUND, [...letter.path, 'sources'], value)
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/g, ' ')
+const formOf = (files: PackageFiles, { path = [] as StepPath, step, file = READER, ...more }: Partial<Editing> & { path?: StepPath; step?: StepAt; file?: string } = {}) => {
+  const { model } = readPackage(files).package
+  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, hasContentRules: true, hasFiles: true, hasScripts: true, run: () => null, ...more } as unknown as Editing
+  return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={path} step={step} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
+}
+const formOfStep = (files: PackageFiles, more: Partial<Editing> = {}) => formOf(files, { file: REFUND, path: letter.path, step: 'read-letter', ...more })
+
+describe('at an agent', () => {
+  test('stands below the other switches, off, and says what it does; the generic form offers no second one', () => {
+    const html = formOf(refund)
+    expect(html).toContain('data-sources="off"')
+    expect(html.indexOf('data-sources')).toBeGreaterThan(html.indexOf('data-writes'))
+    expect(textOf(html)).toContain('Every sentence needs a source Each one is held against what the agent has read')
+    expect(html).not.toContain('data-more-field="sources"')
+    expect(html).not.toContain('data-field="sources"')
+  })
+
+  test('comes below the texts that the agent knows', () => {
+    const html = formOf(set(ofAgent({ every_sentence: true }), READER, ['skills'], ['refund-letters']))
+    expect(html.match(/data-sources=/g)).toHaveLength(1)
+    expect(html.indexOf('data-sources')).toBeGreaterThan(html.indexOf('data-field="skills"'))
+  })
+
+  test('that is on says what happens with fewer, with the share that holds when none is written', () => {
+    const said = (value: Json) => textOf(formOf(ofAgent(value)))
+    expect(said({ every_sentence: true })).toContain('Every sentence needs a source Under 80% a person decides 80%')
+    expect(said({ every_sentence: true, least: '1', below: 'say_so' })).toContain('Under 100% the answer says which ones have none 100%')
+    expect(said({ every_sentence: true, least: '0.29', below: 'try_again' })).toContain('Under 29% the agent answers once more, then a person decides 29%')
+    expect(formOf(ofAgent({ every_sentence: true }))).toMatch(/aria-expanded="false"[^>]*aria-label="80%: how many sentences need a source, and what happens with fewer"/)
+  })
+
+  test('that is half written says so, breaks nothing, and shows what the check says', () => {
+    for (const value of [{ every_sentence: true, least: '80' }, { every_sentence: true, least: 0.8 }, { every_sentence: true, below: 'nobody' }] as Json[]) {
+      const html = formOf(ofAgent(value))
+      expect(html).toContain('data-sources="on"')
+      expect(textOf(html)).toContain('Every sentence needs a source It does not say yet how many are enough')
+    }
+    for (const value of ['yes', null, []] as Json[]) expect(formOf(ofAgent(value))).toContain('data-sources="on"')
+    expect(textOf(formOf(ofAgent('yes')))).toContain('Here stands the text &quot;yes&quot;, but it has to be a group of fields.')
+    expect(formOf(ofAgent({ every_sentence: false }))).toContain('data-sources="off"')
+  })
+
+  test('says so when the answer of the agent has no text that could need one', () => {
+    const none = 'Every sentence of the agent &quot;letter-reader&quot; needs a source, and its answer has no field with a text.'
+    expect(textOf(formOf(ofAgent({ every_sentence: true })))).toContain(none)
+    expect(textOf(formOfStep(ofStep(refund, { every_sentence: true })))).toContain(none)
+    expect(textOf(formOf(refund))).not.toContain(none)
+  })
+
+  test('is offered only where the group is on, and what the package has shows in any case', () => {
+    expect(formOf(refund, { hasContentRules: false })).not.toContain('sources')
+    expect(formOf(ofAgent({ every_sentence: true }), { hasContentRules: false })).toContain('data-sources="on"')
+  })
+
+  test('is shut off while nothing can be changed', () => expect(formOf(ofAgent({ every_sentence: true }), { isLocked: true })).toMatch(/data-sources="on"[\s\S]*role="switch" aria-checked="true"[^>]*disabled=""/))
+})
+
+describe('at a step that starts an agent', () => {
+  test('stands below the agent, and only there', () => {
+    const html = formOfStep(refund)
+    expect(html.match(/data-sources="off"/g)).toHaveLength(1)
+    expect(html.indexOf('data-sources')).toBeGreaterThan(html.indexOf('data-field="agent"'))
+    expect(html).not.toContain('data-more-field="sources"')
+    expect(formOf(refund, { file: REFUND })).not.toContain('data-sources')
+    const other = steps.find(({ known }) => known === 'rule')!
+    expect(formOf(refund, { file: REFUND, path: other.path, step: other.id })).not.toContain('data-sources')
+  })
+
+  test('says what the file of the agent says, and what the step says in its place', () => {
+    const agent = ofAgent({ every_sentence: true, least: '0.9' })
+    expect(textOf(formOfStep(agent))).toContain('Every sentence needs a source Under 90% a person decides, as the file of the agent says Change it here')
+    expect(textOf(formOfStep(ofStep(agent, { every_sentence: true, below: 'say_so' })))).toContain('Every sentence needs a source Under 80% the answer says which ones have none 80%')
+    const off = formOfStep(ofStep(agent, { every_sentence: false }))
+    expect(off).toContain('data-sources="off"')
+    expect(textOf(off)).toContain('Not in this step, although the file of the agent asks for it')
+    expect(formOfStep(refund, { hasContentRules: false })).not.toContain('sources')
+    expect(formOfStep(agent, { hasContentRules: false })).toContain('data-sources="on"')
+  })
+})
+
+describe('a press', () => {
+  type Press = 'onTurn' | 'onOpen'
+  const press = (value: Json | undefined, agent?: Json, which: Press = 'onTurn') => {
+    const written: Array<Json | undefined> = []
+    let isPressed = false
+    const Probe = () => {
+      const made = SourcesRow({ value, ofAgent: agent, disabled: false, problem: null, onSet: (next) => written.push(next), children: null })
+      if (!isPressed) {
+        isPressed = true
+        ;(made.props as SwitchRowProps)[which]()
+      }
+      return null
+    }
+    renderToStaticMarkup(<I18nextProvider i18n={i18n}><Probe /></I18nextProvider>)
+    return written
+  }
+  const ON = { every_sentence: true }
+  const OFF = { every_sentence: false }
+  const OWN = { every_sentence: true, least: '0.9', below: 'say_so' }
+
+  test('writes as little as says it, and the package has no new mistake', () => {
+    expect(press(undefined)).toEqual([ON])
+    expect(press(OWN)).toEqual([undefined])
+    expect(press(OFF)).toEqual([ON])
+    const saysWhy = set(refund, READER, ['output', 'properties', 'why'], { type: 'string' })
+    expect(checkPackage(set(saysWhy, READER, ['sources'], ON)).findings).toEqual(checkPackage(saysWhy).findings)
+  })
+
+  test('at a step whose agent asks for it switches it off here, and on again takes it back to what the agent says', () => {
+    expect(press(undefined, OWN)).toEqual([OFF])
+    expect(press(OFF, OWN)).toEqual([undefined])
+    expect(press(ON, OWN)).toEqual([OFF])
+    expect(press(undefined, OFF)).toEqual([ON])
+    expect(press(undefined, OWN, 'onOpen')).toEqual([OWN])
+    expect(press(OWN, OWN, 'onOpen')).toEqual([])
+  })
+})

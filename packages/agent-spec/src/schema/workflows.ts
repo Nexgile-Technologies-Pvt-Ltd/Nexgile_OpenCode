@@ -440,7 +440,7 @@ export const ClassesSchema = ClassifySchema.pick({ title: true, question: true, 
 export type Classes = z.output<typeof ClassesSchema>
 
 const STEP_SCHEMAS = [
-  z.strictObject({ ...head('agent'), agent: IdSchema.describe('A file in agents/.'), sources: AnswerSourcesSchema.describe('Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says.').optional(), ...working }),
+  z.strictObject({ ...head('agent'), agent: IdSchema.describe('A file in agents/.'), sources: AnswerSourcesSchema.describe('Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there.').optional(), ...working }),
   z.strictObject({ ...head('read'), read: IdSchema.describe('A file in ontology/reads/.'), ...working }),
   z.strictObject({ ...head('rule'), rule: IdSchema.describe('A file in ontology/rules/.'), with: withSchema, on_failure }),
   z.strictObject({

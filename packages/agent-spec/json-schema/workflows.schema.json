@@ -1012,7 +1012,7 @@
                 "every_sentence"
               ],
               "additionalProperties": false,
-              "description": "Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says."
+              "description": "Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there."
             },
             "with": {
               "type": "object",

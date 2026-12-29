@@ -8,8 +8,8 @@ import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, listsInside, type PartName, type Step, type StepPath } from '@nexgile/agent-spec/schema'
 
 type Fields = Record<string, unknown>
-/** What an agent can do besides its tools has a switch of its own, by its field in the file. */
-const SWITCHES: Readonly<Record<string, string>> = { calculate: 'data-calculate', write_files: 'data-writes' }
+/** What an agent can do besides its tools has a switch of its own, by its field in the file. So have the sources of its answer, also at a step. */
+const SWITCHES: Readonly<Record<string, string>> = { calculate: 'data-calculate', write_files: 'data-writes', sources: 'data-sources' }
 const IS_REFERENCE = /^\$\{[^{}]+\}$/
 
 export class ByHand {
@@ -66,18 +66,19 @@ export class ByHand {
     const isFirst = ({ name }: FormField) => Number(file.startsWith('workflows/') && name === 'input')
     for (const field of fields.sort((a, b) => isFirst(b) - isFirst(a))) {
       if (field.value === undefined) continue
-      const mark = file.startsWith('agents/') && path.length === 0 ? SWITCHES[String(field.name)] : undefined
+      const mark = (file.startsWith('agents/') && path.length === 0) || (file.startsWith('workflows/') && field.name === 'sources' && this.valueAt(file, [...path, 'kind']) === 'agent') ? SWITCHES[String(field.name)] : undefined
       if (mark === undefined) await this.set(panel, panel, field, path.length)
       else await this.turnOn(panel.locator(`[${mark}]`), file, field.path)
     }
   }
 
   private async turnOn(row: Locator, file: string, path: StepPath): Promise<void> {
-    await row.getByRole('switch').click()
+    // A step has what its agent says until it says something itself
+    if (await row.getByRole('switch').getAttribute('aria-checked') === 'false') await row.getByRole('switch').click()
     await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
     const more = row.locator('button[aria-expanded="false"][aria-controls$="-more"]')
     if (await more.count() > 0) await more.click()
-    await this.fill(row, file, path, () => true)
+    await this.fill(row, file, path, (name) => name !== 'every_sentence')
   }
 
   /** What a new thing says and nobody wants here. */

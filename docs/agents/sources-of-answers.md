@@ -41,6 +41,8 @@ steps:
 
 `every_sentence: false` in a step switches it off there.
 
+In Studio it is the switch **Every sentence needs a source** in the panel of the agent, below its tools and the texts that it knows. The button beside it says how many are enough, and opens what happens with fewer. A step that starts the agent has the same switch: until it says something itself, it shows what the file of the agent says. The switch is there in an organisation that has the content rules (`studio.gaps.saf`). Studio's assistant writes the field in such an organisation too, when somebody relies on the sentences of an agent.
+
 In the kits it is the same:
 
 ```ts
