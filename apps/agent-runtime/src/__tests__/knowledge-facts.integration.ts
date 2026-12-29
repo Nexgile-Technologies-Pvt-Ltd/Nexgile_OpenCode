@@ -8,6 +8,7 @@ import type { AreaFeature } from '../features.ts'
 import { type Asked, dataIn, type ScriptAnswer, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { factsModel } from './facts-model.ts'
 import { newRelease } from './installed-release.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -31,20 +32,12 @@ const heard: string[] = []
 /** Olga owns the bases and starts runs, Eddie brings documents and searches, Sven only searches, Ada is the administrator, Nora works in another area, and `bot` is a program. */
 let people: Record<'olga' | 'eddie' | 'sven' | 'ada' | 'nora' | 'bot', TestCaller>
 
-/** Reads "Part <name> is built into unit <name>." and its like, writes the path from a part or a supplier to what is asked for, and is the agent of the package too. */
+/** Reads documents and writes paths (`facts-model.ts`), and is the agent of the package too. */
 function careful(asked: Asked): ScriptAnswer {
   const { system, asked: [text = ''], answers } = asked
   heard.push(text)
-  if (system.includes('Write down what it says')) {
-    const facts = ([[/Part (\S+) is built into unit (\S+?)\./g, 'built_into'], [/Unit (\S+) is waited for by order (\S+?)\./g, 'waited_for'], [/Supplier (.+?) delivers part (\S+?)\./g, 'delivers']] as const)
-      .flatMap(([sentence, link]) => [...text.matchAll(sentence)].map(([words, from, to]) => JSON.stringify({ from, link, to, words })))
-    return { says: facts.length === 0 ? 'NONE' : facts.join('\n') }
-  }
-  if (system.includes('You write the path')) {
-    const [toUnit, toOrder, toPart] = [{ link: 'built_into' }, { link: 'waited_for' }, { link: 'delivers' }]
-    const path = text.includes('1. part') ? [toUnit, toOrder] : text.includes('1. supplier') ? [toPart, toUnit, toOrder] : null
-    return { says: path === null || !text.includes('orders') ? { cannot: true } : { start: 1, path, answer: 'order' } }
-  }
+  const said = factsModel(system, text)
+  if (said !== null) return { says: said }
   if (answers.length === 0) return { tool: 'ask-plant', input: { question: String(asked.input.question) } }
   const rows = answers[0]!.includes('<data-') ? (dataIn(answers[0]!) as unknown as Array<{ answer: string | null; title: string }>) : []
   const orders = rows.flatMap(({ answer }) => (answer === null ? [] : [answer]))
@@ -131,6 +124,12 @@ describe('with the switch on', () => {
       expect(waiting.facts.every((fact: any) => fact.words.includes(fact.from.name) && fact.state === 'draft' && fact.decided === null)).toBe(true)
       expect(await good(as('eddie', 'POST', facts(id, '/decisions'), { facts: waiting.facts.map((fact: any) => fact.id), was: 'draft', is: 'approved' }))).toEqual({ changed: 2 })
     }
+    // a press too many is taken back: they wait again, as nobody's decision
+    const { facts: [taken] } = await good(as('eddie', 'GET', facts(id, `/documents/${documents[0].document}?state=approved`)))
+    expect(await good(as('eddie', 'POST', facts(id, '/decisions'), { facts: [taken.id], was: 'approved', is: 'draft' }))).toEqual({ changed: 1 })
+    expect((await good(as('eddie', 'GET', facts(id, `/documents/${documents[0].document}`)))).facts).toMatchObject([{ id: taken.id, state: 'draft', decided: null }])
+    expect((await as('eddie', 'POST', facts(id, '/decisions'), { facts: [taken.id], was: 'draft', is: 'draft' })).status).toBe(400)
+    expect(await good(as('eddie', 'POST', facts(id, '/decisions'), { facts: [taken.id], was: 'draft', is: 'approved' }))).toEqual({ changed: 1 })
     const orders = await ask(id, 'Which orders wait because of P-20?')
     expect(orders).toMatchObject({
       cannot: null, version: 1, count: 1, more: false, answers: [{ thing: { kind: 'order', name: '4711' } }],
@@ -163,7 +162,7 @@ describe('with the switch on', () => {
 
     // the record says who did what, with numbers and without a name out of a document
     const record = (await t.owner`select type, details from area_events where type like 'base.facts%' or type like 'base.things%' order by at`) as Array<{ type: string }>
-    expect(new Set(record.map(({ type }) => type))).toEqual(new Set(['base.facts_kinds', 'base.facts_reading', 'base.facts_read', 'base.facts_approved', 'base.things_joined', 'base.things_undone']))
+    expect(new Set(record.map(({ type }) => type))).toEqual(new Set(['base.facts_kinds', 'base.facts_reading', 'base.facts_read', 'base.facts_approved', 'base.facts_undone', 'base.things_joined', 'base.things_undone']))
     for (const word of ['P-20', '4711', 'Nordwerk']) expect(JSON.stringify([record, t.lines])).not.toContain(word)
   })
 

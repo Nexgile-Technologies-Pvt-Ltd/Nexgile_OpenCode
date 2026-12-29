@@ -17,11 +17,15 @@ It needs the parts `knowledge` and `knowledge_facts` in the area ([new parts](ru
 
 Everything stands under **Knowledge bases**, in the tab **Facts** of the base.
 
-1. **Say which kinds of things there are, and how they belong together.** "Part", "Unit", "Order"; "a part *is built into* a unit", "an order *waits for* a unit". Nothing else is read out of the documents, and no question goes over anything else. The owner of the base or an administrator does it. For the other way round, a link can have its own words: "contains". Where a thing can have only one on the other side, as an order has one customer, say so: then two facts that name two of them contradict each other.
-2. **Let a model read documents.** Choose where they come from and the most that it may cost. The model of the area reads part after part and writes down what it finds, with the words. A program looks whether these words stand in the document, and drops what does not.
-3. **Look at what it has found.** The facts wait in groups, one for each document, each beside its words. Approve or refuse one, or all that you have looked at. Agents and questions know only approved facts.
-4. **Say which names mean the same thing.** "Nordwerk" and "Nordwerk GmbH" are written nearly the same, and the page asks. One press joins them, and it can be undone at any time.
-5. **Ask.** The answer stands above, each fact below it with a number, and a press on it opens the document at the place. **What was looked up** shows the path in words, and the picture marks it.
+1. **Say which kinds of things there are, and how they belong together.** Begin with an example and change it, or write your own: "Part", "Unit", "Order"; "a part *is built into* a unit", "an order *waits for* a unit". Nothing else is read out of the documents, and no question goes over anything else. The owner of the base or an administrator does it. For the other way round, a link can have its own words: "contains". Where a thing can have only one on the other side, as an order has one customer, say so: then two facts that name two of them contradict each other.
+2. **Let a model read them.** Choose where they come from and the most that it may cost. The model of the area reads part after part and writes down what it finds, with the words. A program looks whether these words stand in the document, and drops what does not.
+3. **Look at what it has found.** The facts wait in groups, one for each document, each beside its words. The page shows fifty at a time, and all of them are chosen: take out the ones that you want to leave, and approve or refuse the rest with one press. **Undo** makes them wait again. Agents and questions know only approved facts.
+4. **Say which names mean the same thing.** "Nordwerk" and "Nordwerk GmbH" are written nearly the same, and the page asks. **The same** joins them, **Two things** keeps them apart, and both can be undone at any time, also later under **All names**.
+5. **Ask.** The answer stands above. Each fact stands below it, with a number and its document beside it, and a press on that opens the document at the place, which is marked there. Coming back, you find your question and its answer again. **What was looked up** shows the path in words, and the picture marks it.
+
+**The picture shows one thing** with what its facts lead to and what leads to it. Press another thing to put it into the middle, or look for one by its name. The list below the picture says the same in sentences, each with the words of the document, its source and who approved it. When one of them is wrong, **Not true** takes it out of every answer, and **Undo** brings it back. The address of the page keeps the thing, so you can send it to somebody.
+
+**When somebody else is faster**, nothing is lost and nothing is written over: of the facts that you approve, the page says how many others have decided meanwhile, and kinds that another person has saved first stay theirs until you have looked at them.
 
 ### Who may do what
 
@@ -136,8 +140,8 @@ An index [outside of the Runtime](company-index.md) has no facts: they are read 
 
 - The tables are `knowledge_fact_maps`, `knowledge_things`, `knowledge_thing_pairs`, `knowledge_facts`, `knowledge_fact_readings`, `knowledge_fact_documents` and `knowledge_fact_compared` ([database.md](database.md)). When a document is erased, its facts and the names that only it gave go with it.
 - Two copies of the Runtime share the work. Each part of a document is taken by one of them, and one that was killed in the middle is taken again after one minute. What was paid is counted once.
-- The record gets who has approved kinds, begun a reading, approved, refused and joined, with numbers and never with a name or the words of a document. The log gets the outcome, the length and the time of each question, and not the question.
-- **How fast it is.** A path of six links over 500,000 facts took 0.49 seconds at the 95th percentile on a machine with four processors and PostgreSQL 16. One thing with 50,000 links: 0.33 seconds.
+- The record gets who has approved kinds, begun a reading, approved, refused, joined and taken any of it back, with numbers and never with a name or the words of a document. The log gets the outcome, the length and the time of each question, and not the question.
+- **How fast it is.** A path of six links over 500,000 facts took 0.43 seconds at the 95th percentile on a machine with four processors and PostgreSQL 16. One thing with 50,000 links: 0.35 seconds. Right after a reading, before PostgreSQL has counted the new rows, the pages of a document with 2,000 facts take less than 0.1 seconds.
 - **How far this was tried.** Reading and asking were tried with a made-up model that also makes mistakes, and not with a real one yet. `packages/agent-runtime/src/knowledge-facts/__tests__/real-models.ts` lets a real one read 20 documents and answer 40 questions, and prints how many are right. The file says how.
 
 The same is there as routes: everything below `…/knowledge-bases/<base>/facts` ([runtime-openapi.json](runtime-openapi.json)).

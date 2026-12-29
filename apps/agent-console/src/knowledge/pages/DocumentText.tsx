@@ -1,5 +1,5 @@
 /** The text of a document in its parts, as an agent gets it: each with the page or the chapter where it stands, and its tables as tables. */
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { changedWords } from '@nexgile/agent-spec/words'
 import { OutsideText } from '../../inbox/pages/Values.tsx'
@@ -22,17 +22,24 @@ export function placeText({ t }: Pick<Texts, 't'>, place: string): string {
   return what === undefined ? visible(place) : t(what === 'Page' ? 'bases.place.page' : 'bases.place.line', { number: number! })
 }
 
-export function DocumentText({ texts, type }: { texts: readonly PartOfText[]; type: string }) {
+/** `part`: the one that somebody has come for, from 1. The page begins there and marks it. */
+export function DocumentText({ texts, type, part = null }: { texts: readonly PartOfText[]; type: string; part?: number | null }) {
   const all = useTexts()
   const { t } = all
-  const [most, setMost] = useState(FIRST_PARTS)
+  const [most, setMost] = useState(Math.max(FIRST_PARTS, part ?? 0))
+  const marked = useRef<HTMLLIElement>(null)
+  useLayoutEffect(() => {
+    marked.current?.focus({ preventScroll: true })
+    marked.current?.scrollIntoView({ block: 'center' })
+  }, [])
   const isRows = wordOfType(type) === 'csv'
   if (texts.length === 0) return <p className="text-secondary">{t('documents.empty')}</p>
   return (
     <>
       <ol className="divide-y divide-dashed divide-control">
         {texts.slice(0, most).map(({ place, text }, index) => (
-          <li key={index} data-part={index} className="py-3 first:pt-1 last:pb-1">
+          <li key={index} data-part={index} {...(index + 1 === part && { ref: marked, tabIndex: -1, 'data-marked': '' })} className="py-3 first:pt-1 last:pb-1 data-marked:-mx-2 data-marked:rounded-lg data-marked:bg-info-tint data-marked:px-2">
+            {index + 1 === part && <p className="mb-1 font-medium">{t('bases.document.here')}</p>}
             {/* several parts of one chapter need its name once */}
             {place !== '' && place !== texts[index - 1]?.place && <h3 className="mb-1 font-semibold wrap-anywhere">{placeText(all, place)}</h3>}
             <div className="space-y-2">

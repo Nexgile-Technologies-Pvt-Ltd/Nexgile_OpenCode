@@ -12,8 +12,8 @@ const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await wi
 
 const INDEX = { path: 'knowledge-bases/index', load: async () => (await withLateTexts(import('../knowledge/pages/ConnectIndex.tsx'), 'bases', 'bases.index', 'changes', 'setting')).ConnectIndex }
 
-/** What can stand behind the name of a tab: the questions whose answer is known or one measurement, and one source or the form for another one. */
-const PARTS: Readonly<Record<string, RegExp>> = { test: /^(?:questions|[1-9]\d{0,8})$/, sources: /^(?:new|[0-9a-f-]{36})$/ }
+/** What can stand behind the name of a tab: what belongs to the facts, the questions whose answer is known or one measurement, and one source or the form for another one. */
+const PARTS: Readonly<Record<string, RegExp>> = { facts: /^(?:waiting|names|kinds)$/, test: /^(?:questions|[1-9]\d{0,8})$/, sources: /^(?:new|[0-9a-f-]{36})$/ }
 
 export function KnowledgeBases({ area, me: { id: me }, rest }: ConsolePageProps) {
   const { address } = useConsole()
@@ -21,8 +21,9 @@ export function KnowledgeBases({ area, me: { id: me }, rest }: ConsolePageProps)
   const [base, tab = '', ...more] = rest
   if (base === undefined) return <BaseList area={area} me={me} />
   if (more.length > 1 || (more[0] !== undefined && !PARTS[tab]?.test(more[0]))) return <NoSuchPage />
+  if (tab === 'facts' && !isHere({ feature: 'knowledge_facts' }, area)) return <NoSuchPage />
   if (tab === 'index' && more.length === 0 && isHere({ feature: 'outside_index' }, area)) return <OpenPage page={INDEX} key={base} area={area} me={me} base={base} />
   if (tab !== 'document') return <BasePage key={base} area={area} me={me} id={base} tab={tab} part={more[0] ?? ''} />
   const asked = documentOf(address.query())
-  return <OpenPage page={DOCUMENT} key={`${base} ${asked.name} ${asked.version} ${asked.from}`} area={area} me={me} base={base} {...asked} />
+  return <OpenPage page={DOCUMENT} key={`${base} ${asked.name} ${asked.version} ${asked.from} ${asked.part}`} area={area} me={me} base={base} {...asked} />
 }

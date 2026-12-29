@@ -2,7 +2,7 @@
 import { areaPath } from '../state/address.ts'
 
 /** The parts of the page of a base, in their order. The first one has no word of its own. */
-export const TABS = ['', 'sources', 'how', 'test', 'who', 'versions'] as const
+export const TABS = ['', 'sources', 'how', 'test', 'facts', 'who', 'versions'] as const
 export type Tab = (typeof TABS)[number]
 export const isTab = (word: string): word is Tab => (TABS as readonly string[]).includes(word)
 
@@ -24,14 +24,21 @@ export const questionsPath = (area: string, base: string, asked: Asked = {}): st
 /** One measurement. An email to the owner leads there (`packages/agent-runtime/src/people/mail/texts.ts`). */
 export const measurementPath = (area: string, base: string, number: number, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, 'test', String(number)), asked)
 
+/** What stands behind the facts of a base: those that wait for a person, the names that can mean the same thing, the kinds of things, and one document. `''`: the facts themselves. */
+export const FACT_PARTS = ['waiting', 'names', 'kinds'] as const
+export type FactPart = '' | (typeof FACT_PARTS)[number]
+export const factsPath = (area: string, base: string, part: FactPart = '', asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, 'facts', ...(part === '' ? [] : [part])), asked)
+
 export interface AskedDocument {
   name: string
   /** Null: the one that answers now. */
   version: number | null
   /** What is different to this older one. Null: the text alone. */
   from: number | null
+  /** The part of its text that somebody has come for, from 1. */
+  part: number | null
 }
-export const documentPath = (area: string, base: string, { name, version, from }: Pick<AskedDocument, 'name'> & Partial<AskedDocument>): string => withQuery(areaPath(area, 'knowledge-bases', base, 'document'), { name, version, from })
+export const documentPath = (area: string, base: string, { name, version, from, part }: Pick<AskedDocument, 'name'> & Partial<AskedDocument>): string => withQuery(areaPath(area, 'knowledge-bases', base, 'document'), { name, version, from, part })
 
 /** A version that is none counts as none. */
 export function numberIn(asked: URLSearchParams, name: string): number | null {
@@ -39,7 +46,7 @@ export function numberIn(asked: URLSearchParams, name: string): number | null {
   return Number.isSafeInteger(number) && number > 0 ? number : null
 }
 /** What stands behind the "?" of the address. */
-export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: asked.get('name') ?? '', version: numberIn(asked, 'version'), from: numberIn(asked, 'from') })
+export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: asked.get('name') ?? '', version: numberIn(asked, 'version'), from: numberIn(asked, 'from'), part: numberIn(asked, 'part') })
 
 /** Where an administrator connects an index of the company, or sees which one is used. */
 export const indexPath = (area: string, base: string, store: string | null = null): string => withQuery(areaPath(area, 'knowledge-bases', base, 'index'), { store })

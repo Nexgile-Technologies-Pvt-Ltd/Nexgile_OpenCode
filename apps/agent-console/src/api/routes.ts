@@ -8408,7 +8408,7 @@ export interface ApiRoutes {
     body: {
       facts: Array<string>
       was: "draft" | "approved" | "refused"
-      is: "approved" | "refused"
+      is: "draft" | "approved" | "refused"
     }
     answer: {
       changed: number

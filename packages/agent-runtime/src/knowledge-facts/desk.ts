@@ -209,15 +209,15 @@ export class KnowledgeFacts {
     return { facts: found, next: last && found.length === limit ? { part: last.part, id: last.id } : null }
   }
 
-  /** A person has compared these facts with the document. How many they have changed: others were faster with the rest. */
-  async decide(areaId: string, asker: Asker, id: string, facts: readonly string[], { was, is }: { was: Exclude<FactState, 'gone'>; is: 'approved' | 'refused' }): Promise<{ changed: number }> {
+  /** A person has compared these facts with the document, or takes back what they have said (`draft`). How many they have changed: others were faster with the rest. */
+  async decide(areaId: string, asker: Asker, id: string, facts: readonly string[], { was, is }: { was: Exclude<FactState, 'gone'>; is: Exclude<FactState, 'gone'> }): Promise<{ changed: number }> {
     const { store, clock } = this.parts
     if (asker.kind !== 'person') throw new FactsRefused('person_only', 'Only a person approves a fact.')
     return store.inArea(areaId, async (tx) => {
       const { may, who } = await this.open(tx, areaId, asker, id, 'change')
       if (!may.search) throw new BaseRefused('not_allowed', 'Whoever approves a fact has to read its document, and may read in this knowledge base.')
       const changed = await decideFacts(tx, who, [...new Set(facts)].slice(0, FACT_LIMITS.decided), { was, is, by: asker.id }, clock.now())
-      if (changed.length > 0) await addAreaEvent(tx, clock, { type: is === 'approved' ? 'base.facts_approved' : 'base.facts_refused', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, facts: changed.length, first: changed[0]!, last: changed.at(-1)! } })
+      if (changed.length > 0) await addAreaEvent(tx, clock, { type: is === 'approved' ? 'base.facts_approved' : is === 'refused' ? 'base.facts_refused' : 'base.facts_undone', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, facts: changed.length, first: changed[0]!, last: changed.at(-1)! } })
       return { changed: changed.length }
     }, 'facts.decide')
   }

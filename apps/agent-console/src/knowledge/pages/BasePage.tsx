@@ -1,7 +1,7 @@
 /** One knowledge base, in the parts that its tabs name. */
 import type { ComponentType } from 'react'
 import { type TextKey, withLateTexts } from '../../i18n/index.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -33,19 +33,28 @@ export interface OfBase {
   part: string
 }
 
-const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases.tab.sources', how: 'bases.tab.how', test: 'bases.tab.test', who: 'bases.tab.who', versions: 'bases.tab.versions' }
+const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases.tab.sources', how: 'bases.tab.how', test: 'bases.tab.test', facts: 'bases.tab.facts', who: 'bases.tab.who', versions: 'bases.tab.versions' }
 /** What one sees first comes with the page, and each other part when somebody opens it. */
 const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
 const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'inside', 'sending', 'starts.form')).HowSearched }
 const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.test', 'documents', 'inside', 'sending', 'starts.form')).TestSearch }
 const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'documents', 'inside', 'sending', 'starts.form')).KnownQuestions }
 const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending', 'starts.form')).OneMeasurement }
+const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'bases', 'bases.facts', 'documents', 'inside', 'sending')).Facts }
+const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
+  waiting: { path: 'knowledge-bases/facts-waiting', load: async () => (await withLateTexts(import('./WaitingFacts.tsx'), 'bases', 'bases.facts', 'documents', 'inside', 'sending')).WaitingFacts },
+  names: { path: 'knowledge-bases/facts-names', load: async () => (await withLateTexts(import('./SameNames.tsx'), 'bases', 'bases.facts', 'documents', 'inside', 'sending')).SameNames },
+  kinds: { path: 'knowledge-bases/facts-kinds', load: async () => (await withLateTexts(import('./FactKinds.tsx'), 'bases', 'bases.facts', 'documents', 'inside', 'sending')).FactKinds },
+}
 const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'inside', 'sending')).WhoMay }
 const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'inside', 'sending')).Versions }
-const PARTS: Record<Exclude<Tab, ''>, { path: string; load(): Promise<ComponentType<OfBase>> }> = { sources: SOURCES, how: HOW, test: TEST, who: WHO, versions: VERSIONS }
+const PARTS: Record<Exclude<Tab, ''>, { path: string; load(): Promise<ComponentType<OfBase>> }> = { sources: SOURCES, how: HOW, test: TEST, facts: FACTS, who: WHO, versions: VERSIONS }
 
-/** The page of its own that stands behind the name of the tab, for `questions` or the number of a measurement. */
-const partOf = (tab: Exclude<Tab, ''>, part: string) => (tab !== 'test' || part === '' ? PARTS[tab] : part === 'questions' ? QUESTIONS : MEASUREMENT)
+/** The page of its own that stands behind the name of the tab, for `questions`, the number of a measurement, or what belongs to the facts. */
+const partOf = (tab: Exclude<Tab, ''>, part: string) => (tab === 'facts' ? (FACT_PAGES[part] ?? FACTS) : tab !== 'test' || part === '' ? PARTS[tab] : part === 'questions' ? QUESTIONS : MEASUREMENT)
+
+/** The facts are read out of documents that the Runtime keeps itself, and are for whoever may do something with them. */
+const hasFacts = (area: AreaOfMe, base: OneBase): boolean => isHere({ feature: 'knowledge_facts' }, area) && !standsOutside(base) && (base.may.search || base.may.change)
 
 export function BackToBases({ area }: { area: string }) {
   const { t } = useTexts()
@@ -90,13 +99,15 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
               <Worse area={area.id} base={base.id} worse={base.worse} />
             </div>
           )}
-          <Tabs label={t('bases.tabs')} tabs={TABS.filter((one) => one === tab || (one === 'sources' ? base.may.change : one !== 'versions' || !standsOutside(base) || base.latest > 0)).map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />
+          <Tabs label={t('bases.tabs')} tabs={TABS.filter((one) => one === tab || (one === 'sources' ? base.may.change : one === 'facts' ? hasFacts(area, base) : one !== 'versions' || !standsOutside(base) || base.latest > 0)).map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />
           {standsOutside(base) && (tab === '' || (tab === 'versions' && base.latest === 0)) ? (
             <StandsOutside area={area} base={base} />
           ) : standsOutside(base) && tab === 'test' && part !== '' ? (
             <StandsOutside area={area} base={base}>{t('bases.outside.questions')}</StandsOutside>
           ) : tab === '' ? (
             <Documents {...of} />
+          ) : standsOutside(base) && tab === 'facts' ? (
+            <StandsOutside area={area} base={base}>{t('bases.outside.facts')}</StandsOutside>
           ) : tab === 'test' && part !== '' && !base.may.change ? (
             // known questions and measurements hold what stands in the documents
             <Notice>{t('bases.refused.questions', { owner: base.owner })}</Notice>

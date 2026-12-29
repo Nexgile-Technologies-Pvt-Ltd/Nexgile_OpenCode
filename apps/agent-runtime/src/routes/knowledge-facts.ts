@@ -264,7 +264,7 @@ export const knowledgeFactRoutes = [
     feature,
     summary: 'A person has compared these facts with their documents, and approves or refuses them. The same request with the states exchanged takes it back. For whoever changes documents and may read them; a program cannot do it.',
     params: BasePath,
-    body: z.strictObject({ facts: z.array(Number).min(1).max(FACT_LIMITS.decided), /** What the caller has seen. A fact that somebody else has decided by now stays as it is. */ was: State.exclude(['gone']), is: z.enum(['approved', 'refused']) }),
+    body: z.strictObject({ facts: z.array(Number).min(1).max(FACT_LIMITS.decided), /** What the caller has seen. A fact that somebody else has decided by now stays as it is. */ was: State.exclude(['gone']), /** `draft`: they wait for a person again. */ is: State.exclude(['gone']) }).refine(({ was, is }) => was !== is, { path: ['is'], message: 'is what they are already' }),
     answer: z.object({ changed: z.int() }),
     handle: (ctx) => asked(ctx.runtime.facts.decide(...at(ctx), ctx.body.facts, { was: ctx.body.was, is: ctx.body.is })),
   }),

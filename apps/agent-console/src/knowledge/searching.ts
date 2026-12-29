@@ -39,7 +39,7 @@ export const writtenOf = ({ limit, draftUsd, length, shared, where, ...rest }: S
 /** A whole number, else null. */
 const whole = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null)
 /** `1,5` is one and a half too, as it is written in German. */
-const money = (text: string): number | null => (/^\d{1,5}([.,]\d{1,4})?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null)
+export const money = (text: string): number | null => (/^\d{1,5}([.,]\d{1,4})?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null)
 
 const HAS_ORDER = /^(-?\d{1,30}(\.\d{1,30})?|\d{4}-\d{2}-\d{2}([T ].*)?)$/i
 

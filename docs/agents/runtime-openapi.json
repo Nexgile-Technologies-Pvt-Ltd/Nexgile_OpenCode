@@ -67718,6 +67718,7 @@
                   "is": {
                     "type": "string",
                     "enum": [
+                      "draft",
                       "approved",
                       "refused"
                     ]
