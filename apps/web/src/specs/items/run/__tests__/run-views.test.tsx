@@ -12,6 +12,10 @@ import { CloudRunBox, type CloudRunBoxProps } from '../CloudRunBox'
 import { RunOnPage } from '../CloudRunPage'
 import { AT_TESTS, before, cloudRun, FINISHED, finishedRun, notSetUp, NOW, PR_URL, RUN_ID, step, TRIED_STEP, triedLine, triedOut } from './fixtures'
 import { pullRequestHost } from '../run-model'
+import { RunNotes } from '../RunNotes'
+import { flagsStore } from '../../../../shell/flags'
+import { OrgRoute } from '../../../../shell/OrgRoute'
+import type { SessionStore } from '../../../../shell/session'
 
 const noop = () => {}
 const text = (html: string) => textOf(html).replace(/\s+/g, ' ')
@@ -100,6 +104,30 @@ describe('the box in the item', () => {
     // the code of a run that ended, or one that nobody knows, is no such wait
     expect(box(cloudRun({ status: 'failed', errorCode: 'ai_limit' }))).not.toContain('data-run-tries-again')
     expect(box(cloudRun({ errorCode: 'a_code_of_next_year' }))).not.toContain('data-run-tries-again')
+  })
+
+  test('a model that does not answer: who looks after the connection of the organisation finds it from here', () => {
+    const isSetOn = flagsStore.isSetOn
+    try {
+      const as = (role: string, run: CloudRun) => {
+        const snapshot = { status: 'signedIn', session: { currentOrgId: 'org', memberships: [{ orgId: 'org', slug: 'acme-dev', name: 'Acme', role }] } }
+        const store = { snapshot: () => snapshot, subscribe: () => () => undefined, ensureLoaded: async () => undefined } as unknown as SessionStore
+        return render(<OrgRoute slug="acme-dev" store={store}><RunNotes orgSlug="acme-dev" projectKey="SHOP" run={run} now={NOW} /></OrgRoute>)
+      }
+      const asAdmin = (run: CloudRun) => as('admin', run)
+      flagsStore.isSetOn = () => true
+      expect(asAdmin(cloudRun({ errorCode: 'ai_failed' }))).toMatch(/<a[^>]*href="\/o\/acme-dev\/settings\/ai"/)
+      // at a limit there is nothing to repair, and a run that works says nothing of it
+      for (const run of [cloudRun({ errorCode: 'ai_limit' }), cloudRun()]) expect(asAdmin(run)).not.toContain('data-run-ai-settings')
+      for (const role of ['editor', 'viewer']) {
+        expect(as(role, cloudRun({ errorCode: 'ai_failed' }))).toContain('data-run-tries-again')
+        expect(as(role, cloudRun({ errorCode: 'ai_failed' }))).not.toContain('data-run-ai-settings')
+      }
+      flagsStore.isSetOn = () => false
+      expect(asAdmin(cloudRun({ errorCode: 'ai_failed' }))).not.toContain('data-run-ai-settings')
+    } finally {
+      flagsStore.isSetOn = isSetOn
+    }
   })
   test('each end says what happened', () => {
     expect(text(box(finishedRun()))).toContain('Cowork built this')

@@ -668,7 +668,7 @@ export function sharedConnectionError(error: AgentError): AgentError {
   const instead = error.code === 'invalid_model' || error.code === 'context_full' ? 'choose another model' : 'choose a model of another connection';
   return {
     ...error,
-    message: `${reason} Your organisation shares this connection: ask an organisation admin to repair it in the organisation's AI settings, or ${instead}.`,
+    message: `${reason} Your organisation shares this connection: an owner or admin can repair it in the organisation's AI settings, or you ${instead}.`,
     actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
   };
 }
