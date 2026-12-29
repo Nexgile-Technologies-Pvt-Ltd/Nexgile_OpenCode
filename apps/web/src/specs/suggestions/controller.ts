@@ -90,6 +90,9 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
         })
         off = installSuggestWriter(editor, { mine, onNew: (s) => registrar.add(s), onRefused: refuse })
       } else {
+        // what they suggested before they opened this page is theirs to correct
+        const records = suggestionRecordsFor(deps.client, ctx.orgId, ctx.documentId)
+        void records.refresh()
         const options: SuggestRemoteOptions = {
           api: {
             create: (body, idempotencyKey) => deps.client.call('specs.suggestions.create', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body }, { idempotencyKey }),
@@ -97,6 +100,10 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
           },
           anchor: (state, from, to) => collabAnchor(ctx.kind, state, from, to),
           t: ctx.t,
+          isOwn: (id) => {
+            const s = records.get(id)
+            return s?.source === 'person' && s.authorUserId === ctx.userId
+          },
           onRefused: refuse,
           onNotUndone: ctx.notify,
           target,

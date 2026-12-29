@@ -8,6 +8,8 @@
  *   and sends nothing), then the owner sees it and the record names the Commenter.
  * - Typing goes on while the suggestion is being saved: the next words go behind the ones that arrived, although the
  *   sync puts the whole paragraph in anew, and somebody else writes in it meanwhile.
+ * - What a Commenter corrects of their own suggestion changes that one, at once, on a slow connection and after a reload; taken away
+ *   completely it is gone.
  * - Undo and Redo of a Commenter: the last suggestion goes and comes back, for everyone; one that was accepted stays.
  * - A draft whose request found no connection says that it is sent when the connection is back, with Retry, and Retry
  *   sends it.
@@ -267,11 +269,78 @@ test('a Commenter types on while the first words are being saved, and the owner 
   await expect(editorContent(owner)).toHaveText(/WHEN the link in the mail is older than 15 minutes30 minutes or more(Mia Member)? THEN the system SHALL refuse it and say why/)
 
   const items = await pending(team, documentId)
-  expect(items.filter((s) => s.kind === 'replace').map((s) => [s.beforeText, s.afterText])).toEqual([['15 minutes', '30 minut']])
-  const added = items.filter((s) => s.kind !== 'replace')
-  expect(added.every((s) => s.kind === 'insert' && !s.beforeText)).toBe(true)
-  expect(added.map((s) => s.afterText)).toEqual(expect.arrayContaining(['es']))
-  expect(added.map((s) => s.afterText).sort().join('')).toBe(' or morees')
+  // one text, however many requests brought it: there is one thing to decide
+  expect(items.map((s) => [s.kind, s.beforeText, s.afterText])).toEqual([['replace', '15 minutes', '30 minutes or more']])
+})
+
+test('a Commenter corrects what they suggested, at once, while it is on its way, and after the page was opened again: it stays one suggestion', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+  const says = async (words: string, struck = '15 minutes') => {
+    for (const page of [owner, commenter]) {
+      await expect.poll(() => inserted(page), soon()).toBe(words)
+      await expect.poll(() => deleted(page), soon()).toBe(struck)
+    }
+    await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
+  }
+  const waiting = () => pending(team, documentId).then((items) => items.map((s) => [s.kind, s.beforeText, s.afterText]))
+
+  // a slip that they see after it was saved
+  await replace(commenter, '15 minutes', '30 minuts')
+  await says('30 minuts')
+  await commenter.keyboard.press('Backspace')
+  await says('30 minut')
+  await commenter.keyboard.type('es')
+  await says('30 minutes')
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([['replace', '15 minutes', '30 minutes']])
+
+  // a word of it taken back while it is on its way: the word goes, and no letter before it
+  const held = await holdSuggestions(commenter, team, documentId)
+  await commenter.keyboard.type(' or why')
+  await expect.poll(() => held.asked(), soon()).toBe(1)
+  await commenter.keyboard.press(process.platform === 'darwin' ? 'Alt+Backspace' : 'Control+Backspace')
+  await expect(editorContent(commenter)).not.toContainText('why')
+  await commenter.keyboard.type('so')
+  held.open()
+  await says('30 minutes or so')
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([['replace', '15 minutes', '30 minutes or so']])
+
+  // each Undo takes back one change of it; Redo makes it again
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await says('30 minutes')
+  await commenter.keyboard.press('ControlOrMeta+Shift+z')
+  await commenter.keyboard.press('ControlOrMeta+Shift+z')
+  await says('30 minutes or so')
+
+  // the next day, on a page that knows nothing of it
+  await commenter.reload()
+  await expect(commenter.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => inserted(commenter), soon(10_000)).toBe('30 minutes or so')
+  await selectText(commenter, '30')
+  await commenter.keyboard.type('45')
+  await says('45 minutes or so')
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([['replace', '15 minutes', '45 minutes or so']])
+
+  // the one who decides has one thing to decide, which reads as it was meant
+  await openPanel(owner, 'suggestions')
+  await expect(pendingItems(owner.locator('[data-suggestions-panel]'))).toHaveCount(1)
+  const [only] = await pending(team, documentId)
+  await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: only!.id } })
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toContain('older than 45 minutes or so THEN')
+
+  // what they take away again completely is no suggestion
+  await caretAtEndOf(commenter, 'without a password.')
+  await commenter.keyboard.type(' It')
+  await expect.poll(() => inserted(owner), soon()).toBe(' It')
+  for (let i = 0; i < 3; i++) await commenter.keyboard.press('Backspace')
+  await says('', '')
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([])
+  expect(await storedMarkdown(team, documentId)).toContain('without a password.\n')
 })
 
 test('a draft that found no connection says that it is sent later, with Retry; Retry sends it once the request goes through', async ({ browser, specsTeam }) => {

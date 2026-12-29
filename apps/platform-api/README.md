@@ -357,7 +357,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision?, answersThreadId? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
+| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision?, answersThreadId?, typed? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
 | `POST /documents/:documentId/suggestions/register` `{ id, kind, anchor }` | `specs.suggestions.register` | `specs.document.edit` |
 | `POST /documents/:documentId/suggestions/written` `{ id, on, steps }` | `specs.suggestions.write` | `specs.document.suggest` |
 | `GET /documents/:documentId/suggestions?status=pending\|outdated\|decided\|all&limit=&cursor=&order=asc\|desc` | `specs.suggestions.list` | `specs.document.read` |
@@ -383,6 +383,11 @@ automation, the MCP client and version, the token's id and name) come from the a
   one: the steps of the editor's change (`@nexgile/spec-editor/suggestion-steps`), which must make this one suggestion and
   give the document back as it was when it is rejected (else 400, `body.steps`); 409 `conflict` with the reason
   `document_changed` when the text is another one by now.
+- **Typed in the text** (`typed: true` on create, for a person): it is an edit of what the page shows, where they may correct
+  what they suggested themselves (`proposeTyped` of `@nexgile/spec-editor`). Their own suggested words that it deletes go, what
+  they struck is not struck twice, and a change in the words of a pending suggestion of theirs, or at its edge less than 30
+  seconds after they last wrote it (`TYPED_ON_MS`), changes that one: the answer is its record, 201 as for a new one. One
+  without any words left is `withdrawn`. Everything else is a new suggestion. A program's `typed` says nothing.
 - **Accept and reject** lock the record (`for update`), run one server change (source `suggestions`) and update the
   record in one transaction: accept keeps inserted text and deletes deleted text, reject the other way round. Only a
   pending record is decided (409 `already_decided` with who and when; the second of two people at once gets it).

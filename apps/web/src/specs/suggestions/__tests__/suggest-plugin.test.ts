@@ -196,6 +196,19 @@ describe('one suggestion per run of typing', () => {
     expect(pickSuggestionId(s1.doc, 3, 3, { id: 'cur', at: 0 }, 10, fresh)).toBe('new2')
     expect(pickSuggestionId(s1.doc, pos + 1, pos + 1, null, 10, fresh)).toBe('new3')
   })
+
+  test('between the letters of an own suggestion, or over them, it is a correction of that one, however old it is; at its edge it is not', () => {
+    const s0 = stateOf()
+    const [from, to] = [at(s0, '15 minutes'), at(s0, '15 minutes', true)]
+    // "15 minutes" is struck, "30 minuts" stands behind it
+    const { doc } = track(s0, s0.tr.insertText('30 minuts', from, to), 'old')
+    const end = to + '30 minuts'.length
+    const pick = (a: number, b: number, mine = new Set(['old'])) => pickSuggestionId(doc, a, b, null, 0, () => 'new', mine)
+    expect([pick(end - 1, end - 1), pick(to, end), pick(end - 2, end), pick(to, to), pick(from + 2, from + 2)]).toEqual(['old', 'old', 'old', 'old', 'old'])
+    expect([pick(end, end), pick(from, from), pick(to, end + 1), pick(from - 2, to)]).toEqual(['new', 'new', 'new', 'new'])
+    // somebody else's
+    expect([pick(end - 1, end - 1, new Set()), pick(to, end, new Set(['other']))]).toEqual(['new', 'new'])
+  })
 })
 
 describe('the register quote', () => {
@@ -266,6 +279,10 @@ describe('installSuggestWriter', () => {
     clock += SUGGESTION_MERGE_MS
     view.dispatch(view.state.tr.insertText('c', pos + 2))
     expect(made.map((s) => s.id)).toEqual(['id1', 'id2'])
+    // but a letter in the words of the first one is a correction of it, and it is registered already
+    view.dispatch(view.state.tr.insertText('x', pos + 1))
+    expect(suggestionsIn(view.state.doc).get('id1')).toMatchObject({ inserted: 'axb' })
+    expect(made).toHaveLength(2)
     // a change from the shared document is not tracked
     view.dispatch(view.state.tr.insertText('Z', 1).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
     expect(view.state.doc.textBetween(1, 2)).toBe('Z')
