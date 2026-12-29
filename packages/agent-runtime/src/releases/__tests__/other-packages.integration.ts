@@ -1,7 +1,7 @@
 /** Releases that use each other (FLW-5): what is asked before one is activated, retired, taken back or deleted, and who is told. */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { type AreaTx, getRelease, listPackageUses, listReleasesInUse, listTroubles, putConnection } from '../../store/index.ts'
+import { addRun, type AreaTx, getRelease, listPackageUses, listReleasesInUse, listTroubles, putConnection, takeCase } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { StoredReleases } from '../index.ts'
 import { exampleFiles, type TestKey, testKey, testRelease, type TestReleaseOptions } from '../testing/index.ts'
@@ -61,6 +61,11 @@ const active = async (...ids: string[]): Promise<void> => {
 const uses = async () => (await inArea((tx) => listPackageUses(tx))).map(({ package: name, used, range, releaseId }) => `${name} ${used} ${range} ${releaseId}`)
 /** Without the flow that the other package calls. */
 const CLOSED = { change: { 'workflows/check-customer.yaml': ['open_to: [new-offer]', 'open_to: [someone-else]'] } } satisfies TestReleaseOptions
+/** A flow that asks nobody. */
+const ALONE = {
+  change: { 'workflows/new-offer.yaml': null, 'tests/finance-away.yaml': null, 'tests/pays-first.yaml': null },
+  add: { 'workflows/new-offer.yaml': 'id: new-offer\ntitle: Write an offer\ntime_zone: Europe/Berlin\ncase: { key: "${input.enquiryId}" }\ntriggers: [{ id: by-hand, kind: manual }]\ninput: { type: object, properties: { enquiryId: { type: string, maxLength: 40 } }, required: [enquiryId] }\nsteps:\n  - { id: save, title: Save it, kind: action, action: save-offer, with: { enquiryId: "${input.enquiryId}", text: "None." }, on_failure: stop }\ndeadline: 1d\n' },
+} satisfies TestReleaseOptions
 
 describe('activate', () => {
   test('a package that uses one that is not here is refused, or activated by somebody who has read it', async () => {
@@ -123,6 +128,20 @@ describe('retire and delete', () => {
     expect(await releases.retire({ areaId: area, releaseId: old, ...by })).toMatchObject({ kind: 'retired' })
     expect(await releases.retire({ areaId: area, releaseId: offer, ...by })).toMatchObject({ kind: 'retired' })
     expect(await uses()).toEqual([])
+  })
+
+  test('an older release that still has a run says nothing any more of what the package uses', async () => {
+    const [check, offer] = [await install('credit-check', '3.2.0'), await install('new-offer', '1.0.0')]
+    await active(check, offer)
+    await inArea(async (tx) => {
+      const [id, caseId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await takeCase(tx, { caseId, package: 'new-offer', workflow: 'new-offer', key: 'one', runId: id, until: NOW, at: NOW })
+      await addRun(tx, { id, caseId, releaseId: offer, package: 'new-offer', workflow: 'new-offer', state: 'running', startedBy: { kind: 'person', id: 'mia' }, input: { inline: {} }, at: NOW })
+    })
+    await active(await install('new-offer', '1.1.0', ALONE))
+    expect((await inArea((tx) => listReleasesInUse(tx))).filter(({ package: name }) => name === 'new-offer').map(({ version, isActive }) => [version, isActive])).toEqual([['1.1.0', true], ['1.0.0', false]])
+    expect(await uses()).toEqual([])
+    expect(await releases.retire({ areaId: area, releaseId: check, ...by })).toMatchObject({ kind: 'retired' })
   })
 
   test('nobody deletes a release that others use', async () => {

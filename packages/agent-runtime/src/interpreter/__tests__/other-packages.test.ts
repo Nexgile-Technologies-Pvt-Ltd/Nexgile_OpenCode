@@ -114,6 +114,13 @@ describe('its release', () => {
   })
 })
 
+test('a run that stands too deep calls no other package', async () => {
+  const workflows = rig()
+  const { result, problem } = await workflows.play(await workflows.start('flow', INPUT, { level: 5 }))
+  expect([result, problem]).toMatchObject(['failed', { code: 'too_deep' }])
+  expect(workflows.journal.runs.size).toBe(1)
+})
+
 describe('what it does not pass on', () => {
   test('why it failed: the caller reads the code, and where the reason stands', async () => {
     const no = { 'get-customer': { run: () => { throw new SystemSays('refused', 'customer_locked', 'The customer Ada is locked because of a lawsuit.') } } }
@@ -151,6 +158,20 @@ const world = (scripts: Partial<typeof GOOD> | Record<string, unknown[]> = {}, o
   const heard = () => models.requests.filter(({ instructions }) => instructions.includes('Work as lead.')).at(-1)!.messages.filter((message) => message.role === 'tool')
   return { workflows, models, heard, play: () => workflows.run('flow', INPUT) }
 }
+
+describe('a try', () => {
+  const PINS = { steps: { 'check>look': { name: 'Pinned', note: 'pinned' } }, reads: { 'get-customer': { name: 'Pinned' } } }
+  test('is one in the other package too, with nothing of what somebody pins for their own steps, and with its own model', async () => {
+    const workflows = rig()
+    const result = await workflows.play(await workflows.start('flow', INPUT, { trial: { model: 'small', pins: PINS } }))
+    expect(result).toMatchObject({ result: 'done', output: { got: { name: 'Ada' } } })
+    expect(workflows.journal.runs.get(INNER)!.start.trial).toEqual({})
+    expect((workflows.gateway as MemoryGateway).requests.map(({ pinned }) => pinned)).toEqual([undefined, undefined])
+    const real = rig()
+    await real.run('flow', INPUT)
+    expect(real.journal.runs.get(INNER)!.start.trial).toBeUndefined()
+  })
+})
 
 describe('an agent of another package', () => {
   test('answers in a run of its own, and only what the caller expects comes back', async () => {
@@ -219,6 +240,19 @@ describe('an agent of another package', () => {
     expect((await play()).result).toBe('done')
     const again = workflows.journal.runs.get('run-flow>assess/attempt-2/credit-check.expert/1')!
     expect(again.start.repeats).toMatchObject({ runId: ASKED, origin: ASKED })
+  })
+
+  test('may have done something: the step of the one that asks is not begun anew after that, unless its file says so', async () => {
+    const tries = { attempts: 3, wait: '1s' }
+    const retried = async (expert: unknown[], retry: string) => {
+      const { play, models } = world({ lead: [ask, { fails: 'unavailable' }, ask, { text: 'Fine.' }], expert: [...expert, note, { why: 'Two.' }] }, {}, asksExpert('', `, retry: { attempts: ${tries.attempts}, wait: ${tries.wait}${retry} }`))
+      const { result } = await play()
+      return [result, models.requests.filter(({ instructions }) => instructions.includes('Work as lead.')).length]
+    }
+    expect(await retried([note, { why: 'One.' }], '')).toEqual(['failed', 2])
+    // it has failed, and may have done something before that
+    expect(await retried([note, { fails: 'filtered' }], '')).toEqual(['failed', 2])
+    expect(await retried([note, { why: 'One.' }], ', errors: any_error')).toEqual(['done', 4])
   })
 
   test('a try or a stop of the agent that asks is known to it, and nobody asks an agent that is too deep', async () => {

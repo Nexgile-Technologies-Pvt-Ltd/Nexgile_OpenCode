@@ -169,6 +169,86 @@ describe('a helper has no more rights than the agent that asked it', () => {
   })
 })
 
+describe('a helper of a helper has no more rights than anybody above it', () => {
+  /** `boss` asks `lead`, and that one its two helpers. */
+  const under = (more: Partial<ActionRequest> = {}): Partial<ActionRequest> => ({ requestKey: `work/lead/1/clerk/1/${Bun.randomUUIDv7()}`, askedBy: ['boss'], ...more })
+  const withBoss = (edit: (boss: Agent) => void = () => {}): void => change((pkg) => {
+    const boss: Agent = { ...pkg.agents.lead!, id: 'boss', title: 'boss', team: { helpers: [{ agent: 'lead', hands_over: ['invoice'] }], tools: ['read:get-invoice', 'action:book-refund'] } as never }
+    edit(boss)
+    pkg.agents.boss = boss
+  })
+  const handDown = async (): Promise<void> => {
+    expect((await rights.give(writerOf('boss'), { agentId: 'lead', step: 'work/lead/1' }, ['invoice'])).has).toBe(true)
+    expect((await rights.give({ scope, step: 'work/lead/1', agentId: 'lead', calledBy: 'boss' }, { agentId: 'clerk', step: 'work/lead/1/clerk/1' }, ['invoice'])).has).toBe(true)
+  }
+  beforeEach(async () => {
+    withBoss()
+    await openConnections(w.people.t.store, 'finance', w.package)
+  })
+
+  test('what all three may do is done, and the record says who asked it, and where it stands below the others', async () => {
+    await handDown()
+    expect(codeOf(await w.gateway.act(books(under())))).toBe('done')
+    const [asked] = await w.record.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 1 })
+    expect(asked).toMatchObject({ actor: { kind: 'agent', id: 'clerk', calledBy: 'lead' }, event: { step: 'work/lead/1/clerk/1' } })
+  })
+
+  test('a tool that the first one lacks is refused, and so is a change when it only reads', async () => {
+    withBoss((boss) => (boss.team!.tools = ['read:get-invoice']))
+    await handDown()
+    expect(await w.gateway.act(books(under()))).toMatchObject({ kind: 'refused', code: 'not_named', message: 'The agent that asked for this has no right to "action:book-refund", so you have none now.' })
+    expect(codeOf(await w.gateway.act(look(under())))).toBe('done')
+    withBoss((boss) => (boss.mode = 'read'))
+    expect(codeOf(await w.gateway.act(books(under())))).toBe('refused not_named')
+    expect(w.finance.writes).toEqual([])
+  })
+
+  test('nobody can say that somebody stands above who does not', async () => {
+    for (const askedBy of [['clerk'], ['refund-agent'], ['nobody'], ['lead'], ['boss', 'boss'], ['constructor']]) {
+      expect(await w.gateway.act(look(under({ askedBy })))).toMatchObject({ kind: 'refused', code: 'not_valid', message: 'This agent is no helper of the agent that asked it.' })
+    }
+    expect(w.finance.reads).toEqual([])
+  })
+
+  test('the policies and the area are asked about the first one too', async () => {
+    const asked: string[] = []
+    w.policy = ({ principal }) => (asked.push(principal.id), { allowed: principal.id !== 'boss', decidedBy: [], errors: [] })
+    expect(await w.gateway.act(look(under()))).toMatchObject({ kind: 'refused', code: 'not_allowed', message: 'The agent that asked for this may not do this, so you may not do it now.' })
+    expect(asked).toEqual(['looker', 'lead', 'boss'])
+    w.policy = () => ({ allowed: true, decidedBy: [], errors: [] })
+    await w.people.t.store.inArea('finance', (tx) => deleteIdentity(tx, { kind: 'agent', package: 'refunds', id: 'boss' }))
+    expect(await w.gateway.act(look(under()))).toMatchObject({ kind: 'refused', code: 'no_access', message: 'The agent that asked for this may not use the system "ledgerly" in this area, so you may not use it now.' })
+    expect(w.finance.reads).toEqual([])
+  })
+
+  test('a rule of the first one that nobody approved holds back what is changed below it', async () => {
+    withBoss((boss) => (boss.knows = ['rule:another-rule']))
+    change((pkg) => {
+      pkg.rules['another-rule']!.state = 'draft'
+      pkg.agents.clerk!.tools = pkg.agents.clerk!.tools.filter((ref) => !ref.startsWith('rule:'))
+    })
+    await handDown()
+    expect(await w.gateway.act(books(under()))).toMatchObject({ kind: 'refused', code: 'not_approved' })
+  })
+
+  test('a limit for each agent counts for all three', async () => {
+    await handDown()
+    for (const amount of ['400.00', '400.00']) expect(codeOf(await w.gateway.act(books({ ...under(), amount })))).toBe('done')
+    // the clerk of another case has 1,000 a day of its own, and the first one above it has only what is left
+    change((pkg) => (pkg.agents.boss!.tools = ['action:book-refund']))
+    const other = await w.newRun()
+    expect(await w.gateway.act(book(other, { requestKey: 'work/1', agentId: 'boss', amount: '300.00' }))).toMatchObject({ kind: 'refused', code: 'over_limit', message: 'The limit does not leave this. 200 EUR of 1000.00 is left for this day.' })
+  })
+
+  test('a stop of the first one holds what works below it', async () => {
+    const asked: Array<string | null> = []
+    w.stop = ({ agentId }) => (asked.push(agentId ?? null), agentId === 'boss' ? { ...STOP, covers: 'agent', id: 'boss' } : null)
+    expect(codeOf(await w.gateway.act(look(under())))).toBe('refused stopped')
+    expect(asked).toEqual(['looker', 'lead', 'boss'])
+    expect(w.finance.reads).toEqual([])
+  })
+})
+
 describe('in one case, one agent changes an object', () => {
   test('the first one to change it, and a second one is refused as long as the step of the first goes on', async () => {
     scope = await w.newRun('sam', 'workflow')
