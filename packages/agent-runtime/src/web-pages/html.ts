@@ -32,17 +32,19 @@ const LEAST = 20
 /** A page with programs and less text than this shows more in a browser. */
 const LITTLE = 200
 
+type Attributes = Readonly<Record<string, string>>
+type Within = Parameters<NonNullable<OfPage['isOut']>>[2]
+
 const OUT = new Set(['nav', 'footer', 'button', 'dialog'])
 const OUT_ROLES = new Set(['navigation', 'contentinfo', 'dialog', 'alertdialog', 'search', 'menu', 'menubar', 'toolbar'])
-/** Beside the page itself. Inside of it, a head holds the title and an aside a note that belongs to the text. */
-const BESIDE = new Set(['header', 'aside'])
+/** Beside the page itself. In an article, a head holds the title and an aside a note that belongs to the text: a page of news has twenty of them. */
+const isBesideHere = (name: string, { article, section }: Within): boolean => (name === 'header' && !article && !section) || (name === 'aside' && !article)
 const BESIDE_ROLES = new Set(['banner', 'complementary'])
 /** Notices that lie over a page have no element of their own, and nearly all of them say so in a name. */
 const NOTICE = /(?:^|[\s_-])(?:cookie|cookies|consent|gdpr|onetrust|cookiebot|usercentrics)(?:$|[\s_-])|cookie[-_]?(?:banner|notice|bar|consent|wall|layer|hint|popup|modal|overlay)/i
 
-type Attributes = Readonly<Record<string, string>>
 const isOut = (name: string, { role = '', id = '', class: classes = '' }: Attributes): boolean => OUT.has(name) || OUT_ROLES.has(role) || (name !== 'body' && name !== 'html' && NOTICE.test(`${id} ${classes}`))
-const isBeside = (name: string, attributes: Attributes): boolean => isOut(name, attributes) || BESIDE.has(name) || BESIDE_ROLES.has(attributes.role ?? '')
+const isBeside = (name: string, attributes: Attributes, within: Within): boolean => isOut(name, attributes) || isBesideHere(name, within) || BESIDE_ROLES.has(attributes.role ?? '')
 const isMain = (name: string, { role }: Attributes): boolean => name === 'main' || role === 'main'
 const isArticle = (name: string): boolean => name === 'article'
 

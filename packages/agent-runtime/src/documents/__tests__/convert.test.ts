@@ -31,6 +31,33 @@ describe('HTML', () => {
     ])
   })
 
+  test('an item is one line, whatever its words stand in, and one without words is none', async () => {
+    const linesOf = async (html: string) => (await textOf('html', html)).blocks.map(({ text, level }) => (level === undefined ? text : `${'#'.repeat(level)} ${text}`))
+    expect(await linesOf('<ul><li><p>Food</p></li><li>\n <div><a href="/x">Gifts</a></div><p>and more</p></li><li><img src="x.svg"></li><li></li><li hidden>x</li></ul><p>End</p>')).toEqual(['- Food', '- Gifts', 'and more', 'End'])
+    expect(await linesOf('<ul><li><h3>Returns</h3><p>30 days</p></li></ul><li>Alone</li>')).toEqual(['### Returns', '30 days', '- Alone'])
+    expect(await linesOf('<ul><li><table><tr><td>a<td>b</table></li></ul>')).toEqual(['a | b'])
+  })
+
+  test('words that only the style sheet sets apart are words of their own', async () => {
+    const lineOf = async (html: string) => (await textOf('html', html)).blocks.map(({ text }) => text).join('|')
+    expect(await lineOf('<h3><span class="kicker">40C3</span><span>Three talks to see</span></h3>')).toBe('40C3 Three talks to see')
+    expect(await lineOf('<p><span>Getting Started</span><i class="dot"></i><span><b>4 min</b> read</span></p>')).toBe('Getting Started 4 min read')
+    expect(await lineOf('<p><span>„Late“</span><span>What the new rules say</span></p>')).toBe('„Late“ What the new rules say')
+    expect(await lineOf('<div><a href="/a"><span>orders</span></a><a href="/b"><span>returns</span></a></div>')).toBe('orders returns')
+    // one word stays one
+    expect(await lineOf('<p><b>S</b><span>mall</span> <span>Nex</span><span>Gile</span> <span>4</span><span>GB</span> <span>H</span><sub>2</sub><span>O</span> <a href="/x">Terms</a><span>, and</span></p>')).toBe('Small NexGile 4GB H2O Terms, and')
+    expect(await lineOf('<pre><span>const</span><span>Total sum</span></pre>')).toBe('constTotal sum')
+  })
+
+  test('a list with numbers has the ones that a browser shows, because a rule names them', async () => {
+    const linesOf = async (html: string) => (await textOf('html', html)).blocks.map(({ text }) => text)
+    expect(await linesOf('<ol><li>Read</li><li><p>Ask, unless (b):</p><ol type="a"><li>a clerk</li><li>a lead</li></ol></li><li value="9">Sign</li><li>Send</li></ol><ul><li>Done</li></ul>')).toEqual(['1. Read', '2. Ask, unless (b):', 'a. a clerk', 'b. a lead', '9. Sign', '10. Send', '- Done'])
+    expect(await linesOf('<ol start="3" reversed type="I"><li>c<li>b<li>a<li>0</ol>')).toEqual(['III. c', 'II. b', 'I. a', '0. 0'])
+    expect(await linesOf('<ol start="27" type="A"><li>x</ol><ol start="x" type="?"><li>y</ol><ol start="999999999999999"><li>z</ol>')).toEqual(['AA. x', '1. y', '1. z'])
+    expect(await linesOf('<ol><li><ol type="i"><li>deep</li></ol></li><li><table><tr><td>a</table></li></ol>')).toEqual(['1. i. deep', '2.', 'a'])
+    expect(await partsIn('html', '<h1>Terms</h1><ol><li><h2>Scope</h2><p>All.</p></li><li><h2>Price</h2><p>None.</p></li></ol>')).toEqual(['Terms > 1. Scope: All.', 'Terms > 2. Price: None.'])
+  })
+
   test('what a browser does not show is left out', async () => {
     const hidden = ['<p style="display:none">HIDDEN</p>', '<div hidden><p>HIDDEN <b>HIDDEN</b></p></div>', '<span style="color:red; visibility : hidden">HIDDEN</span>', '<span style="font-size:0">HIDDEN</span>', '<span style="opacity: 0.0;">HIDDEN</span>', '<!-- HIDDEN -->', '<script>HIDDEN</script>', '<style>HIDDEN{}</style>', '<template><p>HIDDEN</p></template>', '<noscript>HIDDEN</noscript>']
     const { blocks } = await textOf('html', `<p>Start</p>${hidden.join('')}<p style="font-size:10px;opacity:0.5">End</p>`)
@@ -149,7 +176,7 @@ describe('PDF', () => {
 describe('plain text', () => {
   test('a text has lines, Markdown has headings, but none in a piece of code', async () => {
     expect(await partsIn('text', '\n# Not a heading\n\nSecond')).toEqual(['Line 2: # Not a heading\nSecond'])
-    expect(await partsIn('markdown', '# Returns #\nWithin 30 days.\n\n## Food\n```\n# a comment\n\nx\n```\nNo.\n\n# Fees\nNone')).toEqual(['Returns: Within 30 days.', 'Returns > Food: ```\n# a comment\nx\n```\nNo.', 'Fees: None'])
+    expect(await partsIn('markdown', '# Returns #\nWithin 30 days.\n\n## Food\n```\n# a comment\n\nx\n```\nNo.\n\n# Fees\nNone')).toEqual(['Returns: Within 30 days.', 'Returns > Food: ```\n# a comment\n\nx\n```\nNo.', 'Fees: None'])
   })
 
   test('each part of a table begins with the names of its columns', async () => {

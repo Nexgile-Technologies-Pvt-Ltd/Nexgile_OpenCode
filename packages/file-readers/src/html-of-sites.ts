@@ -3,6 +3,7 @@
  * scripts would take for text, or lose. Each of these was found on a real site (KBS-6, #1999).
  */
 import { childrenOf, element, elementsOf, hasWords, isBlock, isElement, isText, remove, replace, textNode, type HtmlElement, type HtmlNode } from './html-dom.ts'
+import { areSetApart } from './set-apart.ts'
 
 const line = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase()
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
@@ -92,10 +93,7 @@ export function linesOfCode(pre: HtmlElement): void {
 /** What stands in a line with others. A raised or lowered number belongs to the word before it. */
 const IN_A_LINE = new Set(['a', 'span', 'strong', 'b', 'em', 'i', 'small', 'time', 'label'])
 
-/**
- * Two parts that only the style sheet sets apart: `<span>Getting Started</span><span>4 min read</span>` would read "Getting Started4 min read", and nobody who
- * looks for "started" would find it. A word whose letters are in two elements stays one word: there no capital letter and no number begins the second part.
- */
+/** Puts a space between two parts that only the style sheet sets apart (`set-apart.ts`). */
 export function setApart(el: HtmlElement): void {
   if (el.localName === 'pre' || el.localName === 'code') return
   for (const node of childrenOf(el)) {
@@ -112,7 +110,6 @@ export function setApart(el: HtmlElement): void {
     if (!isElement(next) || !IN_A_LINE.has(next.localName)) continue
     const [before, after] = [node.textContent, next.textContent]
     const areLinks = node.localName === 'a' && next.localName === 'a' && !/\s$/.test(before) && !/^\s/.test(after)
-    const isSetApart = /(?:\p{Ll}|\p{L}[.!?)])$/u.test(before) && /^[\p{Lu}\p{N}]/u.test(after) && (wordsOf(before).length > 1 || wordsOf(after).length > 1)
-    if (areLinks || isSetApart || (hasSign && /[\p{L}\p{N}]$/u.test(before) && /^[\p{L}\p{N}]/u.test(after))) el.insertBefore(textNode(el, ' '), next)
+    if (areLinks || areSetApart(before, after) || (hasSign && /[\p{L}\p{N}]$/u.test(before) && /^[\p{L}\p{N}]/u.test(after))) el.insertBefore(textNode(el, ' '), next)
   }
 }

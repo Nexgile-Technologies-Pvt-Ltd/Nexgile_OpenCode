@@ -158,6 +158,7 @@ describe('what stands around a text for the eye or for a click', () => {
 
   test('parts that only a style sheet sets apart are not one word, and a word in two pieces stays one', () => {
     expect(read('<p><span class="eyebrow">Getting Started</span><span class="dot" aria-hidden="true"></span><span>4 min read</span></p><p>a</p>')).toContain('Getting Started 4 min read')
+    expect(read('<h2><span>40C3</span><span>Three talks to see</span></h2><p><span>„Late“</span><span>What the new rules say</span></p><p><span>4</span><span>GB</span></p>')).toMatch(/40C3 Three talks to see[^]*„Late“ What the new rules say[^]*4GB/)
     expect(read('<a class="btn" href="/a">Get started<span aria-hidden="true">→</span></a><a class="btn" href="/b">browse the prices</a><p>a</p>')).toContain('Get started browse the prices')
     expect(read('<p><span>Our products</span><span aria-hidden="true">/</span><span>shoes</span></p>')).toContain('Our products shoes')
     expect(read('<a href="/c"><span>Returns</span><span>Send it back within 30 days, or read the FAQ.</span><span>5 pages</span></a>')).toContain('Returns Send it back within 30 days, or read the FAQ. 5 pages')
