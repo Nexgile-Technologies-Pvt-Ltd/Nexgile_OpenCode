@@ -125,7 +125,7 @@ test('an answer that waits for a person: nobody reads it before, and then withou
   await expect.poll(async () => JSON.stringify(await waiting()), { timeout: 30_000 }).toContain('"question"')
   await expect(main(page)).not.toContainText('two days')
   // why it takes so long. What the sentence says, they do not read
-  await expect(lastAnswer(page)).toContainText(/May the answer of “Refunds” go on\? Sentences without a source: \d+ of \d+/)
+  await expect(lastAnswer(page)).toContainText(/May the answer of "Refunds" go on\? \d of its \d sentences ha(s|ve) no source\./)
   await looksRight(page)
 
   const hers = await browser.newContext()

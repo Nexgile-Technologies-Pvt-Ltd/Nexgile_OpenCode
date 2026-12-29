@@ -3,6 +3,7 @@
  * what an agent does for them. The person agrees once on a page of the system's service. From then on the access is renewed (`../consent.ts`),
  * until the service ends it or the person takes it back. (docs/agents/person-access.md)
  */
+import { askedAbout, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import type { RunScope } from '../../contracts/index.ts'
 import type { PostgresQuestions } from '../../people/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
@@ -144,9 +145,8 @@ export class PersonAccess {
       const question = await questions.ask({
         scope,
         requestKey: `${requestKey}/connect-${n}`,
-        title: `Connect your account of ${called}`,
-        text: `This work is done for you, and "${called}" is used with your own account and your own rights. Open this page and agree there. Then the work goes on by itself:\n${linkTo(scope.areaId, connection)}\n\nSay no here if you do not want that. Then this step is not done.`,
-        form: { type: 'object', properties: { connected: { type: 'boolean', title: 'My account is connected' } }, required: ['connected'] },
+        ...askedAbout('account', { system: called, link: linkTo(scope.areaId, connection) }),
+        form: { type: 'object', properties: { connected: { type: 'boolean', title: wordsOfField('account', 'connected').title } }, required: ['connected'] },
         people: { role: `person:${personId}`, standInRole: null, deadline: end, end },
       })
       if (question.state === 'answered') {

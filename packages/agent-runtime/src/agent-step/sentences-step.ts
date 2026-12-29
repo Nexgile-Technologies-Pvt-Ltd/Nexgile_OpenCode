@@ -3,7 +3,8 @@
  * finished and has its shape. Here its sentences are held against what was read, the record gets the result, and when too few of them have a source, a
  * person can let it go, take sentences out or stop it. Whether the agent answers once more is in the hands of the step itself.
  */
-import { type AnswerText, claimsOf, isEnough, markOf, percentOf, type StretchOfField, textsIn, titleOfAsked, withoutSentences } from '@nexgile/agent-spec/claims'
+import { type AnswerText, claimsOf, isEnough, markOf, percentOf, type StretchOfField, textsIn, withoutSentences } from '@nexgile/agent-spec/claims'
+import { askedAbout, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type AskModel, holdAnswer } from '../claims/index.ts'
 import {
@@ -134,8 +135,7 @@ export async function askAboutSentences(
       const { questionId } = await questions.ask({
         scope,
         requestKey,
-        title: titleOfAsked({ agent, without: without.length, claims: looked.share.claims }),
-        text: textFor(looked, without),
+        ...questionFor(looked, without, agent),
         ...formFor(looked, without, rest !== null),
         people: {
           role: ASKED.role,
@@ -164,14 +164,15 @@ export async function askAboutSentences(
 export const [GOES, OUT] = ['answer', 'take_out'] as const
 
 function formFor(looked: LookedAt, without: readonly HeldSentence[], mayGoWithout: boolean): Pick<Parameters<Questions['ask']>[0], 'form' | 'details'> {
-  const ways = { go: 'It goes on as it is', ...(mayGoWithout && { without: 'It goes on without the sentences that are ticked. When none is ticked, without all of them' }), stop: 'It does not go on' }
+  const { title, options: { go, without: goWithout, stop } } = wordsOfField('sentences', GOES)
+  const ways = { go, ...(mayGoWithout && { without: goWithout }), stop }
   const ticks = Object.fromEntries(without.slice(0, MOST_TO_TICK).map((one, at) => [String(at + 1), cut(`${at + 1}. ${wordsOf(looked, one)}`, LONGEST_TICK)]))
   return {
     form: {
       type: 'object',
       properties: {
-        [GOES]: { type: 'string', enum: Object.keys(ways), title: 'What becomes of the answer?' },
-        ...(mayGoWithout && { [OUT]: { type: 'array', items: { type: 'string', enum: Object.keys(ticks) }, title: 'Sentences that are taken out' } }),
+        [GOES]: { type: 'string', enum: Object.keys(ways), title },
+        ...(mayGoWithout && { [OUT]: { type: 'array', items: { type: 'string', enum: Object.keys(ticks) }, title: wordsOfField('sentences', OUT).title } }),
       },
       required: [GOES],
       additionalProperties: false,
@@ -180,15 +181,13 @@ function formFor(looked: LookedAt, without: readonly HeldSentence[], mayGoWithou
   }
 }
 
-function textFor(looked: LookedAt, without: readonly HeldSentence[]): string {
-  const { share: { percent, least }, output: { texts }, without: problem } = looked
-  const lines = without.map((one, at) => `${at + 1}. ${wordsOf(looked, one)}${whyOf(one, '\n   ')}`)
-  return [
-    `${percent} % of the sentences have a source. The package wants ${Math.round(Number(least) * 100)} %, so a person decides before the answer goes on.`,
-    ...(problem === null ? [] : ['The model that compares the meaning could not be asked, so sentences may be here that have a source.']),
-    `No source says this:\n${lines.join('\n')}`,
-    `The whole answer:\n${shorten(texts.map(({ field, text }) => (field === '' ? text : `${field}:\n${text}`)).join('\n\n'), '', MOST_OF_AN_ANSWER, false).text}`,
-  ].join('\n\n')
+function questionFor(looked: LookedAt, without: readonly HeldSentence[], agent: string): { title: string; text: string } {
+  const { share: { claims, percent, least }, output: { texts }, without: problem } = looked
+  return askedAbout('sentences', {
+    agent, without: String(without.length), claims: String(claims), sentences: claims === 1 ? 'sentence' : 'sentences', have: without.length === 1 ? 'has' : 'have', percent: String(percent), least: String(Math.round(Number(least) * 100)), noModel: problem !== null,
+    lines: without.map((one, at) => `${at + 1}. ${wordsOf(looked, one)}${whyOf(one, '\n   ')}`).join('\n'),
+    answer: shorten(texts.map(({ field, text }) => (field === '' ? text : `${field}:\n${text}`)).join('\n\n'), '', MOST_OF_AN_ANSWER, false).text,
+  })
 }
 
 /** The answer without these sentences, and what is known of the others. */

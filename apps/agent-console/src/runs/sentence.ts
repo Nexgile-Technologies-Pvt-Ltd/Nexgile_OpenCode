@@ -7,12 +7,14 @@ import { onWeb, pageOfDocument } from '../chat/source-place.ts'
 import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
+import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
+import { answerInWords, titleOfQuestion } from '../inbox/own-question.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
 import { someAct } from './act-words.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
-import { sentenceFacts, sentencesText, titleOfQuestion, wayOfSentences } from './sentenced.ts'
+import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
 import { eachOnce } from './used.ts'
@@ -36,7 +38,7 @@ export interface Asked {
   /** The chat programs in which people said yes or no to an approval. */
   channelsOf?(approvalId: string): readonly string[]
   /** The request with which a question was asked. */
-  requestOf?(questionId: string): string | undefined
+  questionOf?(questionId: string): { step: string; title: string } | undefined
   /** Whether another model answers from this call on, or the first one again. */
   isOtherModel(event: RunEvent): boolean
   /** The first event of a run that repeats another one. */
@@ -396,7 +398,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'approval.asked': {
       const values = { tool: toolOf(event.requestKey), rule: words.rule(event.askedBy), role: words.role(event.role), deadline: words.times.moment(event.deadline) }
       const text = event.v === 3 && event.peopleNeeded > 1 ? sentence('runs.story.approvalAskedOfMany', { ...values, number: String(event.peopleNeeded) }) : sentence('runs.story.approvalAsked', values)
-      return say('waiting', text, fact('runs.fact.request', event.title), words.version())
+      return say('waiting', text, fact('runs.fact.request', titleOfApprovalIn(words.texts.language, event.title)), words.version())
     }
     case 'approval.said': {
       const values = { who: words.person(event.person), tool: toolOf(event.requestKey) }
@@ -425,7 +427,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'question.answered':
       switch (event.result) {
-        case 'answered': return say('good', sentence('runs.story.questionAnswered', { who: words.person(event.person ?? '') }), wayOfSentences(asked.requestOf?.(event.questionId), event.answer, words) ?? fact('runs.fact.answer', event.answer), fact('runs.fact.channel', event.v === 2 ? words.channels([event.channel]) : null))
+        case 'answered': return say('good', sentence('runs.story.questionAnswered', { who: words.person(event.person ?? '') }), fact('runs.fact.answer', answerInWords(words.texts, asked.questionOf?.(event.questionId), event.answer) as Json), fact('runs.fact.channel', event.v === 2 ? words.channels([event.channel]) : null))
         case 'over': return say('bad', sentence('runs.story.questionOver'))
         case 'withdrawn': return say('plain', sentence('runs.story.questionWithdrawn'))
       }

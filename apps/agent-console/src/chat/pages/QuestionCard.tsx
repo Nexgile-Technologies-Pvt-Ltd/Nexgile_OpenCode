@@ -1,13 +1,11 @@
 /** A question in the middle of a conversation, with its form. It is the same one as in the inbox: the first answer that fits counts, wherever it was given. */
 import { Answered, Connect } from '../../inbox/pages/Answered.tsx'
+import { AskedText } from '../../inbox/pages/AskedText.tsx'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
-import { nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
 import { TrueValues, Until } from '../../inbox/pages/parts.tsx'
-import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
 import type { Question } from '../../inbox/words.ts'
-import { titleOfQuestion } from '../../runs/sentenced.ts'
 import { SentenceList } from '../../sentences/pages/SentenceList.tsx'
-import { fieldsOfQuestion, isAskedOfSentences } from '../../sentences/question.ts'
+import { isAskedOfSentences, titleOfQuestion, wordsOfQuestion } from '../../inbox/own-question.ts'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -34,19 +32,18 @@ function Known({ place, asked, times }: CardProps<'question'>) {
   const view = known.data
   if (known.error) return <ErrorNotice error={known.error} />
   if (!view) return <Waiting isLost={known.isLost} />
+  const words = wordsOfQuestion(texts, view)
   return (
     <div className="space-y-3">
       {view.connects !== null && view.state === 'open' && <Connect area={place.area.id} connection={view.connects} />}
       {view.sentences ? (
         <SentenceList view={view.sentences} isOver={view.state !== 'open'} />
-      ) : view.text && (
-        <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : view.system !== null ? t('inbox.question.fromSystem', { system: visible(view.system) }) : undefined}>
-          <LongText text={view.text} nameFile={nameOfFile} />
-        </OutsideBox>
+      ) : (
+        <AskedText view={view} own={words.own} />
       )}
       <TrueValues kinds={view.trueValues} />
       <Form place={place} view={view} known={known} />
-      {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={fieldsOfQuestion(texts, view)} times={times} />}
+      {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={words.fields} times={times} />}
       {view.state === 'open' ? (
         <p className="text-label text-secondary">
           <Until until={view.until} times={times} now={now} />
@@ -67,7 +64,7 @@ function Form({ place, view, known }: { place: CardProps<'question'>['place']; v
   return (
     <QuestionForm
       title={null}
-      fields={fieldsOfQuestion(texts, view)}
+      fields={wordsOfQuestion(texts, view).fields}
       isShown={view.sentences ? isAskedOfSentences : undefined}
       given={view.files}
       is={view.answeredBy === place.me.name ? 'mine' : view.state === 'open' ? 'open' : 'late'}

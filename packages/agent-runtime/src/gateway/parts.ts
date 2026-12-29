@@ -206,7 +206,7 @@ export interface LinksToFiles {
 /** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */
 export interface Operators {
   /** What an operator says about an action of which nobody knows whether it was done already. The same request gives the same question, until it is answered. */
-  ask(what: { scope: ActionRequest['scope']; requestKey: string; recoveryId: string; action: string; key: readonly string[]; saw: 'not_there' | 'unclear'; why: string }): Promise<
+  ask(what: { scope: ActionRequest['scope']; requestKey: string; recoveryId: string; action: string; title?: string; key: readonly string[]; saw: 'not_there' | 'unclear'; why: string }): Promise<
     { kind: 'waits'; questionId: string } | { kind: 'do_it' } | { kind: 'leave_it' } | { kind: 'it_happened'; person: string; where: string }
   >
 }

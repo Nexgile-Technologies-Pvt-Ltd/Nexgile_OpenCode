@@ -1228,7 +1228,7 @@ export class Gateway implements ActionGateway {
     if (p.undoes !== null) throw new Refused('unavailable', `The database came back from a backup, and nobody can tell now whether this was taken back since then. ${why}`)
 
     if (!this.parts.operators) throw new Error('gateway: nobody can be asked')
-    const word = await this.parts.operators.ask({ scope, requestKey, recoveryId: id, action: tool.id, key: beside.shown.key, saw, why })
+    const word = await this.parts.operators.ask({ scope, requestKey, recoveryId: id, action: tool.id, title: tool.title, key: beside.shown.key, saw, why })
     switch (word.kind) {
       case 'waits':
         return { kind: 'needs_access', questionId: word.questionId }

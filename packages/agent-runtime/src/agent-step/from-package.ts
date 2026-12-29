@@ -68,6 +68,8 @@ export interface AgentRequestInput {
   agentId: string
   /** Unique in the run. */
   key: string
+  /** Of the step of the workflow, for people. */
+  stepTitle?: string
   scope: RunScope
   workflowId: string
   forPerson: string | null
@@ -130,6 +132,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const modelLabels = modelLabelsOf([{ model_labels: [...(input.modelLabels ?? [])] }, agent])
   return {
     key: input.key,
+    ...(input.stepTitle !== undefined && { stepTitle: input.stepTitle }),
     scope: input.scope,
     workflowId,
     packageName: pkg.manifest.name,

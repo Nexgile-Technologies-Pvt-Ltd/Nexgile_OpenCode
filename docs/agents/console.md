@@ -289,6 +289,8 @@ An email links to `inbox/<id>`, an approval or a question.
 
 **Text from outside.** Values and texts stand in a box that says "From outside, shown as text". Nothing in it becomes a link, a button or a format, signs that nobody sees are written out (`[U+202E]`), and nothing reaches out of the box over the page. A new part of the inbox puts such values into `OutsideBox` or `Quote` (`src/inbox/pages/Values.tsx`).
 
+**What the Runtime itself asks**, such as whether a card number may go to a model, or whether an action happened before a restore, has no package behind it. Its title, its sentences and the words of its form stand in the language of the reader, outside that box, also in the list, in a conversation and in the story of the run. What a system, a model or a check has said about it stays as it was said, in the box, with a line that says whose words they are. The record and the API keep the English words. [One place](approvals.md#a-question-of-the-runtime-itself) holds all of these questions.
+
 **What a value looks like.** Two different values never look the same, because a yes rests on what the page says. What the package knows about a field comes with the values (`inputFields`, `fields`):
 
 - **A decimal** (`format: decimal`) is written in the reader's language, with the currency that the package names or that stands in the field beside it: `1.250` dinar are `KWD 1.250` in English and `1,250 KWD` in German. Without `format: decimal` it is a text and stays as it is. In a **No** with other values, a decimal can have a point or a comma, and what can be read in two ways, such as `1.250`, is asked again.

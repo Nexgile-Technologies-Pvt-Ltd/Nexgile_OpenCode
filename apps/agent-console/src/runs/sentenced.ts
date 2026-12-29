@@ -1,8 +1,7 @@
 /** Which sentences of an answer have a source (SAF-5), in the story of a run: how many, what became of the answer, and beside it the sentences with their sources. */
 import type { HeldSource, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { linesOf, readTitleOfAsked, type SentenceLine } from '@nexgile/agent-spec/claims'
+import { linesOf, type SentenceLine } from '@nexgile/agent-spec/claims'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { visible } from '../ui/outside.ts'
 import type { Fact, Words } from './words.ts'
 
 type Event = Extract<RunEvent, { type: 'sentences.checked' }>
@@ -51,17 +50,4 @@ export function sentenceFacts({ output, without }: Event, words: Words): Array<F
     fact('runs.fact.sourced', lines.filter(({ is }) => is === 'held').map((line) => ({ name: words.list(sourcesOf(words.texts, line)), value: line.text }))),
     without === null ? null : { label: words.t('runs.sentences.without'), values: [{ name: '', value: without }] },
   ]
-}
-
-const WAYS = { go: 'runs.sentences.way.go', without: 'runs.sentences.way.without', stop: 'runs.sentences.way.stop' } as const satisfies Record<string, TextKey>
-/** The step itself asks whether an answer goes on: what a person chose, in the words of that question. Null: another question, or without the values of the case. What was taken out says the next event. */
-export function wayOfSentences(request: string | undefined, answer: unknown, words: Words): Fact | null {
-  const way = request !== undefined && /\/sentences-\d+$/.test(request) && typeof answer === 'object' && answer !== null && 'answer' in answer ? answer.answer : null
-  return typeof way === 'string' && Object.hasOwn(WAYS, way) ? { label: words.t('runs.fact.answer'), values: [{ name: '', value: words.t(WAYS[way as keyof typeof WAYS]) }] } : null
-}
-
-/** What a question is about, wherever it stands in a list. Empty: the reader may not know it. */
-export function titleOfQuestion({ t }: Pick<Texts, 't'>, title: string): string {
-  const asked = readTitleOfAsked(title)
-  return asked ? t('runs.sentences.asked', { agent: t('runs.quoted', { text: visible(asked.agent) }), without: asked.without, claims: asked.claims }) : visible(title)
 }

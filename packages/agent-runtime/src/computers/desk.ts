@@ -6,6 +6,7 @@
  * An act has a name in the box and is done once. So whatever ends in the middle, the same act may be asked for again, and only when the browser
  * itself has ended nobody knows. Then nothing is pressed a second time.
  */
+import { askedAbout } from '@nexgile/agent-spec/own-questions'
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
 import type { WroteFile } from '../agent-step/write-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
@@ -32,7 +33,7 @@ import {
 } from '../store/index.ts'
 import type { PageShower } from '../recognition/index.ts'
 import { coversOf, keepPicture, openPicture, wordsInSight } from './pictures.ts'
-import { HAND_DETAILS, HAND_FORM, type HandAnswer, handQuestion, pageForModel, titleOfAsk, titleOfHand, type Wanted } from './words.ts'
+import { HAND_DETAILS, HAND_FORM, type HandAnswer, pageForModel, titleOfAsk, type Wanted } from './words.ts'
 
 /** What the package says of a computer. It stands in its row, because a person who takes over needs it too. */
 export interface WorkOfPackage {
@@ -409,7 +410,7 @@ export class StoredComputers {
     if (work.ask === null) return { said: page, does: wanted, end: 'refused', why: 'Only a person can do this, and in this step nobody is asked.' }
     const site = hostOf(page.page.address) ?? work.browser.sites[0]!
     const { questionId } = await questions.ask({
-      scope, requestKey: `${call.key}/${what}`, title: titleOfHand(row.title, what, site), text: handQuestion(what, site), form: HAND_FORM as unknown as JsonObject, details: HAND_DETAILS, people: peopleOf(work.ask, clock.now()),
+      scope, requestKey: `${call.key}/${what}`, ...askedAbout(what, { step: row.title, site }), form: HAND_FORM as unknown as JsonObject, details: HAND_DETAILS, people: peopleOf(work.ask, clock.now()),
     })
     seen.inFiles = []
     // the question says it, in the language of whoever reads it

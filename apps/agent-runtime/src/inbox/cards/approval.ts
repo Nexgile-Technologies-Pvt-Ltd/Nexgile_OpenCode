@@ -5,6 +5,7 @@
 import type { AskCard, AskedHere, AskNow, AskTaken } from '@nexgile/agent-runtime/channels'
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getPersonInArea } from '@nexgile/agent-runtime/store'
+import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Runtime } from '../../runtime.ts'
@@ -58,7 +59,10 @@ function aboutOf({ title, amount, input, effect, takesBack, takenBack, run, chan
   ])
 }
 
-const titleOf = ({ title, amount }: ApprovalView, writer: CardWriter): string => (amount ? `${written(title)}: ${writer.money(amount)}` : written(title))
+const titleOf = ({ title, amount }: ApprovalView, writer: CardWriter): string => {
+  const name = written(titleOfApprovalIn(writer.language, title))
+  return amount ? `${name}: ${writer.money(amount)}` : name
+}
 
 /** Each field has its own row. Where that is more than fits, an entry of a list has one row for all of its fields, so that an invoice with some lines can be answered there. */
 function cardThatFits(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string): { card: AskCard; fits: boolean } {

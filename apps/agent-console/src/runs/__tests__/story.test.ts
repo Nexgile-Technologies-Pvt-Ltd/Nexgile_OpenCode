@@ -556,6 +556,15 @@ describe('a run in which a newer version of the Runtime wrote', () => {
   })
 })
 
+test('whoever asks for an approval has a name that people know, and none out of the code', () => {
+  const because = (language: 'en' | 'de', askedBy: string): string | undefined => {
+    const events = views([started, begin('book', 'action'), asked('book', 'book'), { ...approvalAsked, askedBy } as RunEvent])
+    return /(?:because|weil) (.*?)\.? (?:asks for one|das verlangt)/.exec(lines(storyOf(events, wordsFor(language, events))).join('\n'))?.[1]
+  }
+  const all = { 'action:book': ['the action itself', 'die Aktion selbst'], 'rule:refund-allowed': ['“When a refund is allowed”', '„When a refund is allowed“'], 'calculation-check': ['the check of what a program worked out', 'die Prüfung dessen, was ein Programm ausgerechnet hat,'], 'company-check': ['a check of the company', 'eine Prüfung des Unternehmens'], 'content-check': ['the check of the content', 'die Prüfung des Inhalts'], 'documents-check': ['the check of the documents', 'die Prüfung der Dokumente'], 'taken-back-check': ['the check of what was taken back', 'die Prüfung dessen, was zurückgenommen wurde,'] }
+  for (const [askedBy, words] of Object.entries(all)) expect([because('en', askedBy), because('de', askedBy)]).toEqual([words[0], words[1]])
+})
+
 test('what a person is asked for on a computer has words of its own, with a large letter at the beginning', () => {
   const press = {
     type: 'computer.acted', v: 1, step: 'book', number: 3, act: 'press', on: null, with: null, why: null, end: 'asks', says: null, asks: 'costs', approvalId: 'approval-1', page: null, before: null, picture: null, refused: [], file: null, ms: 20,

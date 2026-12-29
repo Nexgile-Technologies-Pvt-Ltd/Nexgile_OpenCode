@@ -25,7 +25,10 @@ import { LongText, OutsideBox, Quote, Values } from './Values.tsx'
 const EVERY_MS = 10_000
 const SAW = ['happened', 'not_happened', 'cannot_tell'] as const
 
-export function UnknownList({ place }: { place: InboxPlace }) {
+/** One of them, or all. */
+export const UnknownPages = ({ place, id }: { place: InboxPlace; id: string | null }) => (id === null ? <UnknownList place={place} /> : <UnknownPage key={id} place={place} id={id} />)
+
+function UnknownList({ place }: { place: InboxPlace }) {
   const { t } = useTexts()
   const known = useAnswer('unknown_results.list', { params: { area: place.area.id } }, { every: EVERY_MS })
   const results = known.data?.results ?? []
@@ -59,7 +62,7 @@ export function UnknownList({ place }: { place: InboxPlace }) {
   )
 }
 
-export function UnknownPage({ place, id }: { place: InboxPlace; id: string }) {
+function UnknownPage({ place, id }: { place: InboxPlace; id: string }) {
   const { t } = useTexts()
   const known = useAnswer('unknown_results.get', { params: { area: place.area.id, attempt: id } }, { every: EVERY_MS })
   const view = known.data

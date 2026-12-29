@@ -161,7 +161,7 @@ async function untilDone<Value extends JsonObject>(
   let { retries, sourcesRule } = begun.value
   for (let nth = 1, failures = 0; ; nth++) {
     const key = nth === 1 ? name.key : `${name.key}/attempt-${nth}`
-    const asker: scores.Asker = { scope, workflowId: start.workflow, step: name.key, shared, activeMs, until: frame.deadline, waitsForModel, waitsForRepair, allowed: [...run.allowed] }
+    const asker: scores.Asker = { scope, workflowId: start.workflow, step: name.key, title: step.title, shared, activeMs, until: frame.deadline, waitsForModel, waitsForRepair, allowed: [...run.allowed] }
     const result = await ask(value, key, asker, { nth, rests, waitsForRepair, sourcesRule })
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++

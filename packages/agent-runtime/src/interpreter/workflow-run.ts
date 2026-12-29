@@ -139,7 +139,7 @@ export class WorkflowRun {
 
   /** The text that began it can hurt somebody, and a person says whether it is worked on. Null: it is. */
   private async waitsForWord(deadline: Date): Promise<Failed | Overdue | null> {
-    const word = await letIn(this.ctx, this.start, this.services, deadline)
+    const word = await letIn(this.ctx, this.start, this.checked.workflow.title, this.services, deadline)
     if (word === 'overdue') return OVERDUE
     if ('problem' in word) return this.failing('@not-let-in', word.problem)
     this.allowed = word.allowed

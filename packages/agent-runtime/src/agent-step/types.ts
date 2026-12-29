@@ -151,6 +151,8 @@ export interface StepPrompt {
 export interface AgentStepRequest extends AskedAsHelper {
   /** Unique in the run: the step's id, with the item of an `each` and the round of a `repeat`. */
   key: string
+  /** What people call the step, in a question about it. */
+  stepTitle?: string
   scope: RunScope
   workflowId: string
   packageName: string

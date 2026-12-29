@@ -178,6 +178,15 @@ await new InboxClockwork(deps, { mail }).run(signal) // reminders, stand-ins, en
 - `fileMailer(folder)` writes each email as a file, for a developer's machine.
 - `listInbox` and `countInbox` of the store give what waits for a person. `namesOf(person)` gives the names under which a person can be asked.
 
+### A question of the Runtime itself
+
+Most questions come from a package, in the words of whoever wrote it. Some come from the Runtime: whether something [may go to a model](content-rules.md), what becomes of an [answer without a source](sources-of-answers.md), whether an agent may begin with its [plan](plans.md), what happened before a [restore](restore.md), and so on. Everybody reads those in their own language, in the Console and on a card.
+
+- **All words are in one place**, `packages/agent-spec/src/own-questions/words.ts`: for each kind the title, what the Runtime says (`said`), what others have said about it (`theirs`), and the words of the fields, in English and in German. Without the German words, the program does not compile.
+- **To ask one**, take `askedAbout(kind, values)` for the title and the text, and `wordsOfField(kind, field)` for the form. Values are titles that people know, never an id. `packages/agent-runtime/src/people/__tests__/own-questions.test.ts` fails when a question of the Runtime has words of its own.
+- **The English words are what is kept** and what the API answers. `ownQuestion(language, question)` knows a question again by its exact words and gives them in the other language. What is not word for word a question of the Runtime stays as it is, so a package that asks something similar keeps its own words.
+- **When you change an English sentence**, put the old one into `before`: questions asked until then stay readable in both languages.
+
 What this page says is also written down as a small model without a database, `src/people/__tests__/plain-inbox.ts`. `any-order.integration.ts` beside it does everything in random order, also two things at the same moment and while the mail server, the engine or the record does not answer, and compares each step with the model. Who changes a rule here changes both.
 
 Measured on 25 December 2026 on a virtual machine with 4 processors, PostgreSQL 16 on the same machine with `fsync` off (`src/people/__tests__/many.integration.ts`), with 5,000 open approvals for one person beside 50,000 closed ones: the first page of the list 12 ms, the number 8 ms, a decision 16 ms, a round of the clockwork with 5,000 reminders 9 seconds and one email for each person.

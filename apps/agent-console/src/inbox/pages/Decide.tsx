@@ -4,7 +4,9 @@
  */
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { withLateTexts } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -16,7 +18,10 @@ import { deedOf, refusedText, roleName, type Approval } from '../words.ts'
 import { Undo } from './Reasons.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
-import { Together } from './Together.tsx'
+import type { TogetherProps } from './Together.tsx'
+
+/** Only where a package lets people say yes to several at once. */
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.problem', 'inbox.together')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand'
@@ -110,7 +115,7 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
   )
   const { you } = view
   // it stays when this one is decided with the others, because it says what became of each
-  const together = view.together !== null && <Together place={place} view={view} reason={view.together} isOpen={view.state === 'open' && you.may} times={times} />
+  const together = view.together !== null && <OpenPage<TogetherProps> page={TOGETHER} place={place} view={view} reason={view.together} isOpen={view.state === 'open' && you.may} times={times} />
   if (view.state !== 'open')
     return (
       <>

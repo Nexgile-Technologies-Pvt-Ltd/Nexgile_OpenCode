@@ -24,8 +24,16 @@ type Result = Omit<Answer<'approvals.decide_together'>['results'][number], 'outc
   outcome: Answer<'approvals.decide_together'>['results'][number]['outcome'] | 'open'
 }
 
-/** `isOpen`: this person can decide this one now. Afterwards only what became of each stands here. */
-export function Together({ place, view, reason, isOpen, times }: { place: InboxPlace; view: Approval; reason: string; isOpen: boolean; times: Times }) {
+export interface TogetherProps {
+  place: InboxPlace
+  view: Approval
+  reason: string
+  /** This person can decide this one now. Afterwards only what became of each stands here. */
+  isOpen: boolean
+  times: Times
+}
+
+export function Together({ place, view, reason, isOpen, times }: TogetherProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()

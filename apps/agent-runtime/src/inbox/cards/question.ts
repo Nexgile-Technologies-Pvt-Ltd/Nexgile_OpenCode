@@ -5,6 +5,7 @@ import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getQuestion } from '@nexgile/agent-runtime/store'
 import { answerOf, fieldsOf, type FormField, wordsOf, type Written } from '@nexgile/agent-spec/answers'
 import { momentOf, parseDay } from '@nexgile/agent-spec/expr'
+import { fieldsIn, type Language, ownQuestion, titleIn } from '@nexgile/agent-spec/own-questions'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Runtime } from '../../runtime.ts'
 import { withNamesOfFiles } from '../given-file.ts'
@@ -25,27 +26,38 @@ const LONGEST_TEXT = 3000
 /** A moment has two fields, and these stand behind the name of the one in the form. */
 const [DAY, TIME] = ['@day', '@time']
 
+/** The question in the language of the card. The Runtime writes its own ones in English; those of others stay as they are. */
+function wordsOnCard(language: Language, { title, text, form, details, about, computer }: QuestionView): { title: string; text: string; fields: FormField[] } {
+  const own = ownQuestion(language, { title, text })
+  return {
+    title: own?.title ?? titleIn(language, title),
+    text: own ? [own.said, ...(own.theirs ? [`${own.theirs.from}:\n${own.theirs.text}`] : [])].join('\n\n') : text,
+    fields: fieldsIn(language, own?.kind ?? computer ?? (about === null ? null : 'asked_back'), fieldsOf(form, details)),
+  }
+}
+
 export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }: AskedHere, writer: CardWriter, there: AnswersThere): Promise<AskNow> {
   const view = await questionView(runtime, areaId, personId, id, { keepsSigns: true })
   if (view === null || view.values !== 'shown') return { kind: 'none' }
   const link = inboxLink(`${runtime.settings.address.origin}${runtime.settings.address.path}`, areaId, id)
   const say = writer.say.bind(writer)
+  const words = wordsOnCard(writer.language, view)
   const rows = [caseOnCard(view.run, writer), ...(view.about ? [{ name: say('about'), value: written(view.about.title) }] : [])]
   if (view.state !== 'open') {
     const who = view.state === 'answered' ? await runtime.store.inArea(areaId, async (tx) => (await getQuestion(tx, { id }))?.answeredBy?.id ?? null, 'inbox.question') : null
     const text = view.state === 'answered' ? say('over_answered', { who: written(view.answeredBy ?? '') || say('somebody'), at: view.endedAt ? writer.time(view.endedAt) : '' }) : say(view.state === 'over' ? 'over_nobody' : 'over_not_needed')
-    return { kind: 'over', card: fitted({ title: written(view.title), asked: null, text, rows, notes: [], fields: [] }).card, said: text, isOwn: who === personId, link }
+    return { kind: 'over', card: fitted({ title: written(words.title), asked: null, text, rows, notes: [], fields: [] }).card, said: text, isOwn: who === personId, link }
   }
   if (!view.you.may) return { kind: 'none' }
   if (!there.questions) return { kind: 'none', link }
 
-  const fields = fieldsOf(view.form, view.details)
+  const { fields } = words
   const inputs = fields.flatMap((field) => fieldsOnCard(field, writer))
   const isTooLong = fields.length > MOST_FIELDS || inputs.some((one) => 'options' in one && (one.options.length > MOST_OPTIONS || one.options.some(({ label }) => label.length > LONGEST_OPTION))) || JSON.stringify(inputs).length > LONGEST_FORM
   const needsConsole: CardWord | null = fields.some(({ kind }) => kind === 'file') ? 'needs_files' : view.connects !== null || isTooLong ? 'needs_console' : null
-  const text = await withNamesOfFiles(runtime, areaId, personId, view.text)
+  const text = await withNamesOfFiles(runtime, areaId, personId, words.text)
   const { card, fits } = fitted({
-    title: written(view.title), asked: askedOnCard(writer.language, view), text: writer.text(text),
+    title: written(words.title), asked: askedOnCard(writer.language, view), text: writer.text(text),
     rows: [...rows, { name: say('until'), value: writer.moment(view.until) }], fields: [],
     notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
   })
@@ -63,7 +75,7 @@ export async function answerQuestion(runtime: Runtime, { areaId, channel, person
   const view = await questionView(runtime, areaId, personId, id, { keepsSigns: true })
   if (view?.values !== 'shown') return { kind: 'refused', problem: refusedOnCard(writer.language, { code: 'not_asked' }), keeps: false }
   if (view.state !== 'open') return { kind: 'late' }
-  const fields = fieldsOf(view.form, view.details)
+  const { fields } = wordsOnCard(writer.language, view)
   const problems = new Map<string, string>()
   const all: Written = {}
   for (const field of fields) {

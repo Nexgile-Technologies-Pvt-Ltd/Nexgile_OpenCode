@@ -475,7 +475,7 @@ describe('around each question of a model stands what stands around an agent', (
       return question !== undefined
     })
     expect(ended).toMatchObject({ result: 'done' })
-    expect(workflows.questions.asked.map(({ request: { title } }) => title)).toEqual(['May the step "sort" give a model 1 email address?'])
+    expect(workflows.questions.asked.map(({ request: { title } }) => title)).toEqual(['May the step "What is it about?" give a model 1 email address?'])
     expect(model.requests).toHaveLength(3)
   })
 

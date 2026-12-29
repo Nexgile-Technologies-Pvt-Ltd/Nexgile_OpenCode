@@ -16,7 +16,7 @@ import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { oftenFor } from '../often.ts'
-import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
+import { deedOf, limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
 import { AskedOutside } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
@@ -35,7 +35,8 @@ const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateT
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const { t } = texts
   const known = useAnswer('approvals.get', { params: { area: place.area.id, approval: id } }, { every: oftenFor })
   const isNone = known.error?.code === 'not_found'
   useEffect(() => {
@@ -45,7 +46,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
   const times = useTimes(view?.run.createdAt, view?.endsAt)
   if (isNone) return null
   return (
-    <Page title={view?.title ? visible(view.title) : t('inbox.approval')} known={known}>
+    <Page title={view?.title ? deedOf(texts, { title: view.title, amount: null }) : t('inbox.approval')} known={known}>
       {view && (
         <div className="max-w-3xl space-y-6">
           <Standing place={place} view={view} times={times} />

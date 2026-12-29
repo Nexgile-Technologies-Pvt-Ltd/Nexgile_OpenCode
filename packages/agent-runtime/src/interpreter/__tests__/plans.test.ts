@@ -521,7 +521,9 @@ describe('a person and the plan', () => {
     expect(plans).toEqual([[], ['Look for the days too.']])
     const [first, second] = workflows.questions.asked.map(({ request }) => request)
     expect(first).toMatchObject({ title: 'Work out the offer', people: { role: 'role:finance-lead', standInRole: 'role:finance-head' } })
-    expect(first!.text).toBe(`An agent has planned this work, and nothing has begun yet. What has to come out: One offer with a price for each part.
+    expect(first!.text).toBe(`An agent has planned this work, and nothing has begun yet. Workers in this plan: 4 of at most 40, up to 8 at the same time.
+
+What has to come out: One offer with a price for each part.
 
 Why it is planned like this: One <b>after</b> the other.
 
@@ -531,9 +533,7 @@ Do prices.
 
 2. Job sum
 Do sum.
-(1 worker; waits for: Job prices)
-
-4 of at most 40 workers, up to 8 at the same time.`)
+(1 worker; waits for: Job prices)`)
     expect(second!.text).toContain('2. Job days')
     expect(second!.text).not.toContain('Job sum')
     expect(events(workflows, 'plan.made').map(({ version, why }) => [version, why])).toEqual([[1, 'One <b>after</b> the other.'], [2, 'You want the days too.'], [3, 'All is there.']])

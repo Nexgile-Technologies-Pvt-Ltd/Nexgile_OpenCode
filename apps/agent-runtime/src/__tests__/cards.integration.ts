@@ -4,6 +4,7 @@ import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
+import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import { type AnswersThere, asksIn, NOTHING_THERE } from '../inbox/cards/index.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -289,6 +290,25 @@ describe('a question', () => {
     expect(card.text).toBe(`Is “Letter of 3 May.txt” from them, and not ${other} or ${nobody}? Look at “Letter of 3 May.txt”.`)
     // the page of the question still has the numbers, which say who may open the files
     expect((await call(program, mia, 'GET', `${AREA}/questions/${id}`)).body.text).toContain(letter)
+  })
+
+  test('what the Runtime itself asks is in the language of the card, and what others have written stays as it is', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const { title, options } = wordsOfField('restored_unclear', 'answer')
+    const form: JsonObject = { type: 'object', properties: { answer: { type: 'string', title, enum: Object.keys(options) } }, required: ['answer'] }
+    const asked = askedAbout('restored_unclear', { action: 'Book the refund', key: 'R-77', why: 'The bank says: later.' })
+    const id = await askQuestion(program, { run: await openRun(program), role, form, details: { answer: { options: { ...options } } }, ...asked })
+    const [english, german] = [open(await look(mia, id, { about: 'question' })), open(await look(mia, id, { about: 'question', language: 'de' }))]
+    expect(english.card.title).toBe('Was "Book the refund" done before the restore?')
+    expect(german.card.title).toBe('Ist „Book the refund“ vor der Wiederherstellung geschehen?')
+    expect(german.card.text).toBe('Die Datenbank kam aus einer Sicherung zurück, und seitdem kann diese Aktion schon geschehen sein: „Book the refund“ für R-77. Sehen Sie im Geschäftssystem nach.\n\nWas die Runtime beim Nachsehen fand:\nThe bank says: later.')
+    expect(german.card.fields).toMatchObject([{ label: 'Was geschehen soll', options: [{ value: '0', label: 'Es ist nicht geschehen. Jetzt tun' }, { value: '1', label: 'Es ist geschehen. Nicht noch einmal tun' }, { value: '2', label: 'Gar nicht tun' }] }])
+    // the language is not what the answer is about, and the record has what this person had before them
+    expect(german.about).toBe(english.about)
+    expect(german.saw).toContain('Was geschehen soll')
+    const press = open(await look(mia, await askApproval(program, { role, title: titleOfPress('Order', 'Buy now') }), { language: 'de' }))
+    expect(press.card.title).toStartWith('Order: „Buy now“ drücken')
   })
 
   test('a file, eleven fields, too many choices and an account to connect are for the Console, and say so', async () => {

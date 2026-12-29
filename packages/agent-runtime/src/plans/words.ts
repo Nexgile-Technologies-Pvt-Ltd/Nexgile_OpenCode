@@ -3,6 +3,7 @@
  * of it, to do one job as one of several workers, and to put the results together. What others have written, a job, a result or the words of a
  * person, is always data: the rules say what it is for, and no text can make more of it.
  */
+import { askedAbout } from '@nexgile/agent-spec/own-questions'
 import { type GivenResult, missingIn, type Plan, type PlanJob, resultsOf, stateOfJob } from '@nexgile/agent-spec/plans'
 import { shorten, type StepPart } from '../agent-step/index.ts'
 
@@ -189,10 +190,7 @@ export function planForPerson(goal: string, plan: Plan, why: string, { most, atO
     return `${index + 1}. ${onOneLine(title)}\n${shorten(onOneLine(what), '', longest, false).text}\n(${onOneLine(about.join('; '))})`
   })
   const workers = jobs.reduce((sum, { parts }) => sum + parts.length, 0)
-  const text = [
-    `An agent has planned this work, and nothing has begun yet. What has to come out: ${goal.trim()}`, `Why it is planned like this: ${onOneLine(why)}`, ...blocks,
-    `${workers} of at most ${most} workers, up to ${atOnce} at the same time.`,
-  ].join('\n\n')
+  const { text } = askedAbout('plan', { workers: String(workers), most: String(most), atOnce: String(atOnce), goal: goal.trim(), why: onOneLine(why), jobs: blocks.join('\n\n') })
   return shorten(text, '', MOST_FOR_PERSON, false).text
 }
 const inShort = (names: readonly string[]): string => {

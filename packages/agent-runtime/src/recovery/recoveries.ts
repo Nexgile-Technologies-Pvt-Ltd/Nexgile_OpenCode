@@ -2,6 +2,7 @@
  * What waits in an area after a restore (SHP-2, #1438). The gateway looks for each action in its business system before it does it. What is
  * there already is written down as done. The rest waits for an operator, who opens the area for all of it, or answers for one action alone.
  */
+import { askedAbout, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import type { Clock, RunScope } from '../contracts/index.ts'
 import { OPERATOR_ROLE, type PostgresQuestions } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
@@ -72,25 +73,26 @@ export class Recoveries {
   constructor(private readonly deps: RecoveriesDeps) {}
 
   /** The first answer counts. The same request gives the same question until then. */
-  async ask({ scope, requestKey, recoveryId, action, key, saw, why }: { scope: RunScope; requestKey: string; recoveryId: string; action: string; key: readonly string[]; saw: LookedFor; why: string }): Promise<OperatorsWord> {
+  async ask({ scope, requestKey, recoveryId, action, title = action, key, saw, why }: { scope: RunScope; requestKey: string; recoveryId: string; action: string; /** What people call it. */ title?: string; key: readonly string[]; saw: LookedFor; why: string }): Promise<OperatorsWord> {
     const { store, questions, clock } = this.deps
+    const kind = saw === 'not_there' ? 'restored_not_there' : 'restored_unclear'
+    const words = wordsOfField(kind, 'answer')
     for (let n = 1; n <= MOST_QUESTIONS; n++) {
       const end = new Date(clock.now().getTime() + WAIT_MS).toISOString()
       const question = await questions.ask({
         scope,
         // of this restore: after the next one, it is another question
         requestKey: `${requestKey}/after-${recoveryId}-${n}`,
-        title: saw === 'not_there' ? `"${action}" waits after the restore` : `Was "${action}" done before the restore?`,
-        text: `The database came back from a backup, and this action may have been done since then: "${action}" for ${key.join(', ')}.\n${why}\nLook in the business system.${saw === 'not_there' ? ' When the area is opened, it is done without another question.' : ''}`,
+        ...askedAbout(kind, { action: title, key: key.join(', '), later: saw === 'not_there', why: why || null }),
         form: {
           type: 'object',
           properties: {
-            answer: { type: 'string', title: 'What is to happen', enum: ['do_it', 'it_happened', 'leave_it'] },
-            where: { type: 'string', title: 'Where you looked, and what you saw', minLength: 3, maxLength: 2000 },
+            answer: { type: 'string', title: words.title, enum: ['do_it', 'it_happened', 'leave_it'] },
+            where: { type: 'string', title: wordsOfField(kind, 'where').title, minLength: 3, maxLength: 2000 },
           },
           required: ['answer', 'where'],
         },
-        details: { answer: { options: { do_it: 'It did not happen. Do it now', it_happened: 'It happened. Do not do it again', leave_it: 'Do not do it at all' } } },
+        details: { answer: { options: { ...words.options } } },
         people: { role: OPERATOR_ROLE, standInRole: null, deadline: end, end },
       })
       if (question.state === 'answered') {

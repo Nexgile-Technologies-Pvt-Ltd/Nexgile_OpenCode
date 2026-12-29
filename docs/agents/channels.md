@@ -51,6 +51,7 @@ When the company lets people answer them there, the bot writes to you as soon as
 | Ask something back, give it to the stand-in, or see a file | Press **Open in the Console** |
 
 - **It counts as in the Console.** The same people may answer, with the same limits and checks, and your answer stands in the same record, with the name of the chat program. Whoever started something cannot approve it here either.
+- **What the Runtime itself asks is in the language of the card**: may this go to a model, what becomes of this answer, did this happen before the restore. What a package, a system or a check says stays in its own words.
 - **The first answer counts**, wherever it was given: in Teams, in Slack or in the Console. Then the card of everybody who was asked says who answered and when, and has no buttons any more. Whoever was a moment later reads that their answer does not count, and who was first.
 - **Before a yes, the bot looks once more.** When the data behind the approval is different now, nothing is done. The card says what has changed, with the value of before and of now, and you answer once more.
 - **Some things you can only read and answer in the Console**, and the card says so: what needs a file, a form with more than ten fields, more text than a chat takes, and values that you may not see in a chat.

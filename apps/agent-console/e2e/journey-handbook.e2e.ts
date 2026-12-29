@@ -270,7 +270,6 @@ models:
   await step('Olivia, one of the two owners', 'reads both passages in the Inbox and says which one is right, and the run goes on', async () => {
     const { page } = olivia
     await openRequest(olivia, 'Which of two approved sources is right')
-    await main(page).getByRole('button', { name: /^Show the whole text/ }).click()
     await expect(main(page)).toContainText('A phone may cost up to 600 euros')
     await expect(main(page)).toContainText('A phone may cost up to 300 euros')
     await main(page).getByRole('radio', { name: /: Rules for devices$/ }).check()
