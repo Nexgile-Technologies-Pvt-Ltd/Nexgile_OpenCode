@@ -93,7 +93,9 @@ test('QAL-2: while the app may not read the repository, nothing goes away and ev
 
   await test.step('the access is back: the words are gone', async () => {
     await say('installation_repositories.added', null)
-    await open(page, '/differences', page.locator('[data-differences-same]'))
+    // they were answered while the code could not be read, and the code still has to change: nobody says that both agree
+    await open(page, '/differences', page.locator('[data-differences-to-put-right]'))
+    await expect(page.locator('[data-differences-to-put-right]')).toHaveAttribute('data-differences-to-put-right', String(PLACES))
     await expect(unread(page)).toHaveCount(0)
     await open(page, '/old-system', page.locator('main h1'))
     await expect(unread(page)).toHaveCount(0)

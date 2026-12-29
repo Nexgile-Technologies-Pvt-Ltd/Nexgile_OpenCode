@@ -231,8 +231,10 @@ test('the texts of all chats on one page, by keyboard at 320 px; a second tab th
     })
     const waiting = `${specsPaths.project(team.orgSlug, KEY)}/waiting-texts`
     await page.setViewportSize({ width: 320, height: 720 })
-    await openShown(page, team, specsPaths.project(team.orgSlug, KEY), page.locator(`a[href$="${waiting}"]`))
-    await page.locator(`a[href$="${waiting}"]`).press('Enter')
+    // the line's words lead there too, and only its button takes the keyboard
+    const way = page.locator(`[data-wait-kind="restricted_text"] a[href$="${waiting}"]:not([tabindex="-1"])`)
+    await openShown(page, team, specsPaths.project(team.orgSlug, KEY), way)
+    await way.press('Enter')
     await expect(held(page)).toHaveCount(2)
     await expect(held(page).first().locator('[data-held-by]')).toHaveText(r('by.chat'))
     expect(await cutOff(page)).toBeLessThanOrEqual(0)

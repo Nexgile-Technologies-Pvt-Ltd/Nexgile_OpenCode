@@ -33,6 +33,8 @@ const SOURCE = ['export function pay(cash: boolean) {', '  if (cash) openDrawer(
 
 const dialog = (page: Page) => page.locator('dialog[open]')
 const panel = (page: Page, state: string) => page.locator(`[data-retirement="${state}"]`)
+/** What a feature that is retired says at its foot, to everybody. The card of an approval is only for whoever could write. */
+const retiredNotice = (page: Page) => page.locator('[data-approved-banner]')
 const press = async (page: Page, selector: string) => {
   await page.locator(selector).focus()
   await page.keyboard.press('Enter')
@@ -165,7 +167,7 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
     await save(bea)
     for (const page of [bea, ana, vic]) await expect(panel(page, 'approved')).toContainText(`Will be retired on ${shownDay(later)}`)
     // the text still holds, and can be written
-    await expect(approvedNotice(ana)).toHaveCount(0)
+    await expect(approvedNotice(ana).or(retiredNotice(ana))).toHaveCount(0)
   })
 
   await test.step('until the day: the tree says it, open work is decided, and what it leaves behind has work items', async () => {
@@ -204,7 +206,7 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
     await save(bea)
     for (const page of [bea, ana, vic]) {
       await expect(panel(page, 'retired')).toContainText(`Retired on ${shownDay(today)}`)
-      await expect(approvedNotice(page)).toHaveText(en('specs.retirement.editorBanner'))
+      await expect(retiredNotice(page)).toHaveText(en('specs.retirement.editorBanner'))
       await expect(page.locator('[data-spec-editor-content]')).toHaveAttribute('contenteditable', 'false')
     }
     // a record of what the product did keeps its name
@@ -254,7 +256,7 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
     await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
     await save(ana)
     await expect(ana.locator('[data-retirement="retired"]')).toHaveCount(0)
-    await expect(approvedNotice(ana)).toHaveCount(0)
+    await expect(approvedNotice(ana).or(retiredNotice(ana))).toHaveCount(0)
     // an unlocked text stays in the mode it was read in, and can be written again
     await chooseMode(ana, 'editing')
     await expect(ana.locator('[data-spec-editor-content]')).toHaveAttribute('contenteditable', 'true')
