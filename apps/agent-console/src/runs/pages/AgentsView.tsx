@@ -8,8 +8,9 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { OVER } from '../follow.ts'
+import { moneyIn } from '../lengths.ts'
 import { nameIn } from '../types.ts'
-import { indentOf, moneyIn } from './StepsView.tsx'
+import { indentOf } from './StepsView.tsx'
 
 type Run = Answer<'runs.get'>
 type Asked = Answer<'runs.agents'>['asked'][number]

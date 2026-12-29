@@ -7,7 +7,8 @@ import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Asking } from '../../ui/ReasonDialog.tsx'
 import type { Schedule } from '../form.ts'
-import { dayTime, nameOf } from '../words.ts'
+import { dayTime } from '../clock.ts'
+import { nameOf } from '../words.ts'
 import { NotDone } from './Refused.tsx'
 
 /** What was done, for the page: it says it, and leads to the run. */

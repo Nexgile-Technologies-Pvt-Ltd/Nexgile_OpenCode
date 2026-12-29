@@ -6,9 +6,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
+import { Box } from '../../starts/pages/Box.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
-import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -19,7 +19,8 @@ import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { type Asked, askedOf, listQuery, NOTHING, type Open, pathTo, STATES } from '../asked.ts'
 import type { OneSchedule } from '../form.ts'
-import { dayTime, nameOf } from '../words.ts'
+import { dayTime } from '../clock.ts'
+import { nameOf } from '../words.ts'
 import { History } from './History.tsx'
 import { soon, useAfter } from './use-soon.ts'
 import type { DoneWith } from './ScheduleButtons.tsx'
@@ -198,7 +199,7 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
   }, [isGone])
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-      <Box title={data ? t('schedules.box.when', { title: nameOf(data.schedule) }) : t('schedules.form.when')} close={() => address.go(pathTo(area.id, without))}>
+      <Box id={SCHEDULE_HEADING} title={data ? t('schedules.box.when', { title: nameOf(data.schedule) }) : t('schedules.form.when')} close={() => address.go(pathTo(area.id, without))}>
         <KnownPart known={known} isSecond>
           {data && (
             <>
@@ -257,7 +258,7 @@ function NewOne({ area, me, asked, refreshList, say }: BelowProps) {
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
   const mayStart = choices.data?.workflows.some(({ whyNot }) => whyNot === null) ?? false
   return (
-    <Box title={t('schedules.new')} close={() => address.go(pathTo(area.id, without))} className="max-w-3xl">
+    <Box id={SCHEDULE_HEADING} title={t('schedules.new')} close={() => address.go(pathTo(area.id, without))} className="max-w-3xl">
       <KnownPart known={choices} isSecond>
         {choices.data &&
           (mayStart ? (
@@ -281,27 +282,5 @@ function NewOne({ area, me, asked, refreshList, say }: BelowProps) {
           ))}
       </KnownPart>
     </Box>
-  )
-}
-
-/** What stands below the list. */
-function Box({ title, close, className = '', children }: { title: string; close(): void; className?: string; children: ReactNode }) {
-  const { t } = useTexts()
-  const { address } = useConsole()
-  const heading = useRef<HTMLHeadingElement>(null)
-  // whoever opens it from the list goes on in it. Whoever comes by a link begins at the top of the page
-  useEffect(() => {
-    if (address.hasMoved) heading.current?.focus()
-  }, [])
-  return (
-    <section aria-labelledby={SCHEDULE_HEADING} className={`min-w-0 rounded-lg border bg-paper p-4 ${className}`}>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-        <h2 ref={heading} tabIndex={-1} id={SCHEDULE_HEADING} className="min-w-0 flex-1 text-title wrap-anywhere">
-          {title}
-        </h2>
-        <Button onClick={close}>{t('schedules.close')}</Button>
-      </div>
-      {children}
-    </section>
   )
 }

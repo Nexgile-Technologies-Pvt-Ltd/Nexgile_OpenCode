@@ -20,3 +20,6 @@ export function lengthIn(language: Texts['language'], ms: number): string {
 /** `USD 0.05` */
 export const amountIn = (language: Texts['language'], usd: string): string =>
   new Intl.NumberFormat(tagOf(language), { style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 2, maximumFractionDigits: Number(usd) > 0 && Number(usd) < 0.0001 ? 6 : Number(usd) < 1 ? 4 : 2 }).format(Number(usd))
+
+/** What models cost is often less than a cent. */
+export const moneyIn = (language: Texts['language']): Intl.NumberFormat => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })

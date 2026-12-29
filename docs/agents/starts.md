@@ -190,6 +190,10 @@ With `proof: access_key`, the sender shows an access key of the area with the ro
 
 The operators of the area see each of these but the last two in their [list](runtime.md#what-an-operator-has-to-repair), with the reason that the sender does not get: `event.refused` for the proof, at most once a minute, and `start.refused` for the rest.
 
+### As the other system signs
+
+Most systems sign in a way of their own and send messages with other names than those of your workflow. With the part `event_addresses`, an administrator says [on a page](event-addresses.md) how the other system signs, makes and renews the secret, and chooses which value of a message becomes which value of the run, without a new release. Everybody who looks after the area sees what arrived. Without the part, the address takes what is written above.
+
 ### For a run that waits
 
 A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once. The value is [looked at](content-checks.md) before anything of it is kept, and only the fields are kept that the step names in its `output`.

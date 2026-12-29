@@ -3,9 +3,10 @@ import { chatAgents } from '@nexgile/agent-spec/chats'
 import type { AgentPackage, AppTrigger, Trigger } from '@nexgile/agent-spec/schema'
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import type { AppStartWanted, JsonObject } from '../contracts/index.ts'
+import type { EventAddress } from '../event-addresses/setting.ts'
 import { type AreaSchedule, isOwnSchedule, keyOfSchedule } from '../schedules/index.ts'
 import {
-  addTrouble, type AreaTx, deleteTrouble, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, holdSchedules, isWorkflowThere, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putTrigger, type TriggerRow,
+  addTrouble, type AreaTx, deleteEventSecrets, deleteTrouble, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, holdArea, holdEventAddresses, holdSchedules, isWorkflowThere, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putEventAddress, putTrigger, type TriggerRow,
 } from '../store/index.ts'
 import { nextTime, type Schedule } from './schedule.ts'
 
@@ -39,6 +40,8 @@ const isSameApp = ({ version: _, ...a }: AppStartWanted, { version: __, ...b }: 
 
 /** What the area says about a schedule. */
 export const areaPartOf = ({ byArea }: Pick<TriggerRow, 'byArea'>): AreaSchedule | null => byArea as AreaSchedule | null
+/** What the area says about the address of an event. */
+export const addressPartOf = ({ byArea }: Pick<TriggerRow, 'byArea'>): EventAddress | null => byArea as EventAddress | null
 /** One that the area has made: no file has a start of this name. */
 export const isOwn = ({ id }: Pick<TriggerRow, 'id'>): boolean => isOwnSchedule(keyOfSchedule(id))
 
@@ -79,8 +82,16 @@ export function whyNotByClock(pkg: AgentPackage, workflow: string): 'no_such_wor
   return personNeedOf(pkg, workflow) === null ? null : 'needs_person'
 }
 
+/** Why no event can start a workflow that the area has chosen for an address of its own, or null. */
+export function whyNotByEvent(pkg: AgentPackage, workflow: string): 'no_such_workflow' | 'needs_person' | null {
+  if (!Object.hasOwn(pkg.workflows, workflow)) return 'no_such_workflow'
+  return personNeedOf(pkg, workflow) === null ? null : 'needs_person'
+}
+
 /** New starts go by this package from now on. Null: no release of it is active any more. */
 export async function followRelease(tx: AreaTx, packageName: string, pkg: AgentPackage | null, now: Date): Promise<void> {
+  // before the starts, as whoever brings the settings of the area here does: otherwise the two wait for each other
+  await holdArea(tx)
   const stay: string[] = []
   const asked: string[] = []
   const before = new Map((await listTriggers(tx, packageName)).map((row) => [row.id, row]))
@@ -110,6 +121,15 @@ export async function followRelease(tx: AreaTx, packageName: string, pkg: AgentP
     if (stay.includes(id)) await deleteTrouble(tx, { code: WORKFLOW_GONE, about: { trigger: id } })
     else if (row.goneAt === null) await addTrouble(tx, { code: WORKFLOW_GONE, about: { trigger: id }, message: goneWords(row, pkg), at: now })
   }
+  for (const row of await holdEventAddresses(tx, { package: packageName })) {
+    if (row.byArea === null) continue
+    if (isOwn(row) && pkg && whyNotByEvent(pkg, row.workflow) === null) {
+      await putEventAddress(tx, { ...row, goneAt: null, at: now })
+      stay.push(row.id)
+    }
+    if (stay.includes(row.id)) await deleteTrouble(tx, { code: ADDRESS_GONE, about: { trigger: row.id } })
+    else if (row.goneAt === null) await addTrouble(tx, { code: ADDRESS_GONE, about: { trigger: row.id }, message: addressGoneWords(row, pkg), at: now })
+  }
   await endAppStarts(tx, packageName, asked)
   await endTriggers(tx, packageName, stay, now)
   const talks = pkg ? chatAgents(pkg) : []
@@ -120,6 +140,12 @@ export const WORKFLOW_GONE = 'schedule.workflow_gone'
 function goneWords(row: TriggerRow, pkg: AgentPackage | null): string {
   const why = !pkg ? `no release of "${row.package}" is active any more` : `the active release of "${row.package}" ${isOwn(row) && whyNotByClock(pkg, row.workflow) !== 'no_such_workflow' ? `has the workflow "${row.workflow}" in a way that the clock cannot start` : `does not have ${isOwn(row) ? `the workflow "${row.workflow}"` : 'this start'} any more`}`
   return `The schedule "${areaPartOf(row)?.title ?? row.id}" has stopped: ${why}. It goes on by itself when a release has it again. Otherwise an administrator takes it away.`
+}
+
+export const ADDRESS_GONE = 'event_address.workflow_gone'
+function addressGoneWords(row: TriggerRow, pkg: AgentPackage | null): string {
+  const why = !pkg ? `no release of "${row.package}" is active any more` : isOwn(row) ? (whyNotByEvent(pkg, row.workflow) === 'needs_person' ? `the workflow "${row.workflow}" needs a person now, in whose name it works` : `the active release of "${row.package}" has no workflow "${row.workflow}" any more`) : `the active release of "${row.package}" has this start no more`
+  return `The events that come to the address "${areaPartOf(row)?.title ?? row.id}" start nothing any more: ${why}. It goes on by itself when a release has it again. Otherwise an administrator takes it away.`
 }
 
 /** With the same times as before, a time that is due stays due: the program may just begin, with a new release. Other times count from now on. */
@@ -143,5 +169,20 @@ export async function followArea(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'pac
   const row = { settings: before?.settings ?? {}, byArea }
   await putAreaSchedule(tx, { ...place, byArea, nextAt: isThere ? nextOf(row, before, now) : null, goneAt: isThere ? null : (before?.goneAt ?? now), at: now })
   if (!part) await deleteTrouble(tx, { code: WORKFLOW_GONE, about: { trigger: place.id } })
+  return true
+}
+
+/** The same for the address of an event: the door goes by it from now on. */
+export async function followAreaAddress(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'package' | 'workflow'>, part: EventAddress | null, now: Date): Promise<boolean> {
+  const [before] = await holdEventAddresses(tx, place)
+  if (Bun.deepEquals(before?.byArea ?? null, part, true)) return false
+  // runs and what arrived name one that the area has taken away, so its row stays
+  const isThere = isOwn(place) ? part !== null && (await isWorkflowThere(tx, place)) : before !== undefined && before.goneAt === null
+  await putEventAddress(tx, { ...place, byArea: part as JsonObject | null, goneAt: isThere ? null : (before?.goneAt ?? now), at: now })
+  if (!part) {
+    await deleteTrouble(tx, { code: ADDRESS_GONE, about: { trigger: place.id } })
+    // whoever makes an address of this name again does not get the old secret with it
+    if (isOwn(place)) await deleteEventSecrets(tx, place.id)
+  }
   return true
 }

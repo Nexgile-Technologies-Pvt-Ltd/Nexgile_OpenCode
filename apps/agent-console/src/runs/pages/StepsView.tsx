@@ -1,7 +1,8 @@
 /** The second depth: every step with its state, its time and what its models cost. What stands inside of another step is set in. */
-import type { Language, TextKey } from '../../i18n/index.ts'
+import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
+import { moneyIn } from '../lengths.ts'
 import type { StepLine } from '../steps.ts'
 import type { Tone } from '../sentence.ts'
 import type { Times } from '../times.ts'
@@ -13,9 +14,6 @@ const TONES: Record<StepLine['state'], Tone> = { open: 'waiting', done: 'good', 
 const DEPTHS = ['', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20'] as const
 export const indentOf = (depth: number): string => DEPTHS[Math.min(depth, DEPTHS.length - 1)]!
 const CELL = 'px-3 py-2 align-top'
-
-/** What models cost is often less than a cent. */
-export const moneyIn = (language: Language): Intl.NumberFormat => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 
 /** `repeat`: the address from which the run is repeated from a step. Null: nobody can from there. Without it, this person repeats none. */
 export function StepsView({ steps, times, now, repeat }: { steps: readonly StepLine[]; times: Times; now: number; repeat?: ((step: StepLine) => string | null) | undefined }) {

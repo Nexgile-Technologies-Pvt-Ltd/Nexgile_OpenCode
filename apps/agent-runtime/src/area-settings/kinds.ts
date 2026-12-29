@@ -19,6 +19,7 @@ import { type AroundConnections, connectionsKind, serverRules, type ServerRules 
 import { memoryServicesKind } from './memory-services.ts'
 import { modelConnectionsKind, NO_CONNECTION, problemsWith } from './model-connections.ts'
 import { modelUsers } from './model-users.ts'
+import { type AroundAddresses, eventAddressesKind } from './event-addresses.ts'
 import { notAllowedNow } from './not-allowed.ts'
 import { type AroundSchedules, schedulesKind } from './schedules.ts'
 import type { WorkLook } from '../work-look.ts'
@@ -34,7 +35,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -120,6 +121,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       ],
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
+    eventAddresses: eventAddressesKind({ areas, clientCertificateHeader }, aroundAddresses),
     // less is stricter, and "with the record" is the longest. The page Files says when a new time holds
     fileDays: oneKind<number | false>({
       isThere: (id) => byId.get(id)?.features.includes('files') ?? false,
