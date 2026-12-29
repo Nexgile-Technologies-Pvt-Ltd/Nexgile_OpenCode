@@ -4,6 +4,7 @@ import { entryFromApp } from '@nexgile/agent-spec/apps'
 import { DEV_BOX, DEV_DROPBOX, DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, stripeKey } from '../../../../infra/dev/fake-apps.ts'
 import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_SAP } from '../../../../infra/dev/fake-apps/sap.ts'
+import { DEV_SUCCESSFACTORS, successfactorsPerson } from '../../../../infra/dev/fake-apps/successfactors.ts'
 import { DEV_WORKDAY, workdayPerson } from '../../../../infra/dev/fake-apps/workday.ts'
 import { APPROVED, CHECKED, file, FINAL, FREE, TEXT } from './customer-files.ts'
 import type { FallingSystem } from './programs-with-systems.ts'
@@ -62,6 +63,13 @@ export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
     makes: ['ask-absence', { person: workdayPerson('mia'), type: 'Sick', from: '${input.day}', to: '${input.day}', comment: '${input.title}' }],
     seen: ['find-absences', { person: workdayPerson('mia'), from: '${input.day}', to: '${input.day}' }, 'len(${output}) > 0'],
     count: ({ entries }, title) => entries.filter((one: any) => one.comment === title).length,
+  },
+  successfactors: {
+    app: 'successfactors', settings: { sign_in: { certificate: { client_id: DEV_SUCCESSFACTORS.clientId, user: DEV_SUCCESSFACTORS.user } }, fields: { host: DEV_SUCCESSFACTORS.host, company: DEV_SUCCESSFACTORS.company } },
+    key: async (apps) => ((await apps.do('successfactors', 'certificate')) as { secret: string }).secret,
+    makes: ['ask-absence', { person: successfactorsPerson('mia'), type: 'Sick', from: '${input.day}', to: '${input.day}', comment: '${input.title}' }],
+    seen: ['find-absences', { person: successfactorsPerson('mia'), from: '${input.day}', to: '${input.day}' }, 'len(${output}) > 0'],
+    count: ({ absences }, title) => absences.filter((one: any) => one.comment === title).length,
   },
   dropbox: {
     // it knows no program that signs in for itself, so somebody has agreed for the area

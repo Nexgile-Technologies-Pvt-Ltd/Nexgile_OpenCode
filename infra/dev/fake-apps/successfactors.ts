@@ -382,7 +382,9 @@ export function createSuccessfactors(around: Around): AppService {
     if (!isWhole || !verify('sha256', Buffer.from(signed.replace('<ds:SignedInfo>', '<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">')), key, Buffer.from(value, 'base64'))) return 'Unable to verify the signature of the SAML assertion.'
     if (all(/<saml2:Issuer>([^<]*)</) !== 'www.successfactors.com') return 'The issuer of the SAML assertion is wrong.'
     if (all(/<saml2:Audience>([^<]*)</) !== 'www.successfactors.com') return 'The audience of the SAML assertion is wrong.'
-    if (![`${around.at(HOST)}/oauth/token`, `https://${HOST}/oauth/token`].includes(all(/ Recipient="([^"]*)"/) ?? '')) return 'The recipient of the SAML assertion is wrong.'
+    const recipient = all(/ Recipient="([^"]*)"/) ?? ''
+    // the made-up host can lie behind any address of this machine, such as a line that is slow on purpose
+    if (!/^https?:\/\//.test(recipient) || !recipient.endsWith(`/${HOST}/oauth/token`)) return 'The recipient of the SAML assertion is wrong.'
     const [from, to] = [Date.parse(all(/<saml2:Conditions NotBefore="([^"]*)"/) ?? ''), Date.parse(all(/<saml2:Conditions NotBefore="[^"]*" NotOnOrAfter="([^"]*)"/) ?? '')]
     if (!(from <= time() && to > time())) return 'The SAML assertion is expired or not valid yet.'
     const says = (name: string): string | undefined => new RegExp(`<saml2:Attribute Name="${name}"><saml2:AttributeValue>([^<]*)<`).exec(xml)?.[1]

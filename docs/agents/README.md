@@ -94,4 +94,4 @@ What is not there yet, although you may look for it:
 
 For whoever adds an outside system: [how it comes into the catalogue of ready connections](ready-connections.md).
 
-For whoever connects one: [systems for customers and tickets](customer-systems.md), [systems for issues, pages and tasks](work-systems.md), [SAP S/4HANA, Stripe and Shopify](finance-systems.md), [Workday](people-systems.md), [Box and Dropbox](file-systems.md), [Slack, Discord, Telegram and Calendly](message-systems.md).
+For whoever connects one: [systems for customers and tickets](customer-systems.md), [systems for issues, pages and tasks](work-systems.md), [SAP S/4HANA, Stripe and Shopify](finance-systems.md), [Workday and SAP SuccessFactors](people-systems.md), [Box and Dropbox](file-systems.md), [Slack, Discord, Telegram and Calendly](message-systems.md).

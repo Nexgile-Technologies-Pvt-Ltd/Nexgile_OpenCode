@@ -6,7 +6,7 @@ This page says how an administrator connects each system for people of the [read
 
 - **The agents see what they need for the work, and no more.** They read who somebody is, what they work as, in which unit, for whom, and when they are away. No action gives a date of birth, a wage, a grade or a reason for an illness, also when the system sends it along.
 - **What says something about a person is marked.** Each action and each start says which of its fields hold a name, a mail address, a phone number or an address. An area that [hides names from the model](personal-data.md) then hides them there also when the value alone does not show it: "April Summer" is a person, and nobody has to guess.
-- **An absence is asked for once.** Before anything goes out, the Runtime reads the days. When there is an entry of the same kind on one of them, it asks for nothing and says which day it is. When an answer gets lost, it looks for the request before anybody tries again.
+- **An absence is asked for once.** A second one on the same days is refused, by the Runtime or by the system itself, and the step says why. When an answer gets lost, the Runtime looks for the request before anybody tries again.
 - **The rules of the company stay where they are.** The Runtime does not approve an absence. It asks for it, and the manager answers in the system, as for a request that somebody has typed there. An approval in a package comes before that, and is another one.
 - **Whoever asks is the account of the connection.** The record of the system names this account, and the [record](record.md) of the run says for whom and why.
 
@@ -72,3 +72,57 @@ Workday tells nobody which areas a client has. So the page of the connection can
 - **Workday can say that a change took too long, and has done it all the same** (`S38`). The Runtime treats this as a lost answer, and looks.
 - **Starts.** "A business process was begun" and "A business process is finished" ask Workday every five minutes. `process` chooses one kind, such as "Request Time Off" or "Hire". Workday tells nothing by itself, so nothing comes sooner. A part of a larger process, such as the pay of somebody new, is told only when you choose its kind.
 - **Not here:** hiring somebody, changing a job or a wage, approving a request, and anything about pay.
+
+## SAP SuccessFactors
+
+```yaml
+people:
+  kind: app
+  settings:
+    app: successfactors
+    sign_in: { certificate: { client_id: YmE0…, user: NEXGILE_API } }
+    fields:
+      host: api55.sapsf.eu                        # the API server of your data center
+      company: acmeT1                             # the company ID
+  secret: { env: SUCCESSFACTORS_KEY }             # the private key and its certificate, one after the other, as PEM
+```
+
+**The host is the one of the interface,** and not the one where people sign in. SAP lists the API servers of its data centers ([2215682](https://userapps.support.sap.com/sap/support/knowledge/en/2215682)). The company ID is what people write into the first field when they sign in.
+
+**Signing in.** Only a program signs in here, as one account of your company. SuccessFactors has no page on which a person agrees. An administrator does this in the Admin Center:
+
+1. Make an account for the agents, such as `NEXGILE_API`. Its user name is `user` in the settings.
+2. "Manage Permission Roles": give it a role with the permissions from the table below, and say for which people it holds.
+3. "Manage OAuth2 Client Applications", "Register Client Application": the certificate goes into the field "X.509 Certificate", as the text between its first and its last line. Bind the application to the account from step 1 alone. The page then shows the API key, which is `client_id`.
+4. The private key and the certificate go into the secret of the connection. SAP shows a private key when it makes the certificate itself, and only once.
+
+The Runtime signs a statement (SAML 2.0) with the key, which holds for ten minutes, and gets an access for a day. A certificate cannot be made longer: register a new one before it ends.
+
+| What the agents do | Permission |
+| --- | --- |
+| Find and read people, and who works for somebody | Employee Export |
+| In which department somebody works, and what somebody can be absent with | Employee Central HRIS OData API (read-only) |
+| Departments, and who leads one | Employee Central Foundation OData API (read-only) |
+| Kinds of absence, what is left, absences, asking for one and taking one back | Time Management Object Permissions |
+| Who has to approve something, when it was decided, and the start for that | Manage Workflow Requests |
+
+**Never give the account "Admin access to MDF OData API".** With this permission SuccessFactors asks nobody: whatever the account enters is approved at once. The Runtime cannot see the permission. It sees that an absence was approved although its kind has a workflow, and says so in a note.
+
+**Absences**
+
+- **"Ask for an absence" takes the kind by its code or its name,** such as `VACATION` or "Vacation". "See which absences a person can ask for" lists them. They come from the time type profile in the job of the person. A kind that only an administrator enters is not among them.
+- **The rules of your company hold there.** Days without work do not count, the balance has to be enough, and two absences cannot lie on the same day. When SuccessFactors refuses something, the step says it in its words, and nothing was changed.
+- **A part of a day:** `dayQuantity: "0.5"`, for a single day. For a kind that is counted in hours, it is the number of hours.
+- **A leave, such as parental leave, is not entered here.** It changes the job of the person too. "Find absences" shows it.
+- **Taking back works before and after the approval.** For some kinds somebody has to agree first. Until then the absence stands, `state` is still `approved`, and `stateName` says `PENDING_CANCELLATION`. The start tells when it is over.
+- **When an answer gets lost,** the Runtime finds the absence by a number of its own, which it has given it. Nobody has to compare days or comments.
+
+**What to know**
+
+- `person` is the user ID, and not the user name. "Find people" gives it. There is no "me", because the connection works as an account of its own.
+- **People are found by parts of their names, as they are written:** "müll" finds Müller, and "mull" does not. Somebody who has left is not found, and can still be read by the user ID.
+- `unitName` is the department as the profile of the person shows it, and `unit` is its code in the job.
+- **The Runtime names each column that it wants of a person.** Without that, SuccessFactors sends everything that the account may see, and that can be the salary and the date of birth.
+- **Who has to approve** stands in "Read where an absence stands". Where a group has to, nobody is named, because SuccessFactors does not say who is in it.
+- **Starts.** "An absence was entered" and "An absence was approved, refused or taken back" ask every five minutes. When the calendar changes, SuccessFactors works out every absence anew. The Runtime asks when each one was decided, and tells nothing that was only worked out.
+- **Not here:** hiring somebody, changing a job or a wage, approving a request, attendances such as a training, and reports.
