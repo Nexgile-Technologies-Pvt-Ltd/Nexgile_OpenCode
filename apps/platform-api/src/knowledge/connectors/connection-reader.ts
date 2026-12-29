@@ -4,8 +4,10 @@
  *
  * A problem that stays until somebody does something is written on the connection, where an Owner or Admin sees it.
  */
-import type { KnowledgeConnectionKind, KnowledgeValidityColumns } from '@nexgile/platform-client'
-import { noteConnection, openConnection, type ConnectionDeps } from '../connections/service.ts'
+import type { SystemHost } from '@nexgile/document-systems/places'
+import type { KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeValidityColumns } from '@nexgile/platform-client'
+import { lookAgain, noteConnection, openConnection, type ConnectionDeps } from '../connections/service.ts'
+import type { ConnectionSession } from '../connections/session.ts'
 import { ownersOn } from '../owners/switch.ts'
 import { validityOn } from '../validity/switch.ts'
 import { connectionReader, type ConnectionReader } from './calls.ts'
@@ -13,7 +15,10 @@ import { ConnectorError, type ConnectorConnection, type SyncedSource } from './c
 
 export * from './calls.ts'
 
-export interface SourceConnection extends ConnectionReader {
+/** With a session of ours, which knows more of its connection than the readers of the package ask for. */
+type OwnReader = ConnectionReader & { session: ConnectionSession }
+
+export interface SourceConnection extends OwnReader {
   connectionId: string
   /** `knowledge_sources.settings`; the connector knows its shape. */
   settings: unknown
@@ -40,10 +45,17 @@ export async function openSourceConnection(deps: ConnectionDeps, source: SyncedS
 }
 
 /** The same for a connection without a source: a person chooses what to connect. */
-export async function openConnectionReader(deps: ConnectionDeps, { orgId, connectionId }: ConnectorConnection, kind: KnowledgeConnectionKind): Promise<ConnectionReader> {
-  return connectionReader(
+export async function openConnectionReader(deps: ConnectionDeps, { orgId, connectionId }: ConnectorConnection, kind: KnowledgeConnectionKind): Promise<OwnReader> {
+  return connectionReader<ConnectionSession, KnowledgeConnectionProblem>(
     () => openConnection(deps, orgId, connectionId),
     (problem) => noteConnection(deps, orgId, connectionId, problem),
     kind,
   )
 }
+
+/** What the readers of a document system ask of us around their calls. */
+export const hostOf = (deps: ConnectionDeps, connection: ConnectorConnection, kind: KnowledgeConnectionKind): SystemHost => ({
+  open: () => openConnectionReader(deps, connection, kind),
+  look: () => lookAgain(deps, connection.orgId, connection.connectionId),
+  now: deps.now,
+})

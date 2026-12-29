@@ -48,6 +48,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
 COPY packages/feedback-button/package.json packages/feedback-button/
+COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
@@ -173,6 +174,7 @@ COPY packages/agent-runtime/src /app/packages/agent-runtime/src
 COPY packages/agent-runtime/migrations /app/packages/agent-runtime/migrations
 COPY packages/agent-spec/src /app/packages/agent-spec/src
 COPY packages/db/src /app/packages/db/src
+COPY packages/document-systems/src /app/packages/document-systems/src
 COPY packages/file-readers/src /app/packages/file-readers/src
 COPY packages/redaction/src /app/packages/redaction/src
 COPY packages/sheet-cells/src /app/packages/sheet-cells/src

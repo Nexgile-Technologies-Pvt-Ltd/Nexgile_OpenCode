@@ -286,6 +286,7 @@
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
+        "@nexgile/document-systems": "workspace:*",
         "@nexgile/feedback-button": "workspace:*",
         "@nexgile/file-readers": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
@@ -326,6 +327,7 @@
       "name": "@nexgile/relay",
       "version": "1.3.0",
       "dependencies": {
+        "@nexgile/document-systems": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "ldapts": "9.3.11",
         "zod": "4.6.7",
@@ -463,6 +465,7 @@
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
+        "@nexgile/document-systems": "workspace:*",
         "@nexgile/file-readers": "workspace:*",
         "@nexgile/redaction": "workspace:*",
         "@nexgile/text-recognition": "workspace:*",
@@ -618,6 +621,14 @@
       "dependencies": {
         "@nexgile/redaction": "workspace:*",
         "postgres": "4.3.0",
+      },
+    },
+    "packages/document-systems": {
+      "name": "@nexgile/document-systems",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/file-readers": "workspace:*",
+        "zod": "4.6.7",
       },
     },
     "packages/feedback-button": {
@@ -1595,6 +1606,8 @@
     "@nexgile/core": ["@nexgile/core@workspace:packages/core"],
 
     "@nexgile/db": ["@nexgile/db@workspace:packages/db"],
+
+    "@nexgile/document-systems": ["@nexgile/document-systems@workspace:packages/document-systems"],
 
     "@nexgile/electron": ["@nexgile/electron@workspace:apps/electron"],
 

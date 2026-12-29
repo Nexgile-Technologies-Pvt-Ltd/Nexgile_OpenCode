@@ -3,8 +3,8 @@
  * `windows_everyone`, `machine_group` and `denied` of reader-rules.ts are tried here.
  */
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { GROUP_LEVELS_MAX } from '../../platform-api/src/knowledge/connectors/reader-rules.ts'
-import { COMPANY, UnknownKind, type SourceGroup, type SourcePrincipal } from '../../platform-api/src/knowledge/connectors/readers.ts'
+import { GROUP_LEVELS_MAX } from '@nexgile/document-systems/reader-rules'
+import { COMPANY, UnknownKind, type SourceGroup, type SourcePrincipal } from '@nexgile/document-systems/readers'
 import { membersBut, namedBy, readersBy, shareReader } from '../src/files/access.ts'
 import { readEntries, type Entry } from '../src/files/descriptor.ts'
 import { FileIndex } from '../src/files/index-store.ts'

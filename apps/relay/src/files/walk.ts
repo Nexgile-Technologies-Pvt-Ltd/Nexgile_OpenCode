@@ -8,7 +8,7 @@
  */
 import { lstat, readdir } from 'node:fs/promises'
 import { join, toNamespacedPath } from 'node:path'
-import { ConnectorError } from '../../../platform-api/src/knowledge/connectors/connector.ts'
+import { ConnectorError } from '@nexgile/document-systems/connector'
 
 export interface Walked {
   /** From the folder, with `/`. */

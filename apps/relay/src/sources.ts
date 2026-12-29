@@ -7,7 +7,7 @@
  * `HostNotListed`. Neither has a name or an address in it.
  */
 import type { RelayItem, RelayOrder, RelayRead, RelayReaders, RelaySource } from '@nexgile/platform-client/schemas/relay'
-import type { FileReaders, GroupRead, ReadersFound, SourcePrincipal } from '../../platform-api/src/knowledge/connectors/readers.ts'
+import type { FileReaders, GroupRead, ReadersFound, SourcePrincipal } from '@nexgile/document-systems/readers'
 
 export type ReadersOrder = Pick<Extract<RelayOrder, { do: 'readers' }>, 'items' | 'groups' | 'wide'>
 

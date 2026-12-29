@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RELAY_LIMITS, RELAY_VERSION, type RelayAnswerBody, type RelayOrder } from '@nexgile/platform-client/schemas/relay'
-import { ConnectorError } from '../../platform-api/src/knowledge/connectors/connector.ts'
+import { ConnectorError } from '@nexgile/document-systems/connector'
 import type { GitWork } from '../src/git/work.ts'
 import { HostNotListed } from '../src/hosts.ts'
 import { newKey, type Identity } from '../src/identity.ts'

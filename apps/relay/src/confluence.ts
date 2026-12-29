@@ -8,12 +8,12 @@
  *   the space of this source: the account may read more than that.
  * - Addresses are not told, unless the file of the relay allows it, also not in the text of a page: its links name the other page by its title.
  */
-import { connectionReader, listOf, recordOf, textOf, type ConnectionReader } from '../../platform-api/src/knowledge/connectors/calls.ts'
-import { ConfluenceReader } from '../../platform-api/src/knowledge/connectors/confluence-reader.ts'
-import { ConnectorError, type SourceItem } from '../../platform-api/src/knowledge/connectors/connector.ts'
-import type { GroupRead, ReadersKnown } from '../../platform-api/src/knowledge/connectors/readers.ts'
+import { connectionReader, listOf, recordOf, textOf, type ConnectionReader } from '@nexgile/document-systems/calls'
+import { ConfluenceReader } from '@nexgile/document-systems/confluence-reader'
+import { ConnectorError, type SourceItem } from '@nexgile/document-systems/connector'
+import type { GroupRead, ReadersKnown } from '@nexgile/document-systems/readers'
 import { ConnectionProblem } from '../../platform-api/src/knowledge/connections/kinds.ts'
-import type { SourceNode } from '../../platform-api/src/knowledge/connectors/source-tree.ts'
+import type { SourceNode } from '@nexgile/document-systems/source-tree'
 import { secretOf, type SourceOf } from './config.ts'
 import { itemJson, labelsJson } from './items.ts'
 import type { Network } from './network.ts'

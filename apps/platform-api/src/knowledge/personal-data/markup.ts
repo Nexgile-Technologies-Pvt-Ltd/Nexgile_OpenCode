@@ -13,6 +13,7 @@
  * `hideLoose` serves the parts without paragraphs (links, charts, pivot tables, properties): a text or an attribute
  * that is one of the hidden values, or that holds an email address, an IBAN or a card number, gives way too.
  */
+import { decodeEntities } from '@nexgile/document-systems/entities'
 import { FindingList, findInText, judgeTable, PERSONAL_DATA_MARKERS, type CellTable, type JudgedTable, type PersonalDataKind } from '@nexgile/shared/personal-data'
 
 /** What a person or the policy chose to hide. */
@@ -103,17 +104,7 @@ export const HTML: MarkupProfile = {
 
 // ── entities ────────────────────────────────────────────────────────────────
 
-const NAMED: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', eacute: 'é', egrave: 'è', commat: '@', period: '.', plus: '+' }
-
-export function decodeEntities(text: string): string {
-  if (!text.includes('&')) return text
-  return text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z]{2,8}));/g, (all, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
-    if (name !== undefined) return NAMED[name] ?? all
-    const code = dec !== undefined ? Number(dec) : parseInt(hex!, 16)
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all
-  })
-}
-
+export { decodeEntities }
 export const encodeEntities = (text: string) => text.replace(/[&<>"]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'))
 
 // ── tags ────────────────────────────────────────────────────────────────────

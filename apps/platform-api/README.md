@@ -5510,6 +5510,10 @@ anyone else gets 404, signed out 401.
   files: Markdown and notes from bytes, without a network, a database or a setting. `file-readers/…` below is its `src`. Its made-up files are in
   `src/testing`, and the fixtures in `src/__tests__/fixtures`. What Knowledge does with the text stays here, and so do its tests of the pieces, the
   child process and the notes (`converted-files.test.ts`).
+- **The readers of document systems** are a package too, `packages/document-systems` (KBS-8, #2001), for the same reason: SharePoint, Google Drive,
+  Confluence and Notion over a signed-in session that the product gives. The files of the same names in `connectors/` hand them on, and hold what only
+  Specs has around them: the connection and the source in the database (`connectors/connection-reader.ts`), the nodes of a source
+  (`connectors/source-nodes.ts`) and what we published there ourselves. Their tests stay in `connectors/` and `__tests__/`.
 - **Word files** (`file-readers/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `file-readers/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts

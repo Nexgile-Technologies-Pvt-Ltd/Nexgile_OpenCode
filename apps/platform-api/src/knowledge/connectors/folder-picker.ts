@@ -14,42 +14,13 @@ import { otherKind, PlaceRefused, type PickerCalls, type SourcePicker } from '..
 import { findConnection } from '../connections/store.ts'
 import { cutTo, isKnowledgeContentType } from '../limits.ts'
 import { cleanId, cleanUrl, oneLine, type SourceFilters } from '../sync-rules.ts'
+import type { ChosenPlace, FolderPlace, FolderPlaces, PlaceRules } from '@nexgile/document-systems/places'
 import { ConnectorError, type CallOptions, type ConnectorConnection } from './connector.ts'
+
+export type { ChosenPlace, FolderPlace, FolderPlaces, PlaceRules } from '@nexgile/document-systems/places'
 
 const NAME_CHARS = 255
 const NAMES_MAX = 50
-
-/** Something a person can look into or choose. */
-export interface FolderPlace {
-  /** What `places` and `choose` take. It holds no secret; a person's browser sees it. */
-  id: string
-  kind: 'site' | ChosenKind
-  name: string
-  url: string | null
-  /** `none`: it is one of the connection's, but we may not read it (any more). */
-  access: 'read' | 'none'
-  /** The rows of a list, or the pages of a site; absent: not counted. */
-  holds?: { count: number; more: boolean }
-}
-
-export interface FolderPlaces {
-  places: FolderPlace[]
-  /** Where the list goes on; null at its end. */
-  next: string | null
-  /** There may be others that the list cannot name; a person finds them by their name. */
-  more?: boolean
-}
-
-/** What a source of a chosen place keeps (`knowledge_sources`). */
-export interface ChosenPlace {
-  /** What the connector needs to find it again. Only the connector reads it. */
-  settings: Record<string, unknown>
-  /** `top_folder`: only what is below this folder of the listing belongs to the source; null: all of it. */
-  topFolder: string | null
-  /** From the top, as a person knows it: site or shared drive, library, folders. */
-  names: string[]
-  url: string | null
-}
 
 /** A connector whose places are browsed. */
 export interface FolderPlacesConnector {
@@ -59,21 +30,6 @@ export interface FolderPlacesConnector {
   readonly searches?: boolean
   /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
   choose(connection: ConnectorConnection, id: string, opts: CallOptions): Promise<ChosenPlace>
-}
-
-export type ChosenKind = Extract<KnowledgeChosen, { place: unknown }>['place']['kind']
-
-/** How a kind writes such places down (`knowledge_sources.settings`, `place`), for a choice that is shown, compared or gets filters. */
-export interface PlaceRules {
-  /** What the id of a place says it is; null for one that is none, or that cannot be chosen. */
-  kindOf(placeId: string): ChosenKind | null
-  /** The same choice reads the same: the ids alone, since names change. */
-  keyOf(settings: unknown, topFolder: string | null): string
-  /** Whether a source with these settings has the folders, types and sizes that a person can leave out. */
-  hasFiles(settings: unknown): boolean
-  /** The id that a listing gives the folder of a place, when it is one of what `settings` name; and the other way round. */
-  listedFolderOf(placeId: string, settings: unknown): string | null
-  folderPlaceOf(listedId: string, settings: unknown): string | null
 }
 
 export const placeJson = (p: FolderPlace): KnowledgePlace => ({ kind: p.kind, id: p.id, name: oneLine(p.name, NAME_CHARS) || '-', url: cleanUrl(p.url), reason: p.access === 'read' ? null : 'no_access', ...(p.holds ? { holds: p.holds } : {}) })

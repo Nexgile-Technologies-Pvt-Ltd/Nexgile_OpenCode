@@ -12,10 +12,10 @@
  *   the address that the directory has: the one in SharePoint can be changed by the person.
  */
 import { ConnectionProblem } from '../../../platform-api/src/knowledge/connections/kinds.ts'
-import { connectionReader, listOf, momentOf, namedFile, recordOf, textOf, type ConnectionReader, type Json } from '../../../platform-api/src/knowledge/connectors/calls.ts'
-import { ConnectorError, type ItemErrorCode } from '../../../platform-api/src/knowledge/connectors/connector.ts'
-import { GROUP_PEOPLE_MAX } from '../../../platform-api/src/knowledge/connectors/reader-rules.ts'
-import { letIn, Once, readersOfEach, type GroupRead, type SourceGroup, type SourcePrincipal } from '../../../platform-api/src/knowledge/connectors/readers.ts'
+import { connectionReader, listOf, momentOf, namedFile, recordOf, textOf, type ConnectionReader, type Json } from '@nexgile/document-systems/calls'
+import { ConnectorError, type ItemErrorCode } from '@nexgile/document-systems/connector'
+import { GROUP_PEOPLE_MAX } from '@nexgile/document-systems/reader-rules'
+import { letIn, Once, readersOfEach, type GroupRead, type SourceGroup, type SourcePrincipal } from '@nexgile/document-systems/readers'
 import { secretOf, type SourceOf } from '../config.ts'
 import type { Directory } from '../directory.ts'
 import { namedBy } from '../files/access.ts'

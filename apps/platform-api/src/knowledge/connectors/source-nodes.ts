@@ -19,7 +19,7 @@ import { pagesOfOurs } from '../../specs/publishing/store.ts'
 import { cleanWords } from '../states/words.ts'
 import { cleanOwner } from '../sync-rules.ts'
 import type { SyncedSource } from './connector.ts'
-import { treeOf, type ChosenNode, type NodeChoice, type NodeStore, type SourceNode, type SourceNodeKind, type TreeNode } from './source-tree.ts'
+import { treeOf, type AskedNodeStore, type ChosenNode, type NodeChoice, type NodeStore, type NodeToAsk, type SourceNode, type SourceNodeKind, type TreeNode } from './source-tree.ts'
 
 export * from './source-tree.ts'
 
@@ -85,17 +85,6 @@ export async function knownNodes(tx: OrgTx, sourceId: string, listing: string, i
 }
 
 // ── a document system without a list of its pages ────────────────────────────
-
-export interface NodeToAsk {
-  id: string
-  kind: SourceNodeKind
-  parentId: string | null
-  name: string
-  url: string | null
-  /** As it was last known. */
-  version: string | null
-  modifiedAt: Date | null
-}
 
 /** The next nodes of this listing for which nobody asked yet what is below them. */
 export async function nodesToAsk(tx: OrgTx, sourceId: string, listing: string, limit: number): Promise<NodeToAsk[]> {
@@ -253,5 +242,29 @@ export function nodesInDatabase(db: Db, { orgId, sourceId }: SyncedSource, syste
         return chosenNodes(tx, sourceId, after, limit)
       }),
     one: (id) => stored('one', (tx) => nodeOf(tx, sourceId, id)),
+  }
+}
+
+/** The same with what a document system without a list of its pages needs beside. */
+export function askedNodesInDatabase(db: Db, source: SyncedSource): AskedNodeStore {
+  const { orgId, sourceId } = source
+  const stored = <T>(what: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => db.withOrg(orgId, work, { name: `knowledge.nodes.${what}` })
+  return {
+    ...nodesInDatabase(db, source, null),
+    one: (id) => stored('one', (tx) => nodeOf(tx, sourceId, id)),
+    toAsk: (listing, limit) => stored('to_ask', (tx) => nodesToAsk(tx, sourceId, listing, limit)),
+    lastKnown: (ids) => stored('last_known', (tx) => lastKnown(tx, sourceId, ids)),
+    below: (listing, parentId) => stored('below', (tx) => nodesBelow(tx, sourceId, listing, parentId)),
+    drop: (id, withBelow = false) =>
+      stored('drop', async (tx) => {
+        if (withBelow) await dropNodes(tx, sourceId, { below: id })
+        await dropNodes(tx, sourceId, { id })
+      }),
+    table: (listing, table, files, { rows, except }) =>
+      stored('rows', async (tx) => {
+        if (rows) await keepBelow(tx, sourceId, listing, table, except)
+        else await dropNodes(tx, sourceId, { below: table })
+        await storeNodes(tx, sourceId, listing, files)
+      }),
   }
 }
