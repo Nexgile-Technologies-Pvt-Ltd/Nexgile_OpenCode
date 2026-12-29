@@ -513,7 +513,7 @@ test("SHL-6: the page of one bug of a test, and the project's settings", async (
     // what is known about it stands beside it
     expect(await topOf(fields(page))).toBe(await topOf(description(page)))
     await expect(page.locator('[data-bug-danger]')).toHaveCount(0)
-    expect(await entriesOf(page)).toEqual(['back', 'delete'])
+    expect(await entriesOf(page)).toEqual(['back', 'delete', 'copy-link'])
     await expectNoSeriousViolations(page)
     // the bar says what the fields say, and the keyboard stays where it is
     const status = page.locator('[data-bug-field="status"]')
@@ -529,7 +529,7 @@ test("SHL-6: the page of one bug of a test, and the project's settings", async (
 
   await test.step('a Viewer reads it: the way back, and nothing that would be refused', async () => {
     await openShown(vic, team, oneBug, vic.locator('[data-test-bug]'))
-    expect(await entriesOf(vic)).toEqual(['back'])
+    expect(await entriesOf(vic)).toEqual(['back', 'copy-link'])
     await expect(vic.locator('[data-test-bug] :is(select, input, textarea)')).toHaveCount(0)
     await expect(bar(vic)).toContainText(en('specs.tests.bugs.status.planned'))
     await expectNoSeriousViolations(vic)
