@@ -43,7 +43,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/he
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
-import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
+import type { RunnersConfig, SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -93,6 +93,8 @@ let c: TwoOrgContext
 let api: WorldApp
 let collab: CollabService
 let runners: RunnerServices
+/** The limits of the plan and of the service: a test may change them. */
+let runnersConfig: RunnersConfig
 let runner: FakeRunnerCalls
 let env: AgentJobsEnv
 let queue: JobQueue
@@ -194,8 +196,9 @@ beforeAll(async () => {
     return { sessionId, ...(req.mcp ? { toolsReachable: true } : {}) }
   })
   runner.onCall('specs:cancelAgentJob', () => stopAnswer())
+  runnersConfig = { ...w.config.runners }
   runners = createRunnerServices({
-    config: w.config,
+    config: { ...w.config, runners: runnersConfig },
     db: w.t.db,
     logger: w.deps.logger,
     metrics: w.deps.metrics,
@@ -1028,7 +1031,7 @@ describe('permissions and refusals', () => {
     await cancelActive()
   })
 
-  test('text with NUL answers 400 naming the field, and nothing is stored; half of an emoji becomes U+FFFD (C2)', async () => {
+  test('text with NUL answers 400 naming the field, and nothing is stored; half of an emoji goes at a cut and becomes U+FFFD elsewhere (C2)', async () => {
     const cases: Array<[string, Record<string, unknown>]> = [
       ['selection.exact', { selection: { exact: 'End \u0000idle' } }],
       ['instruction', { instruction: 'Shorter\u0000' }],
@@ -1040,8 +1043,8 @@ describe('permissions and refusals', () => {
       expect(res.body.error.details.map((d: { path: string }) => d.path)).toContain(`body.${field}`)
     }
     // a client cuts a text to a length, also in the middle of an emoji (`wellFormed` of http/bind-routes.ts)
-    const cut = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Half an emoji \uD83D', selection: { exact: 'End idle', prefix: '\uDE00 sessions', suffix: 'after \uD83D' } }, undefined, app)
-    expect([cut.status, cut.body.job?.instruction]).toEqual([202, 'Half an emoji \uFFFD'])
+    const cut = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Half \uD83Dan emoji \uD83D', selection: { exact: 'End idle', prefix: '\uDE00 sessions', suffix: 'after \uD83D' } }, undefined, app)
+    expect([cut.status, cut.body.job?.instruction]).toEqual([202, 'Half \uFFFDan emoji '])
     await cancelActive()
     // a whole emoji is fine in each of them
     const ok = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Keep 🌍 as it is', selection: { exact: 'End idle', prefix: '🌍 ', suffix: ' 🌍' } }, undefined, app)
@@ -1510,6 +1513,35 @@ describe("the runner's failures", () => {
       }
     } finally {
       restoreRunAgentJob()
+    }
+  })
+
+  test('the first job of a project, which makes its workspace, while as many run as the plan or the service allows: it waits for its next try, and is done once there is room', async () => {
+    const { maxRunning, maxWorkspaces, maxRunningRunners } = runnersConfig
+    const n = Date.now().toString(36)
+    try {
+      runnersConfig.maxWorkspaces = 1_000
+      for (const code of ['quota_exceeded', 'capacity_full'] as const) {
+        const project = await w.t.db.withOrg(A, async (tx) => (await createProject(tx, sctx, { userId: P.owner.userId, source: 'person' }, { name: 'No room yet', key: `${code[0]!.toUpperCase()}${n.slice(-5).toUpperCase()}`, description: 'SAG-01', visibility: 'private' })).id, { userId: P.owner.userId })
+        const spec = await newSpec({ project })
+        const app = freshApp()
+        const res = await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/agent-jobs`, { kind: 'draft', target: 'requirements', specId: spec.specId })
+        expect(res.status, res.text).toBe(202)
+        const id = res.body.job.id as string
+        Object.assign(runnersConfig, code === 'quota_exceeded' ? { maxRunning: 0 } : { maxRunningRunners: 0 })
+        // null is a job that an earlier test took back before it ran
+        expect((await dispatchAll()).filter((err) => err !== null)).toMatchObject([{ code }])
+        expect(await jobRow(id)).toMatchObject({ status: 'queued', errorCode: null })
+        expect(await w.t.admin`select id from workspaces where spec_project_id = ${project}`).toHaveLength(0)
+        // one stops
+        Object.assign(runnersConfig, { maxRunning: 1_000, maxRunningRunners: 1_000 })
+        await w.t.admin`update jobs set run_at = now() where dedupe_key = ${`agent-job:${id}`}`
+        script = () => ({ reply: replyWith(ONE_LINE) })
+        expect(await dispatchAll()).toEqual([null])
+        expect(await jobRow(id)).toMatchObject({ status: 'succeeded' })
+      }
+    } finally {
+      Object.assign(runnersConfig, { maxRunning, maxWorkspaces, maxRunningRunners })
     }
   })
 

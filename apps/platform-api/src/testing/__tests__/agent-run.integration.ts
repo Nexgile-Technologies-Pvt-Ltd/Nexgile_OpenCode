@@ -29,7 +29,7 @@ import { firstTimes, whileDbAway } from '../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
-import type { SpecsTestAgentConfig } from '../../config.ts'
+import type { RunnersConfig, SpecsTestAgentConfig } from '../../config.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent.ts'
@@ -58,6 +58,8 @@ let A = ''
 let B = ''
 let sctx: SpecsContext
 let runners: RunnerServices
+/** The limits of the plan and of the service: a test may change them. */
+let runnersConfig: RunnersConfig
 let runner: FakeRunnerCalls
 let queue: JobQueue
 let env: TestAgentEnv
@@ -373,8 +375,10 @@ beforeAll(async () => {
   })
   runner.onCall('specs:releaseTestExecutionEvidence', () => ({ released: true }))
   runner.onCall('specs:closeTestRun', () => ({ closed: true }))
+  // each project of this file has a workspace of its own, and they run beside each other
+  runnersConfig = { ...w.config.runners, maxWorkspaces: 1_000, maxRunning: 1_000, maxRunningRunners: 1_000 }
   runners = createRunnerServices({
-    config: w.config,
+    config: { ...w.config, runners: runnersConfig },
     db: w.t.db,
     logger: w.deps.logger,
     metrics: w.deps.metrics,
@@ -1313,6 +1317,24 @@ describe("the runner's failures", () => {
       expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode })
       expect((await getExec(executions[0]!.id)).result).toBe('untested')
     }
+  })
+
+  test('the first agent run of a project while as many workspaces run as the plan allows: it waits for its next try, and goes on once one has stopped', async () => {
+    const { maxRunning } = runnersConfig
+    const { run, executions } = await aRun(1, { p: await project() })
+    plan = () => ({ record: { result: 'pass' }, finish: { kind: 'done', costUsd: 0.1 } })
+    const agent = await started(P.editor, run.id)
+    try {
+      runnersConfig.maxRunning = 0
+      expect((await runQueued())[0]).toMatchObject({ code: 'quota_exceeded', details: { limitKey: 'runners.running.max' } })
+      expect(await agentRow(agent.id)).toMatchObject({ status: 'running', errorCode: null, position: 0 })
+    } finally {
+      runnersConfig.maxRunning = maxRunning
+    }
+    await w.t.admin`update jobs set run_at = now() - interval '1 second' where kind = ${EXECUTION_JOB} and payload->>'agentRunId' = ${agent.id}`
+    await drive()
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'finished', costUsd: 0.1 })
+    expect((await getExec(executions[0]!.id)).result).toBe('pass')
   })
 
   test('#1288: a database that does not answer for a moment ends no turn; the result is recorded, its cost once, and the run goes on', async () => {
