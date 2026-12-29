@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
+import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
 import {
   CannotDecrypt, type CaseCopy, CaseIsOpen, createRecordVerifier, deletePersonalData, exportCase, exportRecords, type ExportCount, fileNameFor, findCases, type FoundCase, type FoundPlace, type PersonText, personText, type RecordProblem,
   SIGNING_KEY_BYTES, signersOf, TextTooShort, verifyArea, verifyRecord,
@@ -17,17 +18,18 @@ import type { Settings } from './settings.ts'
 
 export const RECORD_USAGE = `Usage: record check --area <area> [--run <run>] [--public-key <key>]…
        record export --area <area> [--run <run> | --case <case>] [--with-personal-data] --out <file>
+       record export --area <area> --from <first day> --to <last day> [--with-personal-data] --out <file>
        record export --area <area> --case <case> --with-personal-data --files <new folder> --out <file>
        record find [--area <area>]… [--text <name, address or number>]…
        record forget --area <area> --case <case>… --reason <why>
        record key
-Each takes --settings <file> too. Without --text, find reads the texts from the standard input, one on each line.`
+A day is written as 2026-12-31. Each takes --settings <file> too. Without --text, find reads the texts from the standard input, one on each line.`
 
 const text = { type: 'string' } as const
 const texts = { type: 'string', multiple: true } as const
 const OPTIONS = {
   check: { area: text, run: text, 'public-key': texts },
-  export: { area: text, run: text, case: text, out: text, files: text, 'with-personal-data': { type: 'boolean' } },
+  export: { area: text, run: text, case: text, from: text, to: text, out: text, files: text, 'with-personal-data': { type: 'boolean' } },
   find: { area: texts, text: texts },
   forget: { area: text, case: texts, reason: text },
   key: {},
@@ -42,6 +44,9 @@ export interface RecordCommand {
   areas: string[]
   run?: string
   cases: string[]
+  /** The first and the last day of the runs of an export: `2026-12-31`, in the time zone of the area. */
+  from?: string
+  to?: string
   texts: string[]
   reason?: string
   out?: string
@@ -65,7 +70,15 @@ export function readRecordCommand(args: string[]): RecordCommand | null {
   const isCase = [cases].flat().length > 0
   // the files belong to one case, and their names are personal data
   if (what === 'export' && ((others.run !== undefined && isCase) || (others.files !== undefined && !(isCase && withPersonalData)))) return null
+  const days = [others.from, others.to].filter((day) => day !== undefined) as string[]
+  if (days.length === 1 || !days.every(isDay) || (days.length > 0 && (days[0]! > days[1]! || others.run !== undefined || isCase))) return null
   return { what: what as What, areas: [area].flat(), cases: [cases].flat(), texts: given, publicKeys, withPersonalData, ...others } as RecordCommand
+}
+
+const isDay = (text: string): boolean => /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text)
+const startOf = (day: string, timeZone: string): Date => {
+  const [year, month, date] = day.split('-').map(Number) as [number, number, number]
+  return startOfDay(year, month, date, timeZone)
 }
 
 const number = (value: number): string => value.toLocaleString('en')
@@ -130,7 +143,7 @@ async function check(store: Store, copies: ObjectStore | null, { areas: [areaId 
   return say(found.problems)
 }
 
-async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases: [caseId], out, files, withPersonalData }: RecordCommand, { encryptionKeys: keys }: Settings, output: Output): Promise<number> {
+async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases: [caseId], from, to, out, files, withPersonalData }: RecordCommand, { encryptionKeys: keys, areas }: Settings, output: Output): Promise<number> {
   const cannot = (path: string, { code }: NodeJS.ErrnoException): number => {
     output.err(`${path}: ${code === 'EEXIST' ? 'is there already' : `cannot be written (${code ?? 'unknown error'})`}`)
     return 1
@@ -161,7 +174,11 @@ async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases:
   }
   const write = async (line: string) => void (await file.write(line))
   try {
-    const scope = { areaId, ...(runId === undefined ? {} : { runId }), ...(caseId === undefined ? {} : { caseId }) }
+    const { timeZone } = areas.find(({ id }) => id === areaId) ?? { timeZone: 'UTC' }
+    const time = from === undefined || to === undefined ? null : { from: startOf(from, timeZone), to: startOf(dayAfter(to, 1), timeZone) }
+    // the file says that it is not everything, and what it is
+    if (time) await write(`${JSON.stringify({ areaId, from, kind: 'days', timeZone, to })}\n`)
+    const scope = { areaId, ...(runId === undefined ? {} : { runId }), ...(caseId === undefined ? {} : { caseId }), ...(time && { time }) }
     const copy = caseId !== undefined && withPersonalData ? await exportCase({ store, keys }, { areaId, caseId }, write, saveFile) : null
     const done: ExportCount = copy ?? (caseId !== undefined && withPersonalData ? { runs: 0, events: 0, areaEvents: 0, lists: 0 } : await exportRecords({ store, ...(withPersonalData ? { keys } : {}) }, scope, write))
     await file.close()
@@ -170,6 +187,7 @@ async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases:
       output.err(`There is no ${runId === undefined ? 'case' : 'run'} ${JSON.stringify(runId ?? caseId)} in the area ${JSON.stringify(areaId)}`)
       return 1
     }
+    if (time) output.out(`The runs that began from ${from} to ${to} (${timeZone}), what happened in the area on these days, and each signed list of these days and of these runs.`)
     output.out(`${out}: ${count(done.runs, 'run')} with ${count(done.events, 'event')}, ${count(done.areaEvents, 'event')} of the area, ${count(done.lists, 'signed list')}. ${withPersonalData ? 'It has personal data in it.' : 'It has no personal data in it.'}`)
     return copy ? sayFiles(copy, files, output) : 0
   } catch (err) {

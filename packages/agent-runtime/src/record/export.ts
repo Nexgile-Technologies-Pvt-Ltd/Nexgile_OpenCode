@@ -5,7 +5,7 @@
 
 import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RunEventRow, type Store } from '../store/index.ts'
+import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RecordTime, type RunEventRow, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { caseTestsOf } from './case-tests.ts'
 import { asWritten } from './event-schemas.ts'
@@ -39,19 +39,20 @@ export interface ExportCount {
 const EVENTS_AT_ONCE = 100
 
 /**
- * Writes the signed lists, the record of the area and the record of every run, or only that of one run or of one case. Each line has a
+ * Writes the signed lists, the record of the area and the record of every run, or only that of one run or of one case. With `time`: the runs that
+ * began then with all their events, also later ones, what happened in the area then, and the lists of then and of these runs. Each line has a
  * `kind`: `list`, `area-event`, `run`, `run-event`, `message`, `summary` or `record-deleted`. The line of a run whose record was deleted says so. When it is deleted while
  * its events are written, `record-deleted` comes after those that were still there. It waits for `write`, so a slow reader is not flooded.
  */
-export async function exportRecords(options: ExportOptions, scope: { areaId: string; runId?: string; caseId?: string }, write: (line: string) => Promise<void> | void): Promise<ExportCount> {
+export async function exportRecords(options: ExportOptions, scope: { areaId: string; runId?: string; caseId?: string; time?: RecordTime }, write: (line: string) => Promise<void> | void): Promise<ExportCount> {
   const { store } = options
-  const { areaId, runId, caseId } = scope
+  const { areaId, runId, caseId, time } = scope
   const count: ExportCount = { runs: 0, events: 0, areaEvents: 0, lists: 0 }
   const writeLine = (value: Json): Promise<void> | void => write(`${canonicalJson(value)}\n`)
 
   if (runId === undefined && caseId === undefined) {
     for (let after = 0; ; ) {
-      const page = await store.inArea(areaId, (tx) => listRecordLists(tx, { after, limit: 100 }), 'record.export')
+      const page = await store.inArea(areaId, (tx) => listRecordLists(tx, { after, limit: 100, ...(time && { time }) }), 'record.export')
       if (page.length === 0) break
       for (const list of page) {
         const runs = await store.inArea(areaId, (tx) => listRunsOfList(tx, list.number), 'record.export')
@@ -64,15 +65,16 @@ export async function exportRecords(options: ExportOptions, scope: { areaId: str
       const page: AreaEventRow[] = await store.inArea(areaId, (tx) => followAreaEvents(tx, { after, limit: EVENTS_AT_ONCE }), 'record.export')
       if (page.length === 0) break
       for (const event of page) {
+        after = event.number
+        if (time && !(event.at >= time.from && event.at < time.to)) continue
         await writeLine(areaEventLine(areaId, event))
         count.areaEvents++
-        after = event.number
       }
     }
   }
 
   for (let after = ''; ; ) {
-    const runs = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { after, limit: 500, ...(runId === undefined ? {} : { runId }), ...(caseId === undefined ? {} : { caseId }) }), 'record.export')
+    const runs = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { after, limit: 500, ...(runId === undefined ? {} : { runId }), ...(caseId === undefined ? {} : { caseId }), ...(time && { began: time }) }), 'record.export')
     if (runs.length === 0) return count
     for (const run of runs) {
       after = run.runId

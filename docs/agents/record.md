@@ -71,6 +71,15 @@ bun run apps/agent-runtime/src/main.ts record export --area finance --out financ
 
 It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone, and `--case` all runs of one case. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file, and with it what was said in a [conversation](conversations.md): a line `message` for each message and each answer, and a line `summary` for each summary that was made in that run. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
 
+**A month, for an audit:** `--from` and `--to` take the runs that began on these days, both included, in the time zone of the area.
+
+```sh
+bun run apps/agent-runtime/src/main.ts record check --area finance
+bun run apps/agent-runtime/src/main.ts record export --area finance --from 2026-12-01 --to 2026-12-31 --out finance-2026-12.jsonl
+```
+
+The first line of the file says which days it has (`kind: days`). Each run is there with all its events, also those of a later month, and beside the runs stands what happened in the area on these days. Every signed list of these days and every later one with one of these runs is in it. That is the proof that the file is whole: the check says that nothing in the area was changed, added or taken away, and a list names each run with the number and the digest of its last event, the same that stand in the line of the run. A run that is missing in the file is still on its list.
+
 A line with `"formNotKnown": true` is an event that a newer version of the Runtime wrote. It has everything that the event has, as that version wrote it. In the file that the console gives, its personal data is always left out, because this version cannot say whose it is.
 
 ## How long it stays
