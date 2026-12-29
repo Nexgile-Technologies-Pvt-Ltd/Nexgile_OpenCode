@@ -33,6 +33,7 @@ import { PassOnDialog } from '../handover/PassOnDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WhoLeaves } from '../knowledge/private/WhoLeaves'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
+import { inOrderOfNames } from '../people-order'
 import { orgMembersInvitePath } from '../paths'
 import { addableRoles, canInviteToOrg, memberControls, membersDescription, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
 import { codeOf } from '../../shell/errors'
@@ -217,6 +218,8 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   useEffect(() => {
     if (members.items.length >= SEARCH_FROM) setHasSearch(true)
   }, [members.items.length])
+  // whoever looks for one of fifty knows the name, not when they came (that is a column)
+  const byName = useMemo(() => ({ ...members, items: inOrderOfNames(members.items) }), [members])
   const memberIds = useMemo(() => new Set(members.items.map(m => m.userId)), [members.items])
 
   return (
@@ -258,7 +261,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         name="project-members"
         caption={t('specs.members.caption', { project: project.name })}
         columns={columns}
-        snapshot={members}
+        snapshot={byName}
         rowKey={m => m.userId}
         rowLabel={m => `${nameOf(m)}, ${t(ROLE_KEYS[m.role])}`}
         emptyText={t('specs.members.empty')}

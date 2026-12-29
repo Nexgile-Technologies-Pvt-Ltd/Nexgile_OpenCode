@@ -415,7 +415,7 @@ test('three seconds for each answer; a list that cannot be read keeps its lines 
     await new Promise((done) => setTimeout(done, 3_000))
     await route.fulfill({ response }).catch(() => {})
   }
-  const home = /\/spec-projects\/[^/]+\/home$/
+  const home = /\/spec-projects\/[^/]+\/home(\?|$)/
   const list = /\/agents-at-work\?/
   await page.route(home, slow)
   await page.goto(url)

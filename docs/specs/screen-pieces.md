@@ -26,7 +26,7 @@ width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. 
 | `title` | the name of the page or of the thing that is open. It is the `h1`; `isHeading={false}` where the text below begins with it | a number of things, or a sentence |
 | `state` | one chip: where it stands (Draft, Waiting for approval) or who sees it. `good`: done or agreed, `wait`: somebody has to do something, `bad`: something is wrong, `neutral` and `accent`: only a fact | a second chip. What else is true of it is the fact, or stands in the page. `control` puts a control in the place of the words, for a state that is changed here (a work item's) |
 | `fact` | the one thing that people look for up here, in a few words: which version, when it changed, whose it is | anything that has to be read before going on: it is the first part to leave the line |
-| `people` | who is here, or whose it is; `peopleLabel` says which. Three faces, then a number | the people who may see it: that is the project's Members |
+| `people` | who is here, or whose it is; `peopleLabel` says which. Three faces, then a number, which is a button: it opens the list of them all, by name | the people who may see it: that is the project's Members |
 | `actions` | the one or two things that most people come for. The one that is next is `primary`. TypeScript refuses a third | what is needed once a month, and what cannot be undone |
 | `menu` | everything else, in groups with a name, each entry with a verb. What is not for this person is left out (`false`); what cannot be done just now stays, with `notNow` that says why | what is already a button: the bar puts it there itself when there is no room |
 

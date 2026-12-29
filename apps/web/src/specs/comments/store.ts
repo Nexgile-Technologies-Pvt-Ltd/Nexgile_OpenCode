@@ -281,6 +281,7 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
             void refresh()
           }, SETTLE_MS)
         }, {
+          atOnce: (e) => e.type === 'comment.changed' && e.documentId === documentId,
           onStatus: (s) => {
             // back after a drop: what was missed
             if (s === 'open' && isLoaded) void refresh()

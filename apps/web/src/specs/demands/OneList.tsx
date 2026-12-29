@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DEMAND_LIMITS, type ChangeDemandsBody, type ChangeDemandsResult, type Control, type ControlPage, type Demand, type DemandDecision, type DemandList, type DemandSection } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, type ChangeDemandsBody, type ChangeDemandsResult, type Control, type ControlPage, type Demand, type DemandDecision, type DemandList, type DemandSection, type SpecProjectMember } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -26,6 +26,7 @@ import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { loadOrgPeople } from '../org-people'
+import { inOrderOfNames } from '../people-order'
 import { releasesPath } from '../paths'
 import { askAboutDemands } from './ask-agent'
 import { DeliveryCounts } from './clause'
@@ -70,15 +71,15 @@ function usePeople(client: DemandsClient, orgId: string, at: ListAt): readonly P
         if (live) setPeople(members.filter((m) => !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
         return
       }
-      const all: Person[] = []
+      const all: SpecProjectMember[] = []
       let cursor: string | undefined
       for (let i = 0; i < MEMBER_PAGES; i += 1) {
         const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-        all.push(...page.items.filter((m) => !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
+        all.push(...page.items.filter((m) => !m.accountDeleted))
         if (!page.nextCursor) break
         cursor = page.nextCursor
       }
-      if (live) setPeople(all)
+      if (live) setPeople(inOrderOfNames(all).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
     }
     // without the names a demand keeps its owner, and the field offers nobody else
     load().catch(() => undefined)

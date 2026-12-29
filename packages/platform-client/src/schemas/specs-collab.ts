@@ -78,9 +78,16 @@ export const SpecsProjectEvent = z.strictObject({
   objectId: z.string().max(200),
   documentId: Id.optional(),
   at: Timestamp,
+  /**
+   * How many open pages of the project hear it, when they are more than `SPECS_EVENT_CROWD`: a page then waits a moment, each one
+   * another, before it reads again what it shows, and puts several changes together. Left out for a change of the person's own.
+   */
+  pages: z.number().int().min(1).optional(),
 })
 export type SpecsProjectEvent = z.infer<typeof SpecsProjectEvent>
 
+/** Up to so many open pages of a project hear of a change without a word about how many they are. */
+export const SPECS_EVENT_CROWD = 5
 /** At most this many open event streams per person and project (on one instance). */
 export const SPECS_EVENT_STREAMS_PER_PROJECT = 5
 

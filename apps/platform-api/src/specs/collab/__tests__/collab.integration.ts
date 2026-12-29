@@ -14,14 +14,16 @@ import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { writeProjectFeed } from '../../../audit/project-feed.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
-import { recordSpecsEvent } from '../../activity.ts'
+import { recordSpecsEvent, tellKnowledgeChanged } from '../../activity.ts'
 import { createContract, deleteContract } from '../../contracts/store.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
+import { retryMs } from '../events.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
 import { compactDocument, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
@@ -1199,6 +1201,63 @@ describe('the project event stream (M3)', () => {
     await tick(100)
     expect(later.events.filter((e) => e.documentId === gone!.id || e.documentId === kept!.id)).toEqual([])
     await later.close()
+  })
+
+  test('with more than five pages open, a change says how many hear it: not to who made it, except of text that is typed, and not to one person about themselves', async () => {
+    const change = (verb: 'specs.document.changed' | 'specs.spec.updated', who: Person) => w.t.db.withOrg(A, (tx) => verb === 'specs.document.changed'
+      ? recordSpecsEvent(tx, sctx, { projectId, source: 'person', actorUserId: who.userId, verb, objectType: 'spec_document', objectId: docs[3]!.id, data: { project_id: projectId, revision: 1, size_bytes: 1, previous_size_bytes: 1 } })
+      : recordSpecsEvent(tx, sctx, { projectId, source: 'person', actorUserId: who.userId, verb, objectType: 'spec', objectId: archiveSpecId, data: { project_id: projectId, fields: ['title'] } }))
+    const pagesOf = async (s: EventStream, id: string) => {
+      await until(() => s.events.some((e) => e.id === id), `event ${id}`, 3000)
+      const e = s.events.find((x) => x.id === id)!
+      return 'pages' in e ? e.pages : 'nothing said'
+    }
+    const signals = (s: EventStream) => s.text.split('\n\n').filter((m) => m.startsWith('event: agents-at-work\n')).map((m) => m.split('data: ')[1])
+    const open = [await openEvents(P.viewer), await openEvents(P.editor), await openEvents(P.e1), await openEvents(P.e2), await openEvents(P.e3)]
+    const [viewer, editor] = open as [EventStream, EventStream]
+    await until(() => open.every((s) => s.text.includes(': connected')), 'connected')
+    // five of them: nobody waits for anybody
+    const few = await change('specs.spec.updated', P.editor)
+    for (const s of open) expect(await pagesOf(s, few.id)).toBe('nothing said')
+
+    open.push(await openEvents(P.commenter))
+    await until(() => open[5]!.text.includes(': connected'), 'connected')
+    const many = await change('specs.spec.updated', P.editor)
+    for (const s of open) expect(await pagesOf(s, many.id)).toBe(s === editor ? 'nothing said' : 6)
+    const typed = await change('specs.document.changed', P.editor)
+    for (const s of open) expect(await pagesOf(s, typed.id)).toBe(6)
+    // what has no row of its own
+    await w.t.db.withOrg(A, (tx) => tellKnowledgeChanged(tx, projectId))
+    await until(() => open.every((s) => s.events.some((e) => e.type === 'knowledge_file.changed')), 'the knowledge')
+    expect(open.map((s) => s.events.find((e) => e.type === 'knowledge_file.changed')!.pages)).toEqual(Array(6).fill(6))
+    // a file that the editor renamed has a row and is told without its id: to their own page as their own change
+    const hints = (s: EventStream) => s.events.filter((e) => e.type === 'knowledge_file.changed')
+    const file = crypto.randomUUID()
+    await w.t.db.withOrg(A, (tx) => writeProjectFeed(tx, A, { projectId, verb: 'specs.knowledge.file_renamed' }, { actor: { type: 'user', id: P.editor.userId }, target: { type: 'knowledge_file', id: file }, details: { project_id: projectId } }))
+    await until(() => open.every((s) => hints(s).length === 2), 'the renamed file')
+    expect(open.map((s) => hints(s)[1]!.pages ?? 'nothing said')).toEqual(open.map((s) => (s === editor ? 'nothing said' : 6)))
+    expect(open.some((s) => s.text.includes(file))).toBe(false)
+    // what agents do: for everybody, and in the viewer's own chat
+    const were = open.map((s) => signals(s).length)
+    await w.t.admin`select pg_notify('agents_at_work', ${projectId})`
+    await until(() => open.every((s, i) => signals(s).length > were[i]!), 'agents at work')
+    expect(open.map((s) => signals(s).at(-1))).toEqual(Array(6).fill('{"pages":6}'))
+    await w.t.admin`select pg_notify('agents_at_work', ${`${projectId}:${P.viewer.userId}`})`
+    await until(() => signals(viewer).length > were[0]! + 1, 'their own chat')
+    expect(signals(viewer).at(-1)).toBe('{}')
+    await tick(100)
+    expect(signals(editor).length).toBe(were[1]! + 1)
+    // one goes, and they are few again
+    await open[5]!.close()
+    const fewer = await change('specs.spec.updated', P.editor)
+    for (const s of open.slice(0, 5)) expect(await pagesOf(s, fewer.id)).toBe('nothing said')
+    for (const s of open) await s.close()
+  })
+
+  test('the streams of a crowd come back at different moments after a restart, those of a few after three seconds', () => {
+    expect([0, 1, 5].map((n) => retryMs(n, () => 1))).toEqual([3000, 3000, 3000])
+    expect([0, 0.5, 1].map((chance) => retryMs(50, () => chance))).toEqual([3000, 5000, 7000])
+    expect(retryMs(5000, () => 1)).toBe(8000)
   })
 
   test('the 6th stream of a person and project answers 429; signed out 401; another organisation 404; not in the project 404', async () => {

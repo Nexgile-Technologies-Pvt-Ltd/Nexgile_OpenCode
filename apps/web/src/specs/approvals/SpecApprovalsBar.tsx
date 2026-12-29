@@ -142,6 +142,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       // SGN-1, SGN-11: a changed text makes the approvals given so far ones for an earlier text, with steps and without
       else if (event.type === 'document.changed' && latest.current.holdsText(event.documentId)) soon(false)
     }, {
+      atOnce: (event) => event.type === 'approval.changed' && event.objectId === specId,
       onStatus: (status) => {
         if (status === 'reconnecting') dropped = true
         if (status === 'open' && dropped) {
@@ -154,7 +155,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       if (timer) clearTimeout(timer)
       stream.close()
     }
-  }, [orgId, projectId, subscribe])
+  }, [orgId, projectId, specId, subscribe])
   const request = useApproveRequest()
   const seenRequest = useRef(request?.seq ?? 0)
   const stateNow = useRef(state)

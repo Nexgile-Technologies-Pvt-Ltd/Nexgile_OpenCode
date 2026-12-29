@@ -11,6 +11,7 @@ import { allMembers } from './every-page'
 import { changesPeople, useChoicesRound } from './hooks/use-choices'
 import type { SpecsClient } from './hooks/useSpecsProject'
 import { loadOrgPeople } from './org-people'
+import { byPersonName, inOrderOfNames } from './people-order'
 import { roleThatCounts, WORK_ITEM_EDITORS } from './permissions'
 
 /** 100 a page: SPC-01 allows 500 members in a project. */
@@ -35,7 +36,6 @@ export interface ProjectPeople {
 
 const NOBODY: ProjectPeople = { people: [], assignees: [] }
 const named = ({ userId, displayName }: ProjectPerson): ProjectPerson => ({ userId, displayName })
-const byName = (a: ProjectPerson, b: ProjectPerson) => (a.displayName ?? '').localeCompare(b.displayName ?? '')
 
 /** The members, and the people with a role on a part, who may edit work items. A guest never may. */
 export function editorsOf(page: { items: readonly SpecProjectMember[]; parts?: readonly SpecProjectPartPerson[] }): ProjectPerson[] {
@@ -49,12 +49,12 @@ export function editorsOf(page: { items: readonly SpecProjectMember[]; parts?: r
 export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ProjectPerson[] {
   const ids = new Set(known.map((p) => p.userId))
   const admins = people.filter((p) => (p.role === 'owner' || p.role === 'admin') && !ids.has(p.userId))
-  return [...known, ...admins.map(named)].sort(byName)
+  return [...known, ...admins.map(named)].sort(byPersonName)
 }
 
 /** Whoever manages the project: its Owners and Admins, then those of the organisation, each once. */
 export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'accountDeleted'>>): ProjectPerson[] {
-  const admins = members.filter((m) => ['owner', 'admin'].includes(roleThatCounts(m))).map(named).sort(byName)
+  const admins = members.filter((m) => ['owner', 'admin'].includes(roleThatCounts(m))).map(named).sort(byPersonName)
   return [...admins, ...withOrgAdmins([], people.filter((p) => !p.accountDeleted)).filter((one) => !admins.some((other) => other.userId === one.userId))]
 }
 
@@ -98,7 +98,7 @@ async function loadMembers(client: Pick<SpecsClient, 'call'>, orgId: string, pro
     if (!answer.nextCursor || answer.nextCursor === cursor) break
     cursor = answer.nextCursor
   }
-  return members
+  return inOrderOfNames(members)
 }
 
 /** Their names, for somebody who has to ask one of them; none while they are not read. */
@@ -136,7 +136,7 @@ export function useProjectPeople(client: SpecsClient, orgId: string, { id, guest
 
 const NO_MEMBERS: readonly SpecProjectMember[] = []
 
-/** Everybody with a role in the project, for a list to choose from: each page of them, and again when somebody comes, leaves or gets another role. */
+/** Everybody with a role in the project by name, for a list to choose from: each page of them, and again when somebody comes, leaves or gets another role. */
 export function useProjectMembers(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): readonly SpecProjectMember[] {
   const [read, setRead] = useState({ projectId, members: NO_MEMBERS })
   const round = useChoicesRound(orgId, projectId, changesPeople)

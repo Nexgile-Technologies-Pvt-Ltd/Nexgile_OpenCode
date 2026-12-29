@@ -7,6 +7,7 @@
 import type { Member, PlatformClient } from '@nexgile/platform-client'
 import { folded } from '../shell/find-words'
 import { peopleOf } from './areas/model'
+import { byPersonName, inOrderOfNames } from './people-order'
 
 export const ORG_PEOPLE_MAX_PAGES = 20
 export const PICKER_MAX_SHOWN = 50
@@ -26,10 +27,10 @@ export async function loadOrgPeople(client: Pick<PlatformClient, 'call'>, orgId:
   for (let page = 0; page < maxPages; page += 1) {
     const answer = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
     people.push(...answer.items)
-    if (!answer.nextCursor || answer.nextCursor === cursor) return { people, truncated: false }
+    if (!answer.nextCursor || answer.nextCursor === cursor) return { people: inOrderOfNames(people), truncated: false }
     cursor = answer.nextCursor
   }
-  return { people, truncated: true }
+  return { people: inOrderOfNames(people), truncated: true }
 }
 
 /** SGN-10: the people of one project with their names, for a guest, who does not see who is in the organisation. */
@@ -42,7 +43,7 @@ export async function loadProjectPeople(client: Pick<PlatformClient, 'call'>, or
     if (!answer.nextCursor || answer.nextCursor === cursor) break
     cursor = answer.nextCursor
   }
-  return people
+  return inOrderOfNames(people)
 }
 
 export function personLabel(person: Pick<Member, 'displayName' | 'email'>, unnamed: string): string {
@@ -64,6 +65,6 @@ export function matchPeople<P extends Pickable>(people: readonly P[], exclude: R
   const matching = people.filter(p => !p.accountDeleted).filter(p => folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle))
   const found = matching.filter(p => !exclude.has(p.userId))
   if (found.length === 0) return { shown: [], more: false, ...(matching[0] ? { leftOut: matching[0] } : {}) }
-  found.sort((a, b) => (a.displayName ?? a.email ?? '').localeCompare(b.displayName ?? b.email ?? ''))
+  found.sort(byPersonName)
   return { shown: found.slice(0, max), more: found.length > max }
 }
