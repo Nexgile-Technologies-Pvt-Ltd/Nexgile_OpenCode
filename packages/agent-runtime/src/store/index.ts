@@ -76,9 +76,14 @@ export * from './record-deletion.ts'
 export * from './record-lists.ts'
 export * from './recovery.ts'
 export * from './releases.ts'
-export * from './run-facts.ts'
+export * from './run-compare.ts'
+export {
+  BAD_RUN_STATES, changeRunTags, changeRunView, countedSince, countOldRuns, deleteRunView, addRunView, factsOfRuns, findRuns, getRunView, type KnownOfRun, listRunChoices, listRunsToCount, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
+  numbersOfRuns, oldestRunAt, roughMs, type RunChoices, type RunFinder, type RunNumbers, type RunTag, type RunUse, type RunView, sumRunUses, type UseNumbers,
+} from './run-facts.ts'
 export { listBelow, listRepeatsOf, listSameWork, listStarters, repeatsOfRuns } from './run-family.ts'
 export * from './run-news.ts'
+export * from './run-questions.ts'
 export * from './run-search.ts'
 export * from './runs.ts'
 export * from './search.ts'

@@ -9,6 +9,7 @@ import { connectionsIn, isSameReserve, type ModelChoice, modelChoice, type Model
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
+import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
@@ -22,9 +23,9 @@ import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'runQuestions' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], testsFromCases: false, usage: USUAL_USAGE, work: {},
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], runQuestions: USUAL_RUN_QUESTIONS, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -182,6 +183,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       },
     }),
     // a file that says no is meant for good: no page lets a case out then
+    // a model that the area has already reads numbers that a person may see: it gives no right, and what it may cost is an amount
+    runQuestions: oneKind<RunQuestionsSetting>({
+      isThere: (id) => byId.get(id)?.features.includes('run_questions') ?? false,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('runQuestions'),
+      isInFile: isInFile('runQuestions'),
+      read: (_id, value) => readValue(AREA_VALUES.runQuestions, value),
+      write: (value) => ({ ...value }),
+      needs: (_id, { model }, now) => (model in (now('models') as object) ? [] : [{ path: ['model'], message: `needs a model with this role: "models.${model}"` }]),
+    }),
     testsFromCases: oneKind<boolean>({
       console: { how: 'stricter', than: 'written', join: (file, own) => file && own },
       looser: (from, to) => (to && !from ? [{ path: [], message: 'lets tests of real cases go to Studio' }] : []),

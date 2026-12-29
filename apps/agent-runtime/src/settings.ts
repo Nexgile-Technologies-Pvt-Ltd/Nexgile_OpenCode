@@ -22,6 +22,7 @@ import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
@@ -124,6 +125,8 @@ export interface AreaSettings {
   memory: { people: MemoryPeople }
   /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
   usage: UsageRules
+  /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */
+  runQuestions: RunQuestionsSetting
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** The new parts that are on here. */
@@ -406,6 +409,7 @@ export const AREA_VALUES = {
   testsFromCases: z.boolean(),
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
+  runQuestions: runQuestionsSchema,
   alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
@@ -605,6 +609,7 @@ function schemas({ folder, env }: SettingsSource) {
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
+    runQuestions: AREA_VALUES.runQuestions.nullish().transform((v): RunQuestionsSetting => v ?? USUAL_RUN_QUESTIONS),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),

@@ -80,7 +80,7 @@ export interface ApiRoutes {
           bases?: boolean
           alerts?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
       }>
       version: string
       development: boolean
@@ -460,7 +460,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -12826,6 +12826,89 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** Your conversation of today about the runs of the area: what you have asked, the first question first, and the answers. Nobody else reads it, and at midnight in the area it is deleted. */
+  'run_questions.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      questions: Array<{
+        id: string
+        text: string
+        filter: Record<string, string>
+        askedAt: string
+        state: "works" | "answered" | "failed" | "stopped"
+        reason: "no_model" | "no_price" | "model_not_allowed" | "no_money" | "area_stopped" | "model_stopped" | "model_away" | "too_slow" | "no_answer" | "held_back" | "not_proven" | "rights_changed" | "interrupted" | null
+        calls: number
+        costUsd: string
+        answer: {
+          language: string
+          sentences: Array<string>
+          cannot: "future" | "other_area" | "person" | "not_runs" | null
+          leftOut: number
+          filters: Array<Record<string, string>>
+          shown: Array<string>
+          facts: Array<{
+            id: string
+            kind: "count" | "calls" | "share" | "ms" | "usd" | "times" | "day" | "moment" | "run" | "release"
+            value: number | string
+            name: string | null
+            filter: Record<string, string>
+          }>
+          runs: Array<{
+            id: string
+            caseKey: string
+            subject: string | null
+          }>
+        } | null
+      }>
+      model: string
+      hasModel: boolean
+      money: string
+      spentUsd: string
+      canChange: boolean
+      change: number | null
+    }
+  }
+  /** Asks something about the runs of the area. A model answers with tools that only read, and only what you may see. The answer comes into the list: ask for it again. One question after the other, so while one is answered this is refused with the reason `busy`. */
+  'run_questions.ask': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      id: string
+      text: string
+      filter?: Record<string, string>
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Deletes your conversation of today with its answers, and stops a question that is still answered. */
+  'run_questions.forget': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Stops your question while it is answered. What the model has cost until then stays counted. */
+  'run_questions.stop': {
+    params: {
+      area: string
+      question: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      stopped: boolean
+    }
+  }
   /** The workflow of a run as its release has it, for a picture: its steps with their titles, and which one stands in which. How each step went say the events of the run (`runs.events`). */
   'runs.picture': {
     params: {
@@ -16200,6 +16283,10 @@ run_views.list GET ~/run-views *
 run_views.add POST ~/run-views *
 run_views.change PUT ~/run-views/{view} *
 run_views.delete DELETE ~/run-views/{view} *
+run_questions.list GET ~/run-questions *
+run_questions.ask POST ~/run-questions *
+run_questions.forget DELETE ~/run-questions *
+run_questions.stop POST ~/run-questions/{question}/stop *
 runs.picture GET ~/runs/{run}/picture *
 runs.step_input GET ~/runs/{run}/step-input *
 actions.get GET ~/actions/{action} operator,auditor

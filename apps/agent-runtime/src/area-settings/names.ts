@@ -18,6 +18,7 @@ export const SETTINGS_OF_PAGES = {
   observationDays: 'one',
   pageOwners: 'one',
   quality: 'many',
+  runQuestions: 'one',
   testsFromCases: 'one',
   usage: 'one',
   work: 'one',

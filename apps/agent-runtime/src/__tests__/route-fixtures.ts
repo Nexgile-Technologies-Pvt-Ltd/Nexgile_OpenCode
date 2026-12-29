@@ -100,6 +100,16 @@ const ofCase = (state: 'draft' | 'asked', deed: string, more: object = {}) => as
   const { path, revision } = await caseOut(program, state)
   return { path: `${path}${deed}`, body: { revision, ...more } }
 }
+const QUESTIONS = '/api/v1/areas/finance/run-questions'
+/** The question of a person about the runs, which are none of an access key. */
+async function askedBy({ runtime }: Program, caller: TestCaller | undefined): Promise<string> {
+  const id = crypto.randomUUID()
+  if (caller && (await runtime.store.asAdministrator((tx) => getPerson(tx, caller.id)))) {
+    await runtime.runQuestions.forget('finance', caller.id)
+    await runtime.runQuestions.ask({ areaId: 'finance', personId: caller.id, id, text: 'How many runs failed?', filter: {}, seesAll: false })
+  }
+  return id
+}
 const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
 /** An approval that waits for `approver`: these can do so, and those two read everything. */
@@ -439,6 +449,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'budgets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/budgets') },
   // whoever begins to look at an area is there in the first moments of the program, or a little later
   'usage.get': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage?by=model' }) },
+  // an access key has no conversation
+  'run_questions.list': { who: 'any_role', keys: false, status: 200, request: at(QUESTIONS) },
+  'run_questions.ask': {
+    who: 'any_role', keys: false, status: 200,
+    async request({ runtime }, _roles, caller) {
+      if (caller) await runtime.runQuestions.forget('finance', caller.id)
+      return { path: QUESTIONS, body: { id: crypto.randomUUID(), text: 'How many runs failed?' } }
+    },
+  },
+  'run_questions.stop': { who: 'any_role', keys: false, status: 200, request: async (program, _roles, caller) => ({ path: `${QUESTIONS}/${await askedBy(program, caller)}/stop` }) },
+  'run_questions.forget': { who: 'any_role', keys: false, status: 204, request: at(QUESTIONS) },
   'alerts.list': { who: 'any_role', status: 200, request: at(ALERTS) },
   // the same once more changes nothing
   'alerts.save': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `${ALERTS}/test-${crypto.randomUUID().slice(0, 8)}`, body: { rule: QUEUE_LONG, replaces: null, reason: 'For a test' } }) },

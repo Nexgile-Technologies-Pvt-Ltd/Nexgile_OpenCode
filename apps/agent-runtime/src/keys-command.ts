@@ -43,6 +43,7 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   channel_text: ['message of a chat program', 'messages of chat programs'],
   file: ['file that began a run', 'files that began runs'],
   outside_link: ['link of somebody outside the company', 'links of people outside the company'],
+  run_question: ['question about runs', 'questions about runs'],
   session: ['session of a person', 'sessions of people'],
   studio: ['connection with Studio', 'connections with Studio'],
   setting: ['change of a setting', 'changes of settings'],
