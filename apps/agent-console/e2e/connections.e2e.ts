@@ -350,7 +350,7 @@ test('the page says which rights a program needs at Microsoft, and that they rea
     await expect(setUp).toContainText('These rights reach everybody')
     await setUp.getByRole('button', { name: 'Copy the rights' }).click()
     // the names for a program, without a person: nothing of a shared mailbox
-    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'User.Read.All'])
+    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'Tasks.ReadWrite.All', 'User.Read.All'])
     await setUp.getByRole('button', { name: 'Copy the lines' }).click()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('acts_for: [service-desk@example.com]')
     await looksRight(page)
@@ -397,7 +397,7 @@ test('rights that are missing are named, with the link for whoever gives them, a
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } }))
   await open(page, bench, 'glassworks', '/ready/todoist?connection=to-dos')
   await expect(main(page)).toContainText('Needs attention')
-  await expect(row(page, 'Delete a task')).toContainText('data:deleteis missing')
+  await expect(row(page, 'Delete a task')).toContainText('data:delete is missing')
   await expect(row(page, 'Make a task')).not.toContainText('is missing')
   const lacks = main(page).getByRole('region', { name: 'Rights that are missing' })
   await expect(lacks).toContainText('The account of “to-dos” lacks: “Delete tasks”.')

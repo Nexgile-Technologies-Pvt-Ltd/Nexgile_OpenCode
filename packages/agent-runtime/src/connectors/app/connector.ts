@@ -85,7 +85,7 @@ export interface DayLimitsHeard {
 
 /** Whose account a connection has, and what it may do. */
 export type AppAccount =
-  | { ok: true; /** As the system calls the account. */ name: string; id: string; /** Its rights in the words of the service. Null: the system does not say what it may do. */ granted: string | null; /** Of a service account: the people on its list for whom there is no access. */ without?: string[] }
+  | { ok: true; /** As the system calls the account. */ name: string; id: string; /** Its rights in the words of the service. Null: the system does not say what it may do. */ granted: string | null; /** Of a service account: the people on its list for whom there is no access. */ without?: string[]; /** With which of its rights it does not get into the mailboxes in `without`. */ withoutRights?: string[] }
   | { ok: false; code: string; message: string }
 
 /** What a system says about itself, or why nobody knows it. */
@@ -122,7 +122,7 @@ interface Prepared {
   needs: readonly string[]
 }
 /** What a call can need: an action, a start, or the question which fields there are. */
-type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input'>>
+type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input' | 'person_only'>>
 /** What has a function in place of one request: an action, the look for one, or the question of a start. */
 interface OfFunction extends Pick<Prepared, 'system' | 'app'> {
   action: Pick<ActionDescription, 'code' | 'answer'>
@@ -461,31 +461,35 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const needs = rightsFor(one, input)
     if (!isProgram(way)) return needs
     const names = needs.map((right) => ofProgram(app, right))
-    if (!names.includes(null)) return names as string[]
+    if (!names.includes(null) && !one.person_only) return names as string[]
     // one of its fields can lead to where a program may go
-    const other = Object.entries(one.right_with ?? {}).find(([field, right]) => !Object.hasOwn(input, field) && rightsOf({ right }).every((name) => ofProgram(app, name) !== null))
+    const other = one.person_only ? undefined : Object.entries(one.right_with ?? {}).find(([field, right]) => !Object.hasOwn(input, field) && rightsOf({ right }).every((name) => ofProgram(app, name) !== null))
     const title = other && (one.input?.properties[other[0]]?.title ?? other[0])
     throw new CallFailure('not_sent', 'person_needed', `${app.name} lets only a person do this, and the connection "${connection}" signs in as a program.${title === undefined ? '' : ` It works with a value for "${title}".`} It also works with a connection that has the account of a person or of the area.`)
   }
 
   /** Into which of the mailboxes in the settings the account does not get, for one kind of thing that the area allows there. */
-  async function closedTo(system: System, people: readonly string[]): Promise<string[]> {
+  async function closedTo(system: System, people: readonly string[]): Promise<Pick<Extract<AppAccount, { ok: true }>, 'without' | 'withoutRights'>> {
     const { app, allowed } = system.settings
     const { field, looks } = app.acts_for!
     const allowsThis = rightsNeeded(app, allowed, { hasMailboxes: true })
     const wanted = looks.filter(({ right }) => missingRights(app, [right], allowsThis).length === 0)
-    const isClosed = async (person: string): Promise<boolean> => {
-      try {
-        for (const { request } of wanted) await asked(system, request, { input: { [field]: person }, run: {} }, undefined, { isRead: true })
-        return false
-      } catch (error) {
-        if (!(error instanceof CallFailure) || error.kind !== 'refused' || !['not_allowed', 'not_found'].includes(error.code)) throw error
-        return true
+    /** The right with which it is closed. Null: with none of them. */
+    const closedWith = async (person: string): Promise<string | null> => {
+      for (const { request, right } of wanted) {
+        try {
+          await asked(system, request, { input: { [field]: person }, run: {} }, undefined, { isRead: true })
+        } catch (error) {
+          if (!(error instanceof CallFailure) || error.kind !== 'refused' || !['not_allowed', 'not_found'].includes(error.code)) throw error
+          return isProgram(system.settings.way) ? (ofProgram(app, right) ?? right) : right
+        }
       }
+      return null
     }
     // the line in front of the system says how many go at once
-    const all = await Promise.all(people.map(isClosed))
-    return people.filter((_, index) => all[index])
+    const all = await Promise.all(people.map(closedWith))
+    const without = people.filter((_, index) => all[index] !== null)
+    return without.length === 0 ? {} : { without, withoutRights: [...new Set(all.filter((right) => right !== null))] }
   }
 
   /** What a service account may do for the first one on its list, right by right, because its service only says no to all of them together. */
@@ -659,8 +663,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         if (isItself) await system.scope()
         const client = isItself ? (sign_in as { oauth: { client_id: string } }).oauth.client_id : null
         const { name, id, at } = client === null ? await whose(system) : { name: client, id: client, at: now() }
-        const without = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : []
-        return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...(without.length > 0 && { without }) }, at: at.toISOString() }
+        const closed = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : {}
+        return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...closed }, at: at.toISOString() }
       }, signal)
       return outcome.kind === 'done' ? { ok: true, ...(outcome.output as Omit<Extract<AppAccount, { ok: true }>, 'ok'>) } : { ok: false, code: outcome.code, message: outcome.message }
     },

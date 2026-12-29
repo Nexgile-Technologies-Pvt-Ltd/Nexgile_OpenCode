@@ -4422,6 +4422,7 @@
   "connections.actions.repeat.never": "After a lost answer a person looks whether it was done. It is never sent again by itself.",
   "connections.actions.right.administrator": "an administrator agrees over there",
   "connections.actions.right.none": "None",
+  "connections.actions.right.person": "only with the account of a person",
   "connections.actions.right.with": "With “{{field}}”:",
   "connections.actions.system": "Right in the system",
   "connections.actions.title": "Actions",

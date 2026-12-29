@@ -67,8 +67,15 @@ describe('Planner', () => {
     expect((await get(`/planner/tasks/${id}`)).body).toMatchObject({ hasDescription: true, checklistItemCount: 2, activeChecklistItemCount: 1 })
     const now = (await get(`/planner/tasks/${id}/details`)).body['@odata.etag']
     const changed = await patch(`/planner/tasks/${id}/details`, { checklist: { a: null, b: { '@odata.type': '#microsoft.graph.plannerChecklistItem', isChecked: false } } }, now, { prefer: 'return=representation' })
-    expect(changed.body.checklist).toEqual({ b: { '@odata.type': '#microsoft.graph.plannerChecklistItem', title: 'two', isChecked: false } })
-    const latest = changed.body['@odata.etag']
+    expect(changed.body.checklist).toEqual({ b: { '@odata.type': '#microsoft.graph.plannerChecklistItem', title: 'two', isChecked: false, orderHint: expect.any(String) } })
+    // the place of a point is said by the sign of the one before it, and Planner makes signs of its own out of that
+    const [behind, next] = [`${changed.body.checklist.b.orderHint} !`, changed.body['@odata.etag']]
+    const sorted = await patch(`/planner/tasks/${id}/details`, { checklist: { d: { ...point('four'), orderHint: `${behind} !` }, c: { ...point('three'), orderHint: behind } } }, next, { prefer: 'return=representation' })
+    const hints = Object.fromEntries(Object.entries(sorted.body.checklist as Record<string, { orderHint: string }>).map(([key, one]) => [key, one.orderHint]))
+    expect(Object.keys(hints).sort((a, b) => hints[a]! < hints[b]! ? -1 : 1)).toEqual(['b', 'c', 'd'])
+    expect(Object.values(hints).join()).not.toContain('!')
+    expect((await patch(`/planner/tasks/${id}/details`, { checklist: { e: { ...point('five'), orderHint: 'last' } } }, sorted.body['@odata.etag'])).status).toBe(400)
+    const latest = sorted.body['@odata.etag']
     expect((await patch(`/planner/tasks/${id}/details`, { checklist: { c: { title: 'without a type' } } }, latest)).status).toBe(400)
     expect(await refusal(patch(`/planner/tasks/${id}/details`, { checklist: Object.fromEntries(Array.from({ length: 21 }, (_x, i) => [`p${i}`, point('x')])) }, latest))).toEqual([403, 'MaximumChecklistItemsOnTask'])
     expect(await refusal(patch(`/planner/tasks/${id}/details`, { references: Object.fromEntries(Array.from({ length: 11 }, (_x, i) => [`https%3A//a${i}%2Etest`, { '@odata.type': 'microsoft.graph.plannerExternalReference', alias: 'x' }])) }, latest))).toEqual([403, 'MaximumReferencesOnTask'])
@@ -108,6 +115,13 @@ describe('To Do', () => {
     expect((await patch(path, { status: 'completed' })).body).toMatchObject({ status: 'completed', completedDateTime: { timeZone: 'UTC' } })
     expect((await patch(path, { status: 'notStarted' })).body.completedDateTime).toBeUndefined()
     expect((await get(`/me/todo/lists/${id}/tasks?$filter=status ne 'completed'`)).body.value).toHaveLength(1)
+    // What a task leads to is asked for beside the task
+    const linked = await post(`/me/todo/lists/${id}/tasks`, { title: 'Look at it', linkedResources: [{ applicationName: 'Agents', displayName: 'A run', externalId: 'run-1' }] })
+    expect([linked.status, 'linkedResources' in linked.body]).toEqual([201, false])
+    expect((await get(`/me/todo/lists/${id}/tasks/${linked.body.id}/linkedResources`)).body.value).toMatchObject([{ applicationName: 'Agents', externalId: 'run-1' }])
+    expect((await get(`/me/todo/lists/${id}/tasks/${made.body.id}/linkedResources`)).body.value).toEqual([])
+    expect(await refusal(post(`/me/todo/lists/${id}/tasks`, { title: 'x', linkedResources: [{ colour: 'red' }] }))).toEqual([400, 'invalidRequest'])
+    expect((await call(mia, 'DELETE', `/me/todo/lists/${id}/tasks/${linked.body.id}`)).status).toBe(204)
     expect((await call(mia, 'DELETE', path)).status).toBe(204)
     expect(await refusal(get(path))).toEqual([404, 'ErrorItemNotFound'])
     const own = await post('/me/todo/lists', { displayName: 'Travel' })

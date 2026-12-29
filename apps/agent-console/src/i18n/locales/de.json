@@ -4422,6 +4422,7 @@
   "connections.actions.repeat.never": "Geht die Antwort verloren, sieht ein Mensch nach, ob es geschehen ist. Von selbst wird sie nie noch einmal gesendet.",
   "connections.actions.right.administrator": "dort stimmt die Verwaltung zu",
   "connections.actions.right.none": "Keines",
+  "connections.actions.right.person": "nur mit dem Konto einer Person",
   "connections.actions.right.with": "Mit „{{field}}“:",
   "connections.actions.system": "Recht im System",
   "connections.actions.title": "Aktionen",

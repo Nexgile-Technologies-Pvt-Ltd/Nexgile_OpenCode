@@ -225,6 +225,7 @@ export const ActionDescriptionSchema = z
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
     right_with: RightWithSchema.optional(),
+    person_only: z.literal(true).describe('Over there only the account of a person can do it, although a program can have the right for something else. An action whose right only a person can have needs no such line.').optional(),
     input: ObjectDataSchema,
     output: DataSchemaSchema,
     codes: CodesSchema.optional(),
@@ -409,7 +410,9 @@ export const AppDescriptionSchema = z
         docs: link,
         right: NeededSchema,
         kinds: z.record(line(200), WordsSchema).describe('The kinds of records, by the name that the system has for them. Without it, the system says which there are.').optional(),
+        by_name: z.literal(true).describe('Nobody can list the kinds, because each is found only by its address, such as a list of SharePoint. So a person writes which one.').optional(),
       })
+      .refine(({ kinds, by_name: byName }) => kinds === undefined || byName === undefined, { error: 'Where the kinds are listed, nobody has to write one. Say "kinds" or "by_name".' })
       .describe('The system says which fields its records have in this company, and what can be chosen there. The functions are in src/run/<app>.ts.')
       .optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),

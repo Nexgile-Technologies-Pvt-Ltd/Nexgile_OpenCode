@@ -24,6 +24,12 @@ test('the package of the examples has nothing wrong with the real catalogue, and
   expect(checkPackage(files).ok).toBe(false)
 })
 
+test('where nobody can list the kinds of records, the fields of an action are chosen by the name that a person writes', () => {
+  const own = ALL_FACTS['microsoft-365']!.actions['make-list-item']!.at(-1)!.own
+  expect(own).toEqual({ of: { field: 'list' }, input: 'more', output: 'more', isNew: true, byName: true })
+  expect(ALL_FACTS['salesforce']!.actions['read-record']!.at(-1)!.own).not.toHaveProperty('byName')
+})
+
 describe('what is loaded', () => {
   test('all of them for a program', () => {
     expect(Object.keys(APPS).sort()).toEqual([...APP_IDS].sort())

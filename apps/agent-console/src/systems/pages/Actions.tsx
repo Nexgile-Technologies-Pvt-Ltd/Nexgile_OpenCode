@@ -2,6 +2,7 @@
 import { CatalogueSearch } from '@nexgile/agent-connectors/search'
 import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '@nexgile/agent-connectors/late'
 import { type ActionDescription, type AppDescription, isList, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
+import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -196,11 +197,12 @@ function Before({ asks, isPlain }: { asks: ReturnType<typeof askedBefore>; isPla
   return <>{isPlain ? '–' : t(asks === null ? 'connections.actions.before.none' : 'connections.actions.asks.never')}</>
 }
 
-type Needing = Pick<ActionDescription, 'right' | 'right_with' | 'input'>
+type Needing = Pick<ActionDescription, 'right' | 'right_with' | 'input'> & Partial<Pick<ActionDescription, 'person_only'>>
 /** What it needs, and below that what it needs in place of it when a field says something, such as the address of a shared mailbox. */
 function Rights({ app, one, missing }: { app: AppDescription; one: Needing; missing: ReadonlySet<string> }) {
   const { t, language } = useTexts()
   const rights = rightsOf(one)
+  const isForPeople = (app.sign_in.program ?? app.sign_in.certificate) !== undefined && isForPeopleOnly(app, one)
   const list = (all: readonly string[]) =>
     all.map((right) => (
       <span key={right} title={app.rights[right]?.title[language]} className="block">
@@ -218,6 +220,7 @@ function Rights({ app, one, missing }: { app: AppDescription; one: Needing; miss
           {list(rightsOf({ right }))}
         </span>
       ))}
+      {isForPeople && <span className="mt-1 block text-muted-foreground">{t('connections.actions.right.person')}</span>}
     </>
   )
 }
