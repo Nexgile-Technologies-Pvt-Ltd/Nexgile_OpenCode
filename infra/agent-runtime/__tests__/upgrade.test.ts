@@ -296,13 +296,17 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
 
     await sayYes(100)
     await allRight()
-    // the pages of the Console over what both versions wrote
-    for (const path of ['', '/runs?limit=50&with=facts', '/runs?limit=50&with=facts&state=done&search=inv-1', '/runs/numbers', '/costs', '/troubles', '/agents?limit=50', '/quality', '/files?limit=50']) {
+    // the pages of the Console over what both versions wrote, also those that the older version did not have: they are turned on now
+    await world.changeSettings((settings) => settings.replace('    name: Finance\n', '$&    features: [files, programs, quality, runs]\n'))
+    const pages = ['', '/runs?limit=50&with=facts', '/runs?limit=50&with=facts&state=done&search=inv-1', '/runs/numbers', '/costs', '/troubles', '/agents?limit=50', '/quality', '/files?limit=50']
+    for (const path of pages) {
       const from = performance.now()
-      const { status } = await world.call('operator', 'GET', path)
-      expect([path, status]).toEqual([path, 200])
+      const { status, body } = await world.call('operator', 'GET', path)
+      expect([path, status, status === 200 ? '' : body]).toEqual([path, 200, ''])
       expect(performance.now() - from).toBeLessThan(5_000)
     }
+    // and they count every case, whoever wrote it
+    await until('every case is counted', async () => ((await world.call('operator', 'GET', '/runs/numbers?last=7d')).body as { runs: number }).runs === given.length, 2 * MINUTE)
     recordIsWhole()
   }, 60 * MINUTE)
 

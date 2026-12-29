@@ -100,6 +100,8 @@ const OVER_ALL_AREAS: Record<string, string> = {
   endAllSessions: 'as holdInstallation',
   endActionsOfWorkers: 'as holdInstallation',
   endChannelWork: 'as holdInstallation',
+  askForSentMemory: 'as holdInstallation',
+  fillOwnIndexesAgain: 'as holdInstallation',
   closeOutsidePages: 'as holdInstallation',
   areasToTellOfRecovery: 'as areasWithStarts',
   listUntoldDays: 'the numbers of all areas go to Studio in one request',

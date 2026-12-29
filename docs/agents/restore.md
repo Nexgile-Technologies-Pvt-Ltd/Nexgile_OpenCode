@@ -120,6 +120,8 @@ What was to be **sent** when the copy was made has most likely gone out since. S
 | Approvals and questions on a card in a chat program | They are open again, because an answer since the copy is lost. Everybody who is asked gets a new card, and the old one says that there is a newer one. A yes to something that was done already does nothing a second time |
 | Emails to [people outside](outside-answers.md) | They count as sent, and the record says that nobody knows it for sure (`unsure`). The reminder at half of the time brings the same words again. New ones leave when the area is open |
 | Calls of [webhooks](programs.md) and messages of [alerts](alerts.md) | They wait until the area is open. A call has the same `webhook-id` as before, so that the other side can [leave out what it has](programs.md). A run that ends again after the restore is told again |
+| Entries for a [memory service](memory.md#a-memory-service-of-another-company) of another company | The service is asked for each one first, for up to two minutes. Only what is not there is sent |
+| Vectors of a knowledge base in [a store of the company](company-index.md#an-index-that-the-runtime-writes) | All of them are written once more, and until then the database of the Runtime answers. A document that came after the copy leaves vectors behind there: numbers without a text and a name, which no search shows |
 | Emails to your own people about what waits for them | They get them again, because it waits for them again |
 
 After the area was opened, each action is still looked for first, for 60 days: an approval from before the restore can come late.

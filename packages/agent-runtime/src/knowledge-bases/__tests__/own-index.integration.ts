@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DocumentSearch, OwnIndexSearch, type OwnIndexPlace, OwnIndexWriter, type OwnWriterParts, type SearchQuestion } from '../../search/index.ts'
 import { MadeUpOwn, placesOf } from '../../search/__tests__/made-up-own.ts'
 import { IndexAway } from '../../search/stores/index.ts'
-import { listOwnIndexes, listTroubles } from '../../store/index.ts'
+import { fillOwnIndexesAgain, listOwnIndexes, listTroubles } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
 import type { GivenDocument } from '../index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, DAY, EDDIE, OLGA, RULES } from './world.ts'
@@ -256,6 +256,30 @@ describe('Whatever somebody does to the store', () => {
     expect(await rows()).toMatchObject([{ state: 'ready', name, failures: 0, problem: null }])
     await same()
     nothingWrong()
+  })
+
+  test('the database comes back from a backup and the store does not: all is written once more, and what only the store has is found by nobody', async () => {
+    // since the backup, somebody has deleted the document about refunds, and brought one that this database does not know
+    const [index] = made.indexes.values()
+    const [ids] = (await w.sql`select array_agg(id::text) as ids from search_documents where name = 'refund'`) as unknown as [{ ids: string[] }]
+    const gone = [...index!.parts.values()].filter(({ document }) => ids.ids.includes(document))
+    expect(gone.length).toBeGreaterThan(0)
+    for (const { id } of gone) index!.parts.delete(id)
+    const [strange, id] = [crypto.randomUUID(), crypto.randomUUID()]
+    index!.parts.set(id, { ...gone[0]!, id, document: strange })
+    // nothing here says so, and the look at all of them compares only what is written down
+    await writer.round(AREA, signal)
+    expect(over().filter(({ document }) => ids.ids.includes(document))).toEqual([])
+
+    expect(await w.t.store.asAdministrator((tx) => fillOwnIndexesAgain(tx, w.clock.now()))).toBeGreaterThan(0)
+    expect(await rows()).toMatchObject([{ state: 'fills', wholeTo: 0 }])
+    const before = made.calls.near
+    expect(plain(await search.ask(asked()))).toEqual(plain(await w.search.ask(asked())))
+    expect(made.calls.near).toBe(before)
+    await writer.round(AREA, signal)
+    expect(await rows()).toMatchObject([{ state: 'ready', failures: 0, problem: null }])
+    expect(over().filter(({ document }) => ids.ids.includes(document))).toHaveLength(gone.length)
+    expect(await same()).toContain('refund')
   })
 
   test('a store that is away: searches are answered here, it is left alone for a while, and somebody is told until it is back', async () => {

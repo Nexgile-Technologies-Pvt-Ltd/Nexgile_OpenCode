@@ -69,6 +69,12 @@ process of its own: a finance system, an archive and a model, which answer after
 At the end, [agents/compare.ts](agents/compare.ts) puts what the Runtime says about each case beside those books.
 `bun run test:platform infra/load/agents` runs the same installation small, and kills one of its programs in the middle.
 
+`agents/everything-goes-wrong.integration.ts` is A7 small, with trouble in the middle: the database is away for six
+seconds, and somebody sets the clock of the machine an hour ahead, then an hour back, then right. No run may fail, no
+event may be lost, and no payment may be booked twice. By hand it also takes a minute without the database
+(`AGENTS_LOAD_AWAY_MS=60000`), and a command that does something to the database and undoes it, such as filling its disk
+(`AGENTS_LOAD_TROUBLE='<command>'`).
+
 ### The cases of a package, many at once
 
 `agents/as-tested.integration.ts` runs each test of the example `refund` alone, and then eight copies of each at the same

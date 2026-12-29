@@ -179,7 +179,7 @@ export async function sendOrders(installation: Installation, { ratePerSecond, co
     const id = `order-${index}`
     const body = new TextEncoder().encode(JSON.stringify({ order: `inv-order-${index}` }))
     for (let attempt = 0; attempt < 8; attempt++) {
-      const timestamp = String(Math.floor(Date.now() / 1000))
+      const timestamp = String(Math.floor(installation.now() / 1000))
       const headers = { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': signatureOf(secret, { id, timestamp, body }) }
       const from = performance.now()
       const response = await fetch(`${at(installation, index + attempt).address}/api/v1/events/${AREA}.${ORDER_EVENT}`, { method: 'POST', body, headers, signal: AbortSignal.timeout(30_000) }).catch(() => null)

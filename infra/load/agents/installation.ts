@@ -244,6 +244,13 @@ export class Installation {
     await Bun.sleep(1_000)
   }
 
+  /** The clock of the machine on which the programs run is wrong by so many hours, and that of the database and of everybody else is right. 0: it is right again. */
+  async wrongClock(hours: number): Promise<void> {
+    if (!this.options.movesClock) throw new Error('Open the installation with `movesClock`.')
+    writeFileSync(this.clockFile, `${this.ahead + hours * 3_600_000} ${this.ahead}`)
+    await Bun.sleep(1_000)
+  }
+
   private get clockFile(): string {
     return join(this.folder, 'clock')
   }
