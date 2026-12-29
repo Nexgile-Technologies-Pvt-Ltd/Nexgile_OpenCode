@@ -185,6 +185,17 @@ The page **Agents** (`areas/<area>/agents`), for operators, auditors, builders a
 
 One agent (`agents/<package>/<agent>`) shows what it may do, in sentences made from the package and never by a model: what each tool changes, what takes that back, who has to say yes, and how much of each limit is used. Below stand its workflows and its last actions.
 
+### Which agents read personal data
+
+**Which ones: Reads personal data** in the list of the agents answers it for the whole area: under each agent stand the fields, by the business object, and the workflows for which it reads them. The page of the agent says the same, and which reads they come from.
+
+It is worked out from the active package, never by a model. A field counts when its business object says `personal: true` ([package-format.md](package-format.md#business-objects)) and it reaches the agent in one of two ways:
+
+- One of its tools gives it. Of a [question over tables](questions.md) only the columns count that agents may use.
+- A step of a workflow hands it on, also through an item of a list, a step `data`, a script or a file that is written.
+
+What nobody can know from a package stands there too: the reads that name no business object, by their titles, and that a letter, an email or a document can hold personal data. What another agent answers is such a text. [What is looked for in texts](content-checks.md) says what happens with it.
+
 Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a program that was built with another kit works as this agent through the [open door](open-door.md). An agent is shown as governed while an access key of the role `agent` for it is valid, and for 24 hours after it last began a run through the door. The list then says how many runs it began through the door in 24 hours. Its page has the part **The open door**: how many keys open the door for it now, how often it came, and the list **What this level does not give**, so that nobody takes a governed agent for a native one. When calls came without a case id, the list and the page say how many, and what that means: each such call is a case of its own, limits for a case do not hold for it, and no action in it is checked against what the agent read before. "Today" counts the calls of models of this Runtime, so it shows no run and no cost of a governed agent.
 
 **Stop** is red and stands at the right of the heading on every page about agents, releases, cost and problems, and on that of an open run, for operators. It needs one click, a reason and one confirmation:

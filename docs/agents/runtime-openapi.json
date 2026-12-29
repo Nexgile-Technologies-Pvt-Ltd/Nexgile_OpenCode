@@ -21195,7 +21195,8 @@
               "enum": [
                 "problems",
                 "stopped",
-                "limits"
+                "limits",
+                "personal"
               ]
             }
           },
@@ -21431,6 +21432,42 @@
                                 "no_price"
                               ]
                             }
+                          },
+                          "personal": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "fields": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "from": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title",
+                                "fields",
+                                "from"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -21448,7 +21485,8 @@
                           "stops",
                           "today",
                           "openRuns",
-                          "problems"
+                          "problems",
+                          "personal"
                         ],
                         "additionalProperties": false
                       }
@@ -21468,6 +21506,9 @@
                     "nearLimits": {
                       "type": "number"
                     },
+                    "readPersonal": {
+                      "type": "number"
+                    },
                     "openRuns": {
                       "type": "number"
                     }
@@ -21481,6 +21522,7 @@
                     "withProblems",
                     "stopped",
                     "nearLimits",
+                    "readPersonal",
                     "openRuns"
                   ],
                   "additionalProperties": false
@@ -21811,6 +21853,42 @@
                               "limit_near",
                               "no_price"
                             ]
+                          }
+                        },
+                        "personal": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "from": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "fields",
+                              "from"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "description": {
@@ -22165,6 +22243,12 @@
                             "additionalProperties": false
                           }
                         },
+                        "personalUnsaid": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "sameName": {
                           "type": "array",
                           "items": {
@@ -22282,6 +22366,7 @@
                         "today",
                         "openRuns",
                         "problems",
+                        "personal",
                         "description",
                         "mode",
                         "model",
@@ -22289,6 +22374,7 @@
                         "helpers",
                         "askedBy",
                         "tools",
+                        "personalUnsaid",
                         "sameName",
                         "actions"
                       ],

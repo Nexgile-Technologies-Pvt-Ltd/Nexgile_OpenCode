@@ -2506,7 +2506,7 @@ export interface ApiRoutes {
     }
     query: {
       search?: string
-      only?: "problems" | "stopped" | "limits"
+      only?: "problems" | "stopped" | "limits" | "personal"
       from?: number
       limit?: number
     }
@@ -2550,12 +2550,19 @@ export interface ApiRoutes {
         }
         openRuns: number
         problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        personal: Array<{
+          id: string
+          title: string
+          fields: Array<string>
+          from: Array<string>
+        }>
       }>
       found: number
       all: number
       withProblems: number
       stopped: number
       nearLimits: number
+      readPersonal: number
       openRuns: number
     }
   }
@@ -2608,6 +2615,12 @@ export interface ApiRoutes {
         }
         openRuns: number
         problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        personal: Array<{
+          id: string
+          title: string
+          fields: Array<string>
+          from: Array<string>
+        }>
         description: string | null
         mode: "read" | "act"
         model: {
@@ -2666,6 +2679,7 @@ export interface ApiRoutes {
             noLimit: string | null
           } | null
         }>
+        personalUnsaid: Array<string>
         sameName: Array<{
           package: string
           packageTitle: string

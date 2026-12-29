@@ -96,6 +96,8 @@ BOOKING_AREAS.push('gate', 'ferry')
 BOOKING_AREAS.push('dock', 'pier', 'tower')
 // and those of the runs that go on together (#1706)
 BOOKING_AREAS.push('fjord', 'fen', 'tundra', 'ledge')
+// and the one of the agents that read personal data (#2089)
+BOOKING_AREAS.push('spring')
 // and those of the starts by hand (#1485)
 BOOKING_AREAS.push('cellar', 'attic', 'porch', 'yard', 'barn')
 /** As in a Runtime for trials: the form of a start has examples (docs/agents/trial-runtime.md). */

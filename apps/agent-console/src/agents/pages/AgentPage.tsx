@@ -17,7 +17,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { dayIn } from '../../ui/time.ts'
-import { approvalCondition, doorWords, limitText, NOT_GIVEN, toolSentences, usedText } from '../one-agent.ts'
+import { approvalCondition, doorWords, limitText, listOf, NOT_GIVEN, personalFields, toolSentences, usedText } from '../one-agent.ts'
 import { dollarsIn, type Agent, type Limit, type Problem, type StopTarget, type Tool } from '../words.ts'
 import { AgentState } from './AgentList.tsx'
 import { StopButton } from './StopButton.tsx'
@@ -56,6 +56,7 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
           {agent.door && <Door door={agent.door} />}
           {agent.problems.length > 0 && <Problems area={area} agent={agent} />}
           <May agent={agent} />
+          <Personal area={area.id} agent={agent} />
           <Where area={area.id} agent={agent} />
           <Did area={area} agent={agent} />
           <p className="border-t border-subtle pt-4">
@@ -196,6 +197,35 @@ function May({ agent }: { agent: Agent }) {
         </ul>
       )}
       <p className="mt-2 text-label text-secondary">{t('agents.may.policies')}</p>
+    </Section>
+  )
+}
+
+/** What its package marks as personal and hands to it. What stands in a free text nobody can say before. */
+function Personal({ area, agent }: { area: string; agent: Agent }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  return (
+    <Section title={t('agents.personal')}>
+      {agent.personal.length === 0 ? (
+        <p>{t('agents.personal.nothing')}</p>
+      ) : (
+        <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
+          {agent.personal.map((data) => (
+            <li key={data.id} className="px-4 py-2 break-words">
+              <p>{personalFields(texts, data)}</p>
+              <p className="text-secondary">{t('agents.personal.from', { reads: listOf(language, data.from) })}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {agent.personalUnsaid.length > 0 && <p className="mt-2 text-label break-words">{t('agents.personal.unsaid', { reads: listOf(language, agent.personalUnsaid) })}</p>}
+      <p className="mt-2 text-label text-secondary">
+        {t('agents.personal.texts')}{' '}
+        <Link to={areaPath(area, 'overview')} className="underline underline-offset-2">
+          {t('content.title')}
+        </Link>
+      </p>
     </Section>
   )
 }

@@ -4,6 +4,7 @@ import { getArea, listAgentActions, sumCosts } from '@nexgile/agent-runtime/stor
 import { z } from 'zod'
 import { AGENT_PROBLEMS, type AgentOverview, overviewOf } from '../agents/overview.ts'
 import { agentsInUse } from '../agents/in-use.ts'
+import { personalDataOf } from '../agents/personal-data.ts'
 import { rightsOf } from '../agents/rights.ts'
 import { HttpError } from '../http/errors.ts'
 import { Day, Id, Search, Time } from '../http/fields.ts'
@@ -54,6 +55,11 @@ const Agent = z.object({
   openRuns: z.number(),
   /** The worst one first. */
   problems: z.array(z.enum(AGENT_PROBLEMS)),
+  /**
+   * The fields that its package marks as personal, by the business object, when one of its tools gives them or a step of a workflow hands
+   * them on to it. `from` are the titles of these reads and actions. Free texts, such as a letter, are not in it.
+   */
+  personal: z.array(Named.extend({ fields: z.array(z.string()), from: z.array(z.string()) })),
 })
 
 const shown = ({ one: { agent, pkg, release, workflows }, identity, state, stops, today: { runs, costUsd, callsWithoutPrice }, openRuns, problems, door }: AgentOverview): z.input<typeof Agent> => ({
@@ -61,6 +67,7 @@ const shown = ({ one: { agent, pkg, release, workflows }, identity, state, stops
   release: { id: release.id, version: release.version, isActive: release.isActive }, workflows: workflows.map((one) => ({ ...one, openRuns: openRuns.get(one.id) ?? 0 })),
   sponsor: identity && { id: identity.sponsor, name: identity.sponsorName, isHere: identity.sponsorIsHere }, until: identity?.until ?? null,
   state, stops: stops.map(({ stopId }) => stopId), today: { runs, costUsd, callsWithoutPrice }, openRuns: [...openRuns.values()].reduce((sum, open) => sum + open, 0), problems,
+  personal: personalDataOf({ pkg, agent }).may,
 })
 
 const Limit = z.object({
@@ -115,6 +122,8 @@ const OneAgent = Agent.extend({
   helpers: z.array(Named),
   askedBy: z.array(Named),
   tools: z.array(Tool),
+  /** Its reads of which the package does not say whether they give personal data, by their titles. */
+  personalUnsaid: z.array(z.string()),
   /** Agents of other packages with the same id. A stop of this agent holds them too. */
   sameName: z.array(z.object({ package: z.string(), packageTitle: z.string(), title: z.string() })),
   /** Its last actions in 30 days, the newest first. */
@@ -154,7 +163,7 @@ export const agentRoutes = [
     query: z.object({
       /** Words of its name, its package or the person who answers for it. */
       search: Search.optional(),
-      only: z.enum(['problems', 'stopped', 'limits']).optional(),
+      only: z.enum(['problems', 'stopped', 'limits', 'personal']).optional(),
       /** How many to pass over. */
       from: whole(0, 1_000_000, 0),
       limit: whole(1, 200, 100),
@@ -172,6 +181,8 @@ export const agentRoutes = [
       stopped: z.number(),
       /** At least 80 % of a limit is used. */
       nearLimits: z.number(),
+      /** Their packages say that they may read personal data. */
+      readPersonal: z.number(),
       /** Runs of the area that are not over. */
       openRuns: z.number(),
     }),
@@ -181,9 +192,10 @@ export const agentRoutes = [
       const hasProblem = ({ problems }: AgentOverview) => problems.length > 0
       const isStopped = ({ state }: AgentOverview) => state !== 'active'
       const isNearLimit = ({ problems }: AgentOverview) => problems.includes('limit_near') || problems.includes('limit_full')
-      const fits = only === undefined ? () => true : { problems: hasProblem, stopped: isStopped, limits: isNearLimit }[only]
+      const isPersonal = ({ one }: AgentOverview) => personalDataOf(one).may.length > 0
+      const fits = only === undefined ? () => true : { problems: hasProblem, stopped: isStopped, limits: isNearLimit, personal: isPersonal }[only]
       const found = agents.filter((one) => fits(one) && matches(words, one))
-      return { day, timeZone, agents: found.slice(from, from + limit).map(shown), found: found.length, all: agents.length, withProblems: agents.filter(hasProblem).length, stopped: agents.filter(isStopped).length, nearLimits: agents.filter(isNearLimit).length, openRuns }
+      return { day, timeZone, agents: found.slice(from, from + limit).map(shown), found: found.length, all: agents.length, withProblems: agents.filter(hasProblem).length, stopped: agents.filter(isStopped).length, nearLimits: agents.filter(isNearLimit).length, readPersonal: agents.filter(isPersonal).length, openRuns }
     },
   }),
   route({
@@ -209,7 +221,7 @@ export const agentRoutes = [
           model: { role: agent.model, connection: model?.connection ?? null, name: model?.model ?? null },
           step: { money: { amount: agent.budget.money.amount, currency: agent.budget.money.currency }, modelCalls: agent.max_model_calls, toolCalls: agent.max_tool_calls ?? null, time: agent.timeout ?? null },
           helpers: (agent.team?.helpers ?? []).flatMap(({ agent: id }) => (pkg.agents[id] ? [{ id, title: pkg.agents[id].title }] : [])), askedBy,
-          tools: rightsOf(one, overview.limits, identity?.connections ?? null),
+          tools: rightsOf(one, overview.limits, identity?.connections ?? null), personalUnsaid: personalDataOf(one).unsaid,
           sameName: overview.agents.filter((other) => other !== found && other.one.agent.id === agent.id).map(({ one: other }) => ({ package: other.release.package, packageTitle: other.pkg.manifest.title, title: other.agent.title })),
           actions: actions.map(({ attemptId, action, ...rest }) => ({ id: attemptId, action, title: pkg.actions[action]?.title ?? null, ...rest })),
         },
