@@ -25,7 +25,7 @@ back from a new workspace uses it).
 
 ## The dialog
 
-On the new screens you see what you need first: the repository, how much it may spend before it stops and asks (**Stop and ask me after**), the
+You see what you need first: the repository, how much it may spend before it stops and asks (**Stop and ask me after**), the
 model where there is a choice, and what the item waits for. The rest of the table stands folded under **Workspace, branch and read
 only**, and opens by itself when a refusal is about it.
 

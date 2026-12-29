@@ -15,7 +15,7 @@ The project's page **Demand lists** (`/o/:orgSlug/specs/:projectKey/demands`, un
 **Demands** (with their answers), **To decide** (what waits for a person), **Sections** (the source piece by piece),
 **Declined** and, from the second version on, **Gone from the source**. The address holds the list, the view and the filters, so a
 copied link shows the same to the next person. A [contract](#contracts) says more of each clause, and the tab **Outside the
-contract** beside **Lists** shows what no clause asks for. On the new screens an open list has a bar of its own: its name, its kind
+contract** beside **Lists** shows what no clause asks for. An open list has a bar of its own: its name, its kind
 and how many demands it has, **Add a demand**, and everything else that is done with the list in the menu (**⋯**).
 
 ## How demands are found

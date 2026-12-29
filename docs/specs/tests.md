@@ -628,9 +628,9 @@ The page **Tests** has a third tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`)
   the execution's result) and when it was filed, newest first. **Search** by words of the title and description, in any order, or a
   key (`BUG-3`), and filter by status, assignee (**Me**, **Nobody** or a member) and reporter (**Me** or a member). The
   search and the filters live in the address (`?q=&status=&assignee=&reporter=`), so a copied link, a reload and Back
-  show the same list. People with `tests.write` file a bug found outside a run with **+ Bug** (**New bug** on the new
-  screens); its page opens.
-- **A run's page** has **+ Bug** in its header, on the new screens **New bug** in its menu (a bug found in the run), and two views: **Executions** and **Bugs**
+  show the same list. People with `tests.write` file a bug found outside a run with **New bug**;
+  its page opens.
+- **A run's page** has **New bug** in its menu (a bug found in the run), and two views: **Executions** and **Bugs**
   (`?view=bugs`, with the same search and filters in the address), which lists the run's bugs. Back goes from one view
   to the other.
 - **Add result** offers **Report & file bug**: a button next to **Save result** for Fail, and in the menu (**▾**) next
@@ -646,7 +646,7 @@ The page **Tests** has a third tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`)
   with its status, made from the bug or linked, a deleted one struck through, **Unlink**) with **Promote to work item**
   (link a work item by its key, or **Create a work item** for people who may write work items), the discussion with
   mentions, the history behind **Show logs**, and **Delete bug** for admins after a confirmation.
-  On the new screens the description comes first, with the evidence below it and the rest beside it; **All bugs** and
+  The description comes first, with the evidence below it and the rest beside it; **All bugs** and
   **Delete bug** are in the menu with three dots at the top.
 - Every field is checked as the API checks it before anything is sent; a field takes any text within its limit, emoji
   too. A change made meanwhile (409) keeps the person's change and offers **Reload and apply my change again**. The
@@ -753,8 +753,7 @@ people who may write cases:
 
 - **Draft test cases** in the menu of a spec's requirements or bugfix document (in every mode; not on a document
   that is only shared with you).
-- **Draft from requirements** on the Test cases list, beside **+ Test case** (on the new screens in the menu, **…**, of
-  the page): pick a spec that has a requirements or
+- **Draft from requirements** in the menu (**…**) of the Test cases list: pick a spec that has a requirements or
   bugfix document (the only one is picked for you). A spec deleted after the dialog listed it is said so when you press
   **Open the agent**, and the list is read again.
 - **Draft test cases** in the menu of a feature document, for its rules
@@ -812,9 +811,9 @@ When the server restarts while the agent works (an update of Nexgile), the run g
 minutes: with the next execution when the interrupted one already has its result, whose recording is then missing, else with
 the same execution once more. An execution that is interrupted twice ends the agent run.
 
-On the run's page (TST-4.3) **Run with agent** sits in the run's header, on the new screens in the menu (**…**) of the
+On the run's page (TST-4.3) **Run with agent** sits in the menu (**…**) of the
 page, for people who may write tests while
-`specs.tests_agent` is on. It is turned off, with the reason as its tooltip, or below its name in the menu (and read out to a screen reader), while the
+`specs.tests_agent` is on. It is turned off, with the reason below its name in the menu (and read out to a screen reader), while the
 run is Draft or Completed, has no name, or the agent is already running cases of this run or of another run of the
 project. Its dialog lists the Untested executions you may record, all ticked (**Tick all**, **Tick none**), and takes
 the address, the test accounts' environment and the notes; it checks them before anything is sent, and **Run N cases**

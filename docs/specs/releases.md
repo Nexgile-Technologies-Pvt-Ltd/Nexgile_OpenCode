@@ -82,8 +82,8 @@ other projects, by the programme's Owners and Admins, if it has not been frozen 
 ### Reading a frozen release
 
 A frozen release opens as the project was: its documents by feature and spec, the approvals, the work items, the test
-cases with their last result, and the comment threads that were open. A banner on each page says which release it is, who
-froze it and when. On the new screens this stands in the bar of the page, with **Compare**; **Download** and **Ask about this
+cases with their last result, and the comment threads that were open. The bar of each page says which release it is, who
+froze it and when, and has **Compare**; **Download** and **Ask about this
 release** are in its menu (**⋯**), and what the release holds is on the line below.
 
 - Nothing in it can be changed: a document is shown without an editor, suggestions, comments or statuses.

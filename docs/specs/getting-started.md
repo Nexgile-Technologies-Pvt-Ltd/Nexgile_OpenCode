@@ -68,7 +68,7 @@ Never copied: specs, work items, feedback, members, repository connections, comm
 document starts with one version, "Copied from NC"), and knowledge files. You are the copy's only member, as its owner;
 add people as for any project. The copy isn't kept in step with the project it came from.
 
-Select **Copy project** on the project's page of specs (with the new screens on, behind the three dots of **Requirements**). The new project opens when everything was copied. If a part can't be copied (for example
+Select **Copy project** behind the three dots of the page **Requirements**. The new project opens when everything was copied. If a part can't be copied (for example
 because the copy would pass a limit), the copy stops there: the dialog says which part and why, the parts before it are
 in the new project, and **Open** takes you to it. You can copy 10 projects an hour.
 
@@ -82,7 +82,7 @@ up, the tab **Agent** of a document and **Ask the agent** show a card that says 
   provider, paste a key of your account with it, and select **Connect**. The connection is shared with every workspace and
   becomes the organisation's default; the card goes away and the agent is ready, on the same page. The organisation's **AI**
   settings page (`/o/<organisation>/settings/ai`) does the same and more ([organisation-ai.md](../cloud/organisation-ai.md)).
-  On the new screens every other page that asks the agent for something, such as **Suggest themes** in Feedback, says that
+  Every other page that asks the agent for something, such as **Suggest themes** in Feedback, says that
   none is connected and has **Connect an AI provider**, which opens the same form over that page.
 - **Everyone else:** the card says that an organisation owner or admin sets it up, with a link to the AI settings page,
   which you may read. Ask one of them.
@@ -223,9 +223,11 @@ guest and somebody with a part of the project do not see them.
   to GitHub. It goes with the first page that is no setting.
 - **Close them** with the button in the corner or with `Escape`. They stay closed on every page until you open them again. That is
   kept for you and this project in this browser; your colleagues have their own.
-- **When there is little room,** the steps make place for the agent's panel in a window under 1,680 pixels, and for a side sheet as long as
-  that needs their room, and come back when it closes. Under 1,280 pixels they lie over the page, and close when a button of theirs
-  leads you on.
+- **When there is little room,** in a window under 1,680 pixels, a document keeps its panel with the agent, the comments and the connections: the
+  steps wait in the menu until you open them there. Then they take the panel's place, and a press on one of its tabs gives it back. On
+  **Knowledge**, the drawings and a design they stay until you open one of the panel's tabs. They also make place for the agent's panel and for a
+  side sheet as long as those need their room, and come back when they close. Under 1,280 pixels they lie over the page, and close when a button
+  of theirs leads you on.
 - **After the sixth step** you read "Your first change is built", with three ways on. Then the steps leave the menu. **Help**,
   **Get started with this project** opens them again.
 - **Have an old system instead?** opens [What the old system does](old-systems.md).

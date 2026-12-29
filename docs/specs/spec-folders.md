@@ -51,7 +51,7 @@ folders as they are then, or refused with the reason.
 
 ## Set up folders
 
-**Set up folders**, beside a project's specs (behind the three dots of the page with the new screens on), makes the first folders in one step. You choose a structure, see on the right what will be made
+**Set up folders**, beside a project's specs (behind the three dots of the page), makes the first folders in one step. You choose a structure, see on the right what will be made
 and what goes into each folder, take out what you do not want, and press **Create**. All of it is made, or nothing.
 
 | Structure | What it makes |
