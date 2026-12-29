@@ -64,7 +64,7 @@ answers:
 ```
 
 **When the first one does not answer and the [stand-in](approvals.md#time) does**, write the answer of the stand-in with its role. The time goes on to the deadline by itself, and `after`
-counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first, that nobody answers there:
+counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first or with `by: outside`, that nobody answers there:
 
 ```yaml
 answers:

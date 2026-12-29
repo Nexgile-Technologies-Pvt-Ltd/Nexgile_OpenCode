@@ -1,0 +1,22 @@
+id: one-invoice
+title: One invoice in the books
+object: invoice
+connection: books
+call: { action: read-supplier-invoice, version: "1" }
+input:
+  type: object
+  properties:
+    invoice: { type: string, title: Its number in the finance system, maxLength: 10 }
+    year: { type: string, title: Its year there, maxLength: 4 }
+  required: [invoice, year]
+output:
+  type: object
+  properties:
+    invoice: { type: string }
+    year: { type: string }
+    state: { type: string }
+  required: [invoice, year, state]
+state: approved
+source: { kind: service, ref: books, place: read-supplier-invoice }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

@@ -31,6 +31,8 @@ interface World {
   stocklyUrl: string
   /** The list of devices. Null without a handbook. */
   devicesUrl: string | null
+  /** What the area of the invoice desk has in the settings, and the made-up secrets behind it, for the tests of its package. Null without it. */
+  invoices: { area: Record<string, object>; secrets: Record<string, string> } | null
   commandLine: string
   folder: string
   /** `sources`, or the name of the image. */
@@ -153,16 +155,18 @@ export class Company {
 /** One step of a journey, with who does it and how long it took. */
 export type Step = <T>(who: string, what: string, deed: () => Promise<T>) => Promise<T>
 
-export const test = base.extend<{ studio: string | null; handbook: boolean; claims: boolean; company: Company; step: Step }>({
+export const test = base.extend<{ studio: string | null; handbook: boolean; claims: boolean; invoices: boolean; company: Company; step: Step }>({
   /** The address of Studio, for a company that has it. */
   studio: [null, { option: true }],
   /** Whether the company has a SharePoint with a handbook, an inventory and a service desk. */
   handbook: [false, { option: true }],
   /** Whether the company has a claims desk, whose work begins with files. */
   claims: [false, { option: true }],
+  /** Whether the company has an invoice desk, with a finance system, a Slack and mail. It needs LibreOffice. */
+  invoices: [false, { option: true }],
   company: [
-    async ({ studio, handbook, claims }, use) => {
-      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts'), ...(studio ? ['--studio', studio] : []), ...(handbook ? ['--handbook'] : []), ...(claims ? ['--claims'] : [])], { env: { ...process.env, TEST_DATABASE_URL: databaseAdmin() }, stdio: ['pipe', 'pipe', 'inherit'] })
+    async ({ studio, handbook, claims, invoices }, use) => {
+      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts'), ...(studio ? ['--studio', studio] : []), ...(handbook ? ['--handbook'] : []), ...(claims ? ['--claims'] : []), ...(invoices ? ['--invoices'] : [])], { env: { ...process.env, TEST_DATABASE_URL: databaseAdmin() }, stdio: ['pipe', 'pipe', 'inherit'] })
       const over = new Promise<void>((done) => child.once('exit', () => done()))
       const first = await Promise.race([createInterface({ input: child.stdout })[Symbol.asyncIterator]().next(), over.then(() => null)])
       if (!first?.value) throw new Error('The company did not begin; its words are above')

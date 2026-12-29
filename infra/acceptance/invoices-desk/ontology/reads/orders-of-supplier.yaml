@@ -1,0 +1,18 @@
+id: orders-of-supplier
+title: What we have ordered at a supplier
+connection: books
+call: { action: find-purchase-orders, version: "1", limit: 200 }
+input: { type: object, properties: { supplier: { type: string, title: Number of the supplier, maxLength: 10 } }, required: [supplier] }
+output:
+  type: array
+  maxItems: 200
+  items:
+    type: object
+    properties:
+      order: { type: string, title: Number of the order }
+      isDeleted: { type: boolean, title: Whether it is deleted }
+    required: [order]
+state: approved
+source: { kind: service, ref: books, place: find-purchase-orders }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

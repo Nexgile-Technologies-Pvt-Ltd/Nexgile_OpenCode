@@ -5,6 +5,7 @@ import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-run
 import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
+import { operationFor } from '@nexgile/agent-runtime/gateway'
 import { type InboxClockwork, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
@@ -328,7 +329,7 @@ export class ProgramRoom implements Room {
     if (!connector) return { kind: 'failed', code: 'unavailable', message: `There is no connection "${connection}".` }
     const isWorker = connector.kind === 'worker'
     const forPerson = isForStarter && pkg.connections?.connections[connection]?.access === 'person' ? starter : null
-    const ask = () => connector.read({ areaId, connection, operation: call as JsonObject, input, outputSchema: (output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_MS, ...(isWorker && { from: { runId: this.runId!, requestKey: `test/${read}` } }) })
+    const ask = () => connector.read({ areaId, connection, operation: operationFor(pkg.connections!.connections[connection]!, call as JsonObject), input, outputSchema: (output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_MS, ...(isWorker && { from: { runId: this.runId!, requestKey: `test/${read}` } }) })
     let answer = await ask()
     // every place of the worker was taken by other tests
     while (isWorker && answer.kind === 'not_sent' && answer.code === NO_WORKER) {

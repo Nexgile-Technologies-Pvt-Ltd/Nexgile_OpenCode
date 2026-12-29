@@ -1,0 +1,31 @@
+id: file-paper
+title: Put a paper into the archive
+object: document
+connection: archive
+call:
+  method: POST
+  path: /files
+  as: multipart
+  body:
+    folder: "Invoices ${input.mark}"
+    file: { file: "${input.paper}" }
+    about: { json: { mark: "${input.mark}", invoice: "${input.invoice}" } }
+input:
+  type: object
+  properties:
+    mark: { type: string, title: The number on our stamp, minLength: 1, maxLength: 40 }
+    invoice: { type: string, title: What became of the invoice, maxLength: 40 }
+    paper: { type: string, title: The paper, format: file }
+  required: [mark, invoice, paper]
+output: { type: object, properties: { id: { type: string, title: Its number in the archive }, name: { type: string, title: Its name there } }, required: [id, name] }
+effect: compensated
+undo: remove-paper
+key: ["${input.mark}", "${input.paper}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: in-the-archive, with: { mark: "${input.mark}", paper: "${input.paper}" }, expect: "len(${output.files}) > 0" }
+limit: { max: none, reason: "Each run files at most 20 papers, and so many runs at once as the workflow allows." }
+approval: { when: never, reason: "A copy of a paper in our own archive harms nobody, and can be taken out again." }
+state: approved
+source: { kind: service, ref: archive, place: "POST /files" }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

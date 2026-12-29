@@ -1,6 +1,6 @@
 /** Two readings of a page become one list of words. A word is sure only when both say the same (`../words.ts`). */
 import { describe, expect, test } from 'bun:test'
-import { agreedWords, type FoundWord, type PageWord, settledWords, wordsOfTable } from '../words.ts'
+import { agreedWords, type FoundWord, lateWords, type PageWord, settledWords, wordsOfTable } from '../words.ts'
 
 /** Letters are 14 wide and 20 high here. */
 const word = (text: string, x: number, more: Partial<FoundWord> = {}): FoundWord => ({ text, x, y: 100, w: text.length * 14, h: 20, certainty: 95, block: 0, line: 0, ...more })
@@ -87,5 +87,33 @@ describe('looking once more', () => {
   test('a guess does not become sure, and neither does what is mixed up', () => {
     expect(said(settledWords([doubt!], [word('29,240.76', 0, { certainty: 60 })], [word('29,240.76', 0, { certainty: 70 })])!)).toEqual(['29,240.76?'])
     expect(said(settledWords([doubt!], [word('DEO4', 0)], [word('DEO4', 0)])!)).toEqual(['DEO4?'])
+  })
+})
+
+describe('a place that no reading has seen, looked at in two sizes', () => {
+  const [pump, price] = agreedWords([word('Pump', 0), word('36.90', 300)], [word('Pump', 0), word('36.90', 300)]) as [PageWord, PageWord]
+  const late = (small: FoundWord[], large: FoundWord[]) => said(lateWords([pump, price], small, large))
+
+  test('a digit that both looks say is sure, and comes as a word of no line', () => {
+    expect(late([word('7', 200)], [word('7', 200)])).toEqual(['7'])
+    expect(lateWords([pump, price], [word('7', 200)], [word('7', 200)])).toMatchObject([{ isLate: true, block: 1, line: 1 }])
+  })
+  test('one that they see in two ways, or that only one of them sees, is there and not sure', () => {
+    expect(late([word('1', 200)], [word('7', 200)])).toEqual(['7?'])
+    expect(late([word('7', 200)], [])).toEqual(['7?'])
+    expect(late([], [word('7', 200)])).toEqual(['7?'])
+    expect(late([word('7', 200, { certainty: 50 })], [word('7', 200, { certainty: 60 })])).toEqual(['7?'])
+  })
+  test('a speck that looks like a letter to one of them is nothing, and a letter that both see is one', () => {
+    expect(late([word('i', 200)], [])).toEqual([])
+    expect(late([word('i', 200, { certainty: 60 })], [word('i', 200, { certainty: 60 })])).toEqual([])
+    expect(late([word('M', 200)], [word('M', 200)])).toEqual(['M'])
+    expect(late([word('=', 200)], [word('=', 200)])).toEqual([])
+  })
+  test('what is a part of the word beside it is not said twice', () => {
+    const [hose] = agreedWords([word('5m', 100, { w: 14 })], [word('5m', 100, { w: 14 })]) as [PageWord]
+    expect(lateWords([hose], [word('5', 84)], [word('5', 84)])).toEqual([])
+    expect(said(lateWords([hose], [word('5', 30)], [word('5', 30)]))).toEqual(['5'])
+    expect(late([word('Pump', 10)], [word('Pump', 10)])).toEqual([])
   })
 })

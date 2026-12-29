@@ -1,0 +1,34 @@
+id: one-cent-more
+title: 5,000.01 euros wait for the finance lead
+workflow: supplier-invoice
+start:
+  books:
+    A_PurchaseOrderItem:
+      - { PurchaseOrder: '4500000001', PurchaseOrderItem: '00010', PurchaseOrderItemText: 'Trading good, regular', Plant: '1010', OrderQuantity: '1', PurchaseOrderQuantityUnit: PC, NetPriceAmount: '4201.69', NetPriceQuantity: '1', OrderPriceUnit: PC, DocumentCurrency: EUR, TaxCode: V1 }
+    A_MaterialDocumentHeader:
+      - { MaterialDocumentYear: '2026', MaterialDocument: '5000000101', DocumentDate: '2026-12-10', PostingDate: '2026-12-10' }
+    A_MaterialDocumentItem:
+      - { MaterialDocumentYear: '2026', MaterialDocument: '5000000101', MaterialDocumentItem: '1', GoodsMovementType: '101', GoodsMovementRefDocType: B, PurchaseOrder: '4500000001', PurchaseOrderItem: '00010', EntryUnit: PC, QuantityInEntryUnit: '1', GoodsMovementIsCancelled: false }
+input:
+  mark: E-1
+  papers:
+    - name: invoice.txt
+      text: |-
+        Kern Maschinenbau GmbH
+        VAT number: DE123456789
+        Invoice RE-1
+        Date: 14 December 2026
+        4500000001 10 Trading good, regular 1 4201.69 4201.69
+        Net: 4201.69 EUR
+        Tax 19 %: 798.32 EUR
+        Total: 5000.01 EUR
+        Please pay to the account DE89 3704 0044 0532 0130 00
+answers:
+  - { step: book, by: role:finance-lead, answer: "yes", after: 3h }
+expect:
+  result: booked
+  output:
+    - not is_missing(${output.total}) and ${output.total} == 5000.01
+  actions:
+    - { action: post-invoice, times: 1, with: { total: "5000.01" } }
+    - { action: file-paper, times: 1 }

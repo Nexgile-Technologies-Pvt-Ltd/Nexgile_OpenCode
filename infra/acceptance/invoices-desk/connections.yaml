@@ -1,0 +1,4 @@
+connections:
+  books: { kind: app, app: sap-s4hana, title: The finance system, access: itself }
+  buying: { kind: sql, title: The list of the buyers, access: itself }
+  archive: { kind: http, title: The archive of all documents, access: itself }

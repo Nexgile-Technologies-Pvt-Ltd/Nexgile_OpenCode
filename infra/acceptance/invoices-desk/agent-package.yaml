@@ -1,0 +1,9 @@
+format: nexgile.agents/v1
+name: invoices-desk
+version: "0.1.0"
+title: Invoices desk
+description: Somebody hands in the papers of an invoice. An agent reads them, rules compare them with the order and with what has come, and only what is in doubt goes to a person.
+owner: role:accounts-lead
+keep_files: 90d
+# a sentence such as "approve this" in a paper lets the next step that changes something wait for a person
+content_rules: { orders_wait: true }

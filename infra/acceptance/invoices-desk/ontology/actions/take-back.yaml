@@ -1,0 +1,24 @@
+id: take-back
+title: Take a booking back
+description: The finance system books the opposite. Both stay in the books.
+object: invoice
+connection: books
+call: { action: cancel-supplier-invoice, version: "1" }
+input:
+  type: object
+  properties:
+    invoice: { type: string, title: Its number in the finance system, maxLength: 10 }
+    year: { type: string, title: Its year there, maxLength: 4 }
+  required: [invoice, year]
+output: { type: object, properties: { cancelledBy: { type: string, title: The number of the opposite } } }
+effect: final
+undo: null
+key: ["${input.invoice}", "${input.year}"]
+key_sent_as: connection
+check: { read: one-invoice, with: { invoice: "${input.invoice}", year: "${input.year}" }, expect: "${output.state} == 'cancelled'" }
+limit: { max: none, reason: A person says yes to each one. }
+approval: { when: always, by: role:finance-lead, deadline: 2d, stand_in: role:finance-head }
+state: approved
+source: { kind: person, ref: "role:finance-head", quote: Whoever takes a booking back has a second person beside them. }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

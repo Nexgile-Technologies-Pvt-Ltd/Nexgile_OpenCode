@@ -3,10 +3,11 @@
 import type { TessBaseAPI } from 'tesseract.js-core/*.js'
 import { hasInk, isEmpty } from './ink.ts'
 import { type Line, linesOf } from './layout.ts'
+import { leftOver } from './left-over.ts'
 import type { Grey } from './picture.ts'
 import { angleOf, evenLight, type Frame, sheetAround, turned, waysOf, wholeFrame } from './straighten.ts'
 import { openTesseract, openTurner, pgm, type Tesseract } from './tesseract.ts'
-import { agreedWords, type FoundWord, type PageWord, settledWords, wordsOfTable } from './words.ts'
+import { agreedWords, type FoundWord, lateWords, type PageWord, settledWords, wordsOfTable } from './words.ts'
 
 export interface PlacedWord {
   text: string
@@ -181,9 +182,15 @@ function readPage(engine: Engine, picture: Grey): PageRead {
     const [px, py] = back(x + w / 2, y + h / 2)
     return { text, x: px, y: py, w, h, certainty, isSure }
   }))
+  const again = (places: readonly Frame[]) => [lookScale, scale].map((size) => wordsIn(engine, even, angle, text, size, ONE_LINE, places)) as [FoundWord[][], FoundWord[][]]
+  const lost = leftOver(turned(even, angle, lookScale, text), text, lookScale, words, usual).map(({ x, y, w, h }) => ({ x: x - h * 0.6, y: y - h * 0.4, w: w + h * 1.2, h: h * 1.8 }))
+  if (lost.length > 0) {
+    const [small, large] = again(lost)
+    lost.forEach((_, i) => words.push(...lateWords(words, small[i]!, large[i]!)))
+  }
   const lines = linesOf(words)
   const doubts = doubtsOf(lines)
-  const [small, large] = [lookScale, scale].map((size) => wordsIn(engine, even, angle, text, size, ONE_LINE, doubts.map(({ place }) => place)))
+  const [small, large] = again(doubts.map(({ place }) => place))
   doubts.forEach(({ cell, from, words: own }, i) => {
     const settled = settledWords(own, small![i]!, large![i]!)
     if (settled) cell.splice(from, own.length, ...settled)

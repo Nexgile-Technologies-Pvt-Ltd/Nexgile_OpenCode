@@ -1,0 +1,21 @@
+id: in-the-archive
+title: Look whether a paper is in the archive
+description: By the digest of its bytes, so nobody mistakes another paper with the same name for it.
+object: document
+connection: archive
+call: { method: GET, path: /files, query: { folder: "Invoices ${input.mark}", sha256: "${input.paper.sha256}" } }
+input:
+  type: object
+  properties:
+    mark: { type: string, title: The number on our stamp, maxLength: 40 }
+    paper: { type: string, title: The paper, format: file }
+  required: [mark, paper]
+output:
+  type: object
+  properties:
+    files: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } }, required: [id, name] } }
+  required: [files]
+state: approved
+source: { kind: service, ref: archive, place: "GET /files" }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

@@ -1,0 +1,20 @@
+id: other-account
+title: Whether the money shall go to an account that we do not know
+description: A rule decides it, because it knows the true numbers. The agent and the people read only a sign in their place.
+input:
+  type: object
+  properties:
+    account: { type: string, title: Account on the invoice, maxLength: 40 }
+    known:
+      type: array
+      title: Accounts in the finance system
+      maxItems: 50
+      items: { type: object, properties: { iban: { type: string, title: Account } } }
+  required: [account, known]
+output: { type: object, properties: { yes: { type: boolean } }, required: [yes] }
+expressions:
+  yes: "${input.account} != '-' and len(where(${input.known}, \"iban\", \"==\", ${input.account})) == 0"
+state: approved
+source: { kind: person, ref: "role:finance-head", quote: No money to a new account before somebody has called the supplier. }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

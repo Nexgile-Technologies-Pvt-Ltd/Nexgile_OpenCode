@@ -287,7 +287,7 @@ export class PreparedRelease {
 }
 
 /** A ready connection has to hear which system the package means: two systems can have an action of the same name. The web hears which sites it allows. */
-const operationFor = ({ app, sites }: Tool['connection'], call: JsonObject): JsonObject => (app === undefined && sites === undefined ? call : { ...call, ...(app !== undefined && { app }), ...(sites && { sites }) })
+export const operationFor = ({ app, sites }: Pick<Tool['connection'], 'app' | 'sites'>, call: JsonObject): JsonObject => (app === undefined && sites === undefined ? call : { ...call, ...(app !== undefined && { app }), ...(sites && { sites }) })
 
 /** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it. */
 function takesKey({ call, key_sent_as }: Action, connection: Tool['connection']): boolean {

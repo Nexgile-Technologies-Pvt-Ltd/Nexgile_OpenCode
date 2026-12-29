@@ -1,0 +1,13 @@
+id: invoice
+title: Invoice
+description: What a supplier wants to have, as the finance system knows it.
+key: [invoice, year]
+fields:
+  invoice: { type: string, title: Its number in the finance system }
+  year: { type: string, title: Its year there }
+  number: { type: string, title: The number that the supplier gave it }
+  supplier: { type: string, title: Number of the supplier }
+state: approved
+source: { kind: service, ref: books }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }
