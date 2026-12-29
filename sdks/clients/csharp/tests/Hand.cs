@@ -8,8 +8,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Nexgile.Runtime;
 
-var kept = new ConcurrentDictionary<string, object>();
-var stops = new ConcurrentDictionary<int, CancellationTokenSource>();
+// with their types in words: the compiler of the .NET SDK 8 takes a `var` for possibly null inside the functions below
+ConcurrentDictionary<string, object> kept = new();
+ConcurrentDictionary<int, CancellationTokenSource> stops = new();
 var utf8 = new UTF8Encoding(false);
 Console.SetOut(TextWriter.Synchronized(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true }));
 
