@@ -345,7 +345,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'packages/adk/src/cli/dev/replay.ts',
     what: 'What stands in its place when a recording is played again.',
     knows: inside('const PLACEHOLDERS'),
-    nothing: { for: ['sharepoint', 'servicenow', 'sftp', 'documents', 'tables', 'knowledge'], because: 'a replay has nothing to put in their place: `documents`, `tables` and `knowledge` need no settings, and a recording with the other three cannot be played again yet' },
+    nothing: { for: ['sharepoint', 'documents', 'tables', 'knowledge'], because: 'a replay has nothing to put in their place: `documents`, `tables` and `knowledge` need no settings, and for `sharepoint` each person agrees with an account of their own' },
   },
   {
     file: 'packages/adk/src/cli/dev/test-runs.ts',
