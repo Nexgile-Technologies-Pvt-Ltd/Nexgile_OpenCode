@@ -34,6 +34,15 @@ function remember(text: StudioText): StudioText {
   }
   return text
 }
+/** A second person says yes to a version: before that no project can take it. */
+async function approve<T extends { text: { id: string } }>(text: T, version: number): Promise<T> {
+  const say = async (more: object) => (await admin()).ask(`${await studio()}/skills/${text.text.id}/versions/${version}/decide`, { method: 'POST', body: { decision: 'approve', ...more } })
+  let answer = await say({})
+  // words that look like an order to an agent: the person has to say that they saw them
+  if (answer.status === 409 && reasonOf(answer) === 'not_seen') answer = await say({ seen: answer.body.error.details.codes })
+  must(answer.status === 200, `approving version ${version} answered ${answer.status} ${short(answer.text)}`)
+  return text
+}
 let count = 0
 const WHEN = 'How we write to customers. Read it before you write an answer.'
 const FIRST = 'Write short sentences.\n\nEnd with the name of the person.'
@@ -41,7 +50,7 @@ const FIRST = 'Write short sentences.\n\nEnd with the name of the person.'
 export async function make({ who, title, ...more }: { who?: Person; title?: string; description?: string; body?: string } = {}): Promise<StudioText> {
   const answer = await (who ?? await editor()).ask(await texts(), { method: 'POST', body: { title: title ?? `Tone ${Date.now().toString(36)} ${++count}`, description: WHEN, body: FIRST, ...more } })
   must(answer.status === 201, `writing a text answered ${answer.status} ${short(answer.text)}`)
-  return remember(answer.body)
+  return approve(remember(answer.body), 1)
 }
 const look = async (id: string): Promise<StudioText> => (await viewer()).take(await texts(`/${id}`))
 const writing = async (id: string, base: number, body: string, who?: Person, more: object = {}): Promise<Answer<StudioText>> => {
@@ -51,7 +60,7 @@ const writing = async (id: string, base: number, body: string, who?: Person, mor
 async function next(id: string, base: number, body: string): Promise<StudioText> {
   const answer = await writing(id, base, body)
   must(answer.status === 200, `writing version ${base + 1} answered ${answer.status} ${short(answer.text)}`)
-  return answer.body
+  return approve(answer.body, base + 1)
 }
 const taking = async (projectId: string, body: { textId: string; version: number; base: number; agents?: string[]; conflicts?: string }, who?: Person): Promise<Answer> => (who ?? await editor()).ask(await at(projectId, '/texts/take'), { method: 'POST', body })
 export async function take(projectId: string, body: Parameters<typeof taking>[1]): Promise<number> {
@@ -104,6 +113,8 @@ const plain: Scenario[] = [
     const answers = await Promise.all(Array.from({ length: 20 }, (_, n) => writing(id, 1, `Words of number ${n}.`, people[n % people.length])))
     const won = answers.flatMap(({ status }, n) => (status === 200 ? [n] : []))
     same([won.length, answers.filter((answer) => answer.status === 409 && reasonOf(answer) === 'newer_version').length], [1, 19], 'saved and refused')
+    same((await look(id)).text.version, 1, 'before anybody said yes')
+    await approve({ text: { id } }, 2)
     const now = await look(id)
     same([now.text.version, now.versions.length, now.body.trim()], [2, 2, `Words of number ${won[0]}.`], 'the text')
     return `number ${won[0]} was saved, 19 heard of the newer version`

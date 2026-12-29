@@ -2,7 +2,7 @@
 import * as client from '@nexgile/platform-client'
 import { admin, codeOf, editor, nobody, owner, refusal, stranger, viewer, type Ask, type Person } from '../people.ts'
 import { must, short, type Scenario } from '../scenario.ts'
-import { at, fixture, ORG, project, studio } from '../studio.ts'
+import { at, fixture, ORG, personalToken, project, studio } from '../studio.ts'
 
 interface Route { id: string; method: string; path: string; auth: string }
 export const ROUTES: Route[] = Object.entries(client as Record<string, unknown>)
@@ -23,8 +23,15 @@ const ADMINS_ONLY = new Set([
 /** Reads that a viewer has no use for: only who may change something talks to the assistant. */
 const NOT_FOR_VIEWERS = (id: string) => id.startsWith('studio.assistant.') || id === 'studio.releases.statement' || id === 'studio.contentRules.statement' || id === 'studio.contentRules.file'
 
-/** Routes that take a file as it is. */
-const UPLOADS = new Set(['studio.assistant.addDocument', 'studio.documents.read', 'studio.contentRules.tryFile'])
+const FORM = 'multipart/form-data; boundary=x', BYTES = 'application/octet-stream'
+/** Routes that take a file as it is, and as what. */
+const UPLOADS: Record<string, string> = {
+  'studio.assistant.addDocument': 'text/plain', 'studio.documents.read': 'text/plain', 'studio.contentRules.tryFile': BYTES, 'studio.tryFiles.add': BYTES, 'studio.pipeline.send': FORM, 'studio.pipeline.check': FORM,
+}
+/** Routes that change nothing although they are no GET: a text is tried on the rules, and kept nowhere. */
+const ONLY_LOOKS = new Set(['studio.contentRules.try', 'studio.contentRules.tryFile', 'studio.contentRules.runExamples'])
+/** What a viewer may do too: put away a view that is theirs, and say that a given project is wrong. There is none here. */
+const VIEWERS_TOO = new Set(['studio.registry.deleteView', 'studio.given.report'])
 
 const NONE = '01a2b336-7bb1-76a8-b5a0-000000000000'
 const DIGEST = `sha256:${'0'.repeat(64)}`
@@ -71,7 +78,7 @@ const BODIES: Record<string, unknown> = {
   'studio.store.take': { base: 1, number: 1 },
   'studio.given.report': { number: 1, kind: 'wrong', words: 'Should not be there' },
   'studio.giving.allow': { allowed: false },
-  'studio.giving.send': { entryId: NONE, number: 1, licence: 'MIT', confirmed: true },
+  'studio.giving.send': { entryId: NONE, number: 1, licence: 'MIT', industry: 'bank', confirmed: true },
   'studio.giving.takeBack': { reason: 'Should not be there' },
   'studio.contentRules.save': { draft: null, newest: null, rules: { models: { names: ['should-not-be-there'] } } },
   'studio.contentRules.goBack': { to: 1 },
@@ -132,11 +139,11 @@ const QUERIES: Record<string, string> = {
 async function call(route: Route, who: Person, projectId: string, more: Ask = {}, orgId?: string) {
   const org = orgId ?? (await owner()).org(ORG).orgId
   const path = route.path
-    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':set', 'gdpr').replace(':kind', 'rule').replace(':number', '1').replace(':caseId', '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(':beginning', 'bank').replace(/:[a-zA-Z]+/g, NONE)
-  const isUpload = UPLOADS.has(route.id)
+    .replace(':orgId', org).replace(':projectId', projectId).replace(/:version\b/, '1').replace(/:set\b/, 'gdpr').replace(/:kind\b/, 'rule').replace(/:number\b/, '1').replace(':caseId', route.id.startsWith('studio.classes.') ? NONE : '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(':beginning', 'bank').replace(/:[a-zA-Z]+/g, NONE)
+  const upload = UPLOADS[route.id]
   return who.ask(`${path}${QUERIES[route.id] ?? ''}`, {
     method: route.method,
-    ...(isUpload ? { raw: 'text', headers: { 'content-type': route.id === 'studio.contentRules.tryFile' ? 'application/octet-stream' : 'text/plain' } } : route.method === 'GET' || route.method === 'DELETE' ? {} : { body: BODIES[route.id] ?? {} }),
+    ...(upload ? { raw: upload === FORM ? '--x--\r\n' : 'text', headers: { 'content-type': upload } } : route.method === 'GET' || route.method === 'DELETE' ? {} : { body: BODIES[route.id] ?? {} }),
     timeoutMs: 20_000,
     ...more,
   })
@@ -167,7 +174,7 @@ const perRoute: Scenario[] = ROUTES.map(route => ({
     must(other.status !== 400 || BODIES[route.id] === undefined, `another organisation: ${short(other.text)}`)
     said.push(`other organisation ${other.status}`)
     const refused: Array<[string, Person]> = []
-    if (!isRead || NOT_FOR_VIEWERS(route.id)) refused.push(['viewer', await viewer()])
+    if ((!isRead && !ONLY_LOOKS.has(route.id) && !VIEWERS_TOO.has(route.id)) || NOT_FOR_VIEWERS(route.id)) refused.push(['viewer', await viewer()])
     if (ADMINS_ONLY.has(route.id)) refused.push(['editor', await editor()])
     for (const [role, who] of refused) {
       const answer = await call(route, who, id)
@@ -177,7 +184,7 @@ const perRoute: Scenario[] = ROUTES.map(route => ({
     if (!isRead) {
       const forged = await call(route, await owner(), id, { withoutToken: true })
       must(forged.status === 403 && codeOf(forged) === 'csrf_invalid', `without the token: ${forged.status} ${short(forged.text)}`)
-      const elsewhere = await call(route, await owner(), id, { withoutOrigin: true, headers: { origin: 'https://evil.example', ...(UPLOADS.has(route.id) ? { 'content-type': 'text/plain' } : {}) } })
+      const elsewhere = await call(route, await owner(), id, { withoutOrigin: true, headers: { origin: 'https://evil.example', ...(UPLOADS[route.id] && { 'content-type': UPLOADS[route.id]! }) } })
       must(elsewhere.status === 403 && codeOf(elsewhere) === 'csrf_invalid', `from another address: ${elsewhere.status} ${short(elsewhere.text)}`)
       said.push('forged 403')
     }
@@ -207,11 +214,10 @@ const mixed: Scenario[] = [
   },
   {
     id: 'ACC-102', area: 'access', kind: 'Security', priority: 'P0', title: 'A personal API token opens of Studio only what programs may',
-    steps: 'Call every route that reads with the fixed token of the owner instead of a session.',
+    steps: 'Call every route that reads with a token of the owner, made with every right of Studio, instead of a session.',
     expected: 'The routes for programs answer. Every other one refuses the token.',
     async run() {
-      const { fixedDevToken } = await import('../../../apps/platform-api/src/modules/api-tokens/dev-token.ts')
-      const { token } = fixedDevToken('owner@acme.test')
+      const { token } = await personalToken(await owner(), ['studio:read', 'studio:write', 'studio:release'])
       const id = await one()
       let open = 0, closed = 0
       const wrong: string[] = []
@@ -243,30 +249,34 @@ const mixed: Scenario[] = [
   {
     id: 'ACC-104', area: 'access', kind: 'Function', priority: 'P1', title: 'The start page says what each role may do',
     steps: 'Read the start of Studio as Owner, Admin, Editor and Viewer.',
-    expected: 'Owner and Admin have all eight rights, an Editor makes and edits only, a Viewer looks only.',
+    expected: 'Owner and Admin have all nine rights, an Editor makes and edits only, a Viewer looks only.',
     async run() {
       const rights = async (who: Person) => (await who.take<{ actions: string[] }>(await studio(who))).actions.map(a => a.replace('studio.', '')).sort()
       const [o, a, e, v] = await Promise.all([owner(), admin(), editor(), viewer()].map(async who => rights(await who)))
-      must(o!.length === 8 && a!.length === 8, `owner ${short(o)}, admin ${short(a)}`)
+      must(o!.length === 9 && a!.length === 9, `owner ${short(o)}, admin ${short(a)}`)
       must(short(e) === short(['package.edit', 'project.create', 'project.view']), `editor ${short(e)}`)
       must(short(v) === short(['project.view']), `viewer ${short(v)}`)
-      return `owner and admin 8, editor ${e!.join(', ')}, viewer ${v!.join(', ')}`
+      return `owner and admin 9, editor ${e!.join(', ')}, viewer ${v!.join(', ')}`
     },
   },
   {
     id: 'ACC-105', area: 'access', kind: 'Isolation', priority: 'P0', title: 'Studio is off for an organisation that has not turned it on',
     steps: 'As the owner of Globex, for whom the switch is off, call every route of the own organisation.',
-    expected: '403 feature_disabled on each route, also on those that change something.',
+    expected: 'No route does anything. 403 feature_disabled, or before that 404 for a project that is not there, or 400 for a body that the route cannot read.',
     async run() {
       const who = await stranger()
       const org = who.org('globex-dev').orgId
-      const wrong: string[] = []
+      const wrong: string[] = [], seen = { off: 0, noProject: 0, notRead: 0 }
       for (const route of ROUTES) {
-        const answer = await call(route, who, NONE, {}, org)
-        if (answer.status !== 403 || codeOf(answer) !== 'feature_disabled') wrong.push(`${route.id} ${answer.status} ${codeOf(answer)}`)
+        const answer = await call(route, who, NONE, {}, org), said = `${answer.status} ${codeOf(answer)}`
+        if (said === '403 feature_disabled') seen.off++
+        else if (said === '404 not_found' && route.path.includes(':projectId')) seen.noProject++
+        else if (said === '400 validation_failed') seen.notRead++
+        else wrong.push(`${route.id} ${said}`)
       }
       must(wrong.length === 0, wrong.join('; '))
-      return `${ROUTES.length} routes, feature_disabled on each`
+      must(seen.off > 0, 'no route says that Studio is off')
+      return `${ROUTES.length} routes: ${seen.off} say that Studio is off, ${seen.noProject} that the project is not there, ${seen.notRead} do not take the body`
     },
   },
   {

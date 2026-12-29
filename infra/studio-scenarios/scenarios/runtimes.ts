@@ -76,7 +76,12 @@ const pairing: Scenario[] = [
     const program = await connected()
     await program.numbers({ started: 5, done: 5, costUsd: '0.10' })
     const { releases } = await program.news()
-    const started = performance.now(), open = program.ask({ wait: true, releases: releases?.digest ?? null })
+    // a release of another scenario is news too, and the program asks again at once
+    const waits = async (digest: string | null): Promise<Sent> => {
+      const answer = await program.ask({ wait: true, releases: digest })
+      return answer.status === 200 ? waits(answer.body.releases?.digest ?? digest) : answer
+    }
+    const started = performance.now(), open = waits(releases?.digest ?? null)
     await Bun.sleep(700)
     same((await (await admin()).take<StudioRuntime>(await at(`/${program.id}/take-back`), { method: 'POST' })).state, 'taken_back', 'the state')
     const ended = await open, ms = Math.round(performance.now() - started)

@@ -43,6 +43,14 @@ export async function cleanUp(): Promise<void> {
   await Promise.all(made.splice(0).map(id => by.ask(`${base}/projects/${id}`, { method: 'DELETE' }).catch(() => {})))
 }
 
+/** A token for programs, in the name of this person. It goes away when the last scenario is over. */
+export async function personalToken(who: Person, scopes: string[]): Promise<{ id: string; token: string }> {
+  const tokens = `/api/v1/orgs/${who.org(ORG).orgId}/me/api-tokens`
+  const { token, apiToken: { id } } = await who.take<{ token: string; apiToken: { id: string } }>(tokens, { method: 'POST', body: { name: `Scenario ${Date.now().toString(36)}`, scopes, expiresInDays: 1 } })
+  atTheEnd(() => who.ask(`${tokens}/${id}`, { method: 'DELETE' }))
+  return { id, token }
+}
+
 export const at = async (id: string, rest = '') => `${await studio()}/projects/${id}${rest}`
 export const save = async (who: Person, id: string, base: number, files: TextFile[], more: Record<string, unknown> = {}, ask: Ask = {}) =>
   who.ask(await at(id, '/versions'), { method: 'POST', body: { base, files, ...more }, ...ask })

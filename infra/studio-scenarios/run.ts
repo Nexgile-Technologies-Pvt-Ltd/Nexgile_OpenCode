@@ -69,7 +69,8 @@ if (import.meta.main) {
   const file = join(FOLDER, 'results.json')
   const before = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { results: Result[] }).results : []
   const known = new Map(before.map(result => [result.id, result]))
-  for (const [id, result] of results) known.set(id, result)
+  // what could not run on this machine says nothing about what was seen on another one: that stays, with its date
+  for (const [id, result] of results) if (result.status !== 'not run' || !known.has(id)) known.set(id, result)
   const rows = all.map(({ run: _run, needs: _needs, ...words }) => words)
   writeFileSync(file, `${JSON.stringify({ areas: AREAS, scenarios: rows, results: all.flatMap(({ id }) => known.get(id) ?? []) }, null, 1)}\n`)
   const count = (status: Result['status']) => [...results.values()].filter(result => result.status === status).length
