@@ -252,7 +252,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure
 | `POST /_dev/teams/undelete` | `{ person, id }` a person brings a deleted message back |
 | `POST /_dev/teams/press` | `{ person, id, button, inputs? }` a person presses a button of a card, by its title, id or verb |
 | `POST /_dev/teams/file` | `{ person, id, accept }` a person says yes or no to a file that the bot offers |
-| `POST /_dev/teams/install` | `{ person, in?, remove? }` a person installs the app for themselves, in a group chat or in a team, or takes it out |
+| `POST /_dev/teams/install` | `{ person, in?, remove?, by_itself? }` a person installs the app for themselves, in a group chat or in a team, or takes it out. by_itself: Teams installs it without them (backgroundInstall), as it does for whoever writes to an app that is not there yet |
 | `POST /_dev/teams/block` | `{ person, on?: false }` a person blocks the bot |
 | `POST /_dev/teams/crowded` | `{ times? }` the next calls that write get 412 PreconditionFailed: others changed the same conversation at the same moment |
 | `POST /_dev/teams/react` | `{ person, id, reaction?: "like", remove? }` a person reacts to a message of the bot |

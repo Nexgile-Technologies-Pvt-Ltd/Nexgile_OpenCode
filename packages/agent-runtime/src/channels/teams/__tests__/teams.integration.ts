@@ -313,6 +313,32 @@ describe('a group and a channel', () => {
     expect(await count('channel_people')).toBe(1)
   })
 
+  describe('the bot is put into the chats of a person', () => {
+    test('it says once who answers here and what to do first, and asks nobody to sign in before they write', async () => {
+      await w.do('install', { person: 'mia' })
+      expect(w.said(MIA)).toEqual([expect.stringMatching(/^Hello\. Here you can ask the agents of the area .+with your rights.+Write your question to me here\. Before the first answer I have to know who you are/s)])
+      expect(await count('channel_people')).toBe(0)
+      // taken out and put in once more: they have read it
+      await w.do('install', { person: 'mia', remove: true })
+      await w.do('install', { person: 'mia' })
+      expect(w.said(MIA)).toHaveLength(1)
+      await say('Was it paid?')
+      expect(actionsOf(MIA)).toMatchObject([{ title: 'Sign in' }])
+    })
+    test('whoever is known already reads which agents they can ask', async () => {
+      await w.link('mia', 'ada')
+      const before = w.said(MIA).length
+      await w.do('install', { person: 'mia', remove: true })
+      await w.do('install', { person: 'mia' })
+      expect(w.said(MIA).slice(before)).toEqual([expect.stringMatching(/^Hello\. Here you can ask the agents of the area [^:]+: Help desk\. Write your question/)])
+    })
+    test('Teams has put it there by itself, or its app got a new version: it says nothing', async () => {
+      await w.do('install', { person: 'mia', by_itself: true })
+      expect(w.said(MIA)).toEqual([])
+      expect(w.heard.every((status) => status === 200)).toBe(true)
+    })
+  })
+
   test('the bot is put into a group and taken out again', async () => {
     await w.do('install', { person: 'mia', in: 'Refunds', remove: true })
     await w.do('install', { person: 'mia', in: 'Refunds' })
