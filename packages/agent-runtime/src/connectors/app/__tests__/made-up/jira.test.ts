@@ -24,6 +24,7 @@ describe.each(BOTH)('the common list: $app', ({ app, service, fields, isCloud })
       return jiraToken('eddie', isCloud)
     },
     find: (words) => ['find-issues', { words }],
+    oneMore: (title) => ['issue', { project: 'PAY', title, person: 'eddie' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-issue', { project: 'PAY', kind: 'Task', title }],
     number: 'issue',

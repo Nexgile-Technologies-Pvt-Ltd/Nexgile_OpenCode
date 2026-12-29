@@ -12,6 +12,7 @@ describe('the common list', () => {
   deskTests({
     app: 'linear', service: 'linear', secret: linearKey('eddie'), account: 'Eddie Editor', searchKnowsMs: 2 * MINUTE, changesSay: 'mutation',
     find: (words) => ['find-issues', { words, team: 'ENG' }],
+    oneMore: (title) => ['issue', { title, team: 'ENG' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-issue', { team: 'ENG', title }],
     number: 'issue',

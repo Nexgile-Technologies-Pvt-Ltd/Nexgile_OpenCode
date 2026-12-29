@@ -23,6 +23,7 @@ describe('the common list', () => {
       return githubToken('eddie')
     },
     find: (words) => ['find-issues', { words, repos: [SHOP] }],
+    oneMore: (title) => ['issue', { title, person: 'mia' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-issue', { repo: SHOP, title }],
     number: 'issue', writesDown: true,

@@ -110,7 +110,7 @@ const waits = async (): Promise<any> => {
   await until('somebody is asked', async () => (one = (await world.ask(olivia, 'GET', `${AREA}/inbox`)).body.entries[0]) !== undefined, 20_000)
   return (await world.ask(olivia, 'GET', `${AREA}/approvals/${one.id}`)).body
 }
-const decide = async (id: string, answer: 'yes' | 'no') => expect((await world.ask(olivia, 'POST', `${AREA}/approvals/${id}/decide`, { answer, ...(answer === 'no' && { reason: 'Not like this' }) })).body.outcome).toBe('taken')
+const decide = async (id: string, answer: 'yes' | 'no') => expect((await world.ask(olivia, 'POST', `${AREA}/approvals/${id}/decide`, { answer, ...(answer === 'no' && { reason: 'Not like this' }) })).body).toMatchObject({ outcome: 'taken' })
 const issueOf = async (title: string, text: string): Promise<number> => {
   await ask('github', 'issue', { title, text, person: 'eddie' })
   return Number(at('github').issues.find((one: any) => one.title === title).issue.split('#')[1])
@@ -195,6 +195,34 @@ test('a page that somebody changes in the meantime is refused, read again and ch
   expect(heard.get('page-3')!.answers[1]).toStartWith('Refused (over_limit)')
   expect(page().text).toBe('We open at 8.\n\nWe close at 5.\n\nOn Sundays we are closed.')
 }, 90_000)
+
+test('Stop is pressed in the middle: nothing more leaves, nobody can say yes, and when the stop is over each thing leaves once', async () => {
+  const issue = await issueOf('The printer is slow', 'Since Monday.')
+  const ticket = (title: string) => ({ tool: 'open-ticket', input: { project: 'PAY', title, text: 'Since Monday.' } })
+  // this one waits for a yes
+  const answers = await start('sort', { case: 'waits', question: issue }, inTurn(() => ({ tool: 'answer', input: { issue, text: 'We look at it.' } })))
+  const asked = await waits()
+  let stop = ''
+  const works = await start('sort', { case: 'works', question: issue }, inTurn(
+    () => ticket('The printer is slow'),
+    async () => {
+      // the first issue is there, and the agent is about to make the next one
+      const set = await world.ask(otto, 'POST', `${AREA}/stops`, { covers: 'area', form: 'pause', reason: 'Something is wrong' })
+      expect([set.status, set.body.error]).toEqual([201, undefined])
+      stop = set.body.stop.stopId
+      return ticket('The printer is still slow')
+    },
+  ))
+  await until('the work is held', async () => (await world.ask(otto, 'GET', `${AREA}/runs/${works}`)).body.state === 'paused', 20_000)
+  expect((await world.ask(olivia, 'POST', `${AREA}/approvals/${asked.id}/decide`, { answer: 'yes' })).body).toMatchObject({ outcome: 'refused', problem: { code: 'stopped' } })
+  const there = () => [ticketsCalled('The printer is slow').length, ticketsCalled('The printer is still slow').length, commentsAt(issue)]
+  expect(there()).toEqual([1, 0, []])
+
+  expect((await world.ask(otto, 'DELETE', `${AREA}/stops/${stop}`, { reason: 'It was nothing' })).status).toBe(204)
+  await decide(asked.id, 'yes')
+  expect([(await done(works)).state, (await done(answers)).state]).toEqual(['done', 'done'])
+  expect(there()).toEqual([1, 1, ['We look at it.']])
+}, 60_000)
 
 test('what the settings, the package or a check of the texts do not allow never leaves', async () => {
   const question = await issueOf('Another thing', 'x')

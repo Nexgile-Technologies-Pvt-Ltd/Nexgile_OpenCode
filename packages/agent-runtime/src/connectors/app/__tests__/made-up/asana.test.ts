@@ -16,6 +16,7 @@ describe('the common list', () => {
   deskTests({
     app: 'asana', service: 'asana', secret: asanaToken('eddie'), account: 'Eddie Editor', fields, searchKnowsMs: 2 * MINUTE,
     find: (words) => ['find-tasks', { words, project: 'Website' }],
+    oneMore: (name) => ['task', { name, project: 'Website' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-task', { project: 'Website', title }],
     number: 'task', writesDown: true,

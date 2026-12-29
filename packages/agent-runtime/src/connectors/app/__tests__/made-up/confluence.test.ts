@@ -25,6 +25,7 @@ describe.each(BOTH)('the common list: $app', ({ app, service, fields, isCloud })
       return confluenceToken('eddie', isCloud)
     },
     find: (words) => ['find-pages', { words }],
+    oneMore: (title) => ['page', { space: 'OPS', title, person: 'eddie' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-page', { space: 'OPS', title }],
     number: 'page', isUnique: true,

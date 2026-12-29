@@ -19,6 +19,7 @@ describe('the common list', () => {
     app: 'clickup', service: 'clickup', secret: clickupToken('eddie'), account: 'Eddie Editor', fields, searchKnowsMs: 0,
     readsOnly: async () => clickupToken('victor'),
     find: (words) => ['find-tasks', { words }],
+    oneMore: (name) => ['task', { name, list: 'Ideas' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-task', { list: 'Website / Shop', title }],
     number: 'task', writesDown: true,

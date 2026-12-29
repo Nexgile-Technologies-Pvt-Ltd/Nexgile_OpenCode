@@ -39,6 +39,8 @@ export interface DeskSystem {
   /** Looks for records with this text in them, and what they are called. */
   find: (words: string) => Asked
   named: (record: JsonObject) => string
+  /** Somebody over there makes one more record with this title, where `find` looks. */
+  oneMore?: (title: string) => [command: string, input: JsonObject]
   /** Makes a record with this title. `madeWith`: how it is sent, when that is no POST. */
   make: (title: string) => Asked
   madeWith?: 'PATCH'
@@ -292,6 +294,36 @@ export function deskTests(system: DeskSystem): void {
       })
     })
   }
+
+  const { oneMore } = system
+  if (oneMore) test('a search that finds ten thousand gives as many as were asked for, says that there are more, and asks no more often than it needs', async () => {
+    for (let index = 0; index < 10_000; index++) {
+      // some were made in the same moment
+      if (index % 50 === 0) later(1_000)
+      const [command, input] = oneMore(`One of many ${index}`)
+      await apps.do(service, command as never, input as never)
+    }
+    later(system.searchKnowsMs + 1_000)
+    const [action, input] = system.find('many')
+    const asked = async (limit: number) => {
+      let calls = 0
+      const line = lineTo(apps.url, () => (calls++, null))
+      try {
+        connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: system.signIn ?? 'key', made_up: line.url, ...(system.fields && { fields: system.fields }) }, secret }) })
+        const { output, more } = await good([action, input], { operation: { app: id, action, version: app.actions[action]!.version, limit } as never, timeoutMs: 20_000 })
+        const names = (output as JsonObject[]).map(system.named)
+        return { found: new Set(names).size, given: names.length, others: names.filter((name) => !name.startsWith('One of many ')).length, more, calls }
+      } finally {
+        await line.stop()
+      }
+    }
+    // a page holds fifty of them at least, and one call may be needed to learn what the names mean over there
+    for (const [limit, most] of [[20, 2], [1_000, 22]] as const) {
+      const { calls, ...rest } = await asked(limit)
+      expect(rest).toEqual({ found: limit, given: limit, others: 0, more: true })
+      expect(calls).toBeLessThanOrEqual(most)
+    }
+  }, 120_000)
 
   test('a record that is not there, and a number that is none, are refused and change nothing', async () => {
     const [action, input] = system.read(state())
