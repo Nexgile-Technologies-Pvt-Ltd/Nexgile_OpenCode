@@ -207,7 +207,12 @@ describe('a role on the whole project', () => {
     const look = async (by: Person) => (await call(by, 'POST', '/api/v1/guest-invitations/lookup', { token: tokenOf(made.body.acceptUrl) })).body
     expect(await look(who)).toMatchObject({ wholeProject: true, role: 'editor', endsOn: dayFrom(60), emailMatches: true, titles: ['Shop'], message: 'Welcome aboard' })
     expect(await look(s.P.outsider)).toMatchObject({ emailMatches: false, titles: [], message: null })
+    // before a sign-in: who asks, and of which organisation, but neither the project, the message nor the address (QAL-1)
+    const sender = () => s.w.call(null, 'POST', '/api/v1/invitations/sender', { token: tokenOf(made.body.acceptUrl) })
+    const [named] = (await s.w.t.admin`select o.name as "orgName", u.display_name as "inviterName" from organizations o, users u where o.id = ${s.A} and u.id = ${s.P.lead.userId}`) as Array<Record<string, string>>
+    expect((await sender()).body).toEqual(named)
     expect((await accept(who, made.body.acceptUrl)).body).toMatchObject({ projectKey: 'SHOP', documentId: null })
+    expect(errorOf(await sender()).status).toBe(404)
     const [org] = GuestOrgs.parse((await call(who, 'GET', '/api/v1/me/guest-orgs')).body).items
     expect(org).toMatchObject({ orgId: s.A, projects: [{ key: 'SHOP', name: 'Shop', role: 'editor', endsOn: dayFrom(60) }] })
     // somebody who is a guest already gets the next role at once

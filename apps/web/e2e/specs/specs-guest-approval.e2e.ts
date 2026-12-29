@@ -137,7 +137,10 @@ test('a customer approves one document: invited from the Share dialog, four step
   const step = async (what: string, act: () => Promise<unknown>) => test.step(`step ${++steps}: ${what}`, act)
   await step('the link in the email', () => page.goto(link!))
   await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fguest-invite$/)
-  await expect(page.getByText(en('web.guest.invite.signInHint'))).toBeVisible()
+  // who sent it, and not which document (QAL-1)
+  await expect(page.locator('[data-sent-by]')).toContainText(en('web.guest.invite.from', { name: 'Olivia Owner', org: '' }).trimEnd().replace(/ shared.*/, ''))
+  await expect(page.locator('[data-sent-by]')).not.toContainText(target.spec.title)
+  await expect(page.getByText(en('web.guest.invite.opens'))).toBeVisible()
   await step('their address', async () => {
     await page.locator('[data-sign-in-email] input').fill(email)
     await page.locator('[data-sign-in-email] button[type="submit"]').click()

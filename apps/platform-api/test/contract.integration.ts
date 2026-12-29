@@ -436,6 +436,11 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const invited = clientOf(await signIn(baseUrl, email))
     return invited.call('invitations.lookup', { body: { token: tokenOf(inv.acceptUrl) } })
   },
+  'invitations.sender': async () => {
+    const o = await shared()
+    const inv = await o.c.call('orgs.invitations.create', { params: { orgId: o.orgId }, body: { email: uniqueAddress('asks'), role: 'viewer' } })
+    return createPlatformClient({ baseUrl, auth: { type: 'cookie' }, clientName: 'contract-test/1', unknownFields: 'refuse', retryDelaysMs: [] }).call('invitations.sender', { body: { token: tokenOf(inv.acceptUrl) } })
+  },
   'invitations.accept': async () => (await addMember(await shared(), 'editor')).accepted,
   'orgs.setup.handovers.create': async () => {
     const o = await shared()

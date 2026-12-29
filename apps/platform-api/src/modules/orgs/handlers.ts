@@ -36,6 +36,7 @@
  * DELETE /api/v1/orgs/:orgId/invitations/:invitationId      orgs.invitations.revoke   member.invite
  * POST   /api/v1/orgs/:orgId/invitations/:invitationId/resend  orgs.invitations.resend  member.invite
  * POST   /api/v1/invitations/lookup                         invitations.lookup        session
+ * POST   /api/v1/invitations/sender                         invitations.sender        the token alone (QAL-1)
  * POST   /api/v1/invitations/accept                         invitations.accept        session, CSRF
  * PUT    /api/v1/me/current-org                             me.currentOrg.set         session, CSRF
  * POST   /api/v1/me/personal-space                          me.personalSpace.create   session, CSRF
@@ -53,13 +54,15 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { personalDataOn } from '../../knowledge/personal-data/policy.ts'
-import { LINK_USE_LIMITS } from '../identity/one-address.ts'
+import { LINK_SENDER_LIMIT, LINK_USE_LIMITS } from '../identity/one-address.ts'
 import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
+import { HandoverStore } from '../setup-handovers/store.ts'
 import { invitationsAllowed } from './invitation-counts.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
 import { checkInvitationStart, invitationStarts, letIntoStart } from './invitation-start.ts'
+import { findOpenInvitation as findGuestInvitation } from '../../specs/guests/service.ts'
 import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
 import { requireMayStart } from '../company/store.ts'
@@ -168,6 +171,7 @@ export function orgHandlers(
   'orgs.invitations.revoke': HandlerDef<Routes['orgs.invitations.revoke']>
   'orgs.invitations.resend': HandlerDef<Routes['orgs.invitations.resend']>
   'invitations.lookup': HandlerDef<Routes['invitations.lookup']>
+  'invitations.sender': HandlerDef<Routes['invitations.sender']>
   'invitations.accept': HandlerDef<Routes['invitations.accept']>
   'me.currentOrg.set': HandlerDef<Routes['me.currentOrg.set']>
   'me.personalSpace.create': HandlerDef<Routes['me.personalSpace.create']>
@@ -623,6 +627,21 @@ export function orgHandlers(
           expiresAt: iso(found.expiresAt),
           emailMatches: me.verified && me.email !== null && me.email.toLowerCase() === found.email.toLowerCase(),
         }
+      },
+    },
+
+    'invitations.sender': {
+      authz: { public: 'whoever opens the link of an invitation has no session yet: the holder of its token learns who sent it, as its email says' },
+      rateLimit: LINK_SENDER_LIMIT,
+      audit: { none: 'read-only lookup by token' },
+      async handle(ctx, { body }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const hash = tokenHash(body.token)
+        const found = (await store.findOpenInvitation(hash)) ?? (await findGuestInvitation(deps, hash))
+        if (found) return { orgName: found.orgName, inviterName: found.inviterName }
+        const step = await new HandoverStore(deps.db, deps.now, deps.auditSink).byToken(hash)
+        if (!step) throw new ApiError('not_found')
+        return { orgName: step.orgName, inviterName: step.askedBy }
       },
     },
 

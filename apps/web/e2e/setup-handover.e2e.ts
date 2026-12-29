@@ -34,7 +34,7 @@ async function handOver(page: Page, step: 'signIn' | 'git' | 'limits', email: st
 
 /** Signs in with a code by email, from the sign-in page `page` is on, and accepts the legal documents. */
 async function signInWithCode(page: Page, email: string): Promise<void> {
-  await page.getByLabel(en('web.signIn.email.label')).fill(email)
+  await page.getByLabel(en('web.signIn.email.labelInvited')).fill(email)
   await page.getByRole('button', { name: en('web.signIn.email.continue'), exact: true }).click()
   await expect(page.locator('[data-sign-in-code]')).toBeVisible()
   const code = /\b(\d{4}[ -]?\d{4}|\d{6,8})\b/.exec((await waitForMail(email, /code/i)).Text)?.[1]
@@ -76,7 +76,8 @@ test('the Git host goes to a colleague outside: one email, a sign-in, the page o
   theirs.on('request', request => asked.push(request.url()))
   await theirs.goto(link!)
   await expect(theirs).toHaveURL(`${stack.web}/sign-in?returnTo=%2Fsetup-step`)
-  await expect(theirs.getByText(en('web.setupStep.signInHint'))).toBeVisible()
+  await expect(theirs.locator('[data-sent-by]')).toHaveText(en('web.setupStep.from', { name: 'Olivia Owner', org: org.name }))
+  await expect(theirs.getByText(en('web.setupStep.opens'))).toBeVisible()
   await signInWithCode(theirs, email)
   await expect(theirs).toHaveURL(`${stack.web}/o/${org.slug}/settings/git`)
   const banner = theirs.locator('[data-handed-step="git"]')

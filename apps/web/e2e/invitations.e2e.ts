@@ -44,14 +44,21 @@ test('signed out: the invitation waits through the sign-in, its details show, an
     if (frame === guest.mainFrame()) urls.push(frame.url())
   })
   await guest.goto(acceptUrl)
-  await expect(guest.getByRole('heading', { level: 1, name: en('web.invite.title') })).toBeVisible()
+  // who invites to what is said before anybody makes an account for it (QAL-1)
+  await expect(guest.getByRole('heading', { level: 1, name: en('web.invite.from', { name: 'Olivia Owner', org: org.name }) })).toBeVisible()
   await expect(guest.getByText(en('web.invite.signInToAccept'))).toBeVisible()
+  await expectNoSeriousViolations(guest)
   await expect(guest).toHaveURL(`${stack.web}/invite`)
   expect(JSON.parse((await pendingOf(guest))!)).toMatchObject({ token })
 
   // The sign-in page, with every way in, and from there the account of the seeded person
   await guest.getByRole('button', { name: en('web.invite.signIn') }).click()
   await expect(guest).toHaveURL(`${stack.web}/sign-in?returnTo=%2Finvite`)
+  await expect(guest.locator('[data-sent-by]')).toHaveText(en('web.invite.from', { name: 'Olivia Owner', org: org.name }))
+  await expect(guest.getByText(en('web.signIn.descriptionInvited'))).toBeVisible()
+  await expectNoSeriousViolations(guest)
+  // nobody is signed in yet, so there is no token of a session to send: all that was asked is who sent the link
+  expect([...new Set(calls.splice(0).map(call => new URL(call.url).pathname))]).toEqual(['/api/v1/invitations/sender'])
   await guest.getByRole('button', { name: en('web.signIn.continue') }).click()
   await atProvider(guest)
   expect(new URL(guest.url()).toString()).not.toContain(token)
@@ -117,22 +124,27 @@ test('for another email address: the page says so, never sends Accept, and "Use 
   await context.close()
 })
 
-test('somebody without an account joins with a code by email and gives their name to accept; a second link opened in the same tab is the one the page shows', async ({ page, browser, org }) => {
+test('somebody without an account joins with a code by email and gives their name to accept; a second link opened in the same tab is the one the page shows', async ({ page, browser, org, consoleGuard }) => {
   test.skip(!localStack(), NEEDS_LOCAL_STACK)
   const email = `new-${randomBytes(4).toString('hex')}@example.test`
   const first = await invite(page, org, email, 'viewer')
   const second = await invite(page, org, email, 'editor')
   const context = await browser.newContext()
   const invited = await context.newPage()
+  // the second one took the place of the first: that is said now, not after they made an account
+  consoleGuard.allow(/status of 404/)
   await invited.goto(first.acceptUrl)
-  await expect(invited.getByText(en('web.invite.signInToAccept'))).toBeVisible()
+  await expect(invited.getByText(en('web.invite.noLongerValid'))).toBeVisible()
+  await expect(invited.getByText(en('web.invite.signInToAccept'))).toHaveCount(0)
+  await expectNoSeriousViolations(invited)
   // Only the part after # differs, so the browser loads nothing
   await invited.goto(second.acceptUrl)
+  await expect(invited.getByText(en('web.invite.signInToAccept'))).toBeVisible()
   await expect(invited).toHaveURL(`${stack.web}/invite`)
   await expect.poll(async () => JSON.parse((await pendingOf(invited))!).token).toBe(second.token)
 
   await invited.getByRole('button', { name: en('web.invite.signIn') }).click()
-  await invited.getByLabel(en('web.signIn.email.label')).fill(email)
+  await invited.getByLabel(en('web.signIn.email.labelInvited')).fill(email)
   await invited.getByRole('button', { name: en('web.signIn.email.continue'), exact: true }).click()
   await expect(invited.locator('[data-sign-in-code]')).toBeVisible()
   const code = /\b(\d{4}[ -]?\d{4}|\d{6,8})\b/.exec((await waitForMail(email, /code/i)).Text)?.[1]

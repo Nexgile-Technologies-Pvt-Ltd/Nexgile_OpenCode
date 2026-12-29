@@ -214,6 +214,30 @@ describe('what the colleague gets', () => {
     expect((await audits(c)).filter((a) => a.action === 'setup.handover_accepted')).toHaveLength(1)
     for (const token of ['A'.repeat(43), 'short']) expect((await app.call(it, 'POST', '/api/v1/setup-handovers/accept', { token })).status).toBe(404)
   })
+
+  test('before a sign-in, whoever holds a link learns who sent it and nothing else, as long as it can be used (QAL-1)', async () => {
+    const c = await company()
+    const sender = (token: string) => app.call(null, 'POST', '/api/v1/invitations/sender', { token })
+    const [named] = (await w.t.admin`select o.name as "orgName", u.display_name as "inviterName" from organizations o, users u where o.id = ${c.org.id} and u.id = ${c.owner.userId}`) as Array<Record<string, string>>
+    const step = await given(c, c.owner, 'git', uniqueEmail('it', c.domain))
+    const said = await sender(tokenOf(step.url))
+    expect([said.status, said.body, said.headers.get('cache-control')]).toEqual([200, named, 'no-store'])
+
+    const invite = async (email: string) => tokenOf((await app.call(c.owner, 'POST', `/api/v1/orgs/${c.org.id}/invitations`, { email, role: 'viewer' })).body.acceptUrl)
+    const mara = await app.signIn(uniqueEmail('mara'))
+    const [first, second] = [await invite(mara.email), await invite(mara.email)]
+    // the second one took the place of the first
+    expect([(await sender(first)).status, (await sender(second)).body]).toEqual([404, named])
+    expect((await app.call(mara, 'POST', '/api/v1/invitations/accept', { token: second })).status).toBe(200)
+    const late = await invite(uniqueEmail('late'))
+    // used, too old, made up, and no token at all
+    const before = w.clock.now
+    w.clock.now += 8 * DAY
+    const statuses = [(await sender(late)).status, (await sender(tokenOf(step.url))).status]
+    w.clock.now = before
+    expect([(await sender(second)).status, ...statuses, (await sender('A'.repeat(43))).status, (await sender('')).status]).toEqual([404, 404, 404, 404, 400])
+    expect(await audits(c)).toHaveLength(1)
+  })
 })
 
 describe('how it ends', () => {
