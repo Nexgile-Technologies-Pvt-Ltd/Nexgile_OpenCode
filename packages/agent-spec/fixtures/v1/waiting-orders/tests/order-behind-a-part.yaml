@@ -1,0 +1,27 @@
+id: order-behind-a-part
+title: An order waits because of a part, over two documents
+workflow: part-question
+at: 2027-02-01T09:00:00Z
+person: { account: mia, roles: [role:employee] }
+# what stands in the knowledge base of this test, with the facts that a person has approved
+start:
+  plant:
+    - title: Parts list of unit U-1
+      text: |
+        # Page 3
+
+        Part P-20 is built into unit U-1.
+      facts:
+        - { from: P-20, from_kind: Part, relation: is built into, to: U-1, to_kind: Unit, words: Part P-20 is built into unit U-1. }
+    - title: Order book
+      text: |
+        # June
+
+        Order 4711 waits for unit U-1. Order 4712 waits for unit U-2.
+      facts:
+        - { from: "4711", from_kind: Order, relation: waits for, to: U-1, to_kind: Unit, words: Order 4711 waits for unit U-1. }
+        - { from: "4712", from_kind: Order, relation: waits for, to: U-2, to_kind: Unit, words: Order 4712 waits for unit U-2. }
+input: { question: "Which orders wait because of part P-20?" }
+expect:
+  result: answered
+  output: ["contains(${output.orders}, \"4711\")", "not contains(${output.orders}, \"4712\")"]

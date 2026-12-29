@@ -1709,7 +1709,17 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 
 <!-- end -->
 
-**`knowledge`**, for reads: a search as above, in a knowledge base of the area ([knowledge-bases.md](knowledge-bases.md)).
+**`knowledge`**, for reads: a search as above, in a knowledge base of the area ([knowledge-bases.md](knowledge-bases.md)). Or a
+question over the facts that a person has approved out of its documents ([knowledge-facts.md](knowledge-facts.md)):
+
+<!-- fields: ask-facts-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `ask_facts` | yes | text | The question, in plain words: "${input.question}". It names a thing as the documents write it, and asks for others that belong to it over one or more links: "Which orders wait because of part P-20?" |
+| `limit` | yes | whole number | The most answers. Each comes with the facts that lead to it. |
+
+<!-- end -->
 
 **`servicenow`**, for actions:
 
@@ -2328,6 +2338,13 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
+| `facts` |  | list: fields | What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test. |
+| `facts[].from` | yes | text | A thing, as the document calls it: "P-20". |
+| `facts[].from_kind` | yes | text | What it is: "Part". |
+| `facts[].relation` | yes | text | How the two belong together: "is built into". It always joins things of the same two kinds. |
+| `facts[].to` | yes | text | The other thing: "U-1". |
+| `facts[].to_kind` | yes | text | What that is: "Unit". |
+| `facts[].words` | yes | text | The words of the text that say it, exactly as they stand there. |
 
 <!-- end -->
 

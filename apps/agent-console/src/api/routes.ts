@@ -80,7 +80,7 @@ export interface ApiRoutes {
           bases?: boolean
           alerts?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
       }>
       version: string
       development: boolean
@@ -464,7 +464,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -8019,6 +8019,643 @@ export interface ApiRoutes {
         name: string | null
       } | null
       at: string
+    }
+  }
+  /** The facts of a knowledge base: which kinds of things and links are approved, how many facts there are and how many wait for a person, and the last readings of its documents. For whoever may search in the base or change its documents. */
+  'knowledge_facts.view': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      may: {
+        ask: boolean
+        decide: boolean
+        read: boolean
+        set: boolean
+        trust: boolean
+      }
+      version: number
+      kinds: Array<{
+        id: string
+        title: string
+        about: string
+      }>
+      links: Array<{
+        id: string
+        title: string
+        back: string
+        from: string
+        to: string
+        one: "from" | "to" | "both" | null
+        about: string
+      }>
+      trusted: Array<string>
+      kindsVersion: number
+      changed: {
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      trustedBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      } | null
+      factsOfLinks: Record<string, number>
+      counts: {
+        approved: number
+        draft: number
+        gone: number
+        all: number
+        most: number
+        pairs: number
+      }
+      readings: Array<{
+        number: number
+        state: "open" | "paused" | "done" | "stopped"
+        why: "person" | "no_money" | "no_model" | "no_price" | "away" | "full" | null
+        mostUsd: string
+        usd: string
+        documents: number
+        documentsRead: number
+        parts: number
+        partsRead: number
+        calls: number
+        inputTokens: number
+        outputTokens: number
+        found: number
+        approved: number
+        known: number
+        dropped: number
+        keptBack: number
+        unread: number
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+      }>
+      toRead: Array<{
+        source: string | null
+        documents: number
+        parts: number
+        words: number
+      }>
+      sources: Array<{
+        id: string
+        title: string
+      }>
+      isComparing: boolean
+      hasModel: boolean
+      limits: {
+        links: number
+        answers: number
+        ms: number
+      }
+    }
+  }
+  /** Says which kinds of things and links are read out of the documents and asked about, and from which sources nobody has to look at the facts. For the owner of the base and an administrator; only a person says which sources are trusted. */
+  'knowledge_facts.set_kinds': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      kinds: Array<{
+        id: string
+        title: string
+        about?: string
+      }>
+      links: Array<{
+        id: string
+        title: string
+        back?: string
+        from: string
+        to: string
+        one?: "from" | "to" | "both" | null
+        about?: string
+      }>
+      trusted?: Array<"hand" | string>
+      kindsVersion: number
+    }
+    answer: {
+      may: {
+        ask: boolean
+        decide: boolean
+        read: boolean
+        set: boolean
+        trust: boolean
+      }
+      version: number
+      kinds: Array<{
+        id: string
+        title: string
+        about: string
+      }>
+      links: Array<{
+        id: string
+        title: string
+        back: string
+        from: string
+        to: string
+        one: "from" | "to" | "both" | null
+        about: string
+      }>
+      trusted: Array<string>
+      kindsVersion: number
+      changed: {
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      trustedBy: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      } | null
+      factsOfLinks: Record<string, number>
+      counts: {
+        approved: number
+        draft: number
+        gone: number
+        all: number
+        most: number
+        pairs: number
+      }
+      readings: Array<{
+        number: number
+        state: "open" | "paused" | "done" | "stopped"
+        why: "person" | "no_money" | "no_model" | "no_price" | "away" | "full" | null
+        mostUsd: string
+        usd: string
+        documents: number
+        documentsRead: number
+        parts: number
+        partsRead: number
+        calls: number
+        inputTokens: number
+        outputTokens: number
+        found: number
+        approved: number
+        known: number
+        dropped: number
+        keptBack: number
+        unread: number
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+      }>
+      toRead: Array<{
+        source: string | null
+        documents: number
+        parts: number
+        words: number
+      }>
+      sources: Array<{
+        id: string
+        title: string
+      }>
+      isComparing: boolean
+      hasModel: boolean
+      limits: {
+        links: number
+        answers: number
+        ms: number
+      }
+    }
+  }
+  /** A model reads documents of the base for facts of the approved kinds, in the background, and never spends more than this amount. Each document is read once. For the owner, the editors and an administrator. */
+  'knowledge_facts.read': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      sources?: Array<"hand" | string> | null
+      documents?: Array<string> | null
+      again?: boolean
+      mostUsd: number
+    }
+    answer: {
+      number: number
+      state: "open" | "paused" | "done" | "stopped"
+      why: "person" | "no_money" | "no_model" | "no_price" | "away" | "full" | null
+      mostUsd: string
+      usd: string
+      documents: number
+      documentsRead: number
+      parts: number
+      partsRead: number
+      calls: number
+      inputTokens: number
+      outputTokens: number
+      found: number
+      approved: number
+      known: number
+      dropped: number
+      keptBack: number
+      unread: number
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+    }
+  }
+  /** Lets a reading wait, go on, also with more money, or end. What was found stays. */
+  'knowledge_facts.change_reading': {
+    params: {
+      area: string
+      base: string
+      number: number
+    }
+    query: undefined
+    body: {
+      do: "pause" | "stop"
+    } | {
+      do: "go_on"
+      mostUsd?: number | null
+    }
+    answer: {
+      number: number
+      state: "open" | "paused" | "done" | "stopped"
+      why: "person" | "no_money" | "no_model" | "no_price" | "away" | "full" | null
+      mostUsd: string
+      usd: string
+      documents: number
+      documentsRead: number
+      parts: number
+      partsRead: number
+      calls: number
+      inputTokens: number
+      outputTokens: number
+      found: number
+      approved: number
+      known: number
+      dropped: number
+      keptBack: number
+      unread: number
+      by: {
+        kind: "person" | "access_key" | "system"
+        id: string
+        name: string | null
+      }
+      at: string
+      endedAt: string | null
+    }
+  }
+  /** The documents of which facts wait for a person, the ones with the most first. */
+  'knowledge_facts.waiting': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      documents: Array<{
+        document: string
+        name: string
+        title: string
+        source: string | null
+        count: number
+      }>
+      next: string | null
+    }
+  }
+  /** The facts of one document in the order in which they stand there: those that wait for a person, or others. */
+  'knowledge_facts.of_document': {
+    params: {
+      area: string
+      base: string
+      document: string
+    }
+    query: {
+      state?: "draft" | "approved" | "refused" | "gone"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      facts: Array<{
+        id: string
+        from: {
+          id: string
+          kind: string
+          name: string
+          written: string
+        }
+        link: string
+        to: {
+          id: string
+          kind: string
+          name: string
+          written: string
+        }
+        words: string
+        place: string
+        part: number
+        state: "draft" | "approved" | "refused" | "gone"
+        decided: {
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          at: string
+          byRule: boolean
+        } | null
+        document: {
+          name: string
+          title: string
+          version: number
+          address: string | null
+        }
+        contradicts: boolean
+      }>
+      next: string | null
+    }
+  }
+  /** A person has compared these facts with their documents, and approves or refuses them. The same request with the states exchanged takes it back. For whoever changes documents and may read them; a program cannot do it. */
+  'knowledge_facts.decide': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      facts: Array<string>
+      was: "draft" | "approved" | "refused"
+      is: "approved" | "refused"
+    }
+    answer: {
+      changed: number
+    }
+  }
+  /** The things of which the documents say something, by name. */
+  'knowledge_facts.things': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      search?: string
+      kind?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      things: Array<{
+        id: string
+        kind: string
+        name: string
+        also: Array<string>
+      }>
+      next: string | null
+    }
+  }
+  /** One thing with every approved fact beside it, and the document of each. Of a link with very many, the first ones and how many there are. */
+  'knowledge_facts.around': {
+    params: {
+      area: string
+      base: string
+      thing: string
+    }
+    query: {
+      each?: number
+    }
+    body: undefined
+    answer: {
+      thing: {
+        id: string
+        kind: string
+        name: string
+        also: Array<string>
+      }
+      facts: Array<{
+        id: string
+        from: {
+          id: string
+          kind: string
+          name: string
+          written: string
+        }
+        link: string
+        to: {
+          id: string
+          kind: string
+          name: string
+          written: string
+        }
+        words: string
+        place: string
+        part: number
+        state: "draft" | "approved" | "refused" | "gone"
+        decided: {
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          at: string
+          byRule: boolean
+        } | null
+        document: {
+          name: string
+          title: string
+          version: number
+          address: string | null
+        }
+        contradicts: boolean
+      }>
+      counts: Array<{
+        link: string
+        isBack: boolean
+        count: number
+      }>
+      drafts: number
+      notAsked: Array<string>
+    }
+  }
+  /** Names that can mean the same thing, or what a person has said about them. */
+  'knowledge_facts.pairs': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      state?: "open" | "same" | "two"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      pairs: Array<{
+        one: {
+          id: string
+          kind: string
+          name: string
+          also: Array<string>
+        }
+        two: {
+          id: string
+          kind: string
+          name: string
+          also: Array<string>
+        }
+        why: "spelling" | "said"
+        state: "open" | "same" | "two"
+        decided: {
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+      }>
+      count: number
+      next: string | null
+    }
+  }
+  /** A person says that two names mean the same thing, or two things, or takes back what somebody has said. No fact is changed by it. */
+  'knowledge_facts.decide_pair': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      one: string
+      two: string
+      was: "open" | "same" | "two"
+      is: "open" | "same" | "two"
+    }
+    answer: null
+  }
+  /** A question in plain words over the approved facts. A model turns it into a path of approved links, a program checks the path and goes over it: at most 6 links, 200 answers and 2 seconds. It can only read. */
+  'knowledge_facts.ask': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      question: string
+      limit?: number
+    }
+    answer: {
+      version: number
+      cannot: "no_facts" | "no_name" | "cannot" | "bad_path" | "nothing" | "too_many" | "too_long" | "not_asked" | null
+      why: "no_model" | "no_price" | "no_money" | "away" | "late" | "kept" | "for_decision" | null
+      path: {
+        start: {
+          id: string
+          kind: string
+          name: string
+        }
+        end: {
+          id: string
+          kind: string
+          name: string
+        } | null
+        steps: Array<{
+          from: {
+            id: string
+            title: string
+            about: string
+          }
+          link: {
+            id: string
+            title: string
+            back: string
+            from: string
+            to: string
+            one: "from" | "to" | "both" | null
+            about: string
+          }
+          isBack: boolean
+          to: {
+            id: string
+            title: string
+            about: string
+          }
+        }>
+      } | null
+      answers: Array<{
+        thing: {
+          id: string
+          kind: string
+          name: string
+        }
+        way: Array<string>
+      }>
+      count: number | null
+      more: boolean
+      facts: Array<{
+        id: string
+        from: {
+          id: string
+          kind: string
+          name: string
+          written: string
+        }
+        link: string
+        to: {
+          id: string
+          kind: string
+          name: string
+          written: string
+        }
+        words: string
+        place: string
+        part: number
+        state: "draft" | "approved" | "refused" | "gone"
+        decided: {
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          at: string
+          byRule: boolean
+        } | null
+        document: {
+          name: string
+          title: string
+          version: number
+          address: string | null
+        }
+        contradicts: boolean
+        step: number | null
+      }>
+      gone: number
+      isUndecided: boolean
+      isComparing: boolean
+      notAsked: Array<string>
     }
   }
   /** The websites and the places in document systems that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents. */
@@ -18695,6 +19332,18 @@ knowledge_bases.stop_measuring POST ~/knowledge-bases/{base}/measurements/{numbe
 knowledge_bases.measurement_file GET ~/knowledge-bases/{base}/measurements/{number}/file *
 knowledge_bases.people GET ~/knowledge-bases/{base}/people *
 knowledge_bases.search_of_run GET ~/runs/{run}/searches/{receipt} *
+knowledge_facts.view GET ~/knowledge-bases/{base}/facts *
+knowledge_facts.set_kinds PUT ~/knowledge-bases/{base}/facts/kinds *
+knowledge_facts.read POST ~/knowledge-bases/{base}/facts/readings *
+knowledge_facts.change_reading POST ~/knowledge-bases/{base}/facts/readings/{number} *
+knowledge_facts.waiting GET ~/knowledge-bases/{base}/facts/waiting *
+knowledge_facts.of_document GET ~/knowledge-bases/{base}/facts/documents/{document} *
+knowledge_facts.decide POST ~/knowledge-bases/{base}/facts/decisions *
+knowledge_facts.things GET ~/knowledge-bases/{base}/facts/things *
+knowledge_facts.around GET ~/knowledge-bases/{base}/facts/things/{thing} *
+knowledge_facts.pairs GET ~/knowledge-bases/{base}/facts/pairs *
+knowledge_facts.decide_pair POST ~/knowledge-bases/{base}/facts/pairs/decisions *
+knowledge_facts.ask POST ~/knowledge-bases/{base}/facts/questions *
 knowledge_bases.sources GET ~/knowledge-bases/{base}/sources *
 knowledge_bases.add_source POST ~/knowledge-bases/{base}/sources *
 knowledge_bases.source_places GET ~/knowledge-bases/{base}/source-places administrator

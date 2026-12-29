@@ -359,6 +359,8 @@ start:
 ```
 
 - **A connection that the test does not name has the documents of the package that it lists under `test_documents`**, or none.
+- **A read with `ask_facts` needs `facts` beside the text** ([knowledge-facts.md](knowledge-facts.md#in-the-tests-of-a-package)). Nothing is taken out of the text of a
+  test by a model, so a test costs the same each time.
 - Its owner has approved all of it, so agents may decide by it.
 - Two connections to the same base find the same documents. So only one of them stands below `start`.
 - **There are no faults.** The base stands in the Runtime itself.

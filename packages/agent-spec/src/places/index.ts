@@ -666,6 +666,7 @@ export function placesOfRead(read: Read): Place[] {
   if ('action' in call) return placesOfApp(call, types)
   if ('method' in call) return placesOfHttp(call, types, read.output)
   if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
+  if ('ask_facts' in call) return [{ form: 'template', path: ['call', 'ask_facts'], text: call.ask_facts, types, result: ONE_VALUE }]
   if ('facts' in call) {
     const one = (name: 'facts' | 'to', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'to' && { mayLack: true }) })
     return [one('facts', call.facts), ...(call.to === undefined ? [] : [one('to', call.to)])]

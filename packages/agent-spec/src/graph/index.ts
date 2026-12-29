@@ -43,6 +43,14 @@ export interface FactGraph {
 const plain = (text: string): string => text.normalize('NFKC').replace(/[*_~`|#>\\]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()
 /** What is struck out does not hold any more, and of an open change nobody knows yet which words will. */
 const valid = (text: string): string => plain(withoutStruck(text).replace(/\[(?:deleted|inserted): [^\]\n]*\]/g, ' \u0001 '))
+/** Finds words in these texts: the number of the first one in which they stand and hold, from 0, or -1. What is struck out, or part of an open change, does not hold. */
+export function finderIn(texts: readonly string[]): (words: string) => number {
+  const read = texts.map(valid)
+  return (words) => {
+    const wanted = plain(words)
+    return wanted === '' ? -1 : read.findIndex((text) => text.includes(wanted))
+  }
+}
 export const nameOf = (name: string): string => plain(name).replace(/[.,;:]+$/, '')
 
 interface ReadText {

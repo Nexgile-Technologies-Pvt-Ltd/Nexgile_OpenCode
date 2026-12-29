@@ -497,6 +497,11 @@ export const CODES = codes({
     says: 'A test begins with a page of the web on a site that the connection does not allow.',
     why: 'Nothing reaches this page, in the test as in real work. That can be what the test is about, or a slip of the pen.',
   },
+  TEST_FACT_NOT_SAID: {
+    group: 'documents', severity: 'error',
+    says: 'A test gives a knowledge base a fact whose words do not stand in the text of its document.',
+    why: 'A fact without the words of its document cannot be approved in real work, so the test would show something that never happens.',
+  },
   FACTS_WITHOUT_DOCUMENT: {
     group: 'documents', severity: 'error',
     says: 'A file with facts belongs to a document that is not in the package.',

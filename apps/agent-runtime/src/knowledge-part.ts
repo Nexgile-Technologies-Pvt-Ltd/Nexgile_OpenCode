@@ -10,6 +10,7 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
+import { FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
 import { FreshRights, FreshSearch, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
@@ -57,6 +58,8 @@ export interface KnowledgeInProgram {
   /** The questions whose answer is known, and how many of them find it (KBS-5). */
   questions: KnownQuestions
   measurements: Measurements
+  /** The facts out of the documents (KBS-9), in the areas that have the part `knowledge_facts`. */
+  facts: KnowledgeFacts
   /** The websites (KBS-6) and the places in document systems (KBS-8) that are read again by themselves. */
   sources: KnowledgeSources
   /** Fills the indexes that bases keep in a store of the company (KBS-7). */
@@ -94,9 +97,12 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   }
   /** Everybody who asks a base asks here: an agent, a person, and a program. */
   const asks = new FreshSearch(store, here, there)
-  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
+  const hasFacts = (area: string): boolean => isOn(area) && hasFeature(settings, area, 'knowledge_facts')
+  const onAsked = (area: string, base: string, details: Record<string, string | number>) => log.info('base_facts_asked', { area, base, ...details })
+  const factQuestions = new FactQuestions({ store, clock, drafts, there, onAsked })
+  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf: (place) => `${origin}${path}${documentPath(place)}` })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
-  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
+  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })
@@ -107,6 +113,7 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas: () => areas, isStopped, insideOf, signInOf, onChange, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
   const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas, isStopped, isHeld: indexes.isHeld })
   indexes.onOwnProblem = (areaId, base) => ownIndexes.notAnswering(areaId, base)
+  const factKeeper = new FactKeeper({ store, clock, drafts, areas: () => areas.filter(hasFacts), isStopped, log })
   const over = new AbortController()
   let working: Promise<unknown> = Promise.resolve()
   return {
@@ -115,12 +122,13 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
     searching,
     questions: new KnownQuestions({ store, clock, outside: indexes, there, ring }),
     measurements: new Measurements({ store, clock, outside: indexes, there, ring }),
+    facts: new KnowledgeFacts({ store, clock, drafts, there, outside: indexes, hasModel: (area) => roleOf(area) !== null, ring: () => factKeeper.ring(), onAsked }),
     sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there }, ring: () => reader.ring(), onChange }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: areas.length === 0 ? null : {
       name: 'knowledge',
       async start() {
-        working = Promise.all([keeper.run(over.signal), measurer.run(over.signal), reader.run(over.signal), ownIndexes.run(over.signal)])
+        working = Promise.all([keeper.run(over.signal), measurer.run(over.signal), reader.run(over.signal), ownIndexes.run(over.signal), factKeeper.run(over.signal)])
       },
       async stop() {
         over.abort()

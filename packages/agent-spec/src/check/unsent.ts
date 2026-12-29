@@ -119,6 +119,7 @@ function whatIsSent(call: Read['call'] | Action['call'], app: AppActionFacts | u
   if ('columns' in call) return { fields: [], how: (name) => `Compare a column with "\${input.${name}}" in "where" of "call"` }
   if ('values' in call) return { fields: [], how: into('values') }
   if ('search' in call) return { fields: [], how: into('search') }
+  if ('ask_facts' in call) return { fields: [], how: into('ask_facts') }
   if ('page' in call) return { fields: [], how: into('about') }
   if ('browse' in call) return { fields: [], how: into('steps') }
   if (isFileCall(call)) return { fields: [], how: into('files_in' in call ? 'files_in' : 'fetch' in call ? 'fetch' : 'put' in call ? 'name" or "into' : 'make_folder' in call ? 'make_folder' : 'remove_file') }

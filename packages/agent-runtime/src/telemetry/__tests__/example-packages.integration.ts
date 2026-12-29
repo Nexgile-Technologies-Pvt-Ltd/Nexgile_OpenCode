@@ -178,7 +178,7 @@ describe('the example packages', () => {
     // `credit-check` and `new-offer`, which calls it, have only kinds of steps that are here
     // `delays` has only steps with a rule, and `refund` has these too
     // `figures` asks a database, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` and the plan of `parts-offer` are told as those of `everything` are
-    const others = ['bulk-order', 'claims', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'lending', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'region', 'sales', 'servers', 'signed-contract', 'supplier-claims', 'talks', 'tasks']
+    const others = ['bulk-order', 'claims', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'lending', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'region', 'sales', 'servers', 'signed-contract', 'supplier-claims', 'talks', 'tasks', 'waiting-orders']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 

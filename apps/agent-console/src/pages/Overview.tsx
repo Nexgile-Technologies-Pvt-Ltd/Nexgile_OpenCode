@@ -34,6 +34,7 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   flows: { name: 'part.flows', does: 'part.flows.does' },
   hosted: { name: 'part.hosted', does: 'part.hosted.does' },
   knowledge: { name: 'part.knowledge', does: 'part.knowledge.does' },
+  knowledge_facts: { name: 'part.knowledgeFacts', does: 'part.knowledgeFacts.does' },
   mcp: { name: 'part.mcp', does: 'part.mcp.does' },
   memory: { name: 'part.memory', does: 'part.memory.does' },
   models: { name: 'part.models', does: 'part.models.does' },

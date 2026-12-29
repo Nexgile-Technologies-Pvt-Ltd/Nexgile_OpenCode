@@ -8,7 +8,7 @@
  * - The same question gets the same draft for as long as this program runs, so it costs once.
  */
 import { pause } from '../clock/index.ts'
-import type { Clock, ModelClient } from '../contracts/index.ts'
+import type { Clock, Decimal, ModelClient, ModelFailure } from '../contracts/index.ts'
 import { NoMoneyLeft, PriceUnknown, Purse } from '../quality/purse.ts'
 import { holdDraftMoney, settleDraftMoney, type Store } from '../store/index.ts'
 
@@ -105,39 +105,68 @@ export class Drafts {
    * What the model of the base writes to this text, paid out of the money that the base has for the day. Never rejects. The text passes the rules of the
    * area for models first: of a document that no model may see, nothing goes out.
    */
-  async write({ areaId, base, day, mostUsd, forRelease }: Omit<DraftWanted, 'question' | 'signal'>, { instructions, text: whole, maxOutputTokens, withinMs }: { instructions: string; text: string; maxOutputTokens: number; withinMs: number }): Promise<string | NoDraft> {
-    const { store, models, roleOf, labelsOf, allowed } = this.parts
+  async write({ areaId, base, day, mostUsd, forRelease }: Omit<DraftWanted, 'question' | 'signal'>, wanted: Omit<Written, 'signal'>): Promise<string | NoDraft> {
+    const { store } = this.parts
+    const said = await this.ask({ areaId, ...(forRelease !== undefined && { forRelease }) }, wanted, {
+      hold: (usd) => store.inArea(areaId, (tx) => holdDraftMoney(tx, base, day, usd, String(mostUsd)), 'bases.hold_draft'),
+      settle: ({ held, spent }) => store.inArea(areaId, (tx) => settleDraftMoney(tx, base, day, held, spent), 'bases.settle_draft'),
+    })
+    if (said instanceof NoDraft) return said.why === 'no_money' ? new NoDraft('no_money', `The drafts of this base may cost ${mostUsd} US dollars a day, and one more could cost more than is left of it.`) : said
+    return said.text
+  }
+
+  /** As `write`, out of other money. `isCut`: the model had more to say, and the most that it may write was reached. */
+  async ask({ areaId, forRelease }: { areaId: string; forRelease?: string }, { instructions, text: whole, maxOutputTokens, withinMs, signal }: Written, money: DraftMoney): Promise<{ text: string; isCut: boolean; model: string } | NoDraft> {
+    const { models, roleOf, labelsOf, allowed } = this.parts
     const role = roleOf(areaId)
     if (role === null) return new NoDraft('no_model', '')
-    const purse = new Purse({ models, atOnce: 1, hold: (usd) => store.inArea(areaId, (tx) => holdDraftMoney(tx, base, day, usd, String(mostUsd)), 'bases.hold_draft') })
+    const purse = new Purse({ models, atOnce: 1, hold: (usd) => money.hold(usd) })
+    const used = { calls: 0, inputTokens: 0, outputTokens: 0 }
     try {
       const text = await allowed(areaId, whole, forRelease)
       if (text === null) return new NoDraft('kept', '')
+      const over = AbortSignal.timeout(withinMs)
       const said = await purse.call({
         areaId, releaseDigest: '', role, labels: await labelsOf(areaId), instructions, messages: [{ role: 'user', text }], tools: [], maxOutputTokens, thinks: false,
-      }, AbortSignal.timeout(withinMs))
-      if (said.kind === 'failed') return new NoDraft(said.code === 'not_for_agent' ? 'kept' : said.code === 'not_set_up' ? 'no_model' : 'away', said.message)
+      }, signal ? AbortSignal.any([over, signal]) : over)
+      used.calls++
+      if (said.kind === 'failed') return new NoDraft(said.code === 'not_for_agent' ? 'kept' : said.code === 'not_set_up' ? 'no_model' : 'away', said.message, said.code)
+      used.inputTokens += said.usage.input + said.usage.cacheRead + said.usage.cacheWrite
+      used.outputTokens += said.usage.output
       const written = said.message.text.trim()
-      return written === '' ? new NoDraft('away', 'The model gave an empty draft.') : written
+      return written === '' ? new NoDraft('away', 'The model gave an empty draft.') : { text: written, isCut: said.ended === 'length', model: `${said.model.connection}/${said.model.model}` }
     } catch (err) {
-      if (err instanceof NoMoneyLeft) return new NoDraft('no_money', `The drafts of this base may cost ${mostUsd} US dollars a day, and one more could cost more than is left of it.`)
+      if (err instanceof NoMoneyLeft) return new NoDraft('no_money', err.message)
       if (err instanceof PriceUnknown) return new NoDraft('no_price', err.message)
       return new NoDraft('away', err instanceof Error ? err.name : 'unknown')
     } finally {
-      await this.settle(purse, areaId, base, day).catch(() => {})
+      // when this cannot be noted, the most that it could cost stays noted, so nothing is spent twice
+      const { held, spent } = await purse.count()
+      if (Number(held) > 0 || used.calls > 0) await money.settle({ held, spent, ...used }).catch(() => {})
     }
   }
+}
 
-  /** When this cannot be noted, the most that it could cost stays noted, so nothing is spent twice. */
-  private async settle(purse: Purse, areaId: string, base: string, day: string): Promise<void> {
-    const { held, spent } = await purse.count()
-    if (Number(held) > 0) await this.parts.store.inArea(areaId, (tx) => settleDraftMoney(tx, base, day, held, spent), 'bases.settle_draft')
-  }
+export interface Written {
+  instructions: string
+  text: string
+  maxOutputTokens: number
+  withinMs: number
+  signal?: AbortSignal
+}
+/** From where a call of the model is paid. */
+export interface DraftMoney {
+  /** Sets so much aside. False: there is not so much left. */
+  hold(usd: Decimal): Promise<boolean>
+  /** What it cost takes the place of what was set aside. */
+  settle(cost: { held: Decimal; spent: Decimal; calls: number; inputTokens: number; outputTokens: number }): Promise<void>
 }
 
 export class NoDraft {
   constructor(
     readonly why: NotDrafted,
     readonly details: string,
+    /** What the vendor has said, when it was asked. */
+    readonly failure: ModelFailure | null = null,
   ) {}
 }

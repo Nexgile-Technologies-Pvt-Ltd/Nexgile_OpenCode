@@ -10,6 +10,7 @@
 import type { ConditionKind, SearchWay } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { dropThings, thingsOfDocuments } from './knowledge-facts.ts'
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
@@ -819,7 +820,9 @@ export async function eraseDocument(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shel
   await sql`
     update knowledge_versions v set documents = v.documents - 1, parts = v.parts - d.parts, words = v.words - d.words
     from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.name = ${name} and v.area_id = d.area_id and v.base_id = ${base.id} and d.editions @> v.number`
+  const named = await thingsOfDocuments(tx, gone.map(({ id }) => id))
   await deleteDocuments(tx, gone.map(({ id }) => id))
+  if (named.length > 0) await dropThings(tx, base.id, named)
   await ownIndexesAreBehind(tx, base.shelf)
   const brought = all(await sql<{ file: string | null; state: string }>`delete from knowledge_items where area_id = ${tx.area} and base_id = ${base.id} and name = ${name} and what = 'put' returning file_id as file, state`)
   await forgetFiles(tx, base, [...gone, ...brought].map(({ file }) => ({ name, file })))

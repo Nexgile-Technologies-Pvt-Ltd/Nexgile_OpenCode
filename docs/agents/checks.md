@@ -1161,6 +1161,22 @@ A read for a decision searches in the documents of the package, or on the web. F
 - **The check says:** The connection "the-web" allows only "customs.example.test", "\*.post.example.test" and "post.example.test", so nothing in this test reaches the page on "posts.example.test".
 - **Repair:** Add "posts.example.test" to "sites" in connections.yaml, or leave the page here to test that it stays out of reach.
 
+### TEST_FACT_NOT_SAID
+
+A test gives a knowledge base a fact whose words do not stand in the text of its document. A fact without the words of its document cannot be approved in real work, so the test would show something that never happens.
+
+`tests/order-behind-a-part.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   facts:
+-    - { from: P-20, from_kind: Part, relation: is built into, to: U-1, to_kind: Unit, words: Part P-20 belongs to unit U-1. }
++    - { from: P-20, from_kind: Part, relation: is built into, to: U-1, to_kind: Unit, words: Part P-20 is built into unit U-1. }
+ - title: Order book
+```
+
+- **The check says:** The words of this fact do not stand in the text of "Parts list of unit U-1", which the test gives to "plant".
+- **Repair:** Copy the words from the text, exactly as they stand there, or add them to the text.
+
 ### FACTS_WITHOUT_DOCUMENT
 
 A file with facts belongs to a document that is not in the package. Nobody could look up whether the facts are true, so no agent hears of them.

@@ -110,6 +110,16 @@ knowledge_bases.stop_measuring POST /api/v1/areas/{area}/knowledge-bases/{base}/
 knowledge_bases.measurement_file GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file
 knowledge_bases.people GET /api/v1/areas/{area}/knowledge-bases/{base}/people
 knowledge_bases.search_of_run GET /api/v1/areas/{area}/runs/{run}/searches/{receipt}
+knowledge_facts.view GET /api/v1/areas/{area}/knowledge-bases/{base}/facts
+knowledge_facts.set_kinds PUT /api/v1/areas/{area}/knowledge-bases/{base}/facts/kinds
+knowledge_facts.read POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/readings
+knowledge_facts.change_reading POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/readings/{number}
+knowledge_facts.waiting GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/waiting
+knowledge_facts.of_document GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/documents/{document}
+knowledge_facts.things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things
+knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
+knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
+knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
 knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
 knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
@@ -227,7 +237,7 @@ class MeAreasSees(_MeAreasSees):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web"] | str]
+    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web"] | str]
 
 
 class MeAreas(_MeAreas):

@@ -18,7 +18,7 @@ import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
-import { emptyBase, knownBase, newBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameSource } from './knowledge-base.ts'
+import { emptyBase, FACT_KINDS, knownBase, newBase, newFactBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameFactBase, sameSource } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
 import { recordedRun, scopeOf } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -856,6 +856,20 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.measurement_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/file?language=en` }) },
   // the area has no such connection to a document system: document-systems.integration.ts has one
   'knowledge_bases.source_places': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameBase(program)).path}/source-places?connection=nobodys` }) },
+  'knowledge_facts.view': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts` }) },
+  'knowledge_facts.set_kinds': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/facts/kinds`, body: { ...FACT_KINDS, trusted: [], kindsVersion: 0 } }) },
+  'knowledge_facts.read': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newFactBase(program)).path}/facts/readings`, body: { mostUsd: 1, again: true } }) },
+  'knowledge_facts.change_reading': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newFactBase(program, { hasReading: true })).path}/facts/readings/1`, body: { do: 'stop' } }) },
+  'knowledge_facts.waiting': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/waiting?limit=5` }) },
+  'knowledge_facts.of_document': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, document } = await sameFactBase(program); return { path: `${path}/facts/documents/${document}?state=approved` } } },
+  // a program approves nothing, and says of no two names that they mean the same
+  'knowledge_facts.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, fact } = await newFactBase(program); return { path: `${path}/facts/decisions`, body: { facts: [fact], was: 'approved', is: 'refused' } } } },
+  'knowledge_facts.things': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/things?search=p&kind=part&limit=5` }) },
+  'knowledge_facts.around': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part } = await sameFactBase(program); return { path: `${path}/facts/things/${part}?each=5` } } },
+  'knowledge_facts.pairs': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/pairs?state=open&limit=5` }) },
+  // nobody has asked whether these two are the same
+  'knowledge_facts.decide_pair': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/pairs/decisions`, body: { one: part, two: unit, was: 'open', is: 'same' } } } },
+  'knowledge_facts.ask': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/questions`, body: { question: 'Which units is P-20 built into?' } }) },
   'knowledge_bases.sources': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameSource(program)).path}/sources` }) },
   'knowledge_bases.add_source': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/sources`, body: { title: 'Help pages', repeats: '0 3 * * 1', website: { start: [NO_SITE], take: ['/guides/*'], leave: [], depth: 2, most: 50, files: true, connection: null } } }) },
   'knowledge_bases.source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '') },

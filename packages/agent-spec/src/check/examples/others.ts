@@ -756,6 +756,10 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     repair: [write('facts/streets.yaml', 'id: streets\nthings:\n  lantern-street: { kind: depot, name: Lantern Street }\nfacts: []\n')],
   },
   {
+    code: 'TEST_FACT_NOT_SAID', name: 'a-fact-that-no-text-says', base: 'waiting-orders', at: { file: 'tests/order-behind-a-part.yaml', path: 'start.plant[0].facts[0].words' },
+    changes: [swap('tests/order-behind-a-part.yaml', 'words: Part P-20 is built into unit U-1.', 'words: Part P-20 belongs to unit U-1.')],
+  },
+  {
     code: 'NO_FACTS', name: 'a-read-of-no-facts', base: 'credit', at: { file: FIND_LETTERS, path: 'call.facts' },
     changes: [swap(FIND_LETTERS, HTTP_LETTERS, 'connection: handbook\ncall: { facts: "${input.customerId}", steps: 2, limit: 20 }\n'), swap('connections.yaml', 'connections:\n', OWN_DOCUMENTS), swap(FIND_LETTERS, 'object: customer\n', '')],
     repair: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR)), ...DEPOTS, DEPOT_PAGE],

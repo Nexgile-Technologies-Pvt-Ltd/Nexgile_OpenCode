@@ -1,0 +1,33 @@
+id: ask-plant
+title: Ask the facts of the plant
+description: Which parts, units and orders belong together, over several documents. Each fact comes with its document and its words.
+connection: plant
+call: { ask_facts: "${input.question}", limit: 50 }
+input:
+  type: object
+  properties:
+    question: { type: string, title: The question, description: "Name one part, unit or order as people write it, and say what you want to know of it.", minLength: 1, maxLength: 500 }
+  required: [question]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      from: { type: string }
+      from_kind: { type: string }
+      relation: { type: string }
+      to: { type: string }
+      to_kind: { type: string }
+      words: { type: string }
+      title: { type: string }
+      address: { type: string }
+      version: { type: string }
+      place: { type: string }
+      contradicts: { type: boolean }
+      step: { type: integer, nullable: true }
+      answer: { type: string, nullable: true, description: "A thing that answers the question, when this fact leads to one." }
+    required: [from, relation, to, words, title, address, place, contradicts, answer]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:planning-lead
+valid: { from: 2026-01-01, until: null }

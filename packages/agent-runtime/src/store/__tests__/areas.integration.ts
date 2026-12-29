@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['WRONG_ANSWERS', 'ANY_MODEL', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['WRONG_ANSWERS', const NO_QUERY = ['tookTooLong', 'ANY_MODEL', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -141,6 +141,10 @@ interface Ids {
   questionId: string
   draftingId: string
   measurementId: string
+  /** Of the facts of the base. */
+  thing: string
+  otherThing: string
+  fact: string
 }
 
 /** The other rows of `sales` have these ids. */
@@ -243,6 +247,12 @@ const SHORT: store.SearchSettings = { by: 'both', meaning: 0.6, limit: 5, least:
 const REBUILD: store.RebuildRow = { base: 'rules', settings: SHORT, madeBy: BY_PERSON, madeAt: at, answers: true }
 /** A question of the base, with its right part, and what the first measurement has found for it. The second one is open. */
 const KNOWN_ONE: Parameters<typeof store.addKnownQuestion>[2] = { question: 'What does the rule say?', state: 'known', from: 'search', madeBy: BY_PERSON }
+/** Two names that can mean one thing, a fact that joins them, and a program that reads the document for more. */
+const NAMES: [store.ThingName, store.ThingName] = [{ kind: 'part', name: 'P-20', key: 'p-20', loose: 'p20' }, { kind: 'part', name: 'P 20', key: 'p 20', loose: 'p20' }]
+const SAID = { link: 'near', words: 'P-20 stands near P 20.', part: 1, place: '' }
+const READER: store.FactReader = { base: 'rules', edition: 1, reader: ['all'], closed: [] }
+const ALL_DOCUMENTS: store.DocumentsToRead = { sources: null, names: null, again: false }
+const FACTS_READ = { base: 'rules', number: 1 }
 const MARKED: store.Mark = { name: 'rule', title: 'Rule', place: '', passage: null, isRight: true }
 const MEASURES: Parameters<typeof store.addMeasurement>[2] = { version: 1, ways: [{ tries: null, settings: SHORT }], why: 'asked', questions: 1, madeBy: BY_PERSON }
 /** A website of the base: its first reading has ended, and its second one has read one of two pages. */
@@ -1248,6 +1258,62 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   readersThere: { call: (tx) => store.readersThere(tx, [{ source: PLACE, digest: 'address' }], new Date(0)), answer: [] },
   rightsToLookAt: { call: (tx) => store.rightsToLookAt(tx, 'rules', [NAMED_THERE], new Date('2030-01-01')), answer: [] },
   hiddenThere: { call: (tx) => store.hiddenThere(tx, BASE, [NAMED_THERE], ['there:1']), answer: new Set([NAMED_THERE]) },
+  // knowledge-facts.ts
+  getFactMap: { call: (tx) => store.getFactMap(tx, 'rules', { holds: true }), answer: null },
+  // an area without this base cannot have its kinds either
+  setFactMap: { call: (tx) => store.setFactMap(tx, BASE, { kinds: [], links: [], trusted: [], version: 1, by: PERSON }, at), answer: false },
+  countByLink: { call: (tx) => store.countByLink(tx, 'rules'), answer: new Map() },
+  putThings: { call: async (tx) => (await store.putThings(tx, 'rules', [NAMES[0]], at))(NAMES[0]), answer: 'refused' },
+  proposePairs: { call: (tx, ids) => store.proposePairs(tx, 'rules', [[ids.thing, ids.otherThing]]), answer: 'refused' },
+  addFacts: { call: (tx, ids) => store.addFacts(tx, 'rules', RULE, [{ ...SAID, from: ids.thing, to: ids.otherThing }], { reading: null, rule: null }, at), answer: 'refused' },
+  readFacts: { call: (tx, ids) => store.readFacts(tx, READER, [ids.fact]), answer: [] },
+  countFacts: { call: (tx) => store.countFacts(tx, READER), answer: { approved: 0, draft: 0, gone: 0 } },
+  listWaitingDocuments: { call: (tx) => store.listWaitingDocuments(tx, READER, { after: null, limit: 10 }), answer: [] },
+  listFactsOfDocument: { call: (tx) => store.listFactsOfDocument(tx, READER, RULE, { states: ['approved', 'draft'], after: null, limit: 10 }), answer: [] },
+  decideFacts: { call: (tx, ids) => store.decideFacts(tx, READER, [ids.fact], { was: 'approved', is: 'refused', by: PERSON }, at), answer: [] },
+  getThing: { call: (tx, ids) => store.getThing(tx, READER, ids.thing), answer: null },
+  listThings: { call: (tx) => store.listThings(tx, READER, { find: null, kind: null, after: null, limit: 10 }), answer: [] },
+  thingsWithKeys: { call: (tx) => store.thingsWithKeys(tx, READER, NAMES, 10), answer: [] },
+  factsAround: { call: (tx, ids) => store.factsAround(tx, READER, ids.thing, { each: 5 }), answer: { facts: [], counts: [] } },
+  otherFacts: { call: (tx, ids) => store.otherFacts(tx, READER, { link: 'near', side: 'from', things: [ids.thing], limit: 5 }), answer: [] },
+  listPairs: { call: (tx) => store.listPairs(tx, READER, 'open', { after: null, limit: 10 }), answer: [] },
+  countPairs: { call: (tx) => store.countPairs(tx, READER, 'open'), answer: 0 },
+  undecidedOf: { call: (tx, ids) => store.undecidedOf(tx, READER, [ids.thing]), answer: new Set() },
+  decidePair: { call: (tx, ids) => store.decidePair(tx, 'rules', [ids.thing, ids.otherThing], { was: 'open', is: 'same', by: PERSON }, at), answer: false },
+  dropThings: { call: (tx) => store.dropThings(tx, 'rules', null), answer: 0 },
+  // knowledge-fact-paths.ts
+  endAfter: { call: (tx) => store.endAfter(tx, 5_000), answer: undefined },
+  stepForward: { call: (tx, ids) => store.stepForward(tx, READER, { link: 'near', isBack: false }, [ids.thing], 10), answer: { reached: [], gone: 0 } },
+  stepBack: { call: (tx, ids) => store.stepBack(tx, READER, { link: 'near', isBack: false }, [ids.otherThing], [ids.thing]), answer: [] },
+  namesOfThings: { call: (tx, ids) => store.namesOfThings(tx, [ids.thing], 10), answer: [] },
+  // knowledge-fact-readings.ts
+  countToRead: { call: (tx) => store.countToRead(tx, BASE, ALL_DOCUMENTS, ['all']), answer: [] },
+  beginFactReading: { call: (tx) => store.beginFactReading(tx, BASE, ALL_DOCUMENTS, { reader: ['all'], mostUsd: 1, madeBy: BY_PERSON }, at), answer: 'refused' },
+  getFactReading: { call: (tx) => store.getFactReading(tx, 'rules', 1, { holds: true }), answer: null },
+  listFactReadings: { call: (tx) => store.listFactReadings(tx, 'rules', 5), answer: [] },
+  takeFactReading: { call: (tx) => store.takeFactReading(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  holdFactReading: { call: (tx) => store.holdFactReading(tx, FACTS_READ, 'their program', new Date('2030-01-01')), answer: false },
+  letGoFactReadings: { call: (tx) => store.letGoFactReadings(tx, 'their program'), answer: undefined },
+  restFactReading: { call: (tx) => store.restFactReading(tx, FACTS_READ, 'their program', new Date('2030-01-01')), answer: null },
+  pauseFactReading: { call: (tx) => store.pauseFactReading(tx, FACTS_READ, 'person'), answer: false },
+  resumeFactReading: { call: (tx) => store.resumeFactReading(tx, FACTS_READ, 5), answer: false },
+  endFactReading: { call: (tx) => store.endFactReading(tx, FACTS_READ, 'stopped', at), answer: false },
+  holdReadingMoney: { call: (tx) => store.holdReadingMoney(tx, FACTS_READ, 'their program', '0.1'), answer: false },
+  settleReadingMoney: { call: (tx) => store.settleReadingMoney(tx, FACTS_READ, { held: '0.1', spent: '0.1', calls: 1, inputTokens: 1, outputTokens: 1 }), answer: undefined },
+  nextDocuments: { call: (tx) => store.nextDocuments(tx, FACTS_READ, [], 10), answer: [] },
+  partsAfter: { call: (tx) => store.partsAfter(tx, HANDBOOK, 0, 10), answer: [] },
+  tryDocument: { call: (tx) => store.tryDocument(tx, FACTS_READ, RULE), answer: undefined },
+  notePartRead: { call: (tx) => store.notePartRead(tx, FACTS_READ, 'their program', { document: RULE, from: 0, to: 1, isLast: true, found: 1, approved: 0, known: 0, dropped: 0, isKeptBack: false, isUnread: false }, new Date('2030-01-01')), answer: false },
+  countAllFacts: { call: (tx) => store.countAllFacts(tx, 'rules'), answer: 0 },
+  takeToCompare: { call: (tx) => store.takeToCompare(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  letGoComparing: { call: (tx) => store.letGoComparing(tx, 'their program'), answer: undefined },
+  noteCompared: { call: (tx) => store.noteCompared(tx, 'rules', 'their program', 1), answer: false },
+  listToCompare: { call: (tx) => store.listToCompare(tx, { base: 'rules', shelf: BASE_SHELF, version: 1, compared: 0 }, 10), answer: [] },
+  // nothing has facts here, so nothing has to be compared
+  isCompared: { call: (tx) => store.isCompared(tx, 'rules', 1), answer: true },
+  factsToCompare: { call: (tx) => store.factsToCompare(tx, RULE, '0', 10), answer: [] },
+  carryFacts: { call: (tx, ids) => store.carryFacts(tx, RULE, [{ id: ids.fact, part: 1, place: '' }], [ids.fact], at), answer: undefined },
+  noteDocumentCompared: { call: (tx) => store.noteDocumentCompared(tx, 'rules', { document: RULE, before: RULE }, { still: 1, gone: 0 }, at), answer: 'refused' },
   // knowledge-measurements.ts
   addMeasurement: { call: (tx) => store.addMeasurement(tx, 'rules', MEASURES, at), answer: 'refused' },
   getMeasurement: { call: (tx) => store.getMeasurement(tx, 'rules', 1), answer: null },
@@ -1859,7 +1925,7 @@ const LOOKED = { digest: 'a'.repeat(64), type: 'image/jpeg', hasPassword: false,
 const decisionOn = (approvalId: string, id: string, answer: 'yes' | 'no'): store.NewDecision => ({ id, approvalId, person: PERSON, answer, reason: 'r', wanted: null, role: 'operator', ownReason: null, saw: 's', seenDigest: 'x', asStandIn: false, at })
 
 /** `BASE`, as it says of itself. */
-async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'groupThere' | 'questionId' | 'draftingId' | 'measurementId'>> {
+async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'groupThere' | 'questionId' | 'draftingId' | 'measurementId' | 'thing' | 'otherThing' | 'fact'>> {
   await store.takeShelf(tx, 'base', BASE.id, { id: BASE_SHELF, at })
   await store.addBase(tx, BASE, at)
   for (const id of [FILE.rule, FILE.next, FILE.scan, FILE.page]) {
@@ -1931,7 +1997,15 @@ async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'groupTh
   await store.saveReaderSets(tx, PLACE, new Map([['sset', [[groupThere]]]]))
   await store.saveRights(tx, BASE, PLACE, [{ address: NAMED_THERE, readers: [`there:${groupThere}`], why: null, at }])
   await store.rightsFrom(tx, PLACE, at)
-  return { groupThere, itemId: (await store.takeItem(tx, 'their program', at, until))!.id, questionId, draftingId, measurementId }
+  await store.setFactMap(tx, { ...BASE, inUse: 0 }, { kinds: [], links: [], trusted: ['hand'], version: 0, by: PERSON }, at)
+  const idOf = await store.putThings(tx, BASE.id, NAMES, at)
+  const [thing, otherThing] = NAMES.map(idOf) as [string, string]
+  await store.addFacts(tx, BASE.id, RULE, [{ ...SAID, from: thing, to: otherThing }], { reading: null, rule: PERSON }, at)
+  await store.addFacts(tx, BASE.id, RULE, [{ ...SAID, link: 'far', from: thing, to: otherThing }], { reading: null, rule: null }, at)
+  const [{ id: fact }] = (await store.listFactsOfDocument(tx, READER, RULE, { states: ['approved'], after: null, limit: 1 })) as [store.FactRow]
+  await store.takeToCompare(tx, 'their program', at, until)
+  await store.beginFactReading(tx, BASE, ALL_DOCUMENTS, { reader: ['all'], mostUsd: 5, madeBy: BY_PERSON }, at)
+  return { groupThere, itemId: (await store.takeItem(tx, 'their program', at, until))!.id, questionId, draftingId, measurementId, thing, otherThing, fact }
 }
 
 let t: TestStore

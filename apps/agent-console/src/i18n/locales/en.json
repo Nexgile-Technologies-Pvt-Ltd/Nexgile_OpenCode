@@ -7967,6 +7967,8 @@
   "part.hosted.does": "This area is for trials on a Runtime that somebody else runs for you.",
   "part.knowledge": "Knowledge bases",
   "part.knowledge.does": "Collections of documents that agents search, with the place each answer comes from.",
+  "part.knowledgeFacts": "Questions over several documents",
+  "part.knowledgeFacts.does": "A knowledge base keeps what its documents say about the things of the company, and answers questions that go from one to the next.",
   "part.mcp": "More of MCP",
   "part.mcp.does": "Tools of an MCP server may ask back, send files and work for a long time.",
   "part.memory": "Values of workflows",

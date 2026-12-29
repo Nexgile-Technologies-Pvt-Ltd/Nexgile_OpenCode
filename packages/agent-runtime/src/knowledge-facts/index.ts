@@ -1,0 +1,7 @@
+export * from './ask.ts'
+export * from './desk.ts'
+export { type FilledFact, fillFacts } from './fill.ts'
+export * from './map.ts'
+export { keyOf, looseOf } from './names.ts'
+export { PATH_LIMITS, type NamedThing, type ReadStep } from './path.ts'
+export { FactKeeper, type FactKeeperParts, MOST_FACTS } from './reader.ts'

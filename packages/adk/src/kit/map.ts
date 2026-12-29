@@ -51,6 +51,7 @@ export const MAP_FIELDS = {
   searchCall: ['search', 'by', 'where', 'limit'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
+  askFactsCall: ['askFacts', 'limit'],
   pageCall: ['page', 'about', 'limit'],
   browseCall: ['browse', 'steps'],
   recordCall: ['table', 'change', 'record', 'values'],
@@ -533,6 +534,15 @@ interface FactsCall {
   /** The most facts. */
   limit: number
 }
+interface AskFactsCall {
+  /**
+   * The question, in plain words: a text, or a field of the input. It names a thing as the documents write it, and asks for others that belong to it
+   * over one or more links: "Which orders wait because of part P-20?"
+   */
+  askFacts: string | AnyExpr
+  /** The most answers, 200 at most. Each comes with the facts that lead to it. */
+  limit: number
+}
 interface PageCall {
   /** The address of one page of the web: a field of the input. Its site has to be allowed. */
   page: string | AnyExpr
@@ -602,7 +612,7 @@ interface RemoveFileCall {
   from?: RecordPlace
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | AskFactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall | PutCall | MakeFolderCall | RemoveFileCall
 
 /**
@@ -702,6 +712,10 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   if ('facts' in call) {
     only(call, 'A call with "facts"', MAP_FIELDS.factsCall)
     return said({ facts: templateText(call.facts, 'call.facts'), to: call.to === undefined ? undefined : templateText(call.to, 'call.to'), steps: call.steps, limit: call.limit })
+  }
+  if ('askFacts' in call) {
+    only(call, 'A call with "askFacts"', MAP_FIELDS.askFactsCall)
+    return said({ ask_facts: templateText(call.askFacts, 'call.askFacts'), limit: call.limit })
   }
   if ('page' in call) {
     only(call, 'A call with "page"', MAP_FIELDS.pageCall)

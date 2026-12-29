@@ -874,6 +874,28 @@
         {
           "type": "object",
           "properties": {
+            "ask_facts": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "The question, in plain words: \"${input.question}\". It names a thing as the documents write it, and asks for others that belong to it over one or more links: \"Which orders wait because of part P-20?\""
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "description": "The most answers. Each comes with the facts that lead to it."
+            }
+          },
+          "required": [
+            "ask_facts",
+            "limit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "page": {
               "type": "string",
               "minLength": 1,

@@ -1,0 +1,7 @@
+# Which order waits for which part stands in many documents, and in none of them alone. The knowledge base of the area keeps what they say as facts.
+format: nexgile.agents/v1
+name: waiting-orders
+version: "1.0.0"
+title: Questions about parts and orders
+description: Says which orders wait because of a part, and which document says so.
+owner: role:planning-lead

@@ -7967,6 +7967,8 @@
   "part.hosted.does": "Dieser Bereich dient Versuchen auf einer Runtime, die jemand anders für Sie betreibt.",
   "part.knowledge": "Wissensbasen",
   "part.knowledge.does": "Sammlungen von Dokumenten, die Agenten durchsuchen, mit der Stelle, von der eine Antwort kommt.",
+  "part.knowledgeFacts": "Fragen über mehrere Dokumente",
+  "part.knowledgeFacts.does": "Eine Wissensbasis behält, was ihre Dokumente über die Dinge der Firma sagen, und beantwortet Fragen, die von einem zum nächsten führen.",
   "part.mcp": "Mehr von MCP",
   "part.mcp.does": "Werkzeuge eines MCP-Servers dürfen zurückfragen, Dateien schicken und lange arbeiten.",
   "part.memory": "Werte von Abläufen",
