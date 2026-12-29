@@ -47,6 +47,8 @@ export interface FirstRunPageProps {
   documents?: readonly LegalRequirement[]
   /** What the person has to know first, such as that their organisation was deleted. */
   notice?: ReactNode
+  /** They have asked to be let in, and the page waits for the answer. */
+  onWaits?: () => void
 }
 
 const deps = { client: platform, setCurrentOrg: (orgId: string) => sessionStore.setCurrentOrg(orgId), refresh: () => sessionStore.refresh() }
@@ -70,6 +72,8 @@ export function FirstRunPage(props: FirstRunPageProps) {
   }, [])
   useEffect(() => { void look() }, [look])
   const waits = company?.ask?.state === 'waiting'
+  const { onWaits } = props
+  useEffect(() => { if (waits) onWaits?.() }, [waits, onWaits])
   const lookAgain = useCallback(async () => {
     await sessionStore.refresh().catch(() => {})
     const [org] = organisationsOf(sessionStore.snapshot().session?.memberships ?? [])

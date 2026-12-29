@@ -135,7 +135,10 @@ test('who goes from a toast to a field stays in it, and gets back to the field b
 
   // Nobody has chosen another place: the field of before
   const toast = await intoToast('First')
-  await toast.getByRole('button', { name: en('common.dismiss') }).focus()
+  const close = toast.getByRole('button', { name: en('common.dismiss') })
+  // large enough for a finger, whatever of the page lies beside it
+  expect(await close.evaluate((button: HTMLElement) => [button.offsetWidth, button.offsetHeight])).toEqual([24, 24])
+  await close.focus()
   await page.keyboard.press('Enter')
   await expect(toast).toHaveCount(0)
   await expect(slug).toBeFocused()

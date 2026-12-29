@@ -176,8 +176,7 @@ test.describe('the first page after a first sign-in', () => {
       await expect(page.getByText(en('web.settings.joinRequests.letIn', { name: 'Priya Shah', role: en('web.orgs.role.viewer') }))).toBeVisible()
       await expect(page.locator('[data-requests="join-requests"]')).toHaveCount(0)
       await expect(page.locator('[data-member-name]', { hasText: 'Priya Shah' })).toBeVisible()
-      // Her page goes in, by itself when she comes back to it
-      await colleague.evaluate(() => window.dispatchEvent(new Event('focus')))
+      // Her page goes in by itself: it hears of it at once, and nobody has to come back to it or press anything
       await expect(colleague).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}/`), { timeout: 30_000 })
       expect((await me(colleague)).memberships).toEqual([expect.objectContaining({ slug: org.slug, role: 'viewer' })])
     } finally {
