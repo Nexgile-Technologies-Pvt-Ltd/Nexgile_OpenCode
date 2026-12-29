@@ -22,6 +22,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -483,6 +484,7 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
     return { key, ...(values ? { values } : {}) }
   }
 
+  useShownAs(state.status === 'ready' ? state.detail.request.title : null)
   if (state.status === 'gone') return <NotFoundPage />
   if (state.status !== 'ready')
     return (

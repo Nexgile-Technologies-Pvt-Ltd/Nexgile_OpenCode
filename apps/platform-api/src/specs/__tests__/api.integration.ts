@@ -2142,6 +2142,29 @@ describe('the last owner', () => {
     expect((await api(P.owner, 'DELETE', member(P.owner.userId))).status).toBe(204)
   })
 
+  test('a role chosen on an old page lets nobody in again, and takes nothing from who was given another one meanwhile', async () => {
+    const s = await scene()
+    const member = `${org()}/spec-projects/${s.projectId}/members/${P.editor.userId}`
+    const put = async (body: Record<string, unknown>) => {
+      const res = await api(P.owner, 'PUT', member, body)
+      return [res.status, res.body.error?.code ?? res.body.role, res.body.error?.details ?? null]
+    }
+    const roleNow = async () => ((await w.t.admin`select role from spec_project_members where project_id = ${s.projectId} and user_id = ${P.editor.userId}`) as Array<{ role: string }>)[0]?.role ?? null
+    expect(await put({ role: 'commenter', was: 'editor' })).toEqual([200, 'commenter', null])
+    // the page of the other owner still shows an editor, and that of a third one nobody
+    expect(await put({ role: 'viewer', was: 'editor' })).toEqual([409, 'version_conflict', { role: 'commenter' }])
+    expect(await put({ role: 'viewer', was: null })).toEqual([409, 'version_conflict', { role: 'commenter' }])
+    expect(await roleNow()).toBe('commenter')
+    // both wanted the same: there is nothing to say
+    expect(await put({ role: 'commenter', was: 'editor' })).toEqual([200, 'commenter', null])
+    expect((await api(P.admin, 'DELETE', member)).status).toBe(204)
+    expect(await put({ role: 'viewer', was: 'commenter' })).toEqual([409, 'version_conflict', { role: null }])
+    expect(await roleNow()).toBeNull()
+    // whoever knows that they are not there adds them, and so does a program that says nothing of what it knows
+    expect(await put({ role: 'viewer', was: null })).toEqual([200, 'viewer', null])
+    expect(await put({ role: 'editor' })).toEqual([200, 'editor', null])
+  })
+
   test('the list says what a role counts for: an editor who may only view in the organisation counts as a Viewer', async () => {
     const s = await scene()
     const path = `${org()}/spec-projects/${s.projectId}/members`

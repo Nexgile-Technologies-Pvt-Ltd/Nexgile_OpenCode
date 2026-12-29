@@ -4,6 +4,12 @@
  */
 import { ApiError } from '../http/errors.ts'
 
+/** The same for somebody's role, which is one word: `was` is the one that the page showed. */
+export function refuseOtherRole(was: string | null | undefined, now: string | null): void {
+  if (was === undefined || was === now) return
+  throw new ApiError('version_conflict', 'Somebody else changed what this person may do since the page was read; nothing was changed.', { details: { role: now } })
+}
+
 /** `now`: when it was changed last; without it there is nothing (yet, or any more). */
 export function refuseChangedSince(opened: string | null | undefined, now: Date | string | null | undefined): void {
   if (opened === undefined) return

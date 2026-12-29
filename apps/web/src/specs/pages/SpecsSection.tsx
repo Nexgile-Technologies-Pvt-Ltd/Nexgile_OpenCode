@@ -30,7 +30,7 @@ import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { DeletedSpecs } from '../components/DeletedSpecs'
 import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
-import { NewSpecDialog } from '../components/NewSpecDialog'
+import { NewSpecDialog, type NewSpecDialogProps } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_CONTROL } from '../components/SpecsScreen'
@@ -507,8 +507,10 @@ function foldersToChoose(contents: Contents) {
   return contents.contents.enabled && contents.contents.mayEdit ? folderChoices(contents.contents.tree.folders, contents.items) : []
 }
 
+type NewSpecStart = Pick<NewSpecDialogProps, 'folderId' | 'start' | 'onClose'>
+
 /** **New spec**, which opens the spec once it is made. */
-function NewSpec({ org, project, client, folders, folderId = null, onClose, onCreated }: OfProject & { folders: ReturnType<typeof foldersToChoose>; folderId?: string | null; onClose(): void; onCreated?(spec: Spec): void }) {
+function NewSpec({ org, project, client, folders, folderId = null, start, onClose, onCreated }: OfProject & { folders: ReturnType<typeof foldersToChoose>; onCreated?(spec: Spec): void } & NewSpecStart) {
   return (
     <NewSpecDialog
       orgId={org.orgId}
@@ -516,6 +518,7 @@ function NewSpec({ org, project, client, folders, folderId = null, onClose, onCr
       client={client}
       folders={folders}
       folderId={folderId}
+      start={start}
       onClose={onClose}
       onCreated={(spec) => {
         onCreated?.(spec)
@@ -527,7 +530,7 @@ function NewSpec({ org, project, client, folders, folderId = null, onClose, onCr
 }
 
 /** The same on a page that does not show the specs: it reads their folders itself. */
-export function NewSpecInFolders({ org, project, client, folderId = null, onClose }: OfProject & { folderId?: string | null; onClose(): void }) {
+export function NewSpecInFolders({ org, project, client, onCreated, ...rest }: OfProject & { onCreated?(): void } & NewSpecStart) {
   const { state } = useContents(client, org.orgId, project.id)
-  return <NewSpec org={org} project={project} client={client} folders={useMemo(() => foldersToChoose(state), [state])} folderId={folderId} onClose={onClose} />
+  return <NewSpec org={org} project={project} client={client} folders={useMemo(() => foldersToChoose(state), [state])} onCreated={onCreated} {...rest} />
 }

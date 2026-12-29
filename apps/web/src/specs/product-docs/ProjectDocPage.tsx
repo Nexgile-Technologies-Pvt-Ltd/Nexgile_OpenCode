@@ -16,6 +16,7 @@ import { ArrowLeft, FileText } from 'lucide-react'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -115,6 +116,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   // the page of the new screens has its text at the top
   useOpenAtText(page, !isNew && doc.status === 'ready' ? doc.value.id : null)
 
+  useShownAs(doc.status === 'ready' ? doc.value.title : null)
   if (doc.status === 'notFound') return <NotFoundPage />
   if (isNew) return <ProjectDocScreen org={org} project={project} client={client} tab={tab} doc={doc} onReload={load} onRightsChanged={onRightsChanged} onUnsent={hold.onUnsent} />
   // from here on the screen of before; it goes with the switch (#1883)

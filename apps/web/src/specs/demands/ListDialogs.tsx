@@ -7,14 +7,17 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, DEMAND_LIMITS, DEMAND_LIST_KINDS, type CreateDemandBody, type CreateDemandListBody, type DemandList, type DemandListKind, type DemandSection, type NewDemandEditionBody } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { formatDate } from '../../format'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { officialFault } from '../controls/model'
 import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
 import { useOneAction } from '../hooks/useOneAction'
 import { Submitter } from '../submission'
 import { FilePicker, type ChosenFile } from './FilePicker'
-import { PeopleField, type ListPerson } from './ListPeople'
+import { PeopleField, toldOf, type ListPerson } from './ListPeople'
 import { characters, demandsProblem, KIND_KEYS, LIST_KIND_KEYS, type DemandKind } from './model'
 import { describedBy, FIELD, Labelled, SELECT, type DemandsClient } from './parts'
 
@@ -149,13 +152,12 @@ export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }:
   )
 }
 
-export function ChangeListDialog({ client, orgId, projectId, list, onClose, onSaved }: DialogProps & { list: DemandList; onSaved(): void }) {
+export function ChangeListDialog({ client, orgId, projectId, list, onStale, onClose, onSaved }: DialogProps & { list: DemandList; onStale(): void; onSaved(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(demandsProblem)
-  const [name, setName] = useState(list.name)
-  const [kind, setKind] = useState(list.kind)
-  const [official, setOfficial] = useState({ url: list.sourceUrl ?? '', on: list.sourceOn ?? '' })
+  const { values, set, theirs } = useLiveForm(list, (l) => ({ name: l.name, kind: l.kind, url: l.sourceUrl ?? '', on: l.sourceOn ?? '' }))
+  const { name, kind, ...official } = values
   const wrongName = nameFault(name)
   const wrongOfficial = kind === 'regulation' ? officialFault(official.url) : null
   return (
@@ -169,7 +171,7 @@ export function ChangeListDialog({ client, orgId, projectId, list, onClose, onSa
         if (wrongName) return focus(`${id}-name`)
         if (wrongOfficial) return focus(`${id}-official`)
         void run(async () => {
-          await client.call('specs.demandLists.update', { params: { orgId, projectId, listId: list.id }, body: { name: name.trim(), kind, ...officialBody(kind, official), revision: list.revision } })
+          await client.call('specs.demandLists.update', { params: { orgId, projectId, listId: list.id }, body: { name: name.trim(), kind, ...officialBody(kind, official), revision: list.revision } }).catch(toldOf(onStale))
           onSaved()
         })
       }}
@@ -180,9 +182,17 @@ export function ChangeListDialog({ client, orgId, projectId, list, onClose, onSa
         </>
       }
     >
-      <NameField id={`${id}-name`} value={name} fault={wrongName ? t(wrongName.key, { max: wrongName.max }) : null} busy={busy} onChange={setName} autoFocus />
-      {!list.isOrganisations && <KindField id={`${id}-kind`} value={kind} busy={busy} onChange={setKind} />}
-      {kind === 'regulation' && <OfficialFields id={id} {...official} fault={wrongOfficial ? t(wrongOfficial.key) : null} busy={busy} onChange={(next) => setOfficial((o) => ({ ...o, ...next }))} />}
+      <NameField id={`${id}-name`} value={name} fault={wrongName ? t(wrongName.key, { max: wrongName.max }) : null} busy={busy} onChange={(value) => set({ name: value })} autoFocus />
+      {!list.isOrganisations && <KindField id={`${id}-kind`} value={kind} busy={busy} onChange={(value) => set({ kind: value })} />}
+      {kind === 'regulation' && <OfficialFields id={id} {...official} fault={wrongOfficial ? t(wrongOfficial.key) : null} busy={busy} onChange={set} />}
+      <BothChanged
+        fields={[
+          theirs.name !== undefined && [t('specs.demands.list.name'), theirs.name],
+          theirs.kind !== undefined && [t('specs.demands.list.kind'), t(LIST_KIND_KEYS[theirs.kind])],
+          theirs.url !== undefined && [t('specs.controls.official.url'), theirs.url],
+          theirs.on !== undefined && [t('specs.controls.official.on'), theirs.on && formatDate(`${theirs.on}T00:00:00Z`, { timeZone: 'UTC' })],
+        ]}
+      />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

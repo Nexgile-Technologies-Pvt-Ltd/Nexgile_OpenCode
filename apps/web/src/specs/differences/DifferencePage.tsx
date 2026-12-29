@@ -12,6 +12,7 @@ import type { Difference, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -56,6 +57,7 @@ function Page({ org, project, number, client }: { org: CurrentOrg; project: Spec
   const actions = useSearchAndAgent(org, project)
   const me = useSession().session?.user.id
   const sheet = useSheet()
+  useShownAs(d?.question)
   if (!d && problem?.gone) return <NotFoundPage />
   // who decided it takes the answer back beside it; for the others it stands here, away from what they read
   const mayReopen = d !== null && d.may.reopen && (d.state === 'gone' || d.decision?.by.userId !== me) && d.state !== 'asked'

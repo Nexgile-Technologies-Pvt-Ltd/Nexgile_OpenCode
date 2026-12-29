@@ -42,6 +42,7 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { PageHomeContext } from '../../shell/page-home'
 import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
@@ -368,6 +369,9 @@ export function WithProject({ projectKey, client = platform, render }: { project
   }
   const isGoneNow = state.status === 'notFound' && wasOpen
   useEffect(() => (isGoneNow ? keepAsking(() => comesBack.current(), browser(), REOPENS_MS) : undefined), [isGoneNow])
+  const address = projectPath(org.slug, projectKey)
+  const name = state.status === 'ready' && !denied ? state.project.name : null
+  const home = useMemo(() => (name === null ? null : { href: address, name }), [address, name])
   useEffect(() => {
     if (!publish || state.status === 'loading') return
     if (state.status !== 'ready' || denied) {
@@ -394,12 +398,14 @@ export function WithProject({ projectKey, client = platform, render }: { project
     return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} comesBack={reload} />
   }
   return (
-    <OpenPagesContext.Provider value={pages}>
-      <RightsHold.Provider value={rights.isHeld}>
-        {render(org, state.project, { reload: () => (isLiveText && rights.hasWords() ? rights.renew(false) : reload()), replace })}
-      </RightsHold.Provider>
-      <RightsNote rights={rights} />
-    </OpenPagesContext.Provider>
+    <PageHomeContext.Provider value={home}>
+      <OpenPagesContext.Provider value={pages}>
+        <RightsHold.Provider value={rights.isHeld}>
+          {render(org, state.project, { reload: () => (isLiveText && rights.hasWords() ? rights.renew(false) : reload()), replace })}
+        </RightsHold.Provider>
+        <RightsNote rights={rights} />
+      </OpenPagesContext.Provider>
+    </PageHomeContext.Provider>
   )
 }
 

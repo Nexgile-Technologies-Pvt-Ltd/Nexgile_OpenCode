@@ -318,7 +318,14 @@ export const SpecProjectMembersQuery = PageQuery.extend({
   documentId: Id.optional(),
 })
 
-export const PutSpecProjectMemberBody = z.strictObject({ role: SpecsRoleSchema })
+export const PutSpecProjectMemberBody = z.strictObject({
+  role: SpecsRoleSchema,
+  /**
+   * The role that the person has as far as the sender knows, null for none. When it is another one by now, nothing changes (409
+   * `version_conflict`, `details.role`): nobody is let in again, or loses a role, by a choice made on an old page.
+   */
+  was: SpecsRoleSchema.nullable().optional(),
+})
 
 // ---- connected repositories ----
 

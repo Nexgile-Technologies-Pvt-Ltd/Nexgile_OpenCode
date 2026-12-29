@@ -32,6 +32,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -260,6 +261,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
     }
   }
 
+  useShownAs(state.status === 'ready' && state.finding.id === findingId ? state.finding.title : null)
   if (state.status === 'gone') return <NotFoundPage />
   const finding = state.status === 'ready' ? state.finding : null
   const remove = (userId: string) => client.call('specs.findings.removePerson', { params: { ...params, userId } })

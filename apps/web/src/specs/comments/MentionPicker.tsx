@@ -238,7 +238,7 @@ export function CommentComposer(props: CommentComposerProps) {
         aria-activedescendant={open && candidates.length > 0 ? `${listId}-${active}` : undefined}
         className="w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
         data-comment-input=""
-        data-keeps-itself=""
+        data-keeps-itself="page"
       />
       {open && <MentionPicker id={listId} candidates={candidates} active={active} onPick={pick} />}
       <PersonalDataHint text={text} onHide={(next) => update({ ...shown, text: next }, next.length)} />

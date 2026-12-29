@@ -270,6 +270,21 @@ describe('who may share', () => {
     ])
   })
 
+  test('what somebody may do, changed on an old page, shares nothing again and changes nothing', async () => {
+    const p = await newProject()
+    const doc = p.docs[0]!
+    const put = async (body: Record<string, unknown>) => {
+      const res = await w.call(P.admin, 'PUT', `${sharesPath(doc.id)}/${P.sam.userId}`, body)
+      return [res.status, res.body.error?.code ?? res.body.role, res.body.error?.details ?? null]
+    }
+    expect(await put({ role: 'viewer', was: null })).toEqual([200, 'viewer', null])
+    expect(await put({ role: 'commenter', was: null })).toEqual([409, 'version_conflict', { role: 'viewer' }])
+    expect(await put({ role: 'commenter', was: 'viewer' })).toEqual([200, 'commenter', null])
+    expect((await unshare(P.admin, doc.id, P.sam.userId)).status).toBe(204)
+    expect(await put({ role: 'viewer', was: 'commenter' })).toEqual([409, 'version_conflict', { role: null }])
+    expect((await unshare(P.admin, doc.id, P.sam.userId)).status).toBe(404)
+  })
+
   test(`at most ${SPECS_SHARE_LIMITS.perDocument} shares of one document: the next is 422 limit_reached; a role change of one of them still works`, async () => {
     const p = await newProject()
     const doc = p.docs[0]!

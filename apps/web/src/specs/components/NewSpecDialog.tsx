@@ -34,6 +34,8 @@ export interface NewSpecDialogProps {
   /** DOC-7: the folders of the specification, in the order of its index (null: not read yet), and the one the dialog starts with. */
   folders?: readonly FolderChoice[] | null
   folderId?: string | null
+  /** What the person wrote before they opened the form; it stands in the fields already. */
+  start?: Partial<NewSpecValues> | undefined
   onClose(): void
   onCreated(spec: Spec): void
 }
@@ -176,9 +178,9 @@ export function NewSpecFields({ values, onChange, repositories, features = null,
   )
 }
 
-export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId = null, onClose, onCreated }: NewSpecDialogProps) {
+export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId = null, start, onClose, onCreated }: NewSpecDialogProps) {
   const { t } = useTranslation()
-  const [values, setValues] = useState<NewSpecValues>({ ...NEW_SPEC_DEFAULTS, folderId })
+  const [values, setValues] = useState<NewSpecValues>({ ...NEW_SPEC_DEFAULTS, ...start, folderId })
   const isOn: Readonly<Record<SpecStarterTemplate, boolean>> = { data_migration: useFlag('specs.data_migration', orgId), ai_feature: useFlag(AI_FEATURES_FLAG, orgId) }
   const starters = SPEC_STARTER_TEMPLATES.filter((template) => isOn[template])
   const [touched, setTouched] = useState(false)

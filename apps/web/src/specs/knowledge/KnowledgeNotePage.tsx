@@ -21,6 +21,7 @@ import { Notice } from '../../pages/page-parts'
 import { settingsPath } from '../../settings/registry'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -65,6 +66,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
   useEffect(() => {
     if (inTree !== null) navigateShell(inTree, { replace: true })
   }, [inTree])
+  useShownAs(name)
   if (note.status === 'notFound') return <NotFoundPage />
   const back = ready && project ? knowledgePath(org.slug, project.key) : settingsPath(org.slug, 'knowledge')
   const reason = ready ? reasonWords(ready.file) : null

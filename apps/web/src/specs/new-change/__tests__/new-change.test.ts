@@ -7,7 +7,7 @@ import { seesNewChange } from '../../permissions'
 import { ALLOWED, en } from '../../__tests__/fixtures'
 import { agreedOf, cardSentence, valuesOf, type ChangeProposal } from '../change-card'
 import { handOverChange, takeHandedOver } from '../hand-over'
-import { asQuestion, CHANGE_TEXT_MAX, changeViewOf, keepWords, ownPage, pageThere, readKept, saidLast, stateKey } from '../new-change'
+import { asQuestion, CHANGE_TEXT_MAX, changeViewOf, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from '../new-change'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const card = (change: Partial<ChangeProposal> = {}): ChangeProposal => ({
@@ -136,6 +136,12 @@ describe('Write it myself', () => {
       const made = CreateSpecBody.safeParse(page(words, { folderId: ID(1), repositoryId: ID(2) }))
       expect([words.slice(0, 40), made.success]).toEqual([words.slice(0, 40), true])
     }
+  })
+  test('the form with all choices begins with the same name, kind and words', () => {
+    expect(startOfForm('Customers find their basket again. On every device.')).toEqual({ name: 'Customers find their basket again', type: 'feature', flow: 'requirements-first', description: 'Customers find their basket again. On every device.' })
+    expect(startOfForm('The total is wrong when two coupons are used')).toMatchObject({ type: 'bugfix' })
+    expect(startOfForm('The total is wrong when two coupons are used')).not.toHaveProperty('flow')
+    expect(startOfForm('???')).toMatchObject({ name: '', description: '???' })
   })
   test('asks first when a page is about it already', () => {
     for (const { text, page: there } of CHANGE_SENTENCES) expect([text, pageThere(text, PAGES_OF_THE_SHOP)?.title ?? null]).toEqual([text, there ?? null])

@@ -104,6 +104,9 @@ organisation gets from there straight to the invitation.
 - An organisation **viewer** counts as **Viewer** whatever the share says, as on a project. Whoever is made one while a
   document is open there can only read it within two seconds, and write again when they are more than a viewer again. Only members of the
   organisation can be given a share (422 `not_org_member`), and someone who leaves the organisation loses it.
+- A change made from an old page changes nothing: with `was`, the role that the page showed (null for none), the answer is 409
+  `version_conflict` with `details.role`, how it is now, when somebody else changed or took back the share meanwhile. `PUT
+  …/projects/:projectId/members/:userId` takes `was` too. Without it the role is set as before.
 - A document is shared with at most 100 people (422 `limit_reached`, `shares_per_document`).
 - Shared people are not project members: they cannot be mentioned in a comment (422 `mention_not_member`) and get no
   notifications of the project. They cannot attach files to a comment, which take the project's storage.

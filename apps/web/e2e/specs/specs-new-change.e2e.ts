@@ -251,6 +251,17 @@ test('written by the person: the kind by their words, a page of nearly the same 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-more-choices]')).toBeFocused()
+  // what stands in the box stands in the dialog too, and is not there the next time
+  const coupons = 'The total is wrong when two coupons are used. It happens at every till.'
+  await field(page).fill(coupons)
+  await page.locator('[data-more-choices]').click()
+  await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toHaveValue('The total is wrong when two coupons are used')
+  await expect(dialog.locator('textarea')).toHaveValue(coupons)
+  await dialog.locator('button[type="submit"]').click()
+  await expect(page).toHaveURL(/\/s\/the-total-is-wrong/, { timeout: 30_000 })
+  expect((await specsOf(team, project.id)).find((one) => one.title.startsWith('The total is wrong'))?.type).toBe('bugfix')
+  await open(page)
+  await expect(field(page)).toHaveValue('')
 })
 
 test('who sees New change: an Editor; a Commenter and a Viewer read whom to ask. The home greets each, and has Add knowledge for the Editor', async ({ browser, specsTeam }) => {

@@ -54,7 +54,7 @@ import type { AgreedChange, ChangeProposal } from './change-card'
 import { ChangeCard } from './ChangeCard'
 import { FromCode, REVERSE_ENGINEERING } from './FromCode'
 import { takeHandedOver } from './hand-over'
-import { asQuestion, changeViewOf, CHANGE_TEXT_MAX, keepWords, ownPage, pageThere, readKept, saidLast, stateKey } from './new-change'
+import { asQuestion, changeViewOf, CHANGE_TEXT_MAX, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from './new-change'
 import { useChangeFiles, type ChangeFile } from './use-change-files'
 
 const FILE_STATE = { reading: 'specs.newChange.files.reading', ready: 'specs.newChange.files.ready', unreadable: 'specs.newChange.files.unreadable', gone: 'specs.newChange.files.gone' } as const
@@ -360,7 +360,7 @@ function NewChange({ org, project, client }: OfProject) {
             onRead={(request, from) => askNow({ client, orgId: org.orgId, projectId: project.id }, { request, source: REVERSE_ENGINEERING, from })}
           />
         )}
-        {hasDialog && <NewSpecInFolders org={org} project={project} client={client} folderId={folderId} onClose={() => setHasDialog(false)} />}
+        {hasDialog && <NewSpecInFolders org={org} project={project} client={client} folderId={folderId} start={words.trim() ? startOfForm(words) : undefined} onClose={() => setHasDialog(false)} onCreated={forget} />}
       </div>
     </EmptyWays>
   )
@@ -391,7 +391,7 @@ function NewChange({ org, project, client }: OfProject) {
         onDrop={(event) => take(event, event.dataTransfer.files)} onPaste={(event) => take(event, event.clipboardData.files)}
       >
         <textarea
-          data-keeps-itself=""
+          data-keeps-itself="page"
           ref={box} value={words} rows={3} maxLength={CHANGE_TEXT_MAX} dir="auto" autoFocus readOnly={isBusy}
           aria-label={t('specs.newChange.heading')} placeholder={t('specs.newChange.placeholder')} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? 'new-change-missing' : undefined}
           className="field-sizing-content max-h-96 min-h-20 w-full resize-none bg-transparent px-1 py-0.5 text-label text-foreground outline-none placeholder:text-muted-foreground"

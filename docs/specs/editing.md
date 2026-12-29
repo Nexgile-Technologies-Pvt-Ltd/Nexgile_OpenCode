@@ -413,6 +413,24 @@ goes to the sign-in page, which comes back to this document. So the editor's lin
 all. When the same person signs in again, the edits from the offline copy are sent. If a different person signs in on
 that browser, the first person's offline copies are deleted first.
 
+## When two people change the same thing
+
+The text of a document is written together, letter by letter. Everything else, such as a release, a request, an open point or a
+list of demands, is saved with a button, and somebody else may save it while your form is open. Nobody's words are written over
+without a sign:
+
+- **They changed something that you left alone.** It comes into your form by itself, and your change is saved beside it. Such
+  forms are those of a [release](releases.md), a [request to another project](project-requests.md), an [urgent fix](urgent-fixes.md),
+  a [list of demands](demands.md) and who can open it, a [program without its code](lost-programs.md) and its screens, and a
+  [question about quality](quality-targets.md).
+- **You both changed the same field.** The form keeps your words and says "This stands there now:" with theirs. **Save** then
+  replaces theirs with yours. Take theirs over, and there is nothing to ask any more.
+- **You decide about it**, for example refuse a request or withdraw an urgent fix. The dialog says what changed since you opened it.
+- **They deleted it**, or took your access away. The page names it ("… was here when you opened it"), leads back to the project, and
+  shows what you had typed on it, to copy. Whoever is taken out of the whole project reads only "Page not found", and their own words.
+- **They gave or took somebody's access** while your list was open: a role chosen on an old page changes nothing. The list shows
+  how it is now, and you choose again.
+
 ## What stays on the device
 
 To keep offline edits through a closed tab or a crash, the browser keeps a copy of each document a person opens in

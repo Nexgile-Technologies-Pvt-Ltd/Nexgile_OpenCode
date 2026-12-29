@@ -351,10 +351,14 @@ test('the organisation’s questions: add, hide, change, delete; an Editor reads
     // the owner hides it while the form is open: the form says so and keeps what was typed
     await clientOf(team).call('specs.quality.put', { params: { orgId: team.orgId, entryId: 'answer-time' }, body: { revision: 0, hidden: true, entry: null } })
     await form.locator('[data-entry-save]').click()
-    await expect(form.locator('[data-specs-problem="specs.quality.entry.stale"]')).toBeVisible()
+    await expect(form.locator('[data-specs-problem="specs.meanwhile.changed"]')).toBeVisible()
     await expect(form.locator('[data-entry-question]')).toHaveValue('How long may a mechanic wait?')
-    await adam.keyboard.press('Escape')
+    // saved by somebody who knows: with the new words, and hidden as the owner made it
     await expect(row(adam, 'answer-time')).toHaveAttribute('data-entry-hidden', 'true')
+    await form.locator('[data-entry-save]').click()
+    await expect(form).toHaveCount(0)
+    await expect(row(adam, 'answer-time')).toHaveAttribute('data-entry-hidden', 'true')
+    await expect(row(adam, 'answer-time')).toContainText('How long may a mechanic wait?')
     await row(adam, 'answer-time').locator('[data-entry-hide]').click()
     await expect(row(adam, 'answer-time')).toHaveAttribute('data-entry-hidden', 'false')
     await row(adam, 'answer-time').locator('[data-entry-change]').click()

@@ -512,12 +512,13 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
       )}
       {dialog === 'export' && <ExportDialog {...common} list={list} />}
       {dialog === 'edition' && <NewEditionDialog {...common} filesOf={isOrgPage ? null : at.projectId} list={list} onStarted={(l) => changed(t('specs.demands.edition.started', { edition: l.edition }))} />}
-      {dialog === 'change' && <ChangeListDialog {...common} list={list} onSaved={() => changed(t('specs.demands.changeList.saved'))} />}
+      {dialog === 'change' && <ChangeListDialog {...common} list={list} onStale={() => void reload()} onSaved={() => changed(t('specs.demands.changeList.saved'))} />}
       {dialog === 'people' && (
         <ListPeopleDialog
           {...common}
           list={list}
           me={me}
+          onStale={() => void reload()}
           onSaved={(saved) => {
             if (saved) return changed(t(saved.people === null ? 'specs.demands.people.savedOpen' : 'specs.demands.people.saved'))
             // the person took themself off

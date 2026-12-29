@@ -9,6 +9,7 @@ import { AGENT_CHAT_LIMITS, type AgentChatMessage, type CreateSpecRequest } from
 import { changeKindOf, isNearlySameName, pageAbout } from '@nexgile/spec-model/new-change'
 import { safeStorage } from '../agent/chat/drawer-state'
 import { streamingAnswer } from '../agent/chat/store'
+import type { NewSpecValues } from '../new-spec-form'
 import { specNameOf } from '../start/start-spec'
 import { isChange, typeOfKind, type ChangeProposal } from './change-card'
 
@@ -80,6 +81,12 @@ export function ownPage(words: string, { untitled, number, folderId, repositoryI
     ...(folderId ? { folderId } : {}),
     ...(repositoryId ? { repositoryId } : {}),
   }
+}
+
+/** The same words in the form with all choices: what it is called and what it is about stand there already. */
+export function startOfForm(words: string): Pick<NewSpecValues, 'name' | 'type' | 'description'> & Partial<Pick<NewSpecValues, 'flow'>> {
+  const { name, type, flow, description = '' } = ownPage(words, { untitled: '' })
+  return { name, type, description, ...(flow && flow !== 'bugfix' ? { flow } : {}) }
 }
 
 // ── the words of the last visit ─────────────────────────────────────────────

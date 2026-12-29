@@ -27,6 +27,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { ShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
@@ -502,7 +503,7 @@ export default function FeedbackItemPage({ projectKey, itemKey, client = platfor
           itemKey={itemKey}
           client={client}
           missing={<NotFoundPage />}
-          frame={(title, children) => <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={title ?? itemKey}>{children}</ProjectFrame>}
+          frame={(title, children) => <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={title ?? itemKey}><ShownAs name={title} />{children}</ProjectFrame>}
         />
       )}
     />

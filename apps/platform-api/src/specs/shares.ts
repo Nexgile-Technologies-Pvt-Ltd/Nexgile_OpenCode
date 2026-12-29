@@ -24,6 +24,7 @@ import { ApiError } from '../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { documentActions, shareRoleOf, type SpecsShareRole } from './authz.ts'
+import { refuseOtherRole } from './changed-since.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, sharedDocumentResource, specsContext, traceProject, WRITES } from './http.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
@@ -96,13 +97,14 @@ export interface PutShareResult {
  * Share a document with `userId` as `role`, or change the role of their share. 404 when the document is gone,
  * 422 `not_org_member`, 422 `limit_reached` past `SPECS_SHARE_LIMITS.perDocument`.
  */
-export async function putShare(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, userId: string, role: SpecsShareRole): Promise<PutShareResult> {
+export async function putShare(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, userId: string, role: SpecsShareRole, was?: SpecsShareRole | null): Promise<PutShareResult> {
   const doc = await requireDocument(tx, documentId)
   const orgMember = await tx.named('specs.shares.org_member')<{ ok: number }>`select 1 as ok from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
   if (orgMember.length === 0) throw new ApiError('not_org_member')
   await lockShares(tx, documentId)
   const before = await readShare(tx, documentId, userId)
   if (before?.role === role) return { share: before, change: 'unchanged' }
+  refuseOtherRole(was, before?.role ?? null)
   const at = new Date(ctx.now())
   if (before) {
     await tx.named('specs.shares.update')`
@@ -246,12 +248,12 @@ export function shareHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
-        // TRC-9: who has it already is not asked about again
-        if (!(await readShare(tx, params.documentId, params.userId))) {
+        // TRC-9: who has it already is not asked about again. Who had it as far as the sender knows is refused by `putShare`
+        if (!body.was && !(await readShare(tx, params.documentId, params.userId))) {
           const { projectId } = await requireDocument(tx, params.documentId)
           await askBeforeSending(tx, askEnv(deps), actor, 'share', projectId, { documentIds: [params.documentId] }, body.acceptRestricted)
         }
-        const { share } = await putShare(tx, specsContext(deps, ctx), actor, params.documentId, params.userId, body.role)
+        const { share } = await putShare(tx, specsContext(deps, ctx), actor, params.documentId, params.userId, body.role, body.was)
         return shareJson(share)
       },
     },

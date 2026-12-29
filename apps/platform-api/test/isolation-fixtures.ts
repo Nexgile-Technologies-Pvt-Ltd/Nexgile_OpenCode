@@ -4519,7 +4519,7 @@ function studioSystemsFixture(request: { ofWork?: true; body?: true } = {}): Iso
 function studioPackagesFixture(request: { ofPackage?: true } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
-      const { input, ids } = await studioReleaseFixture({ ofRelease: true }).setup(ctx)
+      const { input, ids } = await studioReleaseFixture({ ofRelease: true }).setup!(ctx)
       const [flow, title] = [`a-secret-flow-${++n}`, `A secret title ${n}`]
       const offers = [{ kind: 'workflow', id: flow, title, openTo: ['caller'], expects: { input: { type: 'object', properties: {} } } }]
       const [row] = (await ctx.world.t.admin`update studio_releases set offers = ${{ offers }}::jsonb->'offers' where id = ${input.params!.releaseId!} returning package`) as Array<{ package: string }>
