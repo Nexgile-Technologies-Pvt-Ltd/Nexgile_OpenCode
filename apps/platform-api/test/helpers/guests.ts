@@ -32,11 +32,13 @@ const grantRow = (admin: SQL, i: GuestRowsInput, of: { guestId: string | null; i
 
 /** A guest of the organisation with one document or spec. */
 export async function guestRows(admin: SQL, i: GuestRowsInput): Promise<GuestRows> {
-  const [guestId, grantId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   const at = new Date(i.now)
   const userId = i.userId ?? Bun.randomUUIDv7()
+  // somebody is a guest of an organisation once, with a grant for each project
+  const [open] = await admin<{ id: string }[]>`select id from org_guests where org_id = ${i.orgId} and user_id = ${userId} and ended_at is null`
+  const [guestId, grantId] = [open?.id ?? Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   if (!i.userId) await admin`insert into users (id, primary_email, email_verified, display_name) values (${userId}, ${i.email}, true, ${i.email.split('@')[0]!})`
-  await admin`insert into org_guests (id, org_id, user_id, email_domain, invited_by, created_at) values (${guestId}, ${i.orgId}, ${userId}, ${i.email.split('@')[1]!}, ${i.by}, ${at})`
+  if (!open) await admin`insert into org_guests (id, org_id, user_id, email_domain, invited_by, created_at) values (${guestId}, ${i.orgId}, ${userId}, ${i.email.split('@')[1]!}, ${i.by}, ${at})`
   await grantRow(admin, i, { guestId, invitationId: null }, grantId)
   return { userId, guestId, grantId }
 }
