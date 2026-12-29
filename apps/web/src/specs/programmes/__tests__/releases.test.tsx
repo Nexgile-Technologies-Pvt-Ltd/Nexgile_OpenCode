@@ -97,6 +97,8 @@ describe('where a project stands', () => {
     const html = row(table(view([frozen], { release: release({ state: 'frozen', frozenAt: AT }), mayManage: true })), 11)
     const own = `/o/acme/specs/PAY/releases/${id(91)}`
     expect(links(html)).toEqual(['/o/acme/specs/PAY', `${own}?view=approvals`, '/o/acme/specs/PAY/open-points/OP-4', '/o/acme/specs/PAY/open-points/OP-9', `${own}?view=items`, `${own}?view=items`, `${own}?view=items`, `${own}?view=tests`, `/o/acme/specs/PAY/requests/${id(77)}`])
+    // in a narrow column the numbers stand below each other: each is 24 pixels high, so that a finger hits the right one
+    expect(html.match(/<a [^>]*class="[^"]*min-h-6[^"]*"[^>]*>(OP-4|OP-9|ORD-R3)</g)).toHaveLength(3)
     expect(html).not.toContain('data-programme-leave-out')
     // its release was deleted since: the numbers stay, and lead nowhere
     expect(numberLinks('acme', { key: 'PAY', release: null }, true)).toMatchObject({ phases: null, tests: null })
