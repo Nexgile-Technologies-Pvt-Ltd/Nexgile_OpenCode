@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The five made-up companies of the acceptance (SHP-6, docs/agents/acceptance.md) and everything around their agents: the finance system
+ * The six made-up companies of the acceptance (SHP-6, docs/agents/acceptance.md) and everything around their agents: the finance system
  * Ledgerly, the warehouse database Stockly, a sign-in with the test people, a model that needs no key, and the Runtime itself, each on a
  * free port of this machine.
  *
@@ -9,6 +9,7 @@
  *   bun infra/acceptance/world.ts --handbook            company C, whose agent decides from the pages of its SharePoint
  *   bun infra/acceptance/world.ts --claims              company D, whose work begins with photos and archives and ends with a letter
  *   bun infra/acceptance/world.ts --invoices            company E, which pays what was ordered and has come. LibreOffice prints its letters, where it is installed
+ *   bun infra/acceptance/world.ts --help-desk           company F, whose help desk answers from its guides, on a page and in Teams
  *
  * It prints one line, `{"address":…,"control":…}`, and ends when its input ends.
  *
@@ -23,7 +24,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
-import { CONNECTION_SECRETS, DEV_AREAS, RELEASE_KEY_FILE, RELEASES_FOLDER, RUNTIME_DATABASE_OWNER_VARIABLE, RUNTIME_DATABASE_VARIABLE, RUNTIME_KEY_FILE, RUNTIME_SETTINGS_FILE, runtimeSettings, SIGN_IN_SECRET_VARIABLE } from '../../scripts/agents-dev.ts'
+import { CONNECTION_SECRETS, DEV_AREAS, RELEASE_KEY_FILE, RELEASES_FOLDER, RUNTIME_DATABASE_OWNER_VARIABLE, RUNTIME_DATABASE_VARIABLE, RUNTIME_KEY_FILE, RUNTIME_SETTINGS_FILE, runtimeSettings, SIGN_IN_SECRET_VARIABLE, DEV_REAL_AREA } from '../../scripts/agents-dev.ts'
 import { startFakeBusiness } from '../dev/fake-business.ts'
 import { installStockly, notThisMachine, STOCKLY_DATABASE, stocklyUrl } from '../dev/fake-business/stockly.ts'
 import { startStackFakeLlm } from '../dev/fake-llm.ts'
@@ -32,6 +33,7 @@ import { playMadeUpAgents } from '../dev/made-up-agents.ts'
 import { atTerminal } from '../dev/terminal.ts'
 import { CLAIMS_SECRETS, claimsArea, daysGoBy, playReader } from './claims.ts'
 import { installDevices, openHandbook, playAdviser } from './handbook.ts'
+import { openHelpDesk } from './help-desk.ts'
 import { pressIn, shownIn } from '../../apps/agent-runtime/src/__tests__/cards-there.ts'
 import { INVOICES_SECRETS, openInvoiceDesk, playInvoiceReader } from './invoices.ts'
 import { startLine } from './line.ts'
@@ -39,7 +41,7 @@ import { plainOffice, plainPages } from './plain-pages.ts'
 
 const REPOSITORY = resolve(import.meta.dir, '../..')
 const IMAGE = process.env.NEXGILE_ACCEPTANCE_IMAGE || null
-const { studio: STUDIO, handbook: HAS_HANDBOOK, claims: HAS_CLAIMS, invoices: HAS_INVOICES } = parseArgs({ args: Bun.argv.slice(2), options: { studio: { type: 'string' }, handbook: { type: 'boolean' }, claims: { type: 'boolean' }, invoices: { type: 'boolean' } } }).values
+const { studio: STUDIO, handbook: HAS_HANDBOOK, claims: HAS_CLAIMS, invoices: HAS_INVOICES, 'help-desk': HAS_HELP_DESK } = parseArgs({ args: Bun.argv.slice(2), options: { studio: { type: 'string' }, handbook: { type: 'boolean' }, claims: { type: 'boolean' }, invoices: { type: 'boolean' }, 'help-desk': { type: 'boolean' } } }).values
 const CLIENT = { id: 'acceptance', secret: crypto.randomUUID() }
 
 const admin = process.env.TEST_DATABASE_URL ?? ''
@@ -60,10 +62,12 @@ const business = await startFakeBusiness({ port: 0 })
 after.push(() => business.stop())
 /** Every request to the model as it was sent, so that a test can say what an agent had read. */
 const asked: string[] = []
+let isModelThere = true
 const model = await startStackFakeLlm({
   port: 0,
   play: (body, ...rest) => {
     asked.push(JSON.stringify(body))
+    if (!isModelThere) return { error: { status: 503, message: 'The model is away.' } }
     return playAdviser(body, ...rest) ?? playReader(body, ...rest) ?? playInvoiceReader(body, ...rest) ?? playMadeUpAgents(body, ...rest)
   },
 })
@@ -100,8 +104,10 @@ const runtimePort = free.port!
 await free.stop(true)
 const address = `http://127.0.0.1:${runtimePort}`
 
+const helpDesk = HAS_HELP_DESK ? await openHelpDesk(folder) : null
+if (helpDesk) after.push(() => helpDesk.close())
 const settingsFile = join(folder, RUNTIME_SETTINGS_FILE)
-const settings = Bun.YAML.parse(runtimeSettings({ runtime: runtimePort, console: runtimePort, business: business.port, businessTls: runtimePort, apps: runtimePort, boxes: runtimePort, mcp: runtimePort, web: runtimePort, warehouses: runtimePort, documents: runtimePort, website: runtimePort, indexes: runtimePort, model: model.port, signIn: Number(new URL(signIn.issuer).port), postgres: Number(port || 5432) }, CLIENT.id)) as any
+const settings = Bun.YAML.parse(runtimeSettings({ runtime: runtimePort, console: runtimePort, business: business.port, businessTls: runtimePort, apps: runtimePort, boxes: runtimePort, mcp: runtimePort, web: runtimePort, warehouses: runtimePort, documents: runtimePort, website: runtimePort, indexes: runtimePort, model: model.port, signIn: Number(new URL(signIn.issuer).port), postgres: Number(port || 5432), ...helpDesk?.ports }, CLIENT.id, null, helpDesk?.features, false, null, helpDesk ? address : null)) as any
 const { finance } = settings.areas
 settings.signIn.issuer = signIn.issuer
 finance.connections.stockly.settings.database = warehouse.name
@@ -169,9 +175,16 @@ if (invoices) {
     Object.assign(settings.areas['try-out'], { features, content, connections: { ...others, buying: { ...buying, test: true } } })
   }
 }
+if (helpDesk) {
+  // an area for real work, as the release is one, and nothing beside it. Its release is signed here: how Studio makes one is in apps/web/e2e/studio
+  delete settings.studio
+  settings.areas = { [DEV_REAL_AREA]: settings.areas[DEV_REAL_AREA] }
+  settings.models.areas = { [DEV_REAL_AREA]: settings.models.areas[DEV_REAL_AREA] }
+}
+const AREAS = Object.keys(settings.areas)
 writeFileSync(settingsFile, Bun.YAML.stringify(settings, null, 2))
 writeFileSync(join(folder, RUNTIME_KEY_FILE), Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), { mode: 0o600 })
-for (const area of DEV_AREAS) mkdirSync(join(folder, RELEASES_FOLDER, area), { recursive: true })
+for (const area of new Set([...DEV_AREAS, ...AREAS])) mkdirSync(join(folder, RELEASES_FOLDER, area), { recursive: true })
 
 /** The same login, at another database of the server. */
 const on = (database: string, url: string): string => Object.assign(new URL(url), { pathname: `/${database}` }).href
@@ -310,6 +323,20 @@ const DEEDS: Record<string, (input: any) => Promise<unknown> | unknown> = {
   pressThere: ({ person, id, button, fields }) => pressIn(invoices!.world, 'slack', person, { id }, button, fields),
   /** The address of the Runtime is written into the made-up Slack. */
   nameTheBot: () => invoices!.nameTheBot(address),
+  /** `{ path, content, grants }`: somebody writes a guide in SharePoint, or says there who may open it. */
+  guide: (input) => helpDesk!.guide(input),
+  /** `{ person, text }`: somebody writes to the bot in Teams. */
+  say: ({ person, text }) => helpDesk!.say(person, text),
+  /** `{ person }`: what the bot has said to them there. */
+  inTeams: ({ person }) => ({ shown: helpDesk!.shown(person) }),
+  /** `{ person, id, button, fields }`: they press a button there. */
+  pressInTeams: ({ person, id, button, fields }) => helpDesk!.press(person, id, button, fields),
+  /** Somebody writes at Microsoft where the bot listens. */
+  nameTheTeamsBot: () => helpDesk!.nameTheBot(address),
+  /** `{ isThere }`: nobody answers at Microsoft Teams any more, or somebody does again. */
+  teams: ({ isThere }) => helpDesk!.teams(isThere as boolean),
+  /** `{ isThere }`: the service of the model answers nothing but 503, or it works again. */
+  model: ({ isThere }) => void (isModelThere = isThere as boolean),
   log: () => readFileSync(logFile, 'utf8'),
 }
 
@@ -329,7 +356,7 @@ const control = Bun.serve({
 })
 after.push(() => control.stop(true))
 
-console.log(JSON.stringify({ address, control: control.url.origin, business: business.url, model: `http://127.0.0.1:${model.port}/v1`, signIn: signIn.issuer, tries: tries?.url ?? null, stocklyUrl: stocklyUrl(warehouse.url, 'reader', true), devicesUrl: handbook?.devicesUrl(warehouse.url) ?? null, invoices: invoices && { area: invoices.area(business.url), secrets: INVOICES_SECRETS }, commandLine, folder, runsFrom: IMAGE ?? 'sources' }))
+console.log(JSON.stringify({ address, control: control.url.origin, business: business.url, model: `http://127.0.0.1:${model.port}/v1`, signIn: signIn.issuer, tries: tries?.url ?? null, stocklyUrl: stocklyUrl(warehouse.url, 'reader', true), devicesUrl: handbook?.devicesUrl(warehouse.url) ?? null, invoices: invoices && { area: invoices.area(business.url), secrets: INVOICES_SECRETS }, helpDesk: helpDesk && { bot: helpDesk.bot, website: helpDesk.website }, area: AREAS[0], commandLine, folder, runsFrom: IMAGE ?? 'sources' }))
 for await (const _ of process.stdin);
 await end()
 process.exit(0)
