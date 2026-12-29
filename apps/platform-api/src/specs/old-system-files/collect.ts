@@ -135,14 +135,34 @@ export interface CollectWords {
   expert: (number: number) => string
 }
 
+/** The rules of some areas in as much detail as somebody needs who only counts them. */
+interface CountedRules {
+  read: ReadonlyArray<{ rule: Pick<CheckableRule, 'id' | 'documentId' | 'position' | 'textKey'> }>
+  all: ReadonlyMap<string, Pick<CheckableRule, 'state'>>
+}
+
+/** Every rule with its code, its reason and what came of its check: for the files. */
+async function rulesWithProof(tx: OrgTx, projectId: string, areas: readonly string[]) {
+  const read = await checkedRules(tx, projectId, areas)
+  return { read, all: new Map<string, CheckableRule>((await checkableRules(tx, projectId, areas)).map((r) => [r.id, r])) }
+}
+
+/** The same rules without their code: whether a person confirmed one is all that a number asks of it, and for 8,000 rules the rest takes half a second. */
+async function rulesToCount(tx: OrgTx, _projectId: string, areas: readonly string[]): Promise<CountedRules> {
+  const rows = await tx.named('specs.old_system_files.rules_to_count')<{ id: string; documentId: string; position: number; textKey: string; isConfirmed: boolean }>`
+    select id, document_id as "documentId", position, text_key as "textKey", coalesce(confirmed_key = text_key, false) as "isConfirmed" from feature_rules
+    where org_id = ${tx.orgId} and document_id = any(${uuidArray([...areas])}::uuid[]) and gone_at is null`
+  return { read: rows.map((rule) => ({ rule })), all: new Map(rows.map((r) => [r.id, { state: r.isConfirmed ? 'confirmed' : 'read' }])) }
+}
+
 /** What a choice is of: its areas, its rules in the order of the files, and the differences with their numbers. */
-interface Chosen {
+interface Chosen<R extends CountedRules = CountedRules> {
   chosen: Area[]
   /** How many rules the system has, in all its areas. */
   total: number
   /** The rules of the chosen areas, with what stands behind each. */
-  all: Map<string, CheckableRule>
-  mine: Awaited<ReturnType<typeof checkedRules>>
+  all: R['all']
+  mine: R['read']
   numbered: Difference[]
   same: Awaited<ReturnType<typeof sameInHandbook>>
   sameOf: (rule: { id: string; textKey: string }) => SameRow | undefined
@@ -158,7 +178,7 @@ export const rulesByArea = async (tx: OrgTx, areas: ReadonlyArray<Pick<Area, 'id
       select document_id as id, count(*)::int as rules from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(areas.map((a) => a.id))}::uuid[]) and gone_at is null group by document_id`).map((r) => [r.id, r.rules]),
   )
 
-async function choose(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<Parts, 'handbook'>, at: Date): Promise<Chosen | null> {
+async function choose<R extends CountedRules>(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<Parts, 'handbook'>, at: Date, rulesOf: (tx: OrgTx, projectId: string, areas: readonly string[]) => Promise<R>): Promise<Chosen<R> | null> {
   await syncProjectRules(tx, system.projectId, at)
   const everything = await areasOf(tx, system)
   const chosen = choice.areas === null ? everything : everything.filter((a) => choice.areas!.includes(a.id))
@@ -168,8 +188,7 @@ async function choose(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<
   // before they are read with their code: that takes seconds for so many, and nobody would hear the reason
   if (sum(chosen) > L.rules) throw new ApiError('limit_reached', `At most ${L.rules} rules can be published at once. Choose areas.`, { details: { limit: 'old_system_file_rules', max: L.rules } })
   const ids = chosen.map((a) => a.id)
-  const read = await checkedRules(tx, system.projectId, ids)
-  const all = new Map<string, CheckableRule>((await checkableRules(tx, system.projectId, ids)).map((r) => [r.id, r]))
+  const { read, all } = await rulesOf(tx, system.projectId, ids)
   const place = new Map(chosen.map((a, i) => [a.id, i]))
 
   // the handbook: each difference, and where it says the same
@@ -192,7 +211,7 @@ async function choose(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<
 
 /** Says of a choice what {@link holdsOf} says of its files, without making them. */
 export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, parts: Pick<Parts, 'handbook' | 'sample'>, at: Date): Promise<OldSystemHolds> {
-  const c = await choose(tx, system, choice, parts, at)
+  const c = await choose(tx, system, choice, parts, at, rulesToCount)
   const [newest] = parts.sample ? await newestSample(tx, system) : []
   const [head] = newest ? await sampleHeads(tx, [newest]) : []
   if (!c) return { rules: 0, all: 0, confirmed: 0, areas: 0, differences: 0, hidden: 0, figure: null }
@@ -216,7 +235,7 @@ export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, par
 
 /** Null: the areas that were chosen are gone. */
 export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, choice: Choice, parts: Parts, words: CollectWords, at: Date): Promise<Collected | null> {
-  const c = await choose(tx, system, choice, parts, at)
+  const c = await choose(tx, system, choice, parts, at, rulesWithProof)
   if (!c) return null
   const { chosen, total, all, mine, numbered, same, place, nth } = c
   const people = new People()

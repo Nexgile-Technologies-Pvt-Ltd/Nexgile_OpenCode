@@ -157,6 +157,8 @@ export interface ProgramOptions {
   documentsFetch?: ConnectorsParts['documentsFetch']
   /** In the tests of a package, the web that stands in the test. */
   web?: ConnectorsParts['web']
+  /** Stands in place of a connector: in the tests of a package, its files lie in the test. */
+  insteadOf?: ConnectorsParts['insteadOf']
   /** Stands around each call to a business system, unless a recording does. */
   aroundCalls?: GatewayParts['aroundCalls']
   /** The same for the functions of workers that a step calls. */
@@ -462,7 +464,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
     const worker = new WorkerConnector(workers)
     const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
-    const connectors = await createConnectors({ office: files.office, now: connectionsNow, basesOf: knowledge.connectorOf, settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, web: options.web, clock })
+    const connectors = await createConnectors({ office: files.office, now: connectionsNow, basesOf: knowledge.connectorOf, settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, web: options.web, insteadOf: options.insteadOf, clock })
     const readyConnections = new ReadyConnections({ store, clock, accounts: areaAccess, accountOf: connectors.accountOf, packagesOf: (area) => releases.inUse(area), isOn: (area) => hasFeature(settings, area, 'connections') })
     const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (ways) => connectorsInWorld({ settings, store, network, secrets, toolChanged, clock, office: files.office }, ways) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal, prompts) => connectors.lookAtTools(area, connection, signal, prompts), log })

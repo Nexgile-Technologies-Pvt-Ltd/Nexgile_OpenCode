@@ -1,0 +1,11 @@
+id: ticket
+title: Ticket
+description: What the legal desk works on.
+key: [id]
+fields:
+  id: { type: string, title: Its number in the database }
+  number: { type: string, title: The number that people use }
+state: approved
+source: { kind: person, ref: "role:legal-lead" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

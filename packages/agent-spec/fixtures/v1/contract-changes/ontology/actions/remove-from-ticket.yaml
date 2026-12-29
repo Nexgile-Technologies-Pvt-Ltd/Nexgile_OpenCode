@@ -1,0 +1,29 @@
+id: remove-from-ticket
+title: Take the comparison off the ticket
+object: document
+connection: tickets
+call: { remove_file: "${input.id}", from: { table: incident, record: "${input.ticket}" } }
+input:
+  type: object
+  properties:
+    ticket: { type: string, title: Ticket, minLength: 1, maxLength: 40 }
+    id: { type: string, title: Its number there, minLength: 1, maxLength: 400 }
+  required: [ticket, id]
+output:
+  type: object
+  properties:
+    id: { type: string, title: Its number there }
+    name: { type: string, title: Its name there }
+    folder: { type: string, title: Where it is }
+    address: { type: string, title: Its address there }
+effect: reversible
+undo: add-to-ticket
+key: ["${run.caseId}", "${input.id}"]
+key_sent_as: none
+check: { read: look-at-ticket, with: { ticket: "${input.ticket}", name: "Comparison" }, expect: "len(where(${output}, \"id\", \"==\", ${input.id})) == 0" }
+limit: { count_of: actions, max: 200, per: day, for: area }
+approval: { when: never, reason: "The ticket is as it was before." }
+state: approved
+source: { kind: person, ref: "role:legal-lead" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

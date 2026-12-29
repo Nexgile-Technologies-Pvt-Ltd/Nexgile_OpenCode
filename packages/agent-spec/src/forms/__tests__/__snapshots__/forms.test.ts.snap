@@ -61,11 +61,18 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "table",
     "function",
     "action",
+    "put",
+    "make_folder",
+    "remove_file",
   ],
   "actions call.answer": [
     "json",
     "xml",
     "file",
+  ],
+  "actions call.into": [
+    "one",
+    "table",
   ],
   "actions input.field": [
     "string",
@@ -124,6 +131,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "agents output.properties.buyer.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents output.properties.changes.items": [
     "string",
     "integer",
     "boolean",
@@ -261,6 +275,8 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "browse",
     "function",
     "action",
+    "files_in",
+    "fetch",
   ],
   "reads call.answer": [
     "json",
@@ -272,6 +288,10 @@ exports[`a field with several forms each of them is recognised again, everywhere
   "reads call.answer.columns": [
     "map",
     "list",
+  ],
+  "reads call.files_in": [
+    "one",
+    "table",
   ],
   "reads call.person": [
     "row_rules",

@@ -44,6 +44,7 @@ import { ThemeForm } from '../ThemesPage'
 import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
 import { DeskList } from './DeskList'
 import { BESIDE_FROM, growingThemes, NEW_ITEMS_PAGE, sorters, sortsNewItems, sortsWaiting } from './model'
+import { RefusedNotice } from './RefusedNotice'
 import { MoveDialog, MoveNotice, useMoves, type Movable } from './moves'
 import { ThemePane } from './ThemePane'
 
@@ -257,6 +258,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('specs.feedback.desk.drag.hint') } }}
       >
         <div ref={root} className="flex min-w-0 flex-col gap-4" data-feedback-desk={hasRoom === false ? 'narrow' : 'wide'}>
+          {canTriage && <RefusedNotice client={client} params={params} orgSlug={org.slug} projectKey={project.key} now={now} />}
           {sent && <Notice tone="info">{t('specs.feedback.new.sent', { key: sent })} <ShellLink href={feedbackItemPath(org.slug, project.key, sent)} className="underline underline-offset-2" data-feedback-sent-open="">{t('specs.feedback.new.addFiles')}</ShellLink></Notice>}
           {composing === 'feedback' && (
             <NewFeedbackForm

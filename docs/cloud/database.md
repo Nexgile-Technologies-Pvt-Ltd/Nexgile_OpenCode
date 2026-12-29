@@ -2022,6 +2022,8 @@ The base tables:
   tenant convention: the trial that an organisation has, from the press to the proof of its end, with the keys of its machine encrypted with the organisation's
   key; the SHA-256 of what lets a browser in; and what a call of a model that is under way costs at most. `studio_trials_open()` says how many there are in
   the whole installation. Expand only.
+- `0522_feedback_refused.sql` (QAL-1, [../specs/feedback.md](../specs/feedback.md#connect)) adds `refused_from` and `refused_at` to
+  `feedback_senders`: the web address that tried last to send with the sender's key and is not on its list. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

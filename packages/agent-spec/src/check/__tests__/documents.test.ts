@@ -145,7 +145,8 @@ describe('the documents with which a test begins', () => {
   })
   test.each([
     ['one document alone', '{ title: Letters, text: The letters. }', [' wrong_type: ']],
-    ['the form of another system', 'documents: [{ title: Letters }]', [' wrong_type: ']],
+    ['the form of another system', 'letters: [{ title: Letters }]', [' wrong_type: ']],
+    ['no text, beside the files of the sites', 'documents: [{ title: Letters }]\nfiles: []', ['documents.0.text missing: ']],
     ['no text', '- title: Letters', ['0.text missing: ']],
     ['no owner', `${DOCUMENT}  approved: { until: 2027-12-31 }`, ['0.approved.owner missing: ']],
     ['an owner who is no role', `${DOCUMENT}  approved: { owner: finance }`, ['0.approved.owner wrong_value: ']],

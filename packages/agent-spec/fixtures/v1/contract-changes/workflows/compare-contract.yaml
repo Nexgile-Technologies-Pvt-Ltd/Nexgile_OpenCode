@@ -1,0 +1,84 @@
+id: compare-contract
+title: Compare a changed contract
+description: The last contract of the supplier is fetched, an agent compares it with the new one, and the comparison goes into the folder and to the ticket.
+time_zone: Europe/Berlin
+case: { key: "${input.ticket}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    ticket: { type: string, title: Ticket, minLength: 1, maxLength: 40 }
+    supplier: { type: string, title: Supplier, minLength: 1, maxLength: 80 }
+    contract: { type: string, title: The new contract, format: file, types: [application/pdf] }
+    folder: { type: string, title: Folder for the comparison, minLength: 1, maxLength: 200 }
+  required: [ticket, supplier, contract, folder]
+steps:
+  - id: ticket
+    title: Find the ticket
+    kind: read
+    read: find-ticket
+    with: { number: "${input.ticket}" }
+  - { id: no-ticket, title: There is no such ticket, kind: end, result: no-ticket, when: "is_missing(${steps.ticket.output})", message: "Nobody has a ticket ${input.ticket}." }
+  - id: last
+    title: Fetch the last contract
+    kind: read
+    read: last-contract
+    with: { supplier: "${input.supplier}" }
+  - id: compare
+    title: Compare the two
+    kind: agent
+    agent: comparer
+    with: { before: "${steps.last.output.file}", after: "${input.contract}" }
+  - id: write
+    title: Write the comparison
+    kind: write-file
+    name: Comparison ${input.supplier}
+    content: |
+      # What has changed for {{supplier}}
+
+      {{#changes}}
+      - {{.}}
+      {{/changes}}
+      {{^changes}}
+      Nothing has changed.
+      {{/changes}}
+    with: { supplier: "${input.supplier}", changes: "${steps.compare.output.changes}" }
+  - id: put
+    title: Put the comparison into the folder
+    kind: action
+    action: put-comparison
+    with: { folder: "${input.folder}", comparison: "${steps.write.output.file}" }
+    on_failure: stop
+  - id: tell
+    title: Add the comparison to the ticket
+    kind: action
+    action: add-to-ticket
+    with: { ticket: "${steps.ticket.output.id}", supplier: "${input.supplier}", comparison: "${steps.write.output.file}" }
+    on_failure: stop
+  - id: archive
+    title: Hand the new contract to the archive
+    kind: action
+    action: hand-to-archive
+    with: { supplier: "${input.supplier}", contract: "${input.contract}" }
+    on_failure: stop
+  - { id: compared, title: Both are where they belong, kind: end, result: compared, message: "${steps.put.output.name} is in the folder and beside the ticket." }
+output: { comparison: "${steps.write.output.file}", put: "${steps.put.output.id}" }
+# What does not reach the archive does not stay at the ticket or in the folder either.
+on_failure:
+  steps:
+    - id: take-off
+      title: Take it off the ticket again
+      kind: action
+      action: remove-from-ticket
+      when: not is_missing(${steps.ticket.output}) and not is_missing(${steps.tell.output.id})
+      with: { ticket: "${steps.ticket.output.id}", id: "${steps.tell.output.id}" }
+      on_failure: continue
+    - id: take-away
+      title: Take the comparison away again
+      kind: action
+      action: remove-comparison
+      when: not is_missing(${steps.put.output.id})
+      with: { folder: "${input.folder}", id: "${steps.put.output.id}" }
+      on_failure: continue
+deadline: 10d

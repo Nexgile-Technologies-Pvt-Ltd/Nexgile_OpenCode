@@ -58,14 +58,20 @@ export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise
   return new Map(rows.map((r) => [r.id, { ...r, textKey: r.textKey || wordingKey(r.text) }]))
 }
 
-/** The rules in the text of the documents that `which` picks (`f` is a row of `feature_rules`), each with its place among the sources. */
+/**
+ * The rules in the text of the documents that `which` picks (`f` is a row of `feature_rules`), each with its place among the sources.
+ *
+ * `offset 0` keeps it a step of its own, and `anchor` a column of it. Without that PostgreSQL writes how `anchor` is put together into
+ * each comparison with it, and under row-level security a comparison that calls a function that is not leakproof looks up no index: all
+ * sources of the document are then gone through for each of its rules, which took 0.6 s for 8,420 rules.
+ */
 export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
   select n.*, case when n.ref is null then null when n.nth = 1 then n.ref else n.ref || '~' || n.nth end as anchor
   from (
     select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key,
            row_number() over (partition by f.document_id, f.ref order by f.position, f.id) as nth
     from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
-  ) n`
+  ) n offset 0`
 
 /**
  * The keys of the words that the rules of these documents have now, by document and number, for a left join as `w` with a row `s` of

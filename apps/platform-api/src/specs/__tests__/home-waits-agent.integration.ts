@@ -125,6 +125,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   blocked_item: { title: 'Send the receipt', asked: 'say how it goes on', fact: /Why it is blocked: "The bank has not answered\."/, link: /\/items\/WK\w+-\d+$/ },
   comment: { title: 'How long does the basket stay?', asked: 'answer', fact: /About the words "the basket"/, link: /\/s\/[^/]+\/requirements\?thread=[0-9a-f-]{36}$/ },
   approval: { title: 'Pay by card', asked: 'review it and say yes or no', fact: /Comments on it: 0 open, 0 settled/, link: /\/s\/[^/]+\/requirements\?panel=approvals$/ },
+  refused_feedback: { title: 'The shop', asked: 'decide', fact: /- The address that is not allowed: "https:\/\/shop\.example"$/m, link: /\/feedback\/connect\?sender=[0-9a-f-]{36}$/ },
   open_point: { title: 'Is a basket kept for 30 or for 90 days?', asked: 'decide', fact: /- Its number: OP-\d+\n- What it is: places that say something different about one thing$/m, link: /\/open-points\/OP-\d+$/ },
   difference: { title: 'How long is a basket kept?', asked: 'decide', fact: /The code says "90 days"/, link: /\/differences\/\d+$/ },
   chat_question: { title: 'A basket on every device', asked: 'answer', fact: /questions of the agent in another chat of theirs[^\n]*\n(?:- [^\n]*\n)*- 2 questions$/m, link: /\/ask\?chat=[0-9a-f-]{36}$/ },

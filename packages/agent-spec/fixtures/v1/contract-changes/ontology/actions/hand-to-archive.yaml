@@ -1,0 +1,34 @@
+id: hand-to-archive
+title: Hand the new contract to the archive
+object: document
+connection: archive
+call:
+  put: "${input.contract}"
+  into: /
+  name: "${input.supplier}.pdf"
+  when_there: replace
+input:
+  type: object
+  properties:
+    supplier: { type: string, title: Supplier, minLength: 1, maxLength: 80 }
+    contract: { type: string, title: The new contract, format: file, types: [application/pdf] }
+  required: [supplier, contract]
+output:
+  type: object
+  properties:
+    id: { type: string, title: Its number there }
+    name: { type: string, title: Its name there }
+    folder: { type: string, title: Where it is }
+    address: { type: string, title: Its address there }
+  required: [id, name]
+effect: final
+undo: null
+key: ["${run.caseId}", "${input.supplier}"]
+key_sent_as: none
+check: { read: look-in-archive, with: { name: "${input.supplier}" }, expect: "len(${output}) > 0" }
+limit: { count_of: actions, max: 200, per: day, for: area }
+approval: { when: never, reason: "The archive takes every version, and keeps the one before." }
+state: approved
+source: { kind: person, ref: "role:legal-lead" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import releases from '../../../released/versions.json'
 import { SETTINGS } from '../../settings.ts'
 import { attributesOf, attributeValue, elementLine, linesOf, newestOf, scriptLine, type LineSettings, type ReleasedVersion } from '../lines.ts'
-import { agentPrompt, agentTask, type PromptInput } from '../prompt.ts'
+import { ADDRESSES_LINE, addressesLine, agentPrompt, agentTask, type PromptInput } from '../prompt.ts'
 
 const list = releases as unknown as ReleasedVersion[]
 const release = newestOf(list)
@@ -94,6 +94,8 @@ describe('the text for an agent', () => {
     expect(elsewhere).toContain('try it up to **Send**, not further')
     expect(elsewhere).not.toContain('send one from')
     expect(agentPrompt({ ...task, addresses: [] })).toContain('from these addresses only: none yet.')
+    // the line can be written again when an address was added since
+    for (const addresses of [[], ['https://shop.example'], task.addresses]) expect(agentPrompt({ ...task, addresses: [] }).replace(ADDRESSES_LINE, () => addressesLine(addresses))).toBe(agentPrompt({ ...task, addresses }))
   })
   test('follows the settings: no word about pictures when there are none, and the selectors that are covered already', () => {
     const none = agentTask({ ...task, settings: { picture: 'off' } })

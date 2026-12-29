@@ -10,6 +10,7 @@ import { requestLineOf } from '@nexgile/agent-runtime/connectors/app'
 import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { CannotTest, type FaultOrder, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { isFileCall } from '@nexgile/agent-spec/schema'
 import type { Fetch } from '../sign-in/service.ts'
 import type { ConnectionSettings, TestWorlds } from '../connectors-part.ts'
 import { accountIn, askPlace, closeWorld, openWorld, urlIn, type World } from '../worlds.ts'
@@ -161,6 +162,13 @@ function faultFor(connection: Pick<ConnectionSettings, 'kind' | 'settings'>, { f
 
 function requestOf({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>, call: JsonObject, wrong: (why: string) => CannotTest): JsonObject {
   if (kind === 'http' && typeof call.path === 'string') return { method: call.method!, pattern: call.path }
+  if (kind === 'servicenow' && isFileCall(call)) {
+    const files = '/api/now/attachment'
+    if ('files_in' in call) return { method: 'GET', pattern: files }
+    if ('fetch' in call) return { method: 'GET', pattern: `${files}/{file}/file` }
+    if ('put' in call) return { method: 'POST', pattern: `${files}/file` }
+    return { method: 'DELETE', pattern: `${files}/{file}` }
+  }
   if (kind === 'servicenow' && typeof call.table === 'string') {
     const table = `/api/now/table/${call.table}`
     if (call.change === undefined) return { method: 'GET', pattern: table }

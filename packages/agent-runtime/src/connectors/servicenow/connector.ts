@@ -7,9 +7,11 @@
 import { TableReadCallSchema } from '@nexgile/agent-spec/schema'
 import type { FoundWrite, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
+import { fileCallsOf } from '../file-places/index.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { outputSchemaOf } from '../output.ts'
 import { Dictionary } from './columns.ts'
+import { RecordFiles } from './files.ts'
 import { Instance } from './instance.ts'
 import { conditionsOf } from './query.ts'
 import { checkRead, readOperationOf, readTable } from './read.ts'
@@ -32,10 +34,19 @@ export function createServiceNowConnector(options: ServiceNowConnectorOptions): 
   })
   const attemptOf = ({ attemptId }: ToolCall, { settings }: OpenSystem<ServiceNowSettings>) => ({ column: settings.attempt_column ?? DEFAULT_ATTEMPT_COLUMN, id: attemptId })
 
+  const files = fileCallsOf<OpenSystem<ServiceNowSettings>>({
+    run: (kind, call, work, signal) => way.run(kind, call, work, signal),
+    keeperOf: (call, system, { changes }) => RecordFiles.open(placeOf(call, system), system, changes),
+    now,
+  })
+
   return {
     kind: 'servicenow',
     test: (asked) => testServiceNow(options, asked),
+    opens: files.opens,
     async read(call, signal): Promise<ToolOutcome> {
+      const ofFiles = files.read(call, signal)
+      if (ofFiles) return ofFiles
       const operation = readOperationOf(call.operation)
       const schema = outputSchemaOf(call.outputSchema)
       return way.run('read', call, async (system) => {
@@ -44,6 +55,8 @@ export function createServiceNowConnector(options: ServiceNowConnectorOptions): 
       }, signal)
     },
     async write(call, signal): Promise<ToolOutcome> {
+      const ofFiles = files.write(call, signal)
+      if (ofFiles) return ofFiles
       const operation = writeOperationOf(call.operation)
       const schema = outputSchemaOf(call.outputSchema)
       return way.run('write', call, async (system) => {
@@ -67,6 +80,8 @@ export function createServiceNowConnector(options: ServiceNowConnectorOptions): 
     },
 
     async findWrite(call, signal): Promise<FoundWrite | null> {
+      const ofFiles = files.findWrite(call, signal)
+      if (ofFiles) return ofFiles
       const operation = writeOperationOf(call.operation)
       // what a change has done stands in the record itself, and the check of the package looks at it
       if (operation.change === 'update' || call.attemptId === null) return null

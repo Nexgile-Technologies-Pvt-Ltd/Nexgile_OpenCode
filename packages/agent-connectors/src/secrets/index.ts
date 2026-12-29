@@ -106,6 +106,7 @@ const TWO_PASSWORDS: readonly unknown[] = ['mysql', 'oracle']
 export function mayOverlap(kind: string, settings: Readonly<Record<string, unknown>>): boolean {
   if (kind === 'worker' || partsOfKind(kind, settings).length === 0) return false
   const { sign_in: signIn } = settings
+  if (kind === 'sftp') return signIn === 'key'
   if (kind === 'sql') return (signIn ?? usualWay(settings.system)) !== 'password' || TWO_PASSWORDS.includes(settings.system)
   return !(typeof signIn === 'object' && signIn !== null && ('basic' in signIn || 'soap_header' in signIn))
 }
@@ -125,6 +126,8 @@ export function partsOfKind(kind: string, settings: Readonly<Record<string, unkn
     const parts = ofDatabase(typeof settings.sign_in === 'string' ? settings.sign_in : usualWay(settings.system))
     return settings.sign_in === 'certificate' && CERTIFICATE_ALONE.includes(settings.system) ? parts.filter(({ name }) => name !== 'password') : parts
   }
+  // the same two forms as those of a database
+  if (kind === 'sftp') return ofDatabase(settings.sign_in === 'key' ? 'key_pair' : 'password')
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
   // whoever only opens pages signs in nowhere
   if (kind === 'web') return settings.search === undefined ? [] : [{ name: 'key', isRequired: true, isLong: false }]

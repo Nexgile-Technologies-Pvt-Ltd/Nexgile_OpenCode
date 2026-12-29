@@ -1,5 +1,5 @@
 /**
- * The connector for documents in SharePoint (KDL-2). A person asks, and gets the parts of documents that fit, from the sites that the
+ * The connector for documents in SharePoint (KDL-2), and for the files of one folder there (FIL-5, `files.ts`). A person asks, and gets the parts of documents that fit, from the sites that the
  * settings name and only as far as this person may read them now. Nothing is kept: not a document, not a result, not a list of rights. So a
  * right that ends counts at the next question. (docs/agents/sharepoint.md)
  *
@@ -10,14 +10,16 @@ import type { ApprovedVersion, FoundDocument, JsonObject, LeftOut, ToolConnector
 import { createDocumentReader, type DocumentReader } from '../../documents/index.ts'
 import { USUAL_PARTS } from '../../search/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY } from '../failure.ts'
-import { HttpWay, type HttpWayOptions } from '../http/way.ts'
+import { fileCallsOf } from '../file-places/index.ts'
+import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { answerOf, bestParts, type Document, foundOf } from '../found-documents.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
+import { FolderFiles, Libraries } from './files.ts'
 import { Graph, type Hit } from './graph.ts'
 import { operationOf, questionOf } from '../search.ts'
 import { queryOf } from './query.ts'
 import { numberOf, readDocument, readNumbered, UNKNOWN, type Reading } from './read.ts'
-import { SharePointSettingsSchema } from './settings.ts'
+import { type SharePointSettings, SharePointSettingsSchema } from './settings.ts'
 import { Sites } from './sites.ts'
 import { testSharePoint } from './test.ts'
 
@@ -45,6 +47,12 @@ const ENDS_THE_CALL: readonly string[] = [NO_PERSON_ACCESS, 'sign_in_needed', 't
 export function createSharePointConnector({ reader = createDocumentReader(), readsEveryKind = () => false, ...options }: SharePointConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
   const way = new HttpWay(SharePointSettingsSchema, options)
   const { now = () => new Date() } = options
+  const libraries = new Libraries(now)
+  const files = fileCallsOf<OpenSystem<SharePointSettings>>({
+    run: (kind, call, work, signal) => way.run(kind, call, work, signal),
+    keeperOf: ({ areaId, connection }, system, { changes }) => FolderFiles.open(system, new Graph(system), libraries, JSON.stringify([areaId, connection]), { changes }),
+    now,
+  })
 
   /** `isNeeded`: when one of them cannot be read, there is no answer at all, because it may say something else than the others. */
   async function readAll(hits: readonly Hit[], { graph, sites, everyKind, signal, forMs, system, withText = true, isNeeded = false }: Pick<Reading, 'graph' | 'sites' | 'everyKind' | 'signal'> & { forMs: number; system: string; withText?: boolean; isNeeded?: boolean }): Promise<{ documents: Document[]; notes: string[] }> {
@@ -96,7 +104,10 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
   return {
     kind: 'sharepoint',
     test: (asked) => testSharePoint(options, asked),
+    opens: files.opens,
     async read(call, outer) {
+      const ofFiles = files.read(call, outer)
+      if (ofFiles) return ofFiles
       const { search, limit = USUAL_PARTS } = operationOf(call.operation)
       const schema = outputSchemaOf(call.outputSchema)
       const begun = performance.now()
@@ -165,10 +176,13 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
       if (outcome.kind !== 'done') return outcome
       return { kind: 'done', at: outcome.at, document: outcome.documents![0] ?? null, notes: outcome.notes }
     },
-    write(call) {
+    async write(call, outer) {
+      const ofFiles = files.write(call, outer)
+      if (ofFiles) return ofFiles
       operationOf(call.operation)
-      return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'SharePoint is only read. No document is changed from here.' })
+      return { kind: 'refused', code: 'read_only', message: 'A search changes nothing in SharePoint. An action puts a file there: { put: "${input.file}", into: Claims }.' }
     },
+    findWrite: async (call, outer) => files.findWrite(call, outer),
   }
 }
 

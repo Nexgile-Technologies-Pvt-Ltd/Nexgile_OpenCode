@@ -1,0 +1,23 @@
+id: comparer
+title: Compares two contracts
+role: You compare two versions of a contract for the legal desk.
+instructions: |
+  Say what the new contract changes: amounts, periods, duties and rights. One change stands in one sentence, with what was there before.
+  Judge nothing. When both say the same, the list is empty.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    before: { type: string, title: The last contract, format: file }
+    after: { type: string, title: The new contract, format: file }
+  required: [before, after]
+output:
+  type: object
+  properties:
+    changes: { type: array, items: { type: string, maxLength: 500 }, maxItems: 40 }
+  required: [changes]
+budget:
+  money: { amount: "0.50", currency: EUR }
+max_model_calls: 4

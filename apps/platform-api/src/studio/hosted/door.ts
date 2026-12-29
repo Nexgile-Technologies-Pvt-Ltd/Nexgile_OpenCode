@@ -55,6 +55,8 @@ export interface DoorOf {
   trials: TrialsConfig
   calls: Calls
   isOn(orgId: string): boolean
+  /** How often it asks whether somebody may still listen; tests do not wait so long. */
+  streamMs?: number
 }
 
 /** Those of one connection, and what only this door says. */
@@ -230,7 +232,7 @@ export class TrialDoor {
       meta.allowSilence(120)
       const look = setInterval(() => {
         this.visitor(of.label, of.pass).then((still) => still?.machine?.url === machine.url || ending.abort(), () => {})
-      }, STREAM_MS)
+      }, this.o.streamMs ?? STREAM_MS)
       const stop = () => clearInterval(look)
       ending.signal.addEventListener('abort', stop, { once: true })
       request.signal.addEventListener('abort', stop, { once: true })

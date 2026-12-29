@@ -130,6 +130,7 @@ describe('the list', () => {
       ['comment', 'stops_others', 'answer'],
       ['approval', 'stops_others', 'review'],
       ['open_point', 'stops_others', 'decide'],
+      ['refused_feedback', 'stops_others', 'decide'],
       ['difference', 'differs', 'decide'],
       ['chat_question', 'unfinished', 'answer'],
       ['page_alert', 'unfinished', 'draft_tests'],
@@ -153,6 +154,7 @@ describe('the list', () => {
     expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
     expect(of.open_point).toMatchObject({ title: 'Is a basket kept for 30 or for 90 days?', pointKind: 'contradiction', number: 2, dueOn: null, byAgent: false, standsInFor: null, person: { name: expect.any(String) } })
     expect(of.proposed_point).toMatchObject({ title: 'Who may empty a basket?', waiting: 1, number: 1, byAgent: true, person: null })
+    expect(of.refused_feedback).toMatchObject({ title: expect.stringMatching(/^The shop \d+$/), from: 'https://shop.example', senderId: made.refused_feedback, byAgent: false, person: null })
     expect(of.chat_question).toMatchObject({ title: 'A basket on every device', chatId: made.chat_question, waiting: 2, byAgent: true, person: null })
     expect(of.page_alert).toMatchObject({ title: null, person: null, byAgent: false, alert: 'untested', count: 2, document: { kind: 'requirements', specName: 'Count the stock' } })
     expect(of.old_system).toMatchObject({ title: 'The old till', systemId: made.old_system, step: 'read', person: null, byAgent: false })
@@ -202,6 +204,9 @@ describe('the list', () => {
       same('open_point', name === 'viewer' ? [] : (await points('state=open&owner=me')).map((i) => i.id))
       const proposed = ['commenter', 'viewer'].includes(name) ? 0 : (await points('state=proposed')).filter((i) => i.createdBy === who.userId).length
       expect([name, list.flatMap((i) => (i.kind === 'proposed_point' ? [i.waiting] : []))]).toEqual([name, proposed ? [proposed] : []])
+      // for who may allow the address; the project's list of senders has the same for everybody who sees it
+      const senders = await w.call(who, 'GET', at(p, '/feedback-senders'))
+      same('refused_feedback', ['commenter', 'viewer', 'guest'].includes(name) ? [] : senders.body.senders.flatMap((s: { id: string; refusedFrom: string | null }) => (s.refusedFrom ? [s.id] : [])))
       same('difference', mine.status === 200 ? mine.body.items.map((d: { id: string }) => d.id) : [])
       expect([name, new Set(ids(list)).size, waits!.total]).toEqual([name, list.length, list.length])
       expect(ids(waits!.items)).toEqual(ids(list).slice(0, 5))
@@ -706,17 +711,18 @@ describe('somebody was faster', () => {
     await w.t.admin`update spec_meeting_points set state = 'done', done_at = now(), done_by = ${e} where reading_id = ${made.meeting}`
     await w.t.admin`update skill_proposals set state = 'accepted', decided_at = now(), decided_by = ${e} where id = ${made.skill_proposal}`
     await w.t.admin`update open_points set state = 'decided', decision = 'For 90 days.', decided_at = now(), decided_by = ${e} where id = ${made.open_point}`
+    await w.t.admin`update feedback_senders set addresses = array['https://shop.example'] where id = ${made.refused_feedback}`
     await w.t.admin`update open_points set state = 'dismissed', decided_at = now(), decided_by = ${e} where project_id = ${p} and state = 'proposed'`
     await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
     // an alert of a page has no name on it: it is gone because its cause is
     await w.t.admin`update spec_documents set criterion_ids = '{}' where kind = 'requirements' and spec_id in (select id from specs where project_id = ${p} and title = 'Count the stock')`
-    // neither has the step of an old system: here somebody took the system away; nor the points that an agent proposed, which are one entry
+    // neither has an address that somebody allowed, nor the step of an old system: here somebody took the system away; nor the points that an agent proposed, which are one entry
     await ok(w.call(P.editor, 'DELETE', at(p, `/old-system/${made.old_system}`)), 204)
     const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
     for (const entry of entries) {
       const state = await stateOf(P.mia, p, entry)
       const isOwn = ['rule_check', 'expert_question', 'restricted_text', 'chat_question'].includes(entry.split(':')[0]!)
-      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|proposed_point):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
+      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|proposed_point|refused_feedback):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
     }
     expect((await allOf(P.mia, p)).length).toBe(4)
     // the editor did it, and is told so

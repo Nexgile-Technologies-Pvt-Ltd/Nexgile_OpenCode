@@ -1,8 +1,10 @@
 /** Whether a call gives a file to its system or takes one from it, or says something of it. An area without files cannot do that (docs/agents/files.md). */
 import { FIELDS_OF_FILE } from '../expr/index.ts'
+import { isFileCall } from '../schema/file-calls.ts'
 import type { Action, DataSchema, Read } from '../schema/index.ts'
 
 export function movesFiles({ call, input }: Pick<Read | Action, 'call' | 'input'>): boolean {
+  if (isFileCall(call)) return true
   if (!('method' in call)) return false
   if (call.as !== undefined || call.answer?.kind === 'file') return true
   const written = JSON.stringify(call)

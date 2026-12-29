@@ -32,6 +32,7 @@
 import { randomBytes } from 'node:crypto'
 import type { BrowserContext, Browser, Locator, Page } from '@playwright/test'
 import { isPlatformApiError, type AiConnection, type CreateAiConnectionBody, type PlatformClient } from '@nexgile/platform-client'
+import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { rescueCutLoads } from './support/load.ts'
@@ -210,6 +211,46 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
       await expect(dialog).toHaveCount(0)
       await expect(trigger).toBeFocused()
     }
+  })
+
+  test('a link to the form opens it by itself, once; on the new screens of Specs it asks for the provider and its key only', async ({ page, org }) => {
+    await openAiPage(page, org)
+    const dialog = settingsDialog(page, 'add-ai-connection')
+    const link = `${stack.web}${aiPage(org)}#connect`
+    // from another page, and while this page is open
+    await page.goto(`${stack.web}/o/${org.slug}/home`)
+    await page.locator('a[href$="/settings/ai#connect"]').first().click()
+    await expect(field(dialog, 'name')).toBeFocused()
+    await expect(field(dialog, 'baseUrl')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page).toHaveURL(`${stack.web}${aiPage(org)}`)
+    await expect(page.locator('[data-ai-control="add"]')).toBeFocused()
+    await page.evaluate(() => { window.location.hash = '#connect' })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+
+    await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', org.slug)
+    await expect(async () => {
+      await page.goto('about:blank')
+      await page.goto(link)
+      await expect(dialog).toHaveAccessibleName(en('web.settings.ai.connectTitle'), { timeout: 5_000 })
+    }).toPass({ timeout: 60_000 })
+    await expect(field(dialog, 'preset')).toBeFocused()
+    await expect(dialog.locator('[data-ai-field]')).toHaveCount(2)
+    await axeAtBothWidths(page)
+    await field(dialog, 'apiKey').fill(newKey())
+    await dialog.locator('[data-ai-connection-save]').click()
+    await expect(dialog).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.locator('[data-settings-table="ai-connections"] tbody tr')).toHaveCount(1)
+    await expect(page).toHaveURL(`${stack.web}${aiPage(org)}`)
+    // the second one has a name of its own
+    await page.locator('[data-ai-control="add"]').click()
+    await dialog.locator('[data-ai-more]').click()
+    const name = await field(dialog, 'name').inputValue()
+    expect(name).not.toBe(await page.locator('[data-ai-connection-name]').first().textContent())
+    await page.keyboard.press('Escape')
   })
 
   test('the owner adds a shared connection (the key only as ••••last4), edits it, replaces its key and deletes it after typing its name; axe on the page and each dialog at 1280 and 390 px', async ({ page, org }) => {

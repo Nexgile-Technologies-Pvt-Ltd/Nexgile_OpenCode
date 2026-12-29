@@ -4,6 +4,8 @@
  * - Without an AI key: the field has the focus and nothing else is asked; the words stay over a visit elsewhere, a reload and in a second
  *   tab, and are gone once the page is made; **Write it myself** is the main way and one line says who can connect a key. Light and dark,
  *   1280, 1440, 200 %, 390 and 320 pixels, axe.
+ * - An owner connects a provider beside the words, with two fields: the words stay, the agent takes over, and the field has the focus. Somebody who may not
+ *   reads whom to ask.
  * - Written by the person: the kind by their words, a page of nearly the same name, no words at all, words in Hindi, a link to a ticket, "More choices".
  * - Who sees it: a Viewer does not and reads whom to ask, as a Commenter does, by name.
  * - The card (its answer ended by the test, `finishWith`): nothing is made before the person agrees; what they change on it; two presses
@@ -107,7 +109,7 @@ test('without an AI key: nothing is asked before the idea, the words stay until 
   await expect(go(page)).toHaveAttribute('data-change-go', 'write')
   await expect(go(page)).toHaveText(w('ways.write'))
   await expect(page.locator('[data-change-no-agent]')).toContainText(w('noAgent.yours'))
-  await expect(page.locator('[data-change-no-agent] a')).toHaveAttribute('href', `/o/${team.orgSlug}/settings/ai`)
+  await expect(page.locator('[data-change-connect]')).toHaveText(en('specs.agent.missing.connect'))
   // what the agent does is not offered
   for (const one of ['code', 'documents'] as const) await expect(way(page, one)).toHaveCount(0)
 
@@ -156,6 +158,51 @@ test('without an AI key: nothing is asked before the idea, the words stay until 
   expect(await storedMarkdown(team, (await documentOf(team, spec!.id)).id)).toContain(IDEA)
   await openShown(page, team, pageOf(team, 'SHOP'), field(page))
   await expect(field(page)).toHaveValue('')
+})
+
+test('without an AI key, an owner connects a provider beside the words: cancelled, refused, saved; an Editor reads whom to ask', async ({ page, browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(180_000)
+  const model = await scriptedModel(() => undefined, { reply: 'ok' })
+  const { team, project, open } = await shop(browser, specsTeam, [{ email: EDITOR, orgRole: 'editor' }])
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const eddie = team.people[EDITOR]!.page
+  await open(eddie)
+  await expect(eddie.locator('[data-change-no-agent]')).toContainText(en('specs.agent.setup.askAdmin'))
+  await expect(eddie.locator('[data-change-connect]')).toHaveCount(0)
+
+  await open(page)
+  await field(page).fill(IDEA)
+  const connect = page.locator('[data-change-connect]')
+  const dialog = page.locator('[data-settings-dialog="add-ai-connection"]')
+  const of = (name: string) => dialog.locator(`[data-ai-field="${name}"]`)
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await connect.click()
+    await expect(dialog).toHaveAccessibleName(en('web.settings.ai.connectTitle'))
+    await expect(dialog.locator('[data-ai-field]')).toHaveCount(2)
+    await expectNoSeriousViolations(page)
+    expect(await sideways(page)).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(connect).toBeFocused()
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.keyboard.press('Enter')
+  await of('apiKey').fill('sk-e2e-plain')
+  await of('preset').selectOption('custom')
+  await of('baseUrl').fill(model.baseUrl)
+  await of('models').fill(model.model)
+  await of('models').press('Tab')
+  await dialog.locator('[data-ai-connection-save]').click()
+  // the same page, with the same words: now the agent writes with them
+  await expect(go(page)).toHaveAttribute('data-change-go', 'draft', { timeout: 30_000 })
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-change-no-agent]')).toHaveCount(0)
+  await expect(page).toHaveURL(pageOf(team, 'SHOP'))
+  await expect(field(page)).toHaveValue(IDEA)
+  await expect(field(page)).toBeFocused()
+  await eddie.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(go(eddie)).toHaveAttribute('data-change-go', 'draft')
 })
 
 test('written by the person: the kind by their words, a page of nearly the same name, no words, Hindi, and "More choices"', async ({ page, browser, specsTeam, consoleGuard }) => {

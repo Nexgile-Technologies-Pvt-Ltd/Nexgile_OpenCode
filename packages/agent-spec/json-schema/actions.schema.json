@@ -558,6 +558,123 @@
             "version"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "put": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "The file: a field of the input with \"format: file\", \"${input.letter}\"."
+            },
+            "into": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "The table of the record: \"incident\"."
+                    },
+                    "record": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 10000,
+                      "description": "The id of the record: \"${input.ticketId}\"."
+                    }
+                  },
+                  "required": [
+                    "table",
+                    "record"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Where it goes. A folder below the one that the settings of the connection name: \"Claims/${input.year}\". \"/\" is that folder itself. For ServiceNow a record: { table: incident, record: \"${input.ticketId}\" }. A folder that is not there yet is made."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What it is called there. Without it, as it is called here. A sign that the system does not take becomes \"_\", and a note says so."
+            },
+            "when_there": {
+              "type": "string",
+              "enum": [
+                "refuse",
+                "rename",
+                "replace",
+                "both"
+              ],
+              "description": "What happens when a file with this name is there already. \"refuse\", when nothing is written: nothing is sent, and the step says so. \"rename\": it is called \"Contract (2).pdf\". \"replace\": it takes the place of the other one; SharePoint keeps that as an older version. \"both\": the two stand side by side with one name, as ServiceNow does it."
+            }
+          },
+          "required": [
+            "put",
+            "into"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "make_folder": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "A folder below the one that the settings of the connection name: \"Claims/${input.year}\". When it is there already, that is fine too."
+            }
+          },
+          "required": [
+            "make_folder"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "remove_file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "The file that is taken away: its \"id\", as a list or an action gives it, or for a folder its path: \"Claims/2026/Contract.pdf\". For a record its name, and then the newest with that name. When it is gone already, that is fine too."
+            },
+            "from": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "The table of the record: \"incident\"."
+                },
+                "record": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000,
+                  "description": "The id of the record: \"${input.ticketId}\"."
+                }
+              },
+              "required": [
+                "table",
+                "record"
+              ],
+              "additionalProperties": false,
+              "description": "Only for ServiceNow, and needed there: the record that the file belongs to. Then nobody gets a file of another record with a number."
+            }
+          },
+          "required": [
+            "remove_file"
+          ],
+          "additionalProperties": false
         }
       ]
     },

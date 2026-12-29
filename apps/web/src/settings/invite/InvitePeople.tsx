@@ -10,7 +10,7 @@ import { ArrowLeft, Check } from 'lucide-react'
 import type { InvitableRole, InvitationStartChoice } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { formatDateTime } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
@@ -48,6 +48,12 @@ export function comesWith(start: InvitationStartChoice | null, role: InvitableRo
   if (start?.kind !== 'spec' || role === 'admin') return null
   if (role === 'editor') return 'web.settings.invite.start.writes'
   return start.isPrivate ? 'web.settings.invite.start.reads' : null
+}
+
+/** That they would arrive on an empty page: nothing is chosen, and all there is is open to its own people only. */
+export function seesNothing(starts: readonly InvitationStartChoice[], start: InvitationStartChoice | null, role: InvitableRole): string | null {
+  if (start || role === 'admin' || starts.length === 0 || firstOffer(starts)) return null
+  return starts.some(one => one.kind === 'spec') ? 'web.settings.invite.start.closed' : 'web.settings.invite.start.closedAgents'
 }
 
 export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(): void }) {
@@ -203,6 +209,7 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
                 offers={offers}
                 value={start ? keyOf(start) : ''}
                 hint={comesWith(start, role)}
+                warning={seesNothing(offers, start, role)}
                 place={start?.place ?? ''}
                 error={problem?.field === 'start' ? t(problem.key) : null}
                 disabled={going !== null}
@@ -231,7 +238,7 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
             </form>
           )}
         </div>
-        {showsForm && <InvitePreview name={first ? firstNameOf(first) : null} invitedBy={me?.displayName ?? null} orgName={org.name} role={role} start={start} hour={new Date(serverNow()).getHours()} />}
+        {showsForm && <InvitePreview name={first ? firstNameOf(first) : null} invitedBy={me?.displayName ?? null} orgName={org.name} role={role} start={start} isEmpty={seesNothing(offers, start, role) !== null} hour={new Date(serverNow()).getHours()} />}
       </div>
     </SettingsColumn>
   )
@@ -243,13 +250,15 @@ interface StartFieldProps {
   offers: readonly InvitationStartChoice[]
   value: string
   hint: string | null
+  /** What costs the invited person their first day; said louder than a hint. */
+  warning: string | null
   place: string
   error: string | null
   disabled: boolean
   onPick(value: string): void
 }
 
-function StartField({ id, state, offers, value, hint, place, error, disabled, onPick }: StartFieldProps) {
+function StartField({ id, state, offers, value, hint, warning, place, error, disabled, onPick }: StartFieldProps) {
   const { t } = useTranslation()
   const groups = [
     { name: t('web.shell.products.specs'), items: offers.filter(one => one.kind === 'spec') },
@@ -272,7 +281,7 @@ function StartField({ id, state, offers, value, hint, place, error, disabled, on
         value={value}
         disabled={disabled || state !== 'ready'}
         aria-invalid={error ? true : undefined}
-        aria-describedby={said ? `${id}-said` : undefined}
+        aria-describedby={said || warning ? `${id}-said` : undefined}
         onChange={event => onPick(event.target.value)}
         className={`select-long-label h-12 w-full [--select-line:2.875rem] min-w-0 rounded-lg border bg-raised px-3 text-label ${error ? 'border-destructive' : 'border-control'}`}
         data-invite-start={state}
@@ -285,6 +294,7 @@ function StartField({ id, state, offers, value, hint, place, error, disabled, on
         ))}
       </select>
       {said && <p id={`${id}-said`} className={`text-label-sm [overflow-wrap:anywhere] ${error ? 'text-destructive' : 'text-secondary'}`} data-invite-comes-with="">{said}</p>}
+      {!said && warning && <Notice tone="info" id={`${id}-said`}><span className="font-medium" data-invite-sees-nothing="">{t(warning)}</span></Notice>}
     </div>
   )
 }

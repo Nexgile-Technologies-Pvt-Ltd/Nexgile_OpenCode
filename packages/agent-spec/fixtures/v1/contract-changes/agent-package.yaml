@@ -1,0 +1,7 @@
+# Files in systems that keep them in folders or beside their records: the last contract is fetched, an agent compares it with the new one, and what it found goes into a folder and to the ticket.
+format: nexgile.agents/v1
+name: contract-changes
+version: "1.0.0"
+title: What has changed in a contract
+description: A supplier sends a changed contract. The last one is fetched, an agent compares the two, and the comparison goes beside the contracts and to the ticket. The new contract goes to the archive.
+owner: role:legal-lead

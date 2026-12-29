@@ -7,6 +7,7 @@ import { edit } from '@nexgile/agent-spec/edit'
 import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import type { Json } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { kindNeeds } from '../../form/labels'
 import { ThingForm } from '../ThingForm'
 import type { Editing } from '../use-editing'
 import { example } from './examples'
@@ -43,4 +44,16 @@ test('an answer that is a file is one of the ways to read it, only where files a
   const done = edit(signed, { do: 'setField', file: FETCH, path: ['call', 'answer'], value: { kind: 'text', limit: 100 } })
   if (!done.ok) throw new Error(done.problem.message)
   expect([offers(done.files, true), offers(done.files, false)]).toEqual([true, false])
+})
+
+test('files in ServiceNow, in SharePoint and on a server are ways to read and to act, only where files are switched on', () => {
+  const contracts = example('contract-changes')
+  const html = formOf(contracts, 'ontology/actions/add-to-ticket.yaml', true)
+  for (const word of ['Put a file there', 'Make a folder', 'Take a file away', 'A record of ServiceNow', 'When a file with this name is there already', 'Keep both side by side']) expect([word, html.includes(word)]).toEqual([word, true])
+  // what a file has already stays without the switch, and nothing else is offered
+  const off = formOf(contracts, 'ontology/actions/add-to-ticket.yaml', false)
+  expect(['Put a file there', 'Make a folder', 'Take a file away'].map((word) => off.includes(word))).toEqual([true, false, false])
+  const reads = (hasFiles: boolean) => ['Which files are there', 'One file<'].map((word) => formOf(contracts, 'ontology/reads/find-ticket.yaml', hasFiles).includes(word))
+  expect([reads(true), reads(false)]).toEqual([[true, true], [false, false]])
+  expect(['sftp', 'app', 'http'].map((kind) => kindNeeds('connections', ['connections', 'archive', 'kind'], kind))).toEqual(['hasFiles', 'hasConnections', undefined])
 })

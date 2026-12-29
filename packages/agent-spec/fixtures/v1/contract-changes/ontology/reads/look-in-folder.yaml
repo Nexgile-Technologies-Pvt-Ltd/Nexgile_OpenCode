@@ -1,0 +1,26 @@
+id: look-in-folder
+title: Look which files stand in a folder
+object: document
+connection: contracts
+call: { files_in: "${input.folder}", named: "${input.name}*", limit: 20 }
+input:
+  type: object
+  properties:
+    folder: { type: string, title: Folder, minLength: 1, maxLength: 200 }
+    name: { type: string, title: What its name begins with, minLength: 1, maxLength: 200 }
+  required: [folder, name]
+output:
+  type: array
+  maxItems: 20
+  items:
+    type: object
+    properties:
+      id: { type: string, title: Its number there }
+      name: { type: string, title: Name }
+      size: { type: integer, title: Size in bytes }
+      changed_at: { type: string, title: Last changed, format: date-time }
+    required: [id, name, size]
+state: approved
+source: { kind: service, ref: contracts }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

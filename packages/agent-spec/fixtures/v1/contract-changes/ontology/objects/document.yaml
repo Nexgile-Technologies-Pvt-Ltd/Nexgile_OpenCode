@@ -1,0 +1,12 @@
+id: document
+title: Document
+description: A file in a folder of the contracts, beside a ticket or on the server of the archive.
+key: [id]
+fields:
+  id: { type: string, title: Its number there }
+  name: { type: string, title: Name }
+  folder: { type: string, title: Folder }
+state: approved
+source: { kind: person, ref: "role:legal-lead" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

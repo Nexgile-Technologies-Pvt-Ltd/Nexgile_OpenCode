@@ -161,6 +161,8 @@ export const PACKAGE_LIMITS = {
   rows: 1_000,
   /** Rows that one read may ask for. */
   readRows: 1_000,
+  /** Files that one read may ask for. */
+  filesOfRead: 50,
   /** Expectations, answers and faults of one test, each. */
   expectations: 100,
   /** Answers of business systems that stand in one test, as a real case recorded them. */

@@ -13,6 +13,8 @@ interface Wanted<T> {
   isDone(now: T): boolean
   /** For whoever does not see the page. */
   said: string
+  /** Such as going to another page. */
+  onDone?(): void
 }
 type State<T> = 'no' | 'sends' | { why: ReturnType<typeof failureOf>; wanted: Wanted<T> } | { done: Wanted<T> }
 
@@ -51,6 +53,7 @@ export function useAct<T>({ data, at, refresh }: Shown<T>): Act<T> {
     }
     voice.say(state.done.said)
     setState('no')
+    state.done.onDone?.()
   }, [state, at])
   const why = typeof state !== 'string' && 'why' in state ? state.why : null
   return {

@@ -21,6 +21,7 @@ export const LATE = [
   'bases',
   'bases.known',
   'bases.measured',
+  'bases.sources',
   'bases.test',
   'box',
   'budgets',

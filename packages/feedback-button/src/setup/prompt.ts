@@ -35,12 +35,22 @@ function fenced(language: string, text: string): string {
   return `${fence}${language}\n${text}\n${fence}`
 }
 
+/** Where the button may send from, as the task says it: the line that is written again when an address was added since. */
+export const ADDRESSES_LINE = /^3\. Messages are taken from these addresses only: .*$/m
+export function addressesLine(addresses: readonly string[]): string {
+  const local = addresses.filter(isLocal)
+  const list = addresses.length > 0 ? addresses.map((address) => `\`${address}\``).join(', ') : 'none yet'
+  return `3. Messages are taken from these addresses only: ${list}. ${
+    local.length > 0
+      ? `So you can send one from ${local.map((address) => `\`${address}\``).join(' or ')}: give the element the attribute \`test\` for that, and take it out again. Such a message is marked as a test and deleted after a day.`
+      : 'From another address the window says "Cannot be sent now". That is right, and no reason to change anything: try it up to **Send**, not further.'
+  }`
+}
+
 export function agentTask(input: PromptInput): AgentTask {
   const origin = input.origin.replace(/\/+$/, '')
   const hidden = oneLine(input.settings?.private ?? '')
   const withPictures = input.settings?.picture !== 'off'
-  const local = input.addresses.filter(isLocal)
-  const list = input.addresses.length > 0 ? input.addresses.map((address) => `\`${address}\``).join(', ') : 'none yet'
   const purpose = `People who use this application can then say what went wrong at the place where it happened: a small button in a corner of each page opens a window for a few words and, if they like, a picture of the page. What they send arrives in the project ${named(input.project)} in Nexgile.
 
 ## The two lines
@@ -84,11 +94,7 @@ Only if it has \`require-trusted-types-for 'script'\`, add \`nexgile-feedback\` 
 
 1. Start the application and open a page. The button stands in the corner, nothing on the page moved, and the browser's console shows no new error.
 2. Press it. The window opens above everything. ${withPictures ? '**Picture of this page** shows the page with everything private covered. ' : ''}**See it** lists what would be sent: the page, the device, and the version if you gave one.
-3. Messages are taken from these addresses only: ${list}. ${
-    local.length > 0
-      ? `So you can send one from ${local.map((address) => `\`${address}\``).join(' or ')}: give the element the attribute \`test\` for that, and take it out again. Such a message is marked as a test and deleted after a day.`
-      : 'From another address the window says "Cannot be sent now". That is right, and no reason to change anything: try it up to **Send**, not further.'
-  }
+${addressesLine(input.addresses)}
 4. If the application has browser tests, add one: the element is on the page, and the window opens. An automatic test sends nothing.
 
 Describe in the pull request where the lines stand, what you marked as private, and what you tried.`

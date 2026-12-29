@@ -1,0 +1,214 @@
+/** The websites that a knowledge base reads by itself, in words, and what somebody writes about one (KBS-6, #1999). Pure. */
+import type { Answer } from '../api/client.ts'
+import type { TextKey, Texts } from '../i18n/index.ts'
+import type { PillTone } from '../ui/Pill.tsx'
+import { visible } from '../ui/outside.ts'
+import { momentIn, sinceIn } from '../ui/time.ts'
+import { whyUnreadable } from './words.ts'
+
+export type Source = Answer<'knowledge_bases.sources'>['sources'][number]
+export type Reading = NonNullable<Source['last']>
+export type Report = Answer<'knowledge_bases.source_pages'>
+export type ReportedPage = Report['pages'][number]
+export type PageGroup = ReportedPage['group']
+type T = Pick<Texts, 't' | 'language'>
+
+/** As `packages/agent-runtime/src/knowledge-sources` has them. `scripts/__tests__/sources-page.test.ts` holds both against each other. */
+export const LIMITS = { sources: 20, starts: 10, patterns: 50, deepest: 20, pages: 10_000, title: 200, pattern: 500, address: 1_000 } as const
+export const USUAL = { depth: 4, most: 2_000, repeats: '0 2 * * *' } as const
+
+// --- How often ------------------------------------------------------------------------------------------------------------------------------
+
+/** What the page offers, the usual one second. A person who wants something else says a day and a time. */
+export const REPEATS = ['0 * * * *', '0 2 * * *', '0 2 * * 1', '0 2 1 * *', null] as const
+/** A day of a schedule: every day, from Monday to Friday, one day of the week as cron counts them, or the first day of the month. */
+export const DAYS = ['*', '1-5', '1', '2', '3', '4', '5', '6', '0', 'first'] as const
+export type Day = (typeof DAYS)[number]
+
+/** `30 6 * * 1` for Monday at `06:30`. Null: that is no time. */
+export function cronOf(day: Day, time: string): string | null {
+  const [, hour, minute] = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time) ?? []
+  if (hour === undefined || minute === undefined) return null
+  return `${Number(minute)} ${Number(hour)} ${day === 'first' ? '1 * *' : `* * ${day}`}`
+}
+/** The other way round. Null: it says more than one day and one time, as a program may write it. */
+export function dayAndTime(cron: string): { day: Day; time: string } | null {
+  const [, minute, hour, ofMonth, ofWeek] = /^(\d{1,2}) (\d{1,2}) (\*|1) \* (\*|1-5|[0-7])$/.exec(cron) ?? []
+  if (ofMonth === undefined || (ofMonth === '1' && ofWeek !== '*')) return null
+  const two = (number: string | undefined): string => number!.padStart(2, '0')
+  return { day: ofMonth === '1' ? 'first' : ofWeek === '7' ? '0' : (ofWeek as Day), time: `${two(hour)}:${two(minute)}` }
+}
+
+/** `Every night at 02:00`, `Mondays at 06:30`, or the five fields when words would be wrong. */
+export function repeatText({ t, language }: T, cron: string | null): string {
+  if (cron === null) return t('bases.sources.repeats.never')
+  const hourly = /^(\d{1,2}) \* \* \* \*$/.exec(cron)
+  if (hourly) return t('bases.sources.repeats.hour')
+  const known = dayAndTime(cron)
+  if (known === null) return t('bases.sources.repeats.cron', { cron })
+  const { day, time } = known
+  if (day === '*') return t(time < '05:00' ? 'bases.sources.repeats.night' : 'bases.sources.repeats.day', { time })
+  if (day === '1-5' || day === 'first') return t(day === 'first' ? 'bases.sources.repeats.month' : 'bases.sources.repeats.work', { time })
+  return t('bases.sources.repeats.week', { day: dayName({ language }, day), time })
+}
+/** `Monday`, for the number that a schedule has for it. The 4th of January 1970 was a Sunday. */
+export const dayName = ({ language }: Pick<Texts, 'language'>, day: string): string => new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { weekday: 'long', timeZone: 'UTC' }).format((3 + Number(day)) * 86_400_000)
+
+// --- Which pages ----------------------------------------------------------------------------------------------------------------------------
+
+/** What stands before a page that is left out. Several, because people write the one that they are used to. */
+const NOT = /^(?:not|nicht|ohne|except|without|[-!])$/i
+/** `/guides/*, not /guides/old/*` */
+export const takenText = ({ t }: Pick<Texts, 't'>, { take, leave }: Pick<Source['website'], 'take' | 'leave'>): string => [...take, ...leave.map((one) => t('bases.sources.take.not', { pages: one }))].join(', ')
+/** The other way round. A comma can stand in an address too, so only one with another page behind it parts two of them. */
+export function takenOf(text: string): Pick<Source['website'], 'take' | 'leave'> {
+  const [take, leave] = [new Set<string>(), new Set<string>()]
+  let isLeft = false
+  for (const one of text.split(/\s+|[,;](?=\s|$|[/*!-]|https?:)/)) {
+    if (one === '') continue
+    if (NOT.test(one)) isLeft = true
+    else {
+      const page = one.replace(/^[-!]/, '')
+      ;(isLeft || page !== one ? leave : take).add(page)
+      isLeft = false
+    }
+  }
+  // "not" with nothing behind it is a mistake, and no page is written so
+  if (isLeft) leave.add('')
+  return { take: [...take], leave: [...leave] }
+}
+const isPattern = (text: string): boolean => text.length <= LIMITS.pattern && /^(?:\/|\*|https?:\/\/[^/\s]+\/)\S*$/.test(text)
+/** One address in each line. */
+export const linesOf = (text: string): string[] => [...new Set(text.split('\n').map((one) => one.trim()).filter((one) => one !== ''))]
+/** The address of a site as the Runtime writes it: a name with a dot in it needs no "https://". Null: it is none. */
+export function addressIn(text: string): string | null {
+  const isWhole = /^[a-z][a-z0-9+.-]*:/i.test(text) && !/^[^/]+:\d+(?:\/|$)/.test(text)
+  const url = URL.parse(isWhole ? text : `https://${text}`)
+  if (!url || text.length > LIMITS.address || !/^https?:$/.test(url.protocol) || url.username !== '') return null
+  return url.hostname.includes('.') || url.hostname === 'localhost' || url.hostname.startsWith('[') ? url.href : null
+}
+
+// --- What somebody writes ---------------------------------------------------------------------------------------------------------------------
+
+export interface WrittenSource {
+  /** One address in each line. */
+  start: string
+  title: string
+  taken: string
+  depth: string
+  most: string
+  /** Null: only when somebody asks for it. */
+  repeats: string | null
+  files: boolean
+  /** Empty: none signs in. */
+  connection: string
+}
+export type FieldName = keyof WrittenSource
+export type WrongSource = Partial<Record<FieldName, TextKey>>
+
+const numberText = ({ language }: Pick<Texts, 'language'>, number: number): string => new Intl.NumberFormat(language).format(number)
+/** `2,000` and `2.000` are both two thousand: nobody has half a page. Null: no whole number. */
+export function numberOf(text: string): number | null {
+  const digits = text.replace(/(?<=\d)[.,'’\s](?=\d{3}(?!\d))/g, '').trim()
+  return /^\d{1,9}$/.test(digits) ? Number(digits) : null
+}
+
+export const newSource = (texts: T): WrittenSource => ({ start: '', title: '', taken: '', depth: String(USUAL.depth), most: numberText(texts, USUAL.most), repeats: USUAL.repeats, files: false, connection: '' })
+export const writtenOf = (texts: T, { title, repeats, website: { start, take, leave, depth, most, files, connection } }: Source): WrittenSource => ({
+  start: start.join('\n'), title, taken: takenText(texts, { take, leave }), depth: String(depth), most: numberText(texts, most), repeats, files, connection: connection ?? '',
+})
+
+/** `isNew`: the name of a new one can be left out. */
+export function wrongSource({ start, title, taken, depth, most, repeats }: WrittenSource, { isNew }: { isNew: boolean }): WrongSource {
+  const wrong: WrongSource = {}
+  const starts = linesOf(start)
+  if (starts.length === 0) wrong.start = 'bases.sources.wrong.none'
+  else if (starts.length > LIMITS.starts) wrong.start = 'bases.sources.wrong.starts'
+  else if (starts.some((one) => addressIn(one) === null)) wrong.start = 'bases.sources.wrong.address'
+  if (title.trim() === '' && !isNew) wrong.title = 'bases.sources.wrong.title'
+  const { take, leave } = takenOf(taken)
+  if (![...take, ...leave].every(isPattern)) wrong.taken = 'bases.sources.wrong.pages'
+  else if (take.length > LIMITS.patterns || leave.length > LIMITS.patterns) wrong.taken = 'bases.sources.wrong.patterns'
+  const isFrom = (least: number, last: number, text: string): boolean => ((number) => number !== null && number >= least && number <= last)(numberOf(text))
+  if (!isFrom(0, LIMITS.deepest, depth)) wrong.depth = 'bases.sources.wrong.depth'
+  if (!isFrom(1, LIMITS.pages, most)) wrong.most = 'bases.sources.wrong.most'
+  if (repeats === '') wrong.repeats = 'bases.sources.wrong.time'
+  return wrong
+}
+
+type Given = Pick<Source, 'repeats' | 'title'> & { website: Source['website'] }
+/** What the Runtime gets. Only for something that is not wrong. */
+export function givenOf({ start, title, taken, depth, most, repeats, files, connection }: WrittenSource): Given {
+  return { title: title.trim(), repeats, website: { start: linesOf(start), ...takenOf(taken), depth: numberOf(depth)!, most: numberOf(most)!, files, connection: connection === '' ? null : connection } }
+}
+/** Only what is another one than before. Null: nothing. */
+export function changedSource(before: Source, written: WrittenSource): { title?: string; repeats?: string | null; website?: Partial<Source['website']> } | null {
+  const now = givenOf(written)
+  const isSame = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other)
+  const website = Object.fromEntries(Object.entries(now.website).filter(([name, value]) => !isSame(value, before.website[name as keyof Source['website']]))) as Partial<Source['website']>
+  const all = { ...(now.title !== before.title && { title: now.title }), ...(now.repeats !== before.repeats && { repeats: now.repeats }), ...(Object.keys(website).length > 0 && { website }) }
+  return Object.keys(all).length > 0 ? all : null
+}
+/** Other pages than before: the site is read at once, and what it does not take any more goes. */
+export const readsAnew = (changed: ReturnType<typeof changedSource>): boolean => changed?.website !== undefined
+
+// --- How it stands ----------------------------------------------------------------------------------------------------------------------------
+
+/** `https://help.example.com`, without the "/" that nobody says. */
+export const siteOf = ({ website: { start } }: Pick<Source, 'website'>): string => (start[0] ?? '').replace(/\/$/, '')
+
+/** What its owner has called it. The Runtime calls it like its host when nobody says a name, and then its address says more. */
+export const nameOf = (source: Pick<Source, 'title' | 'website'>): string => (source.title === siteOf(source).replace(/^https?:\/\//, '') ? siteOf(source) : source.title)
+
+/** `today, 09:40`, as it stands in the middle of a sentence. In German the sentence begins with it. */
+const since = ({ language }: T, at: string, now: number, timeZone: string): string => {
+  const said = sinceIn(language, Date.parse(at), now, timeZone)
+  return language === 'en' ? said.charAt(0).toLowerCase() + said.slice(1) : said
+}
+
+export function stateOfSource(texts: T, { open, last, pausedAt, pausedBy }: Pick<Source, 'open' | 'last' | 'pausedAt' | 'pausedBy'>, now: number, timeZone: string): { tone: PillTone; text: string } {
+  const { t, language } = texts
+  if (open?.restsUntil && Date.parse(open.restsUntil) > now) return { tone: 'info', text: t('bases.sources.state.rests', { at: momentIn(language, Date.parse(open.restsUntil), timeZone) }) }
+  if (open) return { tone: 'info', text: t(open.asked === 0 ? 'bases.sources.state.begins' : 'bases.sources.state.reads', { count: open.asked, known: open.known }) }
+  if (pausedAt) return { tone: 'none', text: t('bases.sources.state.paused', { who: visible(pausedBy?.name ?? pausedBy?.id ?? '') }) }
+  if (!last?.endedAt) return { tone: 'none', text: t('bases.sources.state.new') }
+  const { state } = last
+  return { tone: ENDED[state === 'open' ? 'stopped' : state], text: t(`bases.sources.state.${state === 'open' ? 'stopped' : state}`, { at: since(texts, last.endedAt, now, timeZone) }) }
+}
+const ENDED: Record<Exclude<Reading['state'], 'open'>, PillTone> = { done: 'good', in_part: 'info', failed: 'bad', stopped: 'none' }
+
+/** The groups whose pages are other ones than the last time. */
+export const CHANGED = ['new', 'changed', 'gone'] as const satisfies PageGroup[]
+/** In the order of a report: what is new first, then what is missing, and at last what nobody has to look at. */
+export const GROUPS = ['new', 'changed', 'gone', 'missing', 'broken', 'unreadable', 'closed', 'left_out', 'double', 'moved', 'same'] as const satisfies PageGroup[]
+export const GROUP_TONES: Record<PageGroup, PillTone> = { new: 'good', changed: 'info', same: 'none', double: 'none', moved: 'none', missing: 'bad', gone: 'bad', closed: 'none', broken: 'bad', unreadable: 'bad', left_out: 'none' }
+
+/** The numbers on the card of a source. Those that are zero say nothing. */
+export function countsOf({ last }: Pick<Source, 'last'>): Array<{ of: 'changed' | 'new' | 'gone' | 'closed' | 'unread' | 'missing' | 'marked'; groups: PageGroup[]; count: number; tone: PillTone }> {
+  if (!last?.pages) return []
+  const count = (...groups: PageGroup[]): number => groups.reduce((sum, group) => sum + (last.pages![group] ?? 0), 0)
+  const all = ([['changed', ['changed'], 'info'], ['new', ['new'], 'good'], ['gone', ['gone'], 'bad'], ['missing', ['missing'], 'bad'], ['unread', ['broken', 'unreadable'], 'bad'], ['closed', ['closed'], 'none']] as const).map(([of, groups, tone]) => ({ of, groups: [...groups], count: count(...groups), tone }))
+  return [...all, { of: 'marked' as const, groups: [], count: last.marked, tone: 'bad' as const }].filter((one) => one.count > 0)
+}
+
+/** Why a page stands where it does. */
+export const PAGE_WHYS = {
+  robots: 'bases.sources.why.robots', robots_away: 'bases.sources.why.robotsAway', noindex: 'bases.sources.why.noindex', sign_in: 'bases.sources.why.signIn', forbidden: 'bases.sources.why.forbidden', not_found: 'bases.sources.why.notFound', status: 'bases.sources.why.status',
+  other_site: 'bases.sources.why.otherSite', loop: 'bases.sources.why.loop', timeout: 'bases.sources.why.timeout', no_host: 'bases.sources.why.noHost', host_inside: 'bases.sources.why.hostInside', host_never: 'bases.sources.why.hostNever', certificate: 'bases.sources.why.certificate',
+  connection: 'bases.sources.why.connection', too_large: 'bases.sources.why.tooLarge', type: 'bases.sources.why.type', busy: 'bases.sources.why.busy', scripts: 'bases.sources.why.scripts', pictures: 'bases.sources.why.pictures', empty: 'bases.sources.why.empty', unreadable: 'bases.sources.why.unreadable',
+  settings: 'bases.sources.why.settings', person: 'bases.sources.why.person', most: 'bases.sources.why.most', refused: 'bases.sources.why.refused', of_others: 'bases.sources.why.ofOthers', leads_out: 'bases.sources.why.leadsOut', next_time: 'bases.sources.why.nextTime',
+} as const satisfies Record<string, TextKey>
+export const READING_WHYS = {
+  no_answer: 'bases.sources.ended.noAnswer', busy: 'bases.sources.ended.busy', too_long: 'bases.sources.ended.tooLong', connection: 'bases.sources.ended.connection', no_room: 'bases.sources.ended.noRoom', changed: 'bases.sources.ended.changed', paused: 'bases.sources.ended.paused',
+} as const satisfies Record<string, TextKey>
+
+/** The other codes are those of the readers of files: what a file behind a link has. */
+export const whyOfPage = (texts: T, why: string | null): string | null => (why === null ? null : Object.hasOwn(PAGE_WHYS, why) ? texts.t(PAGE_WHYS[why as keyof typeof PAGE_WHYS]) : whyUnreadable(texts, why))
+export function whyOfReading(texts: T, { why, aboutWhy, message }: Pick<Reading, 'why' | 'aboutWhy' | 'message'>): string | null {
+  const { t } = texts
+  if (why === null || !Object.hasOwn(READING_WHYS, why)) return message && visible(message)
+  const said = t(READING_WHYS[why as keyof typeof READING_WHYS])
+  if (why !== 'no_answer' || aboutWhy === null) return said
+  const more = /^\d+$/.test(aboutWhy) ? t('bases.sources.ended.says', { status: aboutWhy }) : whyOfPage(texts, aboutWhy)
+  return `${said} ${more}`
+}

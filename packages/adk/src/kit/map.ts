@@ -3,7 +3,7 @@ import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
-import { conditionText, describing, expressionText, ofRows, passedOn, pathOf, root, rowOf, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import { conditionText, describing, expressionText, isExpr, ofRows, passedOn, pathOf, root, rowOf, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
 
@@ -53,6 +53,12 @@ export const MAP_FIELDS = {
   pageCall: ['page', 'about', 'limit'],
   browseCall: ['browse', 'steps'],
   recordCall: ['table', 'change', 'record', 'values'],
+  filesCall: ['filesIn', 'named', 'limit'],
+  fetchCall: ['fetch', 'from'],
+  putCall: ['put', 'into', 'name', 'whenThere'],
+  makeFolderCall: ['makeFolder'],
+  removeFileCall: ['removeFile', 'from'],
+  recordPlace: ['table', 'record'],
 } as const
 
 // --- Objects and links --------------------------------------------------------------------------------------------------------------------
@@ -518,9 +524,54 @@ interface RecordCall {
   /** The new value of each column. */
   values: { readonly [column: string]: Sent }
 }
+/** A folder below the one that the settings of the connection name, such as "Claims/2026"; "/" is that folder itself. For ServiceNow the record that has the files. */
+type FilePlace = string | AnyExpr | RecordPlace
+interface RecordPlace {
+  /** The table of the record: "incident". */
+  table: string
+  /** The id of the record. */
+  record: string | AnyExpr
+}
+interface FilesCall {
+  /** Where the files are. */
+  filesIn: FilePlace
+  /** Only files with this name. "*" stands for any signs: "*.pdf". Small and capital letters are the same. */
+  named?: string | AnyExpr
+  /** The most files. The newest come first. */
+  limit: number
+}
+interface FetchCall {
+  /** One file: its "id", as a list or an action gives it, or for a folder its path: "Claims/2026/Contract.pdf". */
+  fetch: string | AnyExpr
+  /** Only for ServiceNow, and needed there: the record that the file belongs to. */
+  from?: RecordPlace
+}
+interface PutCall {
+  /** The file: a field of the input that is one. */
+  put: AnyExpr
+  /** Where it goes. A folder that is not there yet is made. */
+  into: FilePlace
+  /** What it is called there. Without it, as it is called here. */
+  name?: string | AnyExpr
+  /**
+   * What happens when a file with this name is there already. 'refuse', when nothing is written: nothing is sent, and the step says so. 'rename': it is
+   * called "Contract (2).pdf". 'replace': it takes the place of the other one. 'both': the two stand side by side, as ServiceNow does it.
+   */
+  whenThere?: 'refuse' | 'rename' | 'replace' | 'both'
+}
+interface MakeFolderCall {
+  /** A folder below the one that the settings of the connection name. When it is there already, that is fine too. */
+  makeFolder: string | AnyExpr
+}
+interface RemoveFileCall {
+  /** The file that is taken away: its "id", or for a folder its path. When it is gone already, that is fine too. */
+  removeFile: string | AnyExpr
+  /** Only for ServiceNow, and needed there: the record that the file belongs to. */
+  from?: RecordPlace
+}
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall
-export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | QuestionCall | SearchCall | FactsCall | PageCall | BrowseCall | FunctionCall | AppReadCall | FilesCall | FetchCall
+export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall | PutCall | MakeFolderCall | RemoveFileCall
 
 /**
  * What is known about a file of the input, for a call: its `name`, `type`, `size` and `sha256`. `base64` is the whole file as a text, for a system
@@ -584,6 +635,20 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     only(call, 'A call that changes a record', MAP_FIELDS.recordCall)
     return said({ table: call.table, change: call.change, record: call.record === undefined ? undefined : templateText(call.record, 'call.record'), values: sent(call.values, 'call.values') })
   }
+  const place = (value: unknown, where: string) => {
+    if (isExpr(value) || !isGroup(value)) return templateText(value, where)
+    only(value, `"${where}"`, MAP_FIELDS.recordPlace)
+    return { table: value.table, record: templateText(value.record, `${where}.record`) }
+  }
+  const maybe = (value: unknown, where: string) => (value === undefined ? undefined : templateText(value, where))
+  if ('filesIn' in call) return only(call, 'A call with "filesIn"', MAP_FIELDS.filesCall) ?? said({ files_in: place(call.filesIn, 'call.filesIn'), named: maybe(call.named, 'call.named'), limit: call.limit })
+  if ('fetch' in call) return only(call, 'A call with "fetch"', MAP_FIELDS.fetchCall) ?? said({ fetch: templateText(call.fetch, 'call.fetch'), from: call.from === undefined ? undefined : place(call.from, 'call.from') })
+  if ('put' in call) {
+    only(call, 'A call with "put"', MAP_FIELDS.putCall)
+    return said({ put: templateText(call.put, 'call.put'), into: place(call.into, 'call.into'), name: maybe(call.name, 'call.name'), when_there: call.whenThere })
+  }
+  if ('makeFolder' in call) return only(call, 'A call with "makeFolder"', MAP_FIELDS.makeFolderCall) ?? { make_folder: templateText(call.makeFolder, 'call.makeFolder') }
+  if ('removeFile' in call) return only(call, 'A call with "removeFile"', MAP_FIELDS.removeFileCall) ?? said({ remove_file: templateText(call.removeFile, 'call.removeFile'), from: call.from === undefined ? undefined : place(call.from, 'call.from') })
   if ('columns' in call) {
     only(call, 'A call with "table"', MAP_FIELDS.tableCall)
     const where = (call.where as { column: string; is: string; value?: unknown }[] | undefined)?.map((condition, index) => {

@@ -328,6 +328,8 @@ Studio (`start: { kind, id }`; `apps/platform-api/src/modules/orgs/invitation-st
   administrators invite, and they manage the members of every project anyway.
 - **It never stands in the way of joining.** When the spec is gone by then, or its project is full or archived, the person
   joins all the same and the page names only who invited them.
+- **Nobody arrives on an empty page unnoticed.** The form offers the newest that everybody here may see, and never a closed one: access is not
+  given by a field that nobody looked at. When everything is closed and nothing is chosen, it says that an Editor or a Viewer will see nothing.
 - A resent invitation keeps what it named; a new one for the same address names its own.
 - An API token cannot set it (400 `body.start`), because it hands out access to a project beside the role.
 

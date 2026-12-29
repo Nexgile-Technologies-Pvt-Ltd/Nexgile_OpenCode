@@ -29,7 +29,7 @@ import type { HttpRequest } from '../http/request.ts'
 import type { OpenSystem, SendOptions } from '../http/way.ts'
 import { isHostOfSite } from './sites.ts'
 
-const USER_AGENT = 'ISV|Nexgile|Nexgile-Agents/1.0'
+export const USER_AGENT = 'ISV|Nexgile|Nexgile-Agents/1.0'
 /** Pages of versions. A library keeps 511 drafts between two published versions at most. */
 const MOST_PAGES = 5
 
@@ -126,26 +126,35 @@ export class Graph {
     return null
   }
 
-  /** The bytes of a file as it is now, or of an older version. They come from the host of its site, which is told no token. */
-  async content({ driveId, id }: Hit, version: string | null, { site, mostBytes }: { site: string; mostBytes: number }): Promise<Uint8Array | null> {
+  /** The bytes of a file as it is now, or of an older version. */
+  content(hit: Pick<Hit, 'driveId' | 'id'>, version: string | null, { site, mostBytes }: { site: string; mostBytes: number }): Promise<Uint8Array | null> {
+    return this.orNull(this.open(hit, version, site, ({ body }) => bytesOf(body, mostBytes, this.system.name)))
+  }
+
+  /** The bytes of a file while they come. They come from the host of its site, which is told no token. */
+  async open<T>({ driveId, id }: Pick<Hit, 'driveId' | 'id'>, version: string | null, site: string, take: (response: Response) => Promise<T>): Promise<T> {
     const path = `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(id)}${version === null ? '' : `/versions/${encodeURIComponent(version)}`}/content`
-    const { name, hide } = this.system
-    const place = await this.orNull(this.asked(this.get(path), { takesRedirects: true }, async (response) => {
+    const { name } = this.system
+    const place = await this.asked(this.get(path), { takesRedirects: true, isRead: true }, async (response) => {
       await response.body?.cancel()
       return response.headers.get('location') ?? ''
-    }))
-    if (place === null) return null
-    // whoever has this address can get the file for some minutes
-    for (const value of URL.parse(place)?.searchParams.values() ?? []) if (value.length >= 20) hide(value)
-    const address = URL.parse(place)
-    if (!address || address.protocol !== new URL(site).protocol || !isHostOfSite(address.host, site)) throw new CallFailure('refused', 'redirected', `${name} sends the call for a file to another host than the one of its site. It was not called.`)
+    })
+    const address = this.ownAddress(place, site)
+    if (!address) throw new CallFailure('refused', 'redirected', `${name} sends the call for a file to another host than the one of its site. It was not called.`)
     try {
-      return await this.orNull(this.asked({ method: 'GET', url: address.href, headers: new Headers({ 'user-agent': USER_AGENT }), body: null }, { withoutSignIn: true }, ({ body }) => bytesOf(body, mostBytes, name)))
+      return await this.asked({ method: 'GET', url: address, headers: new Headers({ 'user-agent': USER_AGENT }), body: null }, { withoutSignIn: true, isRead: true }, take)
     } catch (error) {
       // it says nothing about the sign-in of the person
       if (error instanceof CallFailure && error.code === 'sign_in_needed') throw new CallFailure('refused', 'server_refused', `${name} does not give out the file at the address that it named itself.`)
       throw error
     }
+  }
+
+  /** An address that Microsoft gives out for a file of this site: whoever has it can get the file, or write it, for some time. Null: it is of another host. */
+  ownAddress(place: string, site: string): string | null {
+    const address = URL.parse(place)
+    for (const value of address?.searchParams.values() ?? []) if (value.length >= 20) this.system.hide(value)
+    return address && address.protocol === new URL(site).protocol && isHostOfSite(address.host, site) ? address.href : null
   }
 
   async page(siteId: string, pageId: string): Promise<SitePage | null> {
@@ -165,24 +174,28 @@ export class Graph {
     return (await this.orNull(this.json(SiteSchema, this.get(`/sites/${host}${path === '' ? '' : `:${path}`}?$select=id,webUrl`)))) !== null
   }
 
-  private get(path: string): HttpRequest {
+  get(path: string): HttpRequest {
     return { method: 'GET', url: `${this.base}${path}`, headers: new Headers({ 'user-agent': USER_AGENT }), body: null }
   }
 
-  private async json<T>(schema: z.ZodType<T>, request: HttpRequest): Promise<T> {
-    const { name } = this.system
+  async json<T>(schema: z.ZodType<T>, request: HttpRequest, options: SendOptions = {}): Promise<T> {
     request.headers.set('accept', 'application/json')
-    const value: Json | undefined = await this.asked(request, {}, async (response) => (await valueIn(response, name)).value)
+    return this.asked(request, options, (response) => this.valueOf(schema, response))
+  }
+
+  async valueOf<T>(schema: z.ZodType<T>, response: Response): Promise<T> {
+    const { name } = this.system
+    const value: Json | undefined = (await valueIn(response, name)).value
     const found = schema.safeParse(value)
     if (!found.success) throw new CallFailure('unusable', 'bad_answer', `${name} gave an answer of another form than Microsoft describes: ${found.error.issues[0]!.path.join('.')}.`)
     return found.data
   }
 
-  private asked<T>(request: HttpRequest, options: SendOptions, take: (response: Response) => Promise<T>): Promise<T> {
+  asked<T>(request: HttpRequest, options: SendOptions, take: (response: Response) => Promise<T>): Promise<T> {
     return this.system.ask(request, take, { ...options, signal: this.signal })
   }
 
-  private async orNull<T>(asked: Promise<T>): Promise<T | null> {
+  async orNull<T>(asked: Promise<T>): Promise<T | null> {
     try {
       return await asked
     } catch (error) {

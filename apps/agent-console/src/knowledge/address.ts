@@ -2,7 +2,7 @@
 import { areaPath } from '../state/address.ts'
 
 /** The parts of the page of a base, in their order. The first one has no word of its own. */
-export const TABS = ['', 'how', 'test', 'who', 'versions'] as const
+export const TABS = ['', 'sources', 'how', 'test', 'who', 'versions'] as const
 export type Tab = (typeof TABS)[number]
 export const isTab = (word: string): word is Tab => (TABS as readonly string[]).includes(word)
 
@@ -15,6 +15,9 @@ const withQuery = (path: string, asked: Asked): string => {
 
 export const basesPath = (area: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases'), asked)
 export const basePath = (area: string, base: string, tab: Tab = '', asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, ...(tab === '' ? [] : [tab])), asked)
+
+/** One website that the base reads by itself, with what became of its pages. `new`: the form for another one. */
+export const sourcePath = (area: string, base: string, source: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, 'sources', source), asked)
 
 /** The questions whose answer is known. */
 export const questionsPath = (area: string, base: string, asked: Asked = {}): string => withQuery(areaPath(area, 'knowledge-bases', base, 'test', 'questions'), asked)

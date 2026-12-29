@@ -25,11 +25,12 @@ import { RULE_CHECKS_FLAG } from '../rule-checks/service.ts'
 import { RULE_SAMPLES_FLAG } from '../rule-samples/events.ts'
 import { sampleHeads } from '../rule-samples/read.ts'
 import { samplesOf } from '../rule-samples/store.ts'
+import { rulesWithCode } from '../rule-verdicts/evidence.ts'
 import { countChecked } from '../rule-verdicts/marks.ts'
 import { openVerdicts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { SECOND_LOOK_FLAG } from '../second-look/store.ts'
-import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
+import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
 import { countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, repositoriesOf, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
 
 export interface FactsEnv {
@@ -69,7 +70,15 @@ function readOnce<T>(read: () => Promise<T>): () => Promise<T> {
   return async () => (answer ??= { value: await read() }).value
 }
 
-export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Promise<SystemFacts> {
+export const factsOf = async (env: FactsEnv, tx: OrgTx, system: SystemRow): Promise<SystemFacts> => (await read(env, tx, system, false)) as SystemFacts
+
+/**
+ * The same for who asks only which step is next. When it is the sorting or the writing, the steps after them are not read: they go
+ * through every rule with its lines of code, half a second for 8,000 rules, and nothing in them changes the answer.
+ */
+export const nextOrFacts = (env: FactsEnv, tx: OrgTx, system: SystemRow): Promise<SystemFacts | { next: Next; steps: null }> => read(env, tx, system, true)
+
+async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: boolean): Promise<SystemFacts | { next: Next; steps: null }> {
   const { projectId } = system
   const repositories = await repositoriesOf(tx, system.id)
   const ids = repositories.map((r) => r.id)
@@ -96,7 +105,7 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
   const checkRun = checkRunId === null ? null : await readRun(tx, checkRunId)
   const plan = system.handbookId === null ? null : await readPlan(tx, system.handbookId, { projectId })
 
-  const read = await one('read', async () => {
+  const readCode = await one('read', async () => {
     const mine = new Set(ids)
     const sorted = (await sortedRepositories(tx, sorts.map((s) => s.id))).filter((r) => mine.has(r.repositoryId))
     const others = new Set(ids.filter((id) => !sorted.some((r) => r.repositoryId === id)))
@@ -148,12 +157,24 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
       toAccept: await textsToAccept(tx, run?.id ?? null),
     })
   })
+  const on = { sort: isOn(CODE_SORTS_FLAG), write: isOn(RECOVERY_FLAG) }
+  if (isNextEnough && ids.length > 0) {
+    const next = nextOfWriting({ read: readCode, sort, write }, on)
+    if (next !== null && next !== 'later') return { next, steps: null }
+  }
+
+  // the comparison asks for all rules of the project with their code, and the check then for some of the same
+  const isCompared = plan !== null && isOn(OLD_SPECS_FROM_CODE_FLAG)
+  const withCode = readOnce(async () => {
+    await syncProjectRules(tx, projectId, new Date(env.now()))
+    return rulesWithCode(tx, projectId)
+  })
   let looksUsd = 0
   const check = await one('check', async () => {
     const { withRules } = await rulesOfNow()
     const { costUsd, ...looks } = await secondLooks(tx, withRules)
     looksUsd = costUsd
-    const rules = isOn(RULE_VERDICTS_FLAG) ? await countChecked(tx, projectId, withRules) : null
+    const rules = isOn(RULE_VERDICTS_FLAG) ? await countChecked(tx, projectId, withRules, isCompared ? await withCode() : undefined) : null
     return checkStep({
       isOn: isOn(SECOND_LOOK_FLAG),
       rules: rules && { ...rules, personIn: rules.personIn.slice(0, OLD_SYSTEM_LIMITS.runsNamed) },
@@ -163,13 +184,13 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
       looks,
     })
   })
-  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()))) } }))
+  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()), withCode)) } }))
   const experts = await one('experts', async () => {
     const samples = isOn(RULE_SAMPLES_FLAG) ? await sampleHeads(tx, await samplesOf(tx, projectId, ids, 1)) : []
     return expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))), sample: samples[0] ?? null })
   })
   const publish = await one('publish', async () => publishStep({ isOn: isOn(OLD_SYSTEM_FILES_FLAG), ...(await publishedOf(tx, system.id, new Date(env.now()))) }))
-  const steps: Steps = { read, sort, write, check, compare, experts, publish }
+  const steps: Steps = { read: readCode, sort, write, check, compare, experts, publish }
   // a project has one run at a time: while one is at work for another system, no check can be planned
   const active = await readActiveRun(tx, projectId)
   const isFree = active === null || active.id === checkRun?.id
@@ -177,7 +198,7 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
   return {
     repositories,
     steps,
-    next: ids.length === 0 ? null : nextOf(steps, { sort: isOn(CODE_SORTS_FLAG), write: isOn(RECOVERY_FLAG), check: isFree && isOn(RECOVERY_FLAG) && isOn(RULE_VERDICTS_FLAG), compare: isOn(OLD_SPECS_FLAG) }),
+    next: ids.length === 0 ? null : nextOf(steps, { ...on, check: isFree && isOn(RECOVERY_FLAG) && isOn(RULE_VERDICTS_FLAG), compare: isOn(OLD_SPECS_FLAG) }),
     sorts,
     run,
     checkRun,

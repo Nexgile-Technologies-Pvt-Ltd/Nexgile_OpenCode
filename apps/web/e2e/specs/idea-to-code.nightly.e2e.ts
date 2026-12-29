@@ -15,6 +15,9 @@
  *    The first run makes the workspace the dialog asks for.
  * 4. The finished repository's own tests and the acceptance tests run in a container without a network.
  *
+ * With the new screens of plan #1848 on (`NEXGILE_E2E_NEW_SCREENS=1`) the same person goes the way that those offer
+ * (`support/journey/new-screens.ts`): the first steps beside the page, one field for the idea, and the agent's chat beside the text.
+ *
  * They write nothing else and fix nothing by hand. Whatever no screen led them to, and whatever had to be done twice, is a
  * detour of the run. Every screen on the way is kept (`support/journey/screens.ts`) and shown to a reviewer: a model that
  * reads images, told what the person wants and not what the right button is.
@@ -45,10 +48,11 @@ import { judgeJourney } from './support/journey/judge.ts'
 import { baselineOf, compare, readBaseline, REPORTS_DIR, scoreJourney, writeReport } from './support/journey/report.ts'
 import { JOURNEYS_DIR, loadJourney } from './support/journey/scenario.ts'
 import { journeyMarks, type JourneyItem, type JourneyJudgement, type JourneyRecord } from './support/journey/score.ts'
+import * as newWay from './support/journey/new-screens.ts'
 import { reviewScreen, ScreenBook } from './support/journey/screens.ts'
 import { costOf, pricesOf } from './support/run-numbers.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const NAME = process.env.NEXGILE_E2E_JOURNEY?.trim() || 'discount-codes'
 /** The agent's draft of one document: its workspace starts first, and it reads the repository. */
@@ -170,14 +174,14 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
       await book.capture(page, 'new-project', 'Make the project now that I filled it in.', en('specs.project.new.create'))
       await page.locator('[data-create-project]').click()
       await expect(page).toHaveURL(new RegExp(`${specsPaths.project(team.orgSlug, key)}$`))
-      await expect(page.locator('[data-specs-empty="specs"]')).toBeVisible()
+      await expect(HAS_NEW_SCREENS ? newWay.steps(page) : page.locator('[data-specs-empty="specs"]')).toBeVisible({ timeout: 30_000 })
       const projects = await client.call('specs.projects.list', { params: { orgId: team.orgId }, query: {} })
       projectId = projects.items.find((p) => p.key === key)!.id
     })
 
     await stage('repository', async () => {
-      const step = page.locator('[data-checklist-action="repository"]')
-      const words = (await step.innerText({ timeout: 15_000 })).trim()
+      const step = HAS_NEW_SCREENS ? (await newWay.stepButton(page, 'code')).button : page.locator('[data-checklist-action="repository"]')
+      const words = HAS_NEW_SCREENS ? (await newWay.stepButton(page, 'code')).words : (await step.innerText({ timeout: 15_000 })).trim()
       await book.capture(page, 'project-home-new', 'Connect the GitHub repository my shop\'s code is in.', words)
       await step.click()
       const form = page.locator('[data-connect-repository]')
@@ -190,7 +194,16 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
       await book.capture(page, 'repository-connected', 'I connected the repository. Go back and start my first spec.', null)
     })
 
-    await stage('spec', async () => {
+    /** The documents of the spec that is open. */
+    const readSpec = async () => {
+      specSlug = (await page.locator('[data-spec-page]').getAttribute('data-spec-page'))!
+      const specs = await client.call('specs.specs.list', { params: { orgId: team.orgId, projectId }, query: {} })
+      const spec = await client.call('specs.specs.get', { params: { orgId: team.orgId, specId: specs.items.find((s) => s.slug === specSlug)!.id } })
+      for (const phase of PHASES) documents[phase] = spec.documents.find((d) => d.kind === phase)?.id
+      expect(Object.keys(documents)).toEqual([...PHASES])
+    }
+
+    if (!HAS_NEW_SCREENS) await stage('spec', async () => {
       await openShown(page, team, specsPaths.project(team.orgSlug, key), page.locator('[data-new-spec]').first())
       await book.capture(page, 'project-home-connected', 'Start writing down my feature: it is called "Discount codes".', [en('specs.project.specs.newSpec'), en('specs.project.checklist.firstFeatureAction')])
       await page.locator('[data-new-spec]').first().click()
@@ -208,15 +221,30 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
       await book.capture(page, 'new-spec-dialog', 'Make the spec with the name I typed.', en('specs.project.newSpec.create'))
       await dialog.locator('[data-create-spec]').click()
       await expect(page.locator('[data-spec-page]')).toBeVisible({ timeout: 30_000 })
-      specSlug = (await page.locator('[data-spec-page]').getAttribute('data-spec-page'))!
-      const specs = await client.call('specs.specs.list', { params: { orgId: team.orgId, projectId }, query: {} })
-      const spec = await client.call('specs.specs.get', { params: { orgId: team.orgId, specId: specs.items.find((s) => s.slug === specSlug)!.id } })
-      for (const phase of PHASES) documents[phase] = spec.documents.find((d) => d.kind === phase)?.id
-      expect(Object.keys(documents)).toEqual([...PHASES])
+      await readSpec()
     })
 
     const phaseStep = (phase: Phase): Locator => page.locator(`[data-workflow-phase="${phase}"]`)
     const panel = page.locator('[data-agent-panel]')
+
+    const keepComments = async (phase: Phase): Promise<void> => {
+      const comments = await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: documents[phase]! }, query: {} })
+      run.comments.push(...comments.items.filter((c) => c.byAgent).map((c) => c.comments.map((m) => m.body).join('\n')))
+    }
+
+    /** What was accepted is in the document, and nothing waits on it. */
+    const stored = async (phase: Phase): Promise<void> => {
+      await expect.poll(async () => (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId: documents[phase]! }, query: { status: 'pending' } })).items.length, { timeout: FOLLOW_MS, message: `no suggestion waits on ${phase}` }).toBe(0)
+      // what is accepted is stored a few seconds later
+      let last = ''
+      await expect.poll(async () => {
+        const now = await storedMarkdown(team, documents[phase]!)
+        const same = now === last
+        last = now
+        return same
+      }, { timeout: FOLLOW_MS, intervals: [4_000], message: `${phase}.md is stored` }).toBe(true)
+      run.documents[phase] = last
+    }
 
     /** The agent's draft of one document, accepted as it is. */
     const draft = async (phase: Phase, instruction: string): Promise<void> => {
@@ -242,21 +270,11 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
         detour(`the draft of ${phase} failed and was asked again: ${why}`)
       }
       await book.capture(page, `${phase}-drafted`, 'The agent is done. Take everything it wrote into my document.', en('specs.agent.panel.acceptRun'), panel.locator('[data-agent-run-accept]'))
-      const comments = await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: documents[phase]! }, query: {} })
-      run.comments.push(...comments.items.filter((c) => c.byAgent).map((c) => c.comments.map((m) => m.body).join('\n')))
+      await keepComments(phase)
       await panel.locator('[data-agent-run-accept]').click()
       await panel.locator('[data-agent-run-confirm-yes]').click()
       await expect(panel.locator('[data-agent-run]')).toHaveCount(0, { timeout: FOLLOW_MS })
-      await expect.poll(async () => (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId: documents[phase]! }, query: { status: 'pending' } })).items.length, { timeout: FOLLOW_MS, message: `no suggestion waits on ${phase}` }).toBe(0)
-      // what is accepted is stored a few seconds later
-      let last = ''
-      await expect.poll(async () => {
-        const now = await storedMarkdown(team, documents[phase]!)
-        const same = now === last
-        last = now
-        return same
-      }, { timeout: FOLLOW_MS, intervals: [4_000], message: `${phase}.md is stored` }).toBe(true)
-      run.documents[phase] = last
+      await stored(phase)
     }
 
     /** The document approved from where its last suggestion was accepted. */
@@ -282,20 +300,55 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
       await phaseStep(phase).getByRole('link').first().click()
     }
 
-    await stage('requirements', async () => {
-      await draft('requirements', scenario.idea)
-      await approve('requirements')
-    })
-    await stage('design', async () => {
-      await next('design')
-      await draft('design', '')
-      await approve('design')
-    })
-    await stage('tasks', async () => {
-      await next('tasks')
-      await draft('tasks', '')
-      await approve('tasks')
-    })
+    const way: newWay.NewScreensJourney = { page, book, detour, asked: run.comments, draftMs: DRAFT_MS }
+    /** The same on the new screens: the agent writes in the chat, and the bar of the page takes it and approves. */
+    const draftedAndApproved = async (phase: Phase): Promise<void> => {
+      await newWay.drafted(way, phase)
+      await keepComments(phase)
+      await newWay.acceptAll(way)
+      await stored(phase)
+      await newWay.approve(way, phase)
+      await expect.poll(async () => {
+        const spec = (await client.call('specs.specs.list', { params: { orgId: team.orgId, projectId }, query: {} })).items.find((s) => s.slug === specSlug)!
+        return (await client.call('specs.approvals.get', { params: { orgId: team.orgId, specId: spec.id } })).phases.find((p) => p.phase === phase)?.state
+      }, { timeout: FOLLOW_MS, message: `${phase} is approved` }).toBe('approved')
+    }
+
+    if (HAS_NEW_SCREENS) {
+      await stage('requirements', async () => {
+        await openShown(page, team, specsPaths.project(team.orgSlug, key), page.locator('[data-waits]').first())
+        const { button, words } = await newWay.stepButton(page, 'requirement')
+        await book.capture(page, 'project-home-connected', 'Start writing down my idea of discount codes.', [...words, en('specs.newChange.title')])
+        await newWay.goOn(page, button)
+        await newWay.newChange(way, scenario.idea)
+        await readSpec()
+        await draftedAndApproved('requirements')
+      })
+      for (const [phase, step] of [['design', 'design'], ['tasks', 'work_items']] as const) {
+        await stage(phase, async () => {
+          const { button, words } = await newWay.stepButton(page, step)
+          await book.capture(page, `${phase}-next`, phase === 'design' ? 'The requirements are approved. Go on to how it will be built.' : 'The design is approved. Go on to the pieces of work.', words)
+          await newWay.goOn(page, button)
+          await newWay.sendRequest(way, phase)
+          await draftedAndApproved(phase)
+        })
+      }
+    } else {
+      await stage('requirements', async () => {
+        await draft('requirements', scenario.idea)
+        await approve('requirements')
+      })
+      await stage('design', async () => {
+        await next('design')
+        await draft('design', '')
+        await approve('design')
+      })
+      await stage('tasks', async () => {
+        await next('tasks')
+        await draft('tasks', '')
+        await approve('tasks')
+      })
+    }
 
     const itemOf = (itemKey: string): Promise<WorkItemDetail> => client.call('specs.workItems.get', { params: { orgId: team.orgId, key: itemKey }, query: {} })
     const itemKeys = async () => (await client.call('specs.workItems.list', { params: { orgId: team.orgId, projectId }, query: { limit: 100 } })).items.map((i) => i.key)
@@ -310,10 +363,18 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
         count = now
         return same
       }, { timeout: 2 * FOLLOW_MS, intervals: [4_000], message: 'the approved tasks became work items' }).toBe(true)
-      const build = page.locator('[data-build-open]')
-      await expect(build).toBeVisible({ timeout: 30_000 })
-      await book.capture(page, 'tasks-approved', 'The tasks are approved. Start building them.', (await build.innerText()).trim())
-      await build.click()
+      if (HAS_NEW_SCREENS) {
+        await newWay.stepDone(page, 'work_items')
+        const { button, words } = await newWay.stepButton(page, 'build')
+        await book.capture(page, 'tasks-approved', 'The tasks are approved. Start building them.', words)
+        await newWay.goOn(page, button)
+        await expect(page.locator('[data-run-in-cloud]')).toBeVisible({ timeout: 45_000 })
+      } else {
+        const build = page.locator('[data-build-open]')
+        await expect(build).toBeVisible({ timeout: 30_000 })
+        await book.capture(page, 'tasks-approved', 'The tasks are approved. Start building them.', (await build.innerText()).trim())
+        await build.click()
+      }
       const details = await Promise.all((await itemKeys()).map(itemOf))
       details.sort((a, b) => a.number - b.number)
       for (const d of details) {
@@ -323,6 +384,7 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
       keys = details.filter((d) => d.children.length === 0).map((d) => d.key)
       console.log(`[journey] ${details.length} items: ${details.map((d) => `${d.key} ${d.title}${d.waitsFor.length > 0 ? ` (waits for ${d.waitsFor.map((w) => w.key).join(', ')})` : ''}`).join('; ')}`)
       expect(keys.length, `at most ${scenario.maxItems} items to run`).toBeLessThanOrEqual(scenario.maxItems)
+      if (HAS_NEW_SCREENS) return // the step has opened the first item already
       const first = page.locator('[data-work-item-link]').getByText(keys[0]!, { exact: true })
       await expect(first).toBeVisible({ timeout: 30_000 })
       await book.capture(page, 'work-items', `Open the first item to build: ${details.find((d) => d.key === keys[0])!.title}`, [keys[0]!, details.find((d) => d.key === keys[0])!.title])
@@ -434,7 +496,7 @@ test.describe('from an idea to merged code with a real model, scored @nightly', 
     await stage('finished', async () => {
       await openShown(page, team, specsPaths.spec(team.orgSlug, key, specSlug), page.locator('[data-spec-page]'))
       await book.capture(page, 'spec-built', 'See whether my whole feature is built.', null)
-      await openShown(page, team, specsPaths.project(team.orgSlug, key), page.locator('[data-spec-list]'))
+      await openShown(page, team, specsPaths.project(team.orgSlug, key), page.locator(HAS_NEW_SCREENS ? '[data-waits]' : '[data-spec-list]').first())
       await book.capture(page, 'project-home-built', 'See where my feature stands.', null)
     })
 

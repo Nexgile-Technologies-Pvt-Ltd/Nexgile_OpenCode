@@ -29,5 +29,5 @@ test('no other one: the number of a file in a text is what it was before', () =>
     const { reads, actions } = fixture(name)
     return [...Object.values(reads), ...Object.values(actions)].some(movesFiles)
   })
-  expect(movers).toEqual(['signed-contract'])
+  expect(movers).toEqual(['contract-changes', 'signed-contract'])
 })

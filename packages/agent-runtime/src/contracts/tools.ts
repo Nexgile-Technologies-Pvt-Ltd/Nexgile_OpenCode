@@ -209,6 +209,21 @@ export interface ReadUse {
   ms: number
 }
 
+/** Where a file of the case is now, in another system. */
+export interface PlacedFile {
+  /** The number of the file of the case. */
+  file: string
+  /** Below the folder that the connection names: "Claims/2026", or "/" for that folder itself. */
+  folder?: string
+  /** The table and the number of the record that has it: "incident" and "INC0012". */
+  table?: string
+  record?: string
+  /** Its name there. */
+  name: string
+  /** Where a person opens it there. */
+  address: string | null
+}
+
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
 export type ToolOutcome = (
   | {
@@ -231,6 +246,8 @@ export type ToolOutcome = (
       used?: ReadUse
       /** Files that belong to the answer. */
       files?: CameAlong[]
+      /** From an action that put a file of the case into a folder or beside a record: where it is now. */
+      placed?: PlacedFile
     }
   /** The system answered no, so nothing was changed. */
   | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)

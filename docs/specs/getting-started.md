@@ -337,7 +337,8 @@ The order is always the same, for everybody and for the agent:
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
    of yours, a call of an automation that waits, questions, rules to confirm, texts from restricted sources, a clause that is
    due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
-   it does not wait for them after that), decisions of a meeting that somebody asked you to put into pages.
+   it does not wait for them after that), an application whose people [cannot send feedback](feedback.md#connect) because its address is not
+   allowed, if you may allow it, decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
 4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for two
@@ -355,7 +356,7 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the difference, the open point, the call of the automation in its run, or the texts that wait for your word |
+| **Decide** | the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |

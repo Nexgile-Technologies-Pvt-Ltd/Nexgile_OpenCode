@@ -4,13 +4,14 @@ import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, usePlace, useTexts, type Shown } from '../../state/console.tsx'
-import { Link } from '../../ui/Link.tsx'
+import { Icon } from '../../ui/Icon.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
-import { basePath, basesPath, isTab, type Tab, TABS } from '../address.ts'
+import { basePath, basesPath, isTab, sourcePath, type Tab, TABS } from '../address.ts'
 import { type Kept, useKept } from '../kept.ts'
 import { type OneBase, stateOf } from '../words.ts'
 import { useBaseDesk } from './AddFiles.tsx'
@@ -31,15 +32,16 @@ export interface OfBase {
   part: string
 }
 
-const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', how: 'bases.tab.how', test: 'bases.tab.test', who: 'bases.tab.who', versions: 'bases.tab.versions' }
+const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases.tab.sources', how: 'bases.tab.how', test: 'bases.tab.test', who: 'bases.tab.who', versions: 'bases.tab.versions' }
 /** What one sees first comes with the page, and each other part when somebody opens it. */
+const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
 const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'inside', 'sending', 'starts.form')).HowSearched }
 const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'documents', 'inside', 'sending', 'starts.form')).TestSearch }
 const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'documents', 'inside', 'sending', 'starts.form')).KnownQuestions }
 const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending', 'starts.form')).OneMeasurement }
 const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'inside', 'sending')).WhoMay }
 const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'inside', 'sending')).Versions }
-const PARTS: Record<Exclude<Tab, ''>, { path: string; load(): Promise<ComponentType<OfBase>> }> = { how: HOW, test: TEST, who: WHO, versions: VERSIONS }
+const PARTS: Record<Exclude<Tab, ''>, { path: string; load(): Promise<ComponentType<OfBase>> }> = { sources: SOURCES, how: HOW, test: TEST, who: WHO, versions: VERSIONS }
 
 /** The page of its own that stands behind the name of the tab, for `questions` or the number of a measurement. */
 const partOf = (tab: Exclude<Tab, ''>, part: string) => (tab !== 'test' || part === '' ? PARTS[tab] : part === 'questions' ? QUESTIONS : MEASUREMENT)
@@ -70,7 +72,7 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
   const state = base && stateOf(texts, base, adding)
   const of = base && { area, me, base, known, kept, part }
   return (
-    <Page title={visible(base?.title ?? id)} of={t('bases.title')} above={<BackToBases area={area.id} />} known={kept.shown} actions={state && <Pill tone={state.tone}>{state.text}</Pill>}>
+    <Page title={visible(base?.title ?? id)} of={t('bases.title')} above={<BackToBases area={area.id} />} known={kept.shown} actions={state && <Actions area={area.id} base={base} tab={tab} part={part} state={state} />}>
       {of && (
         <>
           <p className="-mt-3 mb-1 text-label text-secondary sm:-mt-5">
@@ -87,10 +89,10 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
               <Worse area={area.id} base={base.id} worse={base.worse} />
             </div>
           )}
-          <Tabs label={t('bases.tabs')} tabs={TABS.map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />
+          <Tabs label={t('bases.tabs')} tabs={TABS.filter((one) => one !== 'sources' || one === tab || base.may.change).map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />
           {tab === '' ? (
             <Documents {...of} />
-          ) : part !== '' && !base.may.change ? (
+          ) : tab === 'test' && part !== '' && !base.may.change ? (
             // known questions and measurements hold what stands in the documents
             <Notice>{t('bases.refused.questions', { owner: base.owner })}</Notice>
           ) : (
@@ -99,5 +101,24 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
         </>
       )}
     </Page>
+  )
+}
+
+/** How the base stands, and on its sources what somebody comes for: more documents, or another place from which they come. */
+function Actions({ area, base, tab, part, state: { tone, text } }: { area: string; base: OneBase; tab: Tab; part: string; state: ReturnType<typeof stateOf> }) {
+  const { t } = useTexts()
+  const pill = <Pill tone={tone}>{text}</Pill>
+  if (tab !== 'sources' || part !== '') return pill
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {pill}
+      {base.may.change && <LinkButton to={basePath(area, base.id)}>{t('bases.add')}</LinkButton>}
+      {base.may.set && (
+        <LinkButton look="main" to={sourcePath(area, base.id, 'new')}>
+          <Icon name="plus" className="size-4" />
+          {t('bases.addSource')}
+        </LinkButton>
+      )}
+    </div>
   )
 }

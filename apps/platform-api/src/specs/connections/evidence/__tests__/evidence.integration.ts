@@ -149,7 +149,8 @@ async function aShop() {
   await x.w.t.admin`update test_executions set recorded_by = ${P.editor.userId} where case_id = ${ran.id}`
   const waits = await x.test(p, 'A return on day 15', [`${spec.slug}:1.1`])
   await approve(spec, P.owner, (await document(spec.requirements)).revision)
-  return { p, spec, meeting, theme, accept, request, ran, waits, one: `criterion:${spec.requirements}/1.1`, page: `document:${spec.requirements}` }
+  // the clock goes on before each test, near midnight into the next day
+  return { on: dayOf(x.w.clock.now), p, spec, meeting, theme, accept, request, ran, waits, one: `criterion:${spec.requirements}/1.1`, page: `document:${spec.requirements}` }
 }
 
 describe('what the file says', () => {
@@ -174,7 +175,7 @@ describe('what the file says', () => {
       'WHEN a buyer asks within 14 days THE SYSTEM SHALL accept the return.',
       `Requirements of “Returns”, revision ${text.revision}`,
       `Last changed on ${dayOf(text.at)}`,
-      `${await nameOf(P.owner)}, on ${today}, to revision ${text.revision}`,
+      `${await nameOf(P.owner)}, on ${s.on}, to revision ${text.revision}`,
       'Weekly 12 December.vtt: Knowledge, version 1',
       `Lena, 0:12 into the recording: “${meetingLine}”`,
       `THM-${s.theme.number} Returns are hard: wished by 2 people`,
@@ -182,7 +183,7 @@ describe('what the file says', () => {
       `${s.accept.key} Accept returns: Backlog`,
       `Pull request ${s.request.number} of ${REPO} “Accept returns”: open, commit ${s.request.commit.slice(0, 12)}`,
       `TC-${s.ran.number} A return on day 14`,
-      `Passed on ${today} in the run “Run”, version 2 of the test (entered by ${await nameOf(P.editor)})`,
+      `Passed on ${s.on} in the run “Run”, version 2 of the test (entered by ${await nameOf(P.editor)})`,
       `TC-${s.waits.number} A return on day 15`,
       'Never run',
       `SHA-256 of the text: ${text.sum}`,

@@ -1,6 +1,6 @@
 /**
  * A connection in a YAML file, for a command that needs no settings of the Runtime: `try-read` and `check-map`. docs/agents/databases.md,
- * http.md, mcp.md, other-agents.md, ready-connections.md, servicenow.md, sharepoint.md and web.md say what stands in "settings:".
+ * http.md, mcp.md, other-agents.md, ready-connections.md, servicenow.md, sharepoint.md, web.md and file-places.md say what stands in "settings:".
  */
 import { readFileSync } from 'node:fs'
 import { parse as parseYaml } from 'yaml'
@@ -11,6 +11,7 @@ import { appSettingsProblem, createAppConnector } from '@nexgile/agent-runtime/c
 import { createHttpConnector, httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
 import { createMcpConnector, type McpConnection, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
 import { createServiceNowConnector, serviceNowSettingsProblem } from '@nexgile/agent-runtime/connectors/servicenow'
+import { createSftpConnector, sftpSettingsProblem } from '@nexgile/agent-runtime/connectors/sftp'
 import { createSharePointConnector, sharePointSettingsProblem } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { createSqlConnector, settingsProblem } from '@nexgile/agent-runtime/connectors/sql'
 import { createWebConnector, webSettingsProblem } from '@nexgile/agent-runtime/connectors/web'
@@ -21,10 +22,10 @@ const PlaceSchema = z.union([z.strictObject({ env: z.string().min(1) }), z.stric
 type Place = z.infer<typeof PlaceSchema>
 const SettingsSchema = z.record(z.string(), z.json())
 const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema.optional() })
-const ServerFile = z.strictObject({ kind: z.enum(['a2a', 'app', 'http', 'mcp', 'servicenow', 'sharepoint', 'web']), settings: SettingsSchema, secret: PlaceSchema.optional() })
+const ServerFile = z.strictObject({ kind: z.enum(['a2a', 'app', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'web']), settings: SettingsSchema, secret: PlaceSchema.optional() })
 
 /** What is wrong with the settings of a kind. */
-const PROBLEM_OF = { a2a: a2aSettingsProblem, app: (settings: unknown) => appSettingsProblem(settings), http: httpSettingsProblem, mcp: mcpSettingsProblem, servicenow: serviceNowSettingsProblem, sharepoint: sharePointSettingsProblem, web: webSettingsProblem }
+const PROBLEM_OF = { a2a: a2aSettingsProblem, app: (settings: unknown) => appSettingsProblem(settings), http: httpSettingsProblem, mcp: mcpSettingsProblem, servicenow: serviceNowSettingsProblem, sftp: sftpSettingsProblem, sharepoint: sharePointSettingsProblem, web: webSettingsProblem }
 type ServerKind = keyof typeof PROBLEM_OF
 const isServerKind = (kind: unknown): kind is ServerKind => typeof kind === 'string' && Object.hasOwn(PROBLEM_OF, kind)
 
@@ -35,6 +36,7 @@ export type OpenedConnection = { path: string } & (
   | { kind: 'http'; connector: ReturnType<typeof createHttpConnector> }
   | { kind: 'mcp'; connection: McpConnection; connector: ReturnType<typeof createMcpConnector> }
   | { kind: 'servicenow'; connector: ReturnType<typeof createServiceNowConnector> }
+  | { kind: 'sftp'; connector: ReturnType<typeof createSftpConnector> }
   | { kind: 'sharepoint'; connector: ReturnType<typeof createSharePointConnector> }
   | { kind: 'web'; connector: ReturnType<typeof createWebConnector> }
 )
@@ -68,6 +70,7 @@ export function openConnectionFile(path: string, env: Record<string, string | un
     case 'http': return { kind, path, connector: createHttpConnector(options) }
     case 'mcp': return { kind, path, connection, connector: createMcpConnector(options) }
     case 'servicenow': return { kind, path, connector: createServiceNowConnector(options) }
+    case 'sftp': return { kind, path, connector: createSftpConnector(options) }
     case 'sharepoint': return { kind, path, connector: createSharePointConnector(options) }
     case 'web': return { kind, path, connector: createWebConnector({ ...options, browserFor: () => ({ why: 'This command has no sealed box, so it opens no browser. Try this read in Studio, or in a test of the package.' }) }) }
   }

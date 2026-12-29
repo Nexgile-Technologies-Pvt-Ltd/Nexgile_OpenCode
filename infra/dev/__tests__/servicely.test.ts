@@ -850,7 +850,7 @@ describe('Servicely: how its tables are built', () => {
 
   it('every table of the list answers, and every reference names a table of the list', async () => {
     const names = SERVICELY_TABLES.map(table => table.name)
-    expect(names).toEqual(['task', 'incident', 'sc_request', 'sysapproval_approver', 'kb_knowledge', 'sys_user', 'sys_user_group', 'sys_db_object', 'sys_dictionary', 'sys_choice', 'sys_journal_field'])
+    expect(names).toEqual(['task', 'incident', 'sc_request', 'sysapproval_approver', 'kb_knowledge', 'sys_user', 'sys_user_group', 'sys_db_object', 'sys_dictionary', 'sys_choice', 'sys_journal_field', 'sys_attachment'])
     for (const table of SERVICELY_TABLES) {
       expect((await list('adam.admin', table.name, { limit: 1 })).status).toBe(200)
       expect([...table.fields.map(field => field.name), 'sys_id', 'number']).toContain(table.display)
@@ -1234,5 +1234,51 @@ describe('Servicely: what the server says about it', () => {
     for (const made of Object.values(DEV_SERVICELY.users)) expect(shownState).not.toContain(made.password)
     // What points to the other made-up systems is there: invoices of Ledgerly
     expect((state().tables.incident ?? []).map(row => row.u_invoice_no).filter(value => value !== '')).toEqual(['inv-1003', 'inv-1009', 'inv-1006'])
+  })
+})
+
+describe('Servicely: the files of records', () => {
+  const FILES = '/api/now/attachment'
+  const listed = async (who: User, record: string): Promise<Array<Record<string, string>>> => (await call(who, 'GET', `${FILES}?${sysparm({ query: `table_name=incident^table_sys_id=${record}` })}`)).body.result
+  const send = async (who: User, record: string, name: string, bytes: Uint8Array, type = 'application/pdf') =>
+    fetch(`${business.urls.servicely}${FILES}/file?${new URLSearchParams({ table_name: 'incident', table_sys_id: record, file_name: name })}`, { method: 'POST', headers: { ...basic(who), 'content-type': type }, body: bytes as Uint8Array<ArrayBuffer> })
+  const BYTES = Uint8Array.from({ length: 5_000 }, (_, at) => (at * 13) % 256)
+
+  it('takes the bytes of one, names it, gives the same bytes back, and takes it away', async () => {
+    const answer = await send('eddie.editor', inc(1), 'Rechnung ä.pdf', BYTES)
+    const made = ((await answer.json()) as { result: Record<string, string> }).result
+    expect([answer.status, made.file_name, made.size_bytes, made.table_name, made.table_sys_id, made.content_type, made.sys_created_by]).toEqual([201, 'Rechnung ä.pdf', '5000', 'incident', inc(1), 'application/pdf', 'eddie.editor'])
+    expect(answer.headers.get('location')).toBe(`${business.urls.servicely}${FILES}/${made.sys_id}`)
+    expect((await listed('eddie.editor', inc(1))).map(({ sys_id }) => sys_id)).toEqual([made.sys_id!])
+    expect(new Uint8Array(await (await fetch(made.download_link!, { headers: basic('eddie.editor') })).arrayBuffer())).toEqual(BYTES)
+    // the same request twice makes two: nothing here knows a repeat
+    await send('eddie.editor', inc(1), 'Rechnung ä.pdf', BYTES)
+    expect(await listed('eddie.editor', inc(1))).toHaveLength(2)
+    expect((await fetch(`${business.urls.servicely}${FILES}/${made.sys_id}`, { method: 'DELETE', headers: basic('eddie.editor') })).status).toBe(204)
+    expect((await call('eddie.editor', 'GET', `${FILES}/${made.sys_id}`)).status).toBe(404)
+    expect(await listed('eddie.editor', inc(1))).toHaveLength(1)
+  })
+
+  it('has the rights of the record: who may not read it sees no file of it, and who may not change it adds none', async () => {
+    await send('eddie.editor', inc(2), 'a.pdf', BYTES)
+    const [file] = await listed('eddie.editor', inc(2))
+    expect(await listed('rita.requester', inc(2))).toEqual([])
+    expect((await call('rita.requester', 'GET', `${FILES}/${file!.sys_id}/file`)).status).toBe(404)
+    expect((await send('rita.requester', inc(2), 'b.pdf', BYTES)).status).toBe(404)
+    // this one is closed, and nobody of the desk changes it any more
+    expect((await send('eddie.editor', inc(5), 'b.pdf', BYTES)).status).toBe(403)
+    expect((await fetch(`${business.urls.servicely}${FILES}?sysparm_limit=5`)).status).toBe(401)
+  })
+
+  it('cuts a long name without a word, and refuses what an administrator does not let in', async () => {
+    const long = `${'x'.repeat(120)}.pdf`
+    expect(((await (await send('eddie.editor', inc(3), long, BYTES)).json()) as any).result.file_name).toHaveLength(100)
+    expect([(await send('eddie.editor', inc(3), '', BYTES)).status, (await send('eddie.editor', inc(3), 'a.pdf', BYTES, 'multipart/form-data')).status, (await send('eddie.editor', inc(3), 'a.pdf', new Uint8Array())).status]).toEqual([400, 415, 400])
+    const strict = business.openWorld({ servicely: { attachment_rules: { says_hash: false, refused_endings: ['.exe'], most_bytes: 100 }, sys_attachment: [{ record: INC(1), file_name: 'old.txt', text: 'hello' }] } })
+    const post = (name: string, bytes: Uint8Array) => fetch(`${strict.urls.servicely}${FILES}/file?table_name=incident&table_sys_id=${inc(1)}&file_name=${name}`, { method: 'POST', headers: { ...basic('eddie.editor'), 'content-type': 'text/plain' }, body: bytes as Uint8Array<ArrayBuffer> })
+    expect([(await post('a.exe', BYTES.slice(0, 5))).status, (await post('a.txt', BYTES)).status, (await post('a.txt', BYTES.slice(0, 100))).status]).toEqual([403, 413, 201])
+    const there = (await (await fetch(`${strict.urls.servicely}${FILES}`, { headers: basic('eddie.editor') })).json()) as { result: Array<Record<string, string>> }
+    expect(there.result.map(({ file_name, hash }) => [file_name, hash])).toEqual([['old.txt', undefined], ['a.txt', undefined]] as never)
+    expect(() => business.openWorld({ servicely: { sys_attachment: [{ record: 'INC1', file_name: 'a' }] } })).toThrow('of no record')
   })
 })

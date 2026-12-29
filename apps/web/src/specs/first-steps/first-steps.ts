@@ -2,7 +2,8 @@
  * HLP-1: the six steps to the first change that is built, without React: their words, which one is next, and where each leads.
  *
  * - Which steps are done is what the server says of the project now (`specs.projects.firstSteps`), never that a button was pressed.
- * - The next step is the first open one: somebody who began with the third is still shown the first.
+ * - The next step is the first open one: somebody who began with the third is still shown the first. Documents alone are passed over once
+ *   the agent has code to read and a change is begun: no step after them needs them, and whoever just agreed on a requirement was led back.
  * - A step leads to the control that does it, or to the document with the first sentence in the agent's box. Nothing is sent.
  */
 import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -41,7 +42,11 @@ export const FIRST_STEP_GROUPS: ReadonlyArray<{ id: 'read' | 'build'; title: str
 type Steps = ProjectFirstSteps['steps']
 export const doneOf = (steps: Steps): number => steps.filter((one) => one.done).length
 export const isAllDone = (steps: Steps): boolean => steps.length === PROJECT_FIRST_STEPS.length && steps.every((one) => one.done)
-export const nextOf = (steps: Steps): ProjectFirstStep | null => steps.find((one) => !one.done)?.step ?? null
+export function nextOf(steps: Steps): ProjectFirstStep | null {
+  const open = steps.filter((one) => !one.done).map((one) => one.step)
+  const isBegun = !open.includes('code') && FIRST_STEP_GROUPS[1]!.steps.some((step) => !open.includes(step))
+  return open.find((step) => !(isBegun && step === 'documents')) ?? open[0] ?? null
+}
 /** What was open in `before` and is done now, in the order of the steps. */
 export const newlyDone = (before: Steps, now: Steps): ProjectFirstStep[] =>
   now.filter((one) => one.done && before.some((was) => was.step === one.step && !was.done)).map((one) => one.step)

@@ -15,11 +15,16 @@ text, never as a link or markup, and is never run.
 With the [new screens](screen-pieces.md#the-switch), **Connect** in the bar of **Feedback** is where you begin (BTN-3): the ways in which feedback
 reaches the project, the easiest first, and at the right an example shop with the button as your settings make it.
 
+- **Where does your application run?** stands above both ways, because nothing is taken from an address that is not allowed, whoever put the button
+  there (`shop.example` is enough). **Let Cowork add it** asks for it before the run; **I do not know it yet** goes on without it. When somebody
+  wants to send from another address, the page says so within seconds, with one press to allow it. The same is said on **Feedback**, and it is a
+  line under [Waits for you](getting-started.md#waits-for-you) for everybody who may allow it, for a week or until it is allowed. A try from `localhost` is
+  said on **Connect** only. Of the message itself nothing is kept: the browser asks first, and then sends none.
 - **Let Cowork add it** makes a work item with everything an agent needs: where the two lines go, the key, the version, the fields that no picture
   may show, how to test it, and criteria. Then [Run in cloud](run-in-cloud.md) opens and shows what the run costs; nothing runs before you start it, and
   what it makes is a pull request that a person reads. Without a repository in the project the page says what to connect first. Pressed again
-  while that item is open, the same item opens with the lines of now. **Copy the prompt** gives the same text for any other coding agent.
-- **Add two lines yourself**: the address of your application (`shop.example` is enough), then **Copy**. The key is made with the first press
+  while that item is open, the same item opens with the lines and the addresses of now. **Copy the prompt** gives the same text for any other coding agent.
+- **Add two lines yourself**: the address of your application, then **Copy**. The key is made with the first press
   that needs one. **See it live** opens the button in the example, and what you send there is a test. **Not heard from yet** turns to "First
   message 2 minutes ago, from shop.example" by itself, within 10 seconds. A message from `localhost` is marked as development.
 - **Settings**: the name, the addresses, the words, the language, the colour, the place, the picture, and what no picture may show. They are saved when

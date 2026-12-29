@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { OLD_SYSTEM_FORMS, OldSystemNowBody, PublishOldSystemBody } from '@nexgile/platform-client'
 import { en, ORG_ID, PROJECT_ID } from '../../__tests__/fixtures'
-import { areasFound, changesIn, changesWords, fileOf, figureLine, filePath, FIRST_FORM, formFault, formOf, isWorking, nowBody, publishBody, publishProblem, toggled, withPublication } from '../model'
+import { areasFound, areasInAll, changesIn, changesWords, fileOf, figureLine, filePath, FIRST_FORM, formFault, formOf, isWorking, nowBody, publishBody, publishProblem, toggled, withPublication } from '../model'
 import { CLAIMS, file, holds, PREMIUMS, publication, PUBLICATION, SYSTEM, uid, view } from './world'
 
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
@@ -33,6 +33,9 @@ describe('the form', () => {
     expect(areasFound([CLAIMS, PREMIUMS], ' LAI ')).toEqual([CLAIMS])
     expect(areasFound([CLAIMS, PREMIUMS], '  ')).toEqual([CLAIMS, PREMIUMS])
     expect(areasFound([CLAIMS, PREMIUMS], 'x')).toEqual([])
+    // an area without a rule is in no file, and "the only area" is said of a system with one
+    const [some, none] = [{ rules: 3 }, { rules: 0 }]
+    expect([[], [some], [none], [some, some], [some, some, none], [some, none, none], [none, none]].map(areasInAll)).toEqual([0, 1, 1, 2, 2, 3, 2])
   })
 })
 

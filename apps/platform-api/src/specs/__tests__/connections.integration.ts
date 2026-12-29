@@ -15,6 +15,8 @@ import { CONNECTIONS_MAX_NODES, Connections, type ConnectionGroup } from '@nexgi
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { BASE, type Person, uniqueEmail, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { answerOf } from '../connections/answer.ts'
+import { walkConnections } from '../connections/reader.ts'
 import { connectionsWorld, CRITERIA, edge, edgesOf, expectSound, isOpen, nodeOf, refsOf, requirements, type ConnectionsWorld, type Item, type Project, type Spec } from '../connections/__tests__/world.ts'
 
 setDefaultTimeout(60_000)
@@ -1003,6 +1005,29 @@ describe('many connections', () => {
     const far = await x.connections(p, `spec:${spec.id}`, 3)
     expectSound(far)
     expect(far.nodes.length).toBe(CONNECTIONS_MAX_NODES + 1)
+  })
+
+  test('the question for the links is planned once for a connection to the database, and not for each answer', async () => {
+    const { p, spec } = await aBigSpec({ items: 5, tests: 5, themes: 2 })
+    const reader = { userId: P.viewer.userId, sources: true, tests: true, feedback: true, knowledge: true }
+    const plans = await x.w.t.db.withOrg(
+      x.A,
+      async (tx) => {
+        const planned = async () => ((await tx.sql`select coalesce(sum(generic_plans), 0)::int as kept, coalesce(sum(custom_plans), 0)::int as anew from pg_prepared_statements where statement like '%own as materialized%' and statement not like '%pg_prepared%'`) as Array<{ kept: number; anew: number }>)[0]!
+        const before = await planned()
+        const answers = []
+        for (let i = 0; i < 3; i++) answers.push(refsOf(answerOf(await walkConnections(tx, reader, p.id, { kind: 'spec', id: spec.id }, { depth: 2 }), {})))
+        expect(answers[0]!.length).toBeGreaterThan(10)
+        expect(answers.slice(1)).toEqual([answers[0]!, answers[0]!])
+        const now = await planned()
+        return { kept: now.kept - before.kept, anew: now.anew - before.anew }
+      },
+      { userId: P.viewer.userId },
+    )
+    expect(plans).toEqual({ kept: 6, anew: 0 })
+    // it holds for that transaction only
+    const after = await x.w.t.db.withOrg(x.A, async (tx) => (await tx.sql`select current_setting('plan_cache_mode') as mode`) as Array<{ mode: string }>, { userId: P.viewer.userId })
+    expect(after).toEqual([{ mode: 'auto' }])
   })
 
   test('200 connections: p95 under 250 ms, with six queries at most', async () => {

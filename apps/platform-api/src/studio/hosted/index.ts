@@ -5,7 +5,7 @@ import { providerFor } from '../../modules/runners/index.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { caFileReader } from '../../modules/runners/tls-ca-file.ts'
 import type { Calls } from './call.ts'
-import { type DoorMeta, TrialDoor } from './door.ts'
+import { type DoorMeta, type DoorOf, TrialDoor } from './door.ts'
 import { MadeUpMachines } from './made-up.ts'
 import { machinesOf, type TrialMachines } from './machines.ts'
 import { answerForModel, TRIAL_MODELS_PATH } from './models.ts'
@@ -32,10 +32,10 @@ const isOnWith = ({ flags }: Pick<AppDeps, 'flags'>) => (orgId: string): boolean
  * What the public listener answers before its own routes: whoever comes to the address of a trial, and the machines of the trials that ask for a model. Null: the request is for
  * somebody else. It needs no program that makes trials (`worker`), and is not there without a place for them.
  */
-export function trialFront(deps: AppDeps, { trials } = deps.config): ((request: Request, meta: DoorMeta) => Promise<Response> | null) | null {
+export function trialFront(deps: AppDeps, { trials } = deps.config, more: Pick<DoorOf, 'streamMs'> = {}): ((request: Request, meta: DoorMeta) => Promise<Response> | null) | null {
   if (!trials) return null
   const isOn = isOnWith(deps)
-  const door = new TrialDoor({ deps, trials, calls: trialCalls(trials), isOn })
+  const door = new TrialDoor({ deps, trials, calls: trialCalls(trials), isOn, ...more })
   return (request, meta) => door.answer(request, meta) ?? (new URL(request.url).pathname.startsWith(`${TRIAL_MODELS_PATH}/`) ? answerForModel({ deps, trials, isOn }, request, meta) : null)
 }
 

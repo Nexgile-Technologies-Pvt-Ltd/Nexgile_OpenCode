@@ -4,7 +4,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { OldSystemStepName } from '@nexgile/platform-client'
-import { factsOf, stepsOf, type FactsEnv, type SystemFacts } from './facts.ts'
+import { nextOrFacts, stepsOf, type FactsEnv, type SystemFacts } from './facts.ts'
+import type { Next } from './steps.ts'
 import { listSystems } from './store.ts'
 
 /** The home looks at so many: a project has one or two, and each is read from what its steps say of themselves. */
@@ -14,11 +15,14 @@ const SYSTEMS_LOOKED_AT = 5
  * The step that waits for this person; null while an agent works, when it goes on by itself, when it waits for somebody else, and once
  * the rules are published: what nobody did until then, nobody has to do.
  */
-export function waitingStep({ steps, next }: Pick<SystemFacts, 'steps' | 'next'>, system: { goesOn: boolean }, userId: string): OldSystemStepName | null {
+export function waitingStep(facts: Pick<SystemFacts, 'steps' | 'next'> | { steps: null; next: Next }, system: { goesOn: boolean }, userId: string): OldSystemStepName | null {
+  // the code is read together with the sorting, which the page calls "Read"
+  const toGoOnWith = (next: Next) => (system.goesOn && next.mayStartItself ? null : next.step === 'sort' && next.action === 'plan' ? 'read' : next.step)
+  if (facts.steps === null) return toGoOnWith(facts.next)
+  const { steps, next } = facts
   const all = stepsOf(steps)
   if (all.some((s) => s.state === 'unavailable')) return null
-  // the code is read together with the sorting, which the page calls "Read"
-  if (next) return system.goesOn && next.mayStartItself ? null : next.step === 'sort' && next.action === 'plan' ? 'read' : next.step
+  if (next) return toGoOnWith(next)
   if (all.some((s) => s.state === 'going' || s.reason === 'planning')) return null
   const waits = all.find((s) => s.state === 'needs_you')
   if (waits) {
@@ -33,7 +37,7 @@ export function waitingStep({ steps, next }: Pick<SystemFacts, 'steps' | 'next'>
 export async function waitingSystems(env: FactsEnv, tx: OrgTx, projectId: string, userId: string, isAsked: (id: string) => boolean): Promise<Array<{ id: string; name: string; step: OldSystemStepName; since: Date }>> {
   const out = []
   for (const system of (await listSystems(tx, projectId)).filter((s) => isAsked(s.id)).slice(0, SYSTEMS_LOOKED_AT)) {
-    const step = waitingStep(await factsOf(env, tx, system), { goesOn: system.autoBudgetUsd !== null && system.autoError === null }, userId)
+    const step = waitingStep(await nextOrFacts(env, tx, system), { goesOn: system.autoBudgetUsd !== null && system.autoError === null }, userId)
     if (step) out.push({ id: system.id, name: system.name, step, since: system.createdAt })
   }
   return out

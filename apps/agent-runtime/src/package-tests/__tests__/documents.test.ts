@@ -85,5 +85,5 @@ test('a fault comes as often as it is ordered, and only one that can happen whil
   expect([answers[2]!.headers.get('retry-after'), await answers[3]!.json(), await answers[4]!.json()]).toEqual(['3', { value: 'another shape' }, { webUrl: 'https://example.sharepoint.com/sites/documents' }])
   expect(order('twice')).rejects.toThrow('Documents are only read, so it is one of slow, error_500, limit_429, wrong_shape.')
   expect(order('slow', { call: { search: 'x' } })).rejects.toThrow('only an order without "tool" is possible')
-  expect(await on.system.state()).toEqual({})
+  expect(await on.system.state()).toEqual({ files: [], folders: [] })
 })

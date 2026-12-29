@@ -1,0 +1,25 @@
+id: find-ticket
+title: Find the ticket
+description: People know a ticket by its number, and a file is put beside the record with this id.
+object: ticket
+connection: tickets
+call:
+  table: incident
+  columns: { id: sys_id, number: number }
+  where: [{ column: number, is: equals, value: "${input.number}" }]
+  limit: 1
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the ticket, minLength: 1, maxLength: 40 }
+  required: [number]
+output:
+  type: object
+  properties:
+    id: { type: string, title: Its number in the database }
+    number: { type: string, title: The number that people use }
+  required: [id, number]
+state: approved
+source: { kind: service, ref: tickets }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

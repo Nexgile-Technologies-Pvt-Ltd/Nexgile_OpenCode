@@ -2,6 +2,8 @@
  * The documents with which a test begins (EVL-1, #1528): what stands below `start` for a connection of the kind `sharepoint`. SharePoint is
  * only read, so nobody has to build a system for each test: its documents stand in the test itself.
  *
+ * The same holds for the files of a connection to SharePoint and of a server for files (FIL-5): what the package fetches, and what stands there already.
+ *
  * `start` is free in the file of a test, because each system has a form of its own. The check of a package knows from `connections.yaml`
  * which connection leads to documents, and holds what stands there against this.
  */
@@ -10,6 +12,7 @@ import { DocumentFieldsSchema } from './files.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { DateSchema, DurationSchema, MomentSchema } from './values.ts'
+import { TestPagesSchema } from './web.ts'
 
 const TextSchema = text({ max: PACKAGE_LIMITS.documentText }).describe('Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere.')
 const VersionSchema = text({ max: 100, lines: 'one' }).describe('Its version, in quotes: "3.0". "1.0" when nothing is written.')
@@ -59,3 +62,28 @@ export type TestBaseDocument = z.infer<typeof TestBaseDocumentSchema>
 export const TestBaseDocumentsSchema = z.array(TestBaseDocumentSchema).max(PACKAGE_LIMITS.expectations)
 
 export const TestDocumentsSchema = z.array(TestDocumentSchema).max(PACKAGE_LIMITS.expectations)
+
+export const TestStoredFileSchema = z.strictObject({
+  name: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Its name there: "Contract.txt".'),
+  folder: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('The folder below the one of the settings, such as "Claims/2026". Without this field it lies in that one itself.').optional(),
+  text: text({ max: PACKAGE_LIMITS.documentText }).describe('What stands in it. These signs are its bytes, whatever its name says.'),
+  changed_at: MomentSchema.describe('When it was changed last. When the test begins, if nothing is written.').optional(),
+})
+export type TestStoredFile = z.infer<typeof TestStoredFileSchema>
+const StoredFilesSchema = z.array(TestStoredFileSchema).max(PACKAGE_LIMITS.expectations)
+
+/** What lies on a server for files (`sftp`) when a test begins. */
+export const TestServerSchema = z.strictObject({ files: StoredFilesSchema.describe('The files that are there.') })
+/** What is in SharePoint when a test begins, when files belong to it. With documents alone, a list of them is enough. */
+export const TestSitesSchema = z.strictObject({ documents: TestDocumentsSchema.describe('The pages and documents that a search finds.').optional(), files: StoredFilesSchema.describe('The files in the folder that the settings name.').optional() })
+
+/** The form of what a test writes below `start` for a connection of this kind. Null: the system behind it says what it takes. */
+export function startSchemaOf(kind: string | null, value: unknown): z.ZodType | null {
+  if (kind === 'knowledge') return TestBaseDocumentsSchema
+  if (kind === 'sftp') return TestServerSchema
+  if (kind === 'web') return TestPagesSchema
+  if (kind !== 'sharepoint') return null
+  // whoever has forgotten the list hears of the list
+  const hasNames = typeof value === 'object' && value !== null && ['documents', 'files'].some((name) => Object.hasOwn(value, name))
+  return hasNames ? TestSitesSchema : TestDocumentsSchema
+}

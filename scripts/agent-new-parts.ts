@@ -281,9 +281,9 @@ export const CONNECTION_PLACES: readonly Place[] = [
   // --- The format ---
   { file: `${SPEC}/schema/files.ts`, what: 'The name in `CONNECTION_KINDS`.', knows: inside('export const CONNECTION_KINDS') },
   { file: `${SPEC}/schema/calls.ts`, what: 'What a read and an action write to call it: a line in the table, and a form of its own when none of those that are there fits.', knows: has((name) => `^ \\* \\| \`${name}\` \\|`) },
-  { file: `${SPEC}/check/names.ts`, what: 'Which forms of a call belong to it: `kindsFor` and `CALL_OF`.', knows: and(inside('const CALL_OF'), has((name) => `return \\[[^\\]]*${quoted(name)}`)) },
+  { file: `${SPEC}/check/names.ts`, what: 'Which forms of a call belong to it: `kindsFor` and `CALL_OF`.', knows: and(inside('const CALL_OF'), has((name) => `return \\[[^\\]]*${quoted(name)}`)), nothing: { for: ['sftp'], because: 'it takes only the calls about files, and `WAYS_OF_KIND` of the format says which kinds take them' } },
   {
-    file: `${SPEC}/check/reading.ts`,
+    file: `${SPEC}/schema/test-documents.ts`,
     what: 'What a test may put in its place under `start`, when the format knows the form of it.',
     knows: compared,
     nothing: { for: ['http', 'mcp', 'a2a', 'sql', 'servicenow', 'worker', 'documents', 'app'], because: 'a test writes the state of the made-up system in the form of that system, or nothing' },
@@ -299,7 +299,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'packages/adk/src/cli/dev/replay.ts',
     what: 'What stands in its place when a recording is played again.',
     knows: inside('const PLACEHOLDERS'),
-    nothing: { for: ['sharepoint', 'servicenow', 'documents', 'knowledge'], because: 'a replay has nothing to put in their place: `documents` and `knowledge` need no settings, and a recording with the other two cannot be played again yet' },
+    nothing: { for: ['sharepoint', 'servicenow', 'sftp', 'documents', 'knowledge'], because: 'a replay has nothing to put in their place: `documents` and `knowledge` need no settings, and a recording with the other three cannot be played again yet' },
   },
   {
     file: 'packages/adk/src/cli/dev/test-runs.ts',
@@ -336,7 +336,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'apps/agent-runtime/src/package-tests/systems.ts',
     what: 'Which request a test means when it orders a fault for one read or action.',
     knows: has((name) => `kind === ${quoted(name)} && typeof call\\.`),
-    nothing: { for: ['mcp', 'a2a', 'sql', 'sharepoint', 'web', 'worker', 'documents', 'knowledge'], because: 'a fault can be ordered for all of it, and not for one call, or for none of it' },
+    nothing: { for: ['mcp', 'a2a', 'sql', 'sharepoint', 'web', 'sftp', 'worker', 'documents', 'knowledge'], because: 'a fault can be ordered for all of it, and not for one call, or for none of it' },
   },
   {
     file: 'apps/agent-runtime/src/package-tests/bench.ts',

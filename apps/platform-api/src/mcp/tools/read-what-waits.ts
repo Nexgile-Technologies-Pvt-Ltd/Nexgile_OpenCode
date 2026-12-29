@@ -41,6 +41,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   restricted_text: 'texts with words of restricted files, which only they can let through',
   contract_clause: 'a clause of a contract that they have to deliver',
   open_point: 'an open point that they were given to decide',
+  refused_feedback: 'an application whose people cannot send feedback, because its address is not allowed',
   difference: 'a difference: two places do not say the same',
   meeting: 'what a meeting decided, which is on no page yet',
   chat_question: 'questions of the agent in another chat of theirs, which goes on once they answered',
@@ -123,6 +124,8 @@ function facts(wait: ProjectWait): string[] {
       return [`its number: OP-${wait.number}`, `what it is: ${POINT_WORDS[wait.pointKind]}`, ...(wait.standsInFor ? [`they stand in for ${quoted(wait.standsInFor.name ?? 'somebody who left')}, who was asked`] : [])]
     case 'proposed_point':
       return [many(wait.waiting, 'point', 'points'), ...(wait.number === null ? [] : [`its number: OP-${wait.number}`])]
+    case 'refused_feedback':
+      return [`the address that is not allowed: ${quoted(wait.from)}`]
     case 'difference':
       return [
         `its number: ${wait.number}`,

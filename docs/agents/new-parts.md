@@ -146,7 +146,7 @@ Then run `cd packages/agent-spec && bun run docs`, and the tests of `packages/ag
 - [ ] [`packages/agent-spec/src/schema/files.ts`](../../packages/agent-spec/src/schema/files.ts): The name in `CONNECTION_KINDS`.
 - [ ] [`packages/agent-spec/src/schema/calls.ts`](../../packages/agent-spec/src/schema/calls.ts): What a read and an action write to call it: a line in the table, and a form of its own when none of those that are there fits.
 - [ ] [`packages/agent-spec/src/check/names.ts`](../../packages/agent-spec/src/check/names.ts): Which forms of a call belong to it: `kindsFor` and `CALL_OF`.
-- [ ] [`packages/agent-spec/src/check/reading.ts`](../../packages/agent-spec/src/check/reading.ts): What a test may put in its place under `start`, when the format knows the form of it.
+- [ ] [`packages/agent-spec/src/schema/test-documents.ts`](../../packages/agent-spec/src/schema/test-documents.ts): What a test may put in its place under `start`, when the format knows the form of it.
 - [ ] [`packages/agent-spec/fixtures/v1`](../../packages/agent-spec/fixtures/v1): A package with a connection of it, a read and, when it can, an action. In `everything`, or in a new folder: the others stay as they are.
 - [ ] [`packages/adk/src/kit/agent.ts`](../../packages/adk/src/kit/agent.ts): The kind in the type of a connection.
 - [ ] [`packages/adk/src/kit/__tests__/packages`](../../packages/adk/src/kit/__tests__/packages): A connection of it in `everything.ts`, or in the same new package as in the fixtures: both kits write it alike.
