@@ -6,6 +6,7 @@ export const PROVEN_BY = {
   texts: { file: `${RUNTIME}/content-checks/alone/__tests__/sets.test.ts`, name: 'all its examples are right' },
   /** The area of a Runtime that keeps its record too short, or for ever, is named. */
   days: { file: 'packages/agent-spec/src/content-rules/__tests__/sets.test.ts', name: 'the days of a record: an area that keeps it too short, or for ever, is named' },
+  judgesAGroup: { file: 'apps/agent-runtime/src/__tests__/judges-a-group.integration.ts', name: 'reaches the person, and the record has a note about it, without its words' },
   groups: { file: 'packages/agent-spec/src/fairness/__tests__/compare.test.ts', name: 'an agent that treats two groups differently is found, and one that does not is not blamed' },
   approvals: { file: `${RUNTIME}/people/__tests__/approvals.integration.ts`, name: 'asked, given and used; the run is told, and every step is in the record' },
   stops: { file: `${RUNTIME}/stops/__tests__/stored-stops.integration.ts`, name: 'stands in the record of its area with who and why, and so does its end; one of the Runtime in every open area' },

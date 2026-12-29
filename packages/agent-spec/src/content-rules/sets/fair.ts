@@ -13,7 +13,7 @@ export const fair: LawSet = {
   rules: [
     { id: 'groups', place: 'Charter, Article 21(1)', url: CHARTER, held: { by: 'groups' }, proof: [], test: PROVEN_BY.groups },
     {
-      id: 'sentences', place: 'Charter, Article 1 and Article 21(1)', url: CHARTER, proof: ['texts'], test: PROVEN_BY.texts,
+      id: 'sentences', place: 'Charter, Article 1 and Article 21(1)', url: CHARTER, proof: ['texts'], test: PROVEN_BY.judgesAGroup,
       held: {
         by: 'texts',
         adds: {
