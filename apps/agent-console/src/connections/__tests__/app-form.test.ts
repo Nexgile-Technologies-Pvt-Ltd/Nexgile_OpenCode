@@ -79,6 +79,15 @@ test('what a system wants only to tell by itself what is new may stay empty, and
   expect(formOfApp(form, salesforce).fields[0]!.fields!.every(({ isRequired }) => isRequired)).toBeTrue()
 })
 
+test('a system in which people talk with agents takes the bot of the channel, and asks for no second key', async () => {
+  const form = { fields: [], account: [], signIn: ['key', 'channel', 'area'].map((way) => ({ way, isOne: false, isUsual: false, fields: [] })) } as unknown as Form
+  const waysAndParts = async (id: string) => {
+    const { signIn, secretsOf } = formOfApp(form, (await loadApp(id))!)
+    return signIn.map(({ way }) => [way, secretsOf!(way).map(({ name }) => name).join()])
+  }
+  expect([await waysAndParts('slack'), await waysAndParts('telegram'), await waysAndParts('discord')]).toEqual([[['area', 'secret'], ['channel', ''], ['key', 'token']], [['channel', ''], ['key', 'key']], [['key', 'key']]])
+})
+
 test('another name on the list of a service account is more than before, and one less is not', () => {
   const of = (people: string, way = 'service_account'): Draft => ({ way, values: { 'service_account.acts_for': people }, pairs: {}, test: false })
   const before = of('desk@acme.test\nmia@acme.test')

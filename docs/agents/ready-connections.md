@@ -43,7 +43,7 @@ areas:
 | Setting | What it says |
 | --- | --- |
 | `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
-| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key |
+| `sign_in` | `key`: with a key or a token, which is the `secret`. `channel`: [as the bot with which people of the area talk](message-systems.md#one-bot-for-the-channel-and-the-connection), without a secret of its own. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ certificate: { client_id } }`: [the same with a certificate](#a-certificate-in-place-of-a-secret), and the `secret` is its private key. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program. `{ service_account: { acts_for: [...] } }`: [a service account that works for the people on a list](#a-service-account-for-the-people-on-a-list), and the `secret` is the file with its key |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
 | `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
 | `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only` |
@@ -248,11 +248,12 @@ An address can hold a field that an administrator fills in: `https://${settings.
 
 ### Sign-in and rights
 
-`sign_in` has one or more of five ways:
+`sign_in` has one or more of six ways:
 
 | Way | When |
 | --- | --- |
-| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
+| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ basic: "${settings.mail}" }` for a key that is the password, `{ header: Authorization, word: Bot }` for a word of its own in front, `{ path: /bot }` for a key that is a part of the address, or `user` for a key that stands in the place of the name |
+| `channel` | `true`: the bot of the [channel](channels.md) with the same id signs in with the key that it has there |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access` |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it |
 | `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand |
@@ -291,6 +292,8 @@ finish-task:
 | `key` | The system knows our key, and does the work once | The request sends `${run.key}` or `${run.uuid}` |
 | `look` | The system takes a mark of ours, and we can look for it | The request sends `${run.attempt}`, and `look` says how it is found again. When the answer also has entries of others, `mark` names the place in an entry where our mark stands. A system that takes the number of a new record from us gets `${run.uuid}`, and `look` asks for the record with this number. When one request cannot say whether it was done, such as for an answer in a conversation, `look` names a function in `code`, which only reads and gives what it found as a list |
 | `never` | Nobody can tell | After a lost answer a person looks. It is never sent again by itself |
+
+Beside `never` stands `unseen: true` when no read of this system shows afterwards what was done, as for a message of a Telegram bot. Then the `check` of a package can prove that it was done, and never that it was not. A person says it in the inbox.
 
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
 

@@ -417,6 +417,7 @@
   "slack/read-messages@1": "ec548472bb99ae03",
   "slack/read-thread@1": "8a8a84293a7b61df",
   "slack/send-message@1": "7c941443ac07ff69",
+  "telegram/read-chat@1": "f8c49d44170f1e27",
   "telegram/send-message@1": "bbdbc2202a5f24bd",
   "todoist/change-task@1": "7f5e24073f7537d6",
   "todoist/comment-on-task@1": "6ba45064aa9c344c",

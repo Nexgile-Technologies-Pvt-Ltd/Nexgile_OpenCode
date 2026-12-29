@@ -74,6 +74,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a request and a function', (a) => { a.actions['make-task'].code = 'make' }, 'It has either a request or a function in "code".'],
   ['neither of them', (a) => { delete a.actions['read-task'].request }, 'It has either a request or a function in "code".'],
   ['a change with GET', (a) => { a.actions['make-task'].request = { method: 'GET', path: '/x' }; a.actions['make-task'].repeat = 'never' }, 'A "GET" changes nothing.'],
+  ['a change that nobody can see, and that is found again', (a) => { a.actions['finish-task'].unseen = true }, 'Write it beside "repeat: never" only.'],
   ['a read with DELETE', (a) => { a.actions['read-task'].request.method = 'DELETE' }, 'A "DELETE" may change something.'],
   ['a key that is not sent', (a) => { a.actions['finish-task'].request.body.commands[0].uuid = 'fixed' }, 'The request sends no key.'],
   ['a key that is sent and not said', (a) => { a.actions['finish-task'].repeat = 'never' }, 'The request sends a key, so write "repeat: key".'],

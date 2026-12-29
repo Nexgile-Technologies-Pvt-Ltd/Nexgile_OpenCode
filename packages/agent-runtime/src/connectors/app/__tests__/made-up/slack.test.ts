@@ -156,7 +156,7 @@ describe('Slack', () => {
       }
       expect(await found('mia')).toEqual(['The gate is closed'])
       expect(await found('olivia', { newestFirst: true })).toEqual(['The salaries behind the gate', 'The gate is closed'])
-      expect(await found('mia', { since: '2027-03-31T20:00:00Z' })).toEqual([])
+      expect(await found('mia', { since: '2027-03-31T20:00:00Z' })).toHaveLength(0)
     })
     test('the search goes on over several pages', async () => {
       for (let index = 0; index < 45; index++) await say(`gate ${index}`)

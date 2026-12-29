@@ -76,6 +76,8 @@ Approvals and questions are not answered in Telegram, because a card would bring
 
 The title comes from the package, such as "Book a refund". When a package writes something into its titles that may not leave the company, leave this switched off.
 
+Agents and workflows that write by themselves use [a connection that signs in as this bot](message-systems.md#one-bot-for-the-channel-and-the-connection). It holds to the same agreement.
+
 ## What is different in Telegram
 
 | What | How it is |

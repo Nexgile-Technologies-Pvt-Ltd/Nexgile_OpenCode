@@ -49,6 +49,7 @@ actions:
     changes: true
     undo: null
     repeat: never
+    unseen: true
     right: []
     input:
       type: object
@@ -73,3 +74,33 @@ actions:
     answer:
       value: result
       fields: { message: message_id, chat: [chat, id], at: { time: date } }
+
+  read-chat:
+    version: "1"
+    title: { en: See which chat a number is, de: "Sehen, welcher Chat hinter einer Nummer steht" }
+    about:
+      en: "The name of the person or the group. It is there only when the bot knows the chat. No bot can read what was written in it."
+      de: "Der Name der Person oder der Gruppe. Es gibt ihn nur, wenn der Bot den Chat kennt. Was darin steht, kann kein Bot lesen."
+    words:
+      en: [name of a chat, who is behind this number, does the bot know this group]
+      de: [Name eines Chats, wer steht hinter dieser Nummer, kennt der Bot diese Gruppe]
+    docs: https://core.telegram.org/bots/api#getchat
+    changes: false
+    right: []
+    input:
+      type: object
+      properties: { chat: { type: string, title: "Number of the chat, with a minus in front for a group", maxLength: 21 } }
+      required: [chat]
+    output:
+      type: object
+      properties:
+        chat: { type: string, title: Number of the chat }
+        kind: { type: string, title: Kind, enum: [person, group, supergroup, channel] }
+        title: { type: string, title: Name of the group, nullable: true }
+        firstName: { type: string, title: First name, nullable: true }
+        lastName: { type: string, title: Last name, nullable: true }
+      required: [chat, kind]
+    codes: { kind: { person: private, group: group, supergroup: supergroup, channel: channel } }
+    prepare: to-chat
+    request: { method: GET, path: /getChat, query: { chat_id: "${made.chat}" } }
+    answer: { value: result, fields: { chat: id, kind: type, title: title, firstName: first_name, lastName: last_name } }

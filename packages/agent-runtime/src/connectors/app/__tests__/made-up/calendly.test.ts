@@ -19,7 +19,7 @@ describe('Calendly', () => {
     const free = await read('find-free-times', { type: type('First talk') })
     expect([free.length > 20, free[0].at]).toEqual([true, '2027-03-31T10:00:00Z'])
     expect(await read('find-free-times', { type: type('First talk'), from: '2020-01-01T00:00:00Z', until: '2027-04-01T12:00:00+02:00' })).toHaveLength(7)
-    expect(await read('find-free-times', { type: type('First talk'), from: '2027-04-03T00:00:00Z', until: '2027-04-05T00:00:00Z' })).toEqual([])
+    expect(await read('find-free-times', { type: type('First talk'), from: '2027-04-03T00:00:00Z', until: '2027-04-05T00:00:00Z' })).toHaveLength(0)
     await notRead('find-free-times', { type: type('First talk'), until: '2027-03-30T00:00:00Z' }, /over/)
     await notRead('find-free-times', { type: type('First talk'), until: '2027-06-30T00:00:00Z' }, /31 days/)
     await notRead('find-free-times', { type: 'https://elsewhere.test/event_types/AAAA' }, /address that Calendly gives/)
@@ -34,7 +34,7 @@ describe('Calendly', () => {
   test('the dates, in their order, with a filter, and their guests', async () => {
     expect((await read('list-dates', {})).map((one: any) => [one.title, one.guests, one.place ?? null, one.link ?? null])).toEqual([['First talk', 1, null, 'https://meet.example.test/first-talk'], ['Repair at your place', 2, 'Hafenstraße 4, Köln', null]])
     expect(await read('list-dates', { from: '2027-04-02T00:00:00Z' })).toHaveLength(1)
-    expect(await read('list-dates', { state: 'canceled' })).toEqual([])
+    expect(await read('list-dates', { state: 'canceled' })).toHaveLength(0)
     await notRead('list-dates', { ofEverybody: true }, /./, 'not_allowed')
     world.as('olivia')
     expect(await read('list-dates', { ofEverybody: true })).toHaveLength(3)

@@ -1,62 +1,150 @@
-/** Real programs as processes of their own that are killed and stopped again and again while they work, for tests that look what is lost or done twice. */
-import { expect } from 'bun:test'
-import { killProcess, type OwnProcess, startProcess } from './own-process.ts'
-import type { TestInstallation } from './test-program.ts'
+/**
+ * The real program as processes of its own that work with outside systems, and are killed and stopped again and again, also in the moment in which a
+ * system has done its work and the answer is still on its way. A test says what they do, and looks at the systems afterwards.
+ */
+import type { Program } from '../program.ts'
+import { addPerson, call, type TestCaller } from './callers.ts'
+import { activate } from './orders.ts'
+import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+
+const AREA = '/api/v1/areas/finance'
+
+/** The way to the systems. Half of the calls take a while to get there, and half of the answers a while to come back, so that a kill meets both. */
+export function slowLine(to: string) {
+  const cut = { before: 0, after: 0 }
+  let open = 0
+  const server = Bun.serve({
+    port: 0, hostname: '127.0.0.1', idleTimeout: 0,
+    async fetch(request) {
+      const { pathname, search } = new URL(request.url)
+      const [body, isWrite, isFirst] = [await request.arrayBuffer(), request.method !== 'GET', Math.random() < 0.5]
+      const wait = Math.random() * 400
+      if (isWrite) open++
+      try {
+        if (isFirst) await Bun.sleep(wait)
+        // the program is dead, and what it has not sent yet never arrives
+        if (request.signal.aborted) return (isWrite && cut.before++, new Response())
+        const answer = await fetch(`${to}${pathname}${search}`, { method: request.method, headers: request.headers, redirect: 'manual', ...(isWrite && { body }) })
+        const [text, headers] = [await answer.arrayBuffer(), new Headers(answer.headers)]
+        if (!isFirst) await Bun.sleep(wait)
+        if (request.signal.aborted && isWrite) cut.after++
+        for (const name of ['content-encoding', 'content-length']) headers.delete(name)
+        return new Response(answer.status === 204 ? null : text, { status: answer.status, headers })
+      } finally {
+        if (isWrite) open--
+      }
+    },
+  })
+  return { url: server.url.origin, cut, isBusy: () => open > 0, close: () => server.stop(true) }
+}
+export type SlowLine = ReturnType<typeof slowLine>
+
+export interface FallingSystem {
+  /** Without `app` and `made_up`. */
+  settings: object
+  key: string
+}
 
 export class FallingPrograms {
   readonly running = new Set<OwnProcess>()
+  private constructor(readonly t: TestInstallation, readonly text: string, private readonly line: SlowLine, private readonly keys: readonly string[]) {}
+  private otto!: TestCaller
 
-  /** `text`: the settings, which are ready only when the first one starts. */
-  constructor(private readonly installation: () => TestInstallation, private readonly text: () => string) {}
+  /** An area with a connection to each system, and the package `orders` with a workflow for each, which has the name of the system. */
+  static async open<Name extends string>(line: SlowLine, systems: Readonly<Record<Name, FallingSystem>>, files: Record<string, string>): Promise<FallingPrograms> {
+    const all = Object.entries<FallingSystem>(systems).map(([name, system]) => ({ name, ...system, env: `KEY_OF_${name.toUpperCase()}` }))
+    const connections = all.map(({ name, settings, env }) => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: name, ...settings, made_up: line.url }, secret: { env }, test: true })}\n`).join('')
+    let text = ''
+    const t = await createInstallation((sound) => (text = sound.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [connections]\n    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
+    for (const { env, key } of all) t.env[env] = key
+    const programs = new FallingPrograms(t, text, line, all.map(({ key }) => key))
+    const program = await t.start({ fetch: undefined, env: t.env })
+    await activate(program, files)
+    const ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
+    const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+    for (const { name } of all) {
+      const { status, body } = await call(program, ada, 'PUT', `${AREA}/identities/workflow/orders/${name}`, { sponsor: ada.id, until, connections: { [name]: name } })
+      if (status !== 200) throw new Error(`${name}: ${status} ${JSON.stringify(body)}`)
+    }
+    programs.otto = await addPerson(program, 'Otto', { finance: ['operator'] })
+    await program.stop()
+    return programs
+  }
 
-  async start(): Promise<OwnProcess> {
-    const program = await startProcess(this.installation(), this.text())
+  async start(env: Record<string, string> = {}): Promise<OwnProcess> {
+    const program = await startProcess({ ...this.t, env: { ...this.t.env, ...env } }, this.text)
     this.running.add(program)
     return program
   }
-
+  async stopAll(): Promise<void> {
+    for (const program of [...this.running]) await this.end(program, 'SIGTERM')
+  }
   async end(program: OwnProcess, signal: 'SIGKILL' | 'SIGTERM'): Promise<void> {
     this.running.delete(program)
     await killProcess(program, signal)
   }
+  async drop(): Promise<void> {
+    killAll()
+    await this.t.drop()
+  }
 
-  /** Two of them fall one after the other while this work goes on, and until there were at least so many falls. Answers how many there were. */
-  async while(work: ReadonlyArray<Promise<unknown>>, atLeast: number): Promise<number> {
+  /** Asks as a careful program does: the same again until somebody answers it. */
+  async order(workflow: string, input: { title: string } & Record<string, string>): Promise<void> {
+    const key = crypto.randomUUID()
+    for (const last = Date.now() + 120_000; Date.now() < last; await Bun.sleep(50)) {
+      const program = [...this.running][Math.floor(Math.random() * this.running.size)]
+      const answer = program && (await call({ url: program.url } as Program, this.otto, 'POST', `${AREA}/workflows/${workflow}/runs`, { input }, { 'idempotency-key': key }).catch(() => null))
+      if (!answer || answer.status >= 500) continue
+      if (answer.status >= 400) throw new Error(`${input.title}: ${answer.status} ${JSON.stringify(answer.body)}`)
+      return
+    }
+    throw new Error(`Nobody has answered: ${input.title}`)
+  }
+
+  /** Two programs do the work, and fall at least `kills` times while it goes on. How often they fell. */
+  async fallWhile(kills: number, work: () => Promise<unknown>): Promise<number> {
     let falls = 0
     let working = true
     const loops = [0, 400].map(async (wait) => {
       await Bun.sleep(wait)
       for (let program = await this.start(); ; program = await this.start()) {
-        await Bun.sleep(100 + Math.random() * 900)
-        if (!working && falls >= atLeast) return
+        await Bun.sleep(200 + Math.random() * 300)
+        // most of them fall while something is on its way
+        for (const last = Date.now() + 1_500; !this.line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
+        await Bun.sleep(Math.random() * 100)
+        if (!working && falls >= kills) return
         await this.end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
       }
     })
-    await Promise.all(work)
+    await work()
     working = false
     await Promise.all(loops)
     return falls
   }
 
-  /** Asks as a careful program does: the same again until somebody answers it. What is refused is refused. */
-  async again(what: string, ask: (url: string) => Promise<{ status: number; body: unknown }>): Promise<void> {
-    for (const last = Date.now() + 120_000; Date.now() < last; await Bun.sleep(50)) {
-      const program = [...this.running][Math.floor(Math.random() * this.running.size)]
-      const answer = program && (await ask(program.url).catch((error: Error) => { if (error.message.includes('toEqual')) throw error; return null }))
-      if (!answer || answer.status >= 500) continue
-      if (answer.status >= 400) throw new Error(`${what}: ${answer.status} ${JSON.stringify(answer.body)}`)
-      return
+  /** `done`, or what is wrong, of the run with each title: after all of them are over, or 90 seconds later. */
+  async whenOver(titles: readonly string[], isOver = (state: string | undefined): boolean => state !== undefined && !['queued', 'running', 'waiting'].includes(state)): Promise<Record<string, string>> {
+    for (const last = Date.now() + 90_000; ; await Bun.sleep(300)) {
+      const rows = (await this.t.owner`select c.key, r.state, r.error ->> 'message' as wrong from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id`) as Array<{ key: string; state: string; wrong: string | null }>
+      const states = Object.fromEntries(rows.map(({ key, state, wrong }) => [key, wrong ?? state]))
+      if (titles.every((title) => isOver(states[title])) || Date.now() > last) return states
     }
-    throw new Error(`Nobody has answered: ${what}`)
+  }
+  /** What nobody could say by itself: a person has to look. */
+  async unknown(): Promise<Array<{ action: string }>> {
+    return ((await this.t.owner`select to_jsonb(a) as one from action_attempts a where state = 'unknown'`) as Array<{ one: { action: string } }>).map(({ one }) => one)
+  }
+
+  /** Where a key of a system stands and should not: in the log of a program, or in a table. */
+  async keysSeen(): Promise<string[]> {
+    const log = JSON.stringify([...this.running].flatMap(({ lines }) => lines))
+    const tables = (await this.t.owner`select table_schema as s, table_name as n from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'`) as Array<{ s: string; n: string }>
+    const found: string[] = []
+    for (const secret of new Set(this.keys)) {
+      if (log.includes(secret)) found.push('the log')
+      for (const { s, n } of tables) if (((await this.t.owner.unsafe(`select count(*)::int as n from "${s}"."${n}" x where x::text like $1`, [`%${secret}%`])) as Array<{ n: number }>)[0]!.n > 0) found.push(n)
+    }
+    return found
   }
 }
-
-export async function untilSame(what: string, read: () => Promise<unknown>, wanted: unknown, withinMs = 90_000): Promise<void> {
-  let is: unknown
-  for (const last = Date.now() + withinMs; !Bun.deepEquals((is = await read()), wanted); await Bun.sleep(200)) if (Date.now() > last) return expect({ what, is }).toEqual({ what, is: wanted } as never)
-}
-export const names = (prefix: string, count: number): string[] => Array.from({ length: count }, (_, n) => `${prefix}${String(n).padStart(3, '0')}`)
-/** The runs of a workflow whose cases begin with these signs, by the name of the case. */
-export const runsOf = async (t: TestInstallation, workflowId: string, prefix: string): Promise<Array<[key: string, state: string]>> =>
-  ((await t.owner`select c.key, r.state from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.workflow = ${workflowId} and c.key like ${`${prefix}%`} order by c.key`) as Array<{ key: string; state: string }>).map(({ key, state }) => [key, state])
-export const allDone = (titles: readonly string[]): Array<[string, string]> => titles.map((title) => [title, 'done'])

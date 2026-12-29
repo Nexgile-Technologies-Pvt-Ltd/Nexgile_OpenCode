@@ -7,9 +7,9 @@ const MIA = String(telegramUser(PEOPLE.find(({ key }) => key === 'mia')!))
 const GROUP = '-1001700000001'
 
 describe('Telegram', () => {
-  const { apps, done, notDone, write, call, state, ...world } = (() => {
+  const { apps, read, notRead, done, notDone, write, call, state, ...world } = (() => {
     const made = madeUpWorld({ app: 'telegram', service: 'telegram', secretOf: () => DEV_TELEGRAM_BOT.token, person: 'mia', only: { 'send-message': { chat: [MIA, GROUP, '4242', '@drivers'] } } })
-    return { apps: () => made.apps, done: made.done, notDone: made.notDone, write: made.write, call: made.call, state: made.state, connector: () => made.connector }
+    return { apps: () => made.apps, read: made.read, notRead: made.notRead, done: made.done, notDone: made.notDone, write: made.write, call: made.call, state: made.state, connector: () => made.connector }
   })()
   const written = () => state().messages.filter((one: any) => one.from === DEV_TELEGRAM_BOT.username || one.bot).map((one: any) => one.text)
 
@@ -36,8 +36,15 @@ describe('Telegram', () => {
     apps().fault({ fault: 'lost_answer', service: 'telegram' })
     const wants = call('send-message', { chat: MIA, text: 'Once' })
     expect((await world.connector().write(wants)).kind).toBe('not_known')
-    expect(await world.connector().findWrite!(wants)).toBeNull()
+    // whatever a package reads afterwards, it is no proof that nothing was sent
+    expect(await world.connector().findWrite!(wants)).toMatchObject({ kind: 'not_known', cannotTell: true, message: expect.stringContaining('A person has to look') })
     expect(written()).toEqual(['Once'])
+  })
+  test('says which chat a number is, before somebody writes to it', async () => {
+    await notRead('read-chat', { chat: MIA }, /./, 'not_allowed')
+    await notRead('read-chat', { chat: '4242' }, /./, 'not_found')
+    await apps().do('telegram', 'say', { person: 'mia', text: 'Hello' })
+    expect(await read('read-chat', { chat: MIA })).toMatchObject({ chat: MIA, kind: 'person', firstName: 'Mia' })
   })
   test('a wrong token says that somebody has to sign in, and is in no message', async () => {
     await apps().do('telegram', 'say', { person: 'mia', text: 'Hello' })

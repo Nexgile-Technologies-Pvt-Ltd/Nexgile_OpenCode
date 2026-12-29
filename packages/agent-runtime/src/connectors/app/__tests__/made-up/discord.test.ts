@@ -69,7 +69,7 @@ describe('Discord', () => {
     expect(output[0]).toMatchObject({ from: 'mia', isBot: false, at: expect.stringContaining('2027-03-31T09:00:00'), files: [] })
     await world.apps.do('discord', 'bot', { reads_text: false })
     expect((await read('read-messages', { channel: GENERAL }, { limit: 1 }))[0].text).toBe('')
-    expect(await read('read-messages', { channel: RULES })).toEqual([])
+    expect(await read('read-messages', { channel: RULES })).toHaveLength(0)
     await notRead('read-messages', { channel: BOARD }, /./, 'not_allowed')
   })
   test('ten messages with the limit in the middle of them: all ten, in their order, once', async () => {

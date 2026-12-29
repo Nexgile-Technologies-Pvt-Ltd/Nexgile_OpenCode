@@ -18,8 +18,20 @@ actions:
       request: { method: POST, path: /sendMessage, body: { chat_id: "-1001234567890", text: "Tor 4 ist wieder frei 🚚", link_preview_options: { is_disabled: true } } }
       answer: { ok: true, result: { message_id: 12, from: { id: 7700000001, is_bot: true, first_name: Nexgile Agents }, chat: { id: -1001234567890, title: Drivers, type: supergroup }, date: 1806400860, text: "Tor 4 ist wieder frei 🚚" } }
       output: { message: "12", chat: "-1001234567890", at: "2027-03-30T10:01:00Z" }
+  read-chat:
+    - input: { chat: "5500112233" }
+      request: { method: GET, path: /getChat, query: { chat_id: "5500112233" } }
+      answer: { ok: true, result: { id: 5500112233, first_name: Mia, last_name: Fahrer, username: mia_m, type: private, accent_color_id: 0, max_reaction_count: 11, accepted_gift_types: { unlimited_gifts: true } } }
+      output: { chat: "5500112233", kind: person, firstName: Mia, lastName: Fahrer }
+    - title: A group
+      input: { chat: "-1001234567890" }
+      request: { method: GET, path: /getChat, query: { chat_id: "-1001234567890" } }
+      answer: { ok: true, result: { id: -1001234567890, title: "Fahrer & Lager", type: supergroup, accent_color_id: 2, max_reaction_count: 11, permissions: { can_send_messages: true } } }
+      output: { chat: "-1001234567890", kind: supergroup, title: "Fahrer & Lager" }
 
 tasks:
+  - { language: en, text: what is the name of this Telegram group, finds: read-chat }
+  - { language: de, text: "Wer steht hinter dieser Nummer?", finds: read-chat }
   - { language: en, text: tell the driver on Telegram that the gate is open, finds: send-message }
   - { language: en, text: write a message to the group of the drivers, finds: send-message }
   - { language: en, text: notify somebody on the phone, finds: send-message }
