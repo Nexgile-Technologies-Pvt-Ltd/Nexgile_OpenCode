@@ -134,10 +134,17 @@ export function applyProblem(error: unknown): AgentProblem {
     // PGE-7: somebody made the summary of the same meanwhile
     if (reason === 'summary_exists') return { key: 'specs.agent.chat.errors.summaryExists' }
     // the page of a change that was proposed is deleted since
+    // something it was drafted from left the text, or somebody gave it another name
+    if (reason === 'criterion_gone') return { key: 'specs.agent.chat.errors.criterionGone', values: { id: detailString(error, 'criterionId') ?? '' } }
+    if (reason === 'renamed') return { key: 'specs.agent.chat.errors.renamed', values: { name: detailString(error, 'name') ?? '' } }
     if (reason === 'spec_gone') return { key: 'specs.agent.chat.errors.applyGone' }
     if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
     if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }
   }
+  // test cases: a criterion, a rule or a line of the item that they check is gone since
+  const rule = detailString(error, 'rule')
+  if (code === 'invalid_test_case' && rule === 'not_a_criterion') return { key: 'specs.agent.chat.errors.criterionGone', values: { id: detailString(error, 'criterionId') ?? '' } }
+  if (code === 'invalid_test_case' && (rule === 'not_in_project' || rule === 'not_a_line')) return { key: 'specs.agent.chat.errors.basisGone' }
   const refusal = refusalWords(error)
   if (refusal) return refusal
   // GRN-5.2: a feature's (DOC-2.1) or a knowledge folder's (KB-2) move that the tree no longer allows: not "try again"

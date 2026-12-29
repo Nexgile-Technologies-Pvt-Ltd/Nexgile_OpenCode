@@ -26,6 +26,7 @@ import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, 
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
+import type { DraftedFrom } from './drafted-from.ts'
 import { helperJson, helpersColumn, type HelperRow } from './helpers.ts'
 import { referenceJson, storedReferencesOf, type StoredReference } from './references.ts'
 
@@ -471,9 +472,14 @@ export function chatJson(c: AgentChatRow): AgentChat {
 /**
  * An answer's proposals as the API and a person's export show them: a proposed document says how many sources it has
  * (`sourceCount`), without their quotes (TRC-1: proposals.ts `ProposalSource`), and a one-page summary what it is about.
+ * The keys of the words that a card was drafted from (drafted-from.ts) are for the server.
  */
 export function shownProposals(proposals: readonly AgentChatProposal[]): AgentChatProposal[] {
   return proposals.map((p) => {
+    if (p.kind === 'work_items' || p.kind === 'test_cases' || p.kind === 'contract') {
+      const { criteriaKeys: _keys, ...shown } = p as typeof p & DraftedFrom
+      return shown
+    }
     if (p.kind !== 'document') return p
     const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
     // PGE-7: what a summary was made from is kept for Create

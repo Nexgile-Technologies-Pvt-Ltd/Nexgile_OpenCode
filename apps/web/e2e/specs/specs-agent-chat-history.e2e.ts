@@ -40,6 +40,7 @@ import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel, StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
+import { closeMessages } from '../support/notices.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
@@ -392,6 +393,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await expect(tabs.locator(`[data-chat-tab="${second.chat.id}"] [data-chat-tab-open]`)).toHaveAttribute('aria-current', 'true')
     await finishAnswer(streaming.chat.id, 'The fourth answer.')
     await expect(tabs.locator(`[data-chat-tab="${streaming.chat.id}"] [data-chat-unread]`)).toBeVisible({ timeout: 15_000 })
+    await closeMessages(page) // a message that comes late lies over the tabs for as long as the mouse is on it
     await tabs.locator(`[data-chat-tab="${streaming.chat.id}"] [data-chat-tab-open]`).click()
     await expect(tabs.locator(`[data-chat-tab="${streaming.chat.id}"] [data-chat-mark]`)).toHaveCount(0)
     await expect(drawer(page).locator('[data-chat-message="agent"]').last()).toContainText('The fourth answer.')

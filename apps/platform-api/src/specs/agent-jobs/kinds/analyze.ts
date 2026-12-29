@@ -26,6 +26,7 @@ import {
   type RequirementsAnalysis,
 } from '@nexgile/spec-model'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { findingWords, type FindingPlace, type FindingWords } from '@nexgile/spec-editor/finding-words'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { authorizeSpecs } from '../../authz.ts'
 import { framesBeside, framesForJob } from '../../frames/agent.ts'
@@ -52,8 +53,15 @@ interface AnalyzeContext {
   frames?: boolean
 }
 
-/** The report the request stores: `analyzeRequirements`'s numbers and findings (at most 1,000, each cut to its limits). */
-export function deterministicReport(analysis: RequirementsAnalysis): Record<string, unknown> {
+/** What a finding is about, as it was read: the page says when the document has other words there by now. */
+function aboutWords(words: FindingWords, place: FindingPlace): { words?: string } {
+  const key = words.keyOf(place)
+  return key === null ? {} : { words: key }
+}
+
+/** The report the request stores: `analyzeRequirements`'s numbers and findings (at most 1,000, each cut to its limits) of `markdown`. */
+export function deterministicReport(analysis: RequirementsAnalysis, markdown: string): Record<string, unknown> {
+  const words = findingWords(markdown)
   const findings = analysis.findings.slice(0, DETERMINISTIC_FINDINGS_MAX).map((f) => ({
     id: f.id.slice(0, 40),
     category: f.category,
@@ -63,6 +71,7 @@ export function deterministicReport(analysis: RequirementsAnalysis): Record<stri
     ...(f.requirementId ? { requirementId: f.requirementId.slice(0, 40) } : {}),
     ...(f.criterionId ? { criterionId: f.criterionId.slice(0, 40) } : {}),
     ...(f.line !== undefined ? { line: f.line } : {}),
+    ...aboutWords(words, f),
   }))
   return {
     kind: 'analyze_requirements',
@@ -142,7 +151,7 @@ export const analyzeKind: AgentJobKind = {
       documentId: doc.id,
       target: kind,
       baseVersions: [{ documentId: doc.id, revision: doc.revision }],
-      result: fitReport(deterministicReport(analyzeRequirements(doc.markdown, { language: (await projectWritingStandard(tx, input.projectId)).language }))),
+      result: fitReport(deterministicReport(analyzeRequirements(doc.markdown, { language: (await projectWritingStandard(tx, input.projectId)).language }), doc.markdown)),
     }
   },
 
@@ -180,11 +189,12 @@ export const analyzeKind: AgentJobKind = {
       outcome = written.outcome
       return written.ids
     })
+    const words = findingWords(context.base)
     const rewrites = analyzed.filter((f) => f.rewrite || f.rewriteDropped).length
     const fixed = analyzed.filter((f) => f.suggestionId).length
     await saveReport(env, job, (report) => ({
       ...report,
-      agent: { findings: analyzed },
+      agent: { findings: analyzed.map((f) => ({ ...f, ...aboutWords(words, f) })) },
       counts: { ...((report.counts as Record<string, number> | undefined) ?? {}), agent: analyzed.length, rewrites, fixed, noFix: analyzed.length - fixed },
     }))
     return outcome

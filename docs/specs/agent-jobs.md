@@ -181,6 +181,9 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the se
   requirement names and no frame shows, and a field or button of a frame that no requirement names.
 - Each finding's **Go to criterion**, **Go to requirement** or **Go to line** selects its block in the document as it
   is now, from the keyboard too. The status line is read out by screen readers as it changes.
+- **The document goes on after an analysis.** A finding about a criterion, a requirement or a line whose words were changed
+  since says "The words were changed since this was found", one whose words are gone has no link, and a line above the list
+  counts them: analyze again to see what still holds. This follows the text while somebody types.
 - The analysis is the document's agent job: one at a time with Draft and Refine, and the same limits. When the agent's
   pass fails ("The agent's answer held no verdict, so nothing was proposed."), the checks' findings stay.
 - A document with more than 1,000 findings from the checks lists the first 1,000 and says how many more there are.

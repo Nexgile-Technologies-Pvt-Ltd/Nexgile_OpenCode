@@ -100,6 +100,7 @@ import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
+import { criteriaNow, draftedFrom } from '../../specs/agent-chat/drafted-from.ts'
 import { namedSpecs, nearlySame } from '../../specs/agent-chat/new-change.ts'
 import { codeRunOfChat } from '../../specs/agent-chat/workflow-caps.ts'
 import {
@@ -147,7 +148,7 @@ import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { readBug } from '../../testing/bug-store.ts'
 import { draftableFeature, linksOfFeature, neededBy, neededText, rulesOfDrafts } from '../../testing/rule-drafts.ts'
-import { criteriaTextOf, readCase } from '../../testing/store.ts'
+import { readCase } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
 import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -761,6 +762,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       ...(source ? { source } : {}),
       items: items.map((item, n) => ({ ...item, ...(criteria[n]!.length > 0 ? { criteria: criteria[n]! } : {}) })),
       ...(phase ? { phase } : {}),
+      ...(specId !== null && criteria.some((ids) => ids.length > 0) ? draftedFrom(await criteriaNow(tx, specId), criteria.flat()) : {}),
     }
   })
 })
@@ -910,7 +912,9 @@ export const proposeDeleteTool = defineSpecsTool('propose_delete', async (deps, 
     if (target.type === 'document' && (await isProtectedDocument(tx, target.id))) {
       throw new McpToolFailure('invalid_input', `"${target.label}" is one of this project's writing-rules skills: it can be renamed and edited, but not deleted, so you cannot propose deleting it. Tell the person so in your answer.`)
     }
-    return { kind: 'delete', summary: input.summary, target }
+    // it goes for good: a change of it until the person presses Delete refuses that
+    const item = target.type === 'work_item' ? await readItem(tx, target.id) : null
+    return { kind: 'delete', summary: input.summary, target, ...(item ? { version: item.version } : {}) }
   })
 })
 
@@ -1069,7 +1073,7 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
       }
       const spec = await findSpec(tx, place.projectId, input.spec)
       if (!spec) throw notInProject(`The spec ${input.spec}`)
-      const known = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+      const known = await criteriaNow(tx, spec.id)
       // a criterion named as TST-1 references it (`sign-in:2.3`) is the spec's `2.3`
       const own = `${spec.slug}:`
       for (const c of cases) c.criteria = [...new Set(c.criteria.map((id) => (id.startsWith(own) ? id.slice(own.length) : id)))]
@@ -1080,7 +1084,7 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
         throw new McpToolFailure('invalid_input', `criteria: ${unknown.slice(0, 20).join(', ')} ${unknown.length === 1 ? 'is not a criterion' : 'are not criteria'} of the spec ${spec.slug} (${listed}). Correct them and propose again: nothing was proposed.`)
       }
       await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
-      return { kind: 'test_cases', summary: input.summary, specId: spec.id, specTitle: [...spec.title].slice(0, 300).join(''), cases, ...extra }
+      return { kind: 'test_cases', summary: input.summary, specId: spec.id, specTitle: [...spec.title].slice(0, 300).join(''), cases, ...extra, ...draftedFrom(known, cases.flatMap((c) => c.criteria)) }
     },
     async (tx) => {
       const may = await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.write')

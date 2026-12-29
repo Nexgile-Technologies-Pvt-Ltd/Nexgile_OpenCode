@@ -58,13 +58,14 @@ import { linkBugCase } from '../../testing/regression.ts'
 import { changeLineTests, linesOf } from '../../testing/line-tests.ts'
 import { draftableFeature, ruleName } from '../../testing/rule-drafts.ts'
 import { linkDraftedRules } from '../../testing/rules.ts'
-import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
-import { criteriaTextOf, readCase } from '../../testing/store.ts'
+import { createTestCase, linksNow, setCriteriaWords, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
+import { readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
+import { criteriaNow, draftedKeys, rewordedSince } from './drafted-from.ts'
 import { isAboutNewChange, openChange } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
 import { readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
@@ -643,6 +644,28 @@ export async function suggestSections(
 }
 
 /**
+ * A `rename` or `delete` is about the thing as its card shows it. One that somebody gave another name meanwhile is not what the
+ * agent looked at: 409 `conflict` (`renamed`, with the name now), so the colleague's name is neither replaced nor deleted unseen
+ * (a rename to the name it has by now is done already). A work item is deleted for good, so any change of it since refuses that
+ * (409 `version_conflict`, as a plan's changes), and so do other words of a comment (409 `stale`). An answer's own rename gives its other cards the new name (`relabelRenamed`).
+ */
+export async function refuseChangedTarget(tx: OrgTx, userId: string, projectId: string, proposal: TargetProposal): Promise<void> {
+  if (proposal.kind === 'move') return
+  const { target } = proposal
+  const now = await findProposalTarget(tx, projectId, userId, target.type === 'spec' || target.type === 'work_item' ? { type: target.type, ref: target.id } : { type: target.type, id: target.id })
+  if (!now) return
+  if (target.type === 'comment' && now.label !== target.label) throw new ApiError('stale', 'The comment says something else by now: nothing was deleted. Ask the agent again.')
+  const key = target.type === 'work_item' ? now.label.split(' ')[0]! : null
+  const name = key === null ? now.label : now.label.slice(key.length + 1)
+  if (now.label !== target.label && !(proposal.kind === 'rename' && now.label === cutLabel(key === null ? proposal.title : `${key} ${proposal.title}`))) {
+    throw new ApiError('conflict', `It is called "${name}" by now: nothing was changed. Ask the agent again.`, { details: { reason: 'renamed', name } })
+  }
+  if (key === null || proposal.kind !== 'delete' || proposal.version === undefined) return
+  const row = await readItem(tx, target.id)
+  if (row && row.version !== proposal.version) throw new ApiError('version_conflict', `${key} changed since this proposal: nothing was deleted. Ask the agent to look at it again.`, { details: { item: key, version: row.version } })
+}
+
+/**
  * A `rename`, `move` or `delete` of a spec, project document or work item, as the person, in the caller's transaction
  * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction).
  */
@@ -652,6 +675,7 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
   if (!right) throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
   await s.checkSpecs(tx, person, right.action, right.on)
   const { target } = proposal
+  await refuseChangedTarget(tx, person.userId, projectId, proposal)
   if (proposal.kind === 'rename') {
     if (target.type === 'spec') await updateSpec(tx, s.specs, person, target.id, { title: proposal.title })
     else if (target.type === 'document') await updateProjectDoc(tx, s.specs, person, target.id, { title: proposal.title })
@@ -712,9 +736,11 @@ async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsC
  * `limit_reached` past 50 cases a bug).
  *
  * RUL-8: the cases of a feature test its rules: one whose rule left the text since refuses the proposal (422, rule
- * `not_in_project`); one whose rule was reworded is made and marked, for the person who reviews the draft.
+ * `not_in_project`); one whose rule was reworded is made and marked, for the person who reviews the draft. The same for the
+ * criteria of a spec: each link keeps the words the case was drafted from (drafted-from.ts), and `reworded` names those that say
+ * something else by now.
  */
-export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
+export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<{ made: NonNullable<AgentChatApplied['testCases']>; reworded: string[] }> {
   const bug = proposal.bug ? await readBug(tx, proposal.bug.id, { forUpdate: true }) : null
   if (proposal.bug && (!bug || bug.projectId !== projectId)) throw new ApiError('not_found', 'The bug this proposal names is gone.')
   const made = await proposedCases(tx, env, actor, projectId, proposal)
@@ -722,7 +748,7 @@ export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: T
     const at = new Date(env.now())
     for (const c of made) await linkBugCase(tx, bug, c.id, 'agent', actor, at)
   }
-  return made
+  return { made, reworded: proposal.specId ? rewordedSince(await criteriaNow(tx, proposal.specId), proposal) : [] }
 }
 
 async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
@@ -732,7 +758,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
     if (!spec || spec.projectId !== projectId || spec.deletedAt) throw new ApiError('not_found', 'The spec this proposal names is gone.')
     slug = spec.slug
     // a criterion taken out of the requirements since the agent proposed: draft again rather than link to nothing
-    const known = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+    const known = await criteriaNow(tx, spec.id)
     for (const [i, c] of proposal.cases.entries()) {
       const gone = c.criteria.find((id) => !known.has(id))
       if (gone !== undefined) {
@@ -772,6 +798,11 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
     if (!itemRow) return
     for (const text of c.lines ?? []) await changeLineTests(tx, env, actor, projectId, itemRow.id, async () => linesOf(itemRow), { criterion: null, text }, { add: [caseId], remove: [] })
   }
+  const linkCriteria = async (caseId: string, c: AgentChatProposedTestCase) => {
+    if (!proposal.specId) return
+    const drafted = draftedKeys(proposal)
+    await setCriteriaWords(tx, caseId, proposal.specId, Object.fromEntries(c.criteria.flatMap((id) => (drafted[id] ? [[id, drafted[id]]] : []))))
+  }
   const rulesOf = (c: AgentChatProposedTestCase) => (c.rules ?? []).map(({ ruleId, key, limit, side }) => ({ ruleId, key, ...(limit !== undefined && side !== undefined ? { limit, side } : {}) }))
   if (proposal.update) {
     const [c] = proposal.cases
@@ -791,6 +822,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       steps: c.steps,
       ...(added.length > 0 ? { criteria: [...own, ...added] } : {}),
     })
+    await linkCriteria(row.id, c)
     await linkLines(row.id, c)
     await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     return [{ id: changed.id, number: changed.number }]
@@ -805,6 +837,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       status: 'draft',
       ...(specSlug && c.criteria.length > 0 ? { criteria: c.criteria.map((id) => criterionRef(specSlug, id)) } : {}),
     })
+    await linkCriteria(row.id, c)
     await linkLines(row.id, c)
     await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     made.push({ id: row.id, number: row.number })

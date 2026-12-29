@@ -566,6 +566,11 @@ export const AgentChatApplied = z.strictObject({
   changed: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.itemChangesPerProposal).optional(),
   /** TST-2: Create drafts: the Draft test cases made, by id and number (`TC-<number>`), in the proposal's order. */
   testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
+  /**
+   * The acceptance criteria that what was made is for, and that somebody worded anew after the agent proposed it (`1.2`), in their
+   * order: to be looked at. One that was taken out refuses the proposal (409 `conflict`, `criterion_gone`).
+   */
+  reworded: z.array(z.string().max(TEST_LIMITS.criterionIdChars)).optional(),
   /** FB-3: the feedback theme a `feedback` proposal made or changed (a triage's theme, a merge's `into`), for its link. */
   theme: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
   /** FDB-1: the themes that quote the item for its further wishes. */
@@ -779,6 +784,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     kind: z.literal('delete'),
     summary: z.string().max(300),
     target: AgentChatTarget,
+    /** A work item, which goes for good, as it was when proposed: applying it once the item changed answers 409 `version_conflict`. */
+    version: z.number().int().min(1).optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({

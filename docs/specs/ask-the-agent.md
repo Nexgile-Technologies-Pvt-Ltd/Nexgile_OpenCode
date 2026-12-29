@@ -628,6 +628,16 @@ project Editor, Admin or Owner can create these test cases", and the route answe
   answer's other proposals naming that item (a move of it or under it, its deletion, another rename) name it by its new
   title, on their cards and in their dialogs (GRN-5.2: a reorganisation renames a feature, then moves another under it).
   A work item keeps its key before the title. Another answer's proposals keep the words they had.
+- **The project goes on while a card waits**, and each button looks at what is there when you press it:
+  - A **Rename** or a deletion of something that somebody gave another name meanwhile changes nothing and says the name
+    it has now. So does the deletion of a work item that changed since, because an item is deleted for good, and of a
+    comment that says something else.
+  - Test cases, work items and API contracts that are for a requirement which left the spec are not made: "Requirement
+    2.2 is no longer in the spec, so nothing was created. Ask the agent to draft it again."
+  - When a requirement was only worded anew, they are made, and the card says for which: "Requirement 2.2 says something
+    else than when the agent drafted this, so check that it still fits." The page of such
+    a test case says that its requirement has other words.
+  - What a requirement said counts from the moment the agent made the card, not from when it read the document.
 - A move the tree no longer allows (the feature or knowledge folder would now go under itself or one of its own, or
   more than five levels deep, after a move made meanwhile) says so: "This move can't be made any more: …. Nothing was
   moved. Ask the agent again." The proposal keeps its button.

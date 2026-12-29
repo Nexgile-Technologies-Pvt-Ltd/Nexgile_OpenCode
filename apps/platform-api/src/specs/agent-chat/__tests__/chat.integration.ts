@@ -46,8 +46,8 @@ import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
 import { createThread } from '../../comments.ts'
-import { createProjectDoc } from '../../project-docs.ts'
-import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { createProjectDoc, updateProjectDoc } from '../../project-docs.ts'
+import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, updateSpec } from '../../store.ts'
 import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem, updateWorkItem } from '../../work-items/service.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
@@ -2008,6 +2008,68 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect((await detail(P.viewer, viewer.chatId)).messages[1]!.proposals.map((p) => p.applied)).toEqual([null, null, null])
     expect(((await w.t.admin`select deleted_at from specs where id = ${sp.id}`) as Array<{ deleted_at: Date | null }>)[0]!.deleted_at).toBeNull()
     expect(((await w.t.admin`select title from work_items where id = ${it.id}`) as Array<{ title: string }>)[0]!.title).toBe('Kept item')
+  })
+
+  test('a rename or a deletion is about the thing as the card shows it: another name since, a changed item or other words of a comment refuse it, and nothing is changed', async () => {
+    const [sp, doc, it, gone] = [await spec('Checkout'), await productDoc('Prices'), await item('Ask for the size'), await item('To delete')]
+    const versionOf = async (id: string) => ((await w.t.admin`select version from work_items where id = ${id}`) as Array<{ version: number }>)[0]!.version
+    const { chatId, messageId } = await proposed(P.owner, [
+      { kind: 'rename', summary: 'r', target: sp, title: 'Pay' },
+      { kind: 'rename', summary: 'r', target: doc, title: 'What it costs' },
+      { kind: 'rename', summary: 'r', target: it.target, title: 'Ask for size and colour' },
+      { kind: 'delete', summary: 'd', target: sp },
+      { kind: 'delete', summary: 'd', target: doc },
+      { kind: 'delete', summary: 'd', target: gone.target, version: await versionOf(gone.id) },
+    ])
+    // a colleague gives them other names meanwhile
+    const wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+    await inA(async (tx) => {
+      await updateSpec(tx, sctx, owner(), sp.id, { title: 'Checkout and "payment" 💶' })
+      await updateProjectDoc(tx, sctx, owner(), doc.id, { title: 'Price list' })
+      await updateWorkItem(tx, wctx, owner(), it.id, { title: 'Ask for the size first' })
+      await updateWorkItem(tx, wctx, owner(), gone.id, { description: { purpose: 'Somebody found out what it is for.' } })
+    })
+    const refusals = []
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']) {
+      const res = await apply(P.owner, chatId, messageId, id, true)
+      refusals.push([id, res.status, res.body.error?.code, res.body.error?.details])
+      expect(await appliedOf(P.owner, chatId, id)).toBeNull()
+    }
+    expect(refusals).toEqual([
+      ['p1', 409, 'conflict', { reason: 'renamed', name: 'Checkout and "payment" 💶' }],
+      ['p2', 409, 'conflict', { reason: 'renamed', name: 'Price list' }],
+      ['p3', 409, 'conflict', { reason: 'renamed', name: 'Ask for the size first' }],
+      ['p4', 409, 'conflict', { reason: 'renamed', name: 'Checkout and "payment" 💶' }],
+      ['p5', 409, 'conflict', { reason: 'renamed', name: 'Price list' }],
+      ['p6', 409, 'version_conflict', { item: gone.key, version: await versionOf(gone.id) }],
+    ])
+    expect(((await w.t.admin`select title from specs where id = ${sp.id} and deleted_at is null`) as Array<{ title: string }>).map((r) => r.title)).toEqual(['Checkout and "payment" 💶'])
+    expect(((await w.t.admin`select title from work_items where id = any(${`{${it.id},${gone.id}}`}::uuid[]) order by number`) as Array<{ title: string }>).map((r) => r.title)).toEqual(['Ask for the size first', 'To delete'])
+
+    // the name that the card would give is there already: done, not refused
+    await inA((tx) => updateWorkItem(tx, wctx, owner(), it.id, { title: 'Ask for size and colour' }))
+    expect((await apply(P.owner, chatId, messageId, 'p3')).status).toBe(200)
+    // two names to choose from in one answer: a person may try the one, then the other
+    const names = await proposed(P.owner, [
+      { kind: 'rename', summary: 'r', target: doc, title: 'Prices and taxes' },
+      { kind: 'rename', summary: 'r', target: doc, title: 'Prices' },
+    ].map((p) => ({ ...p, target: { ...doc, label: 'Price list' } }) as NewAgentChatProposal))
+    for (const id of ['p1', 'p2']) expect([id, (await apply(P.owner, names.chatId, names.messageId, id)).status]).toEqual([id, 200])
+    expect(((await w.t.admin`select title from spec_documents where id = ${doc.id}`) as Array<{ title: string }>)[0]!.title).toBe('Prices')
+    // a card from before the version was kept, and one of an item that nobody touched
+    const old = await proposed(P.owner, [{ kind: 'delete', summary: 'd', target: gone.target }, { kind: 'delete', summary: 'd', target: { ...it.target, label: `${it.key} Ask for size and colour` }, version: await versionOf(it.id) }])
+    for (const id of ['p1', 'p2']) expect([id, (await apply(P.owner, old.chatId, old.messageId, id, true)).status]).toEqual([id, 200])
+    expect(await w.t.admin`select id from work_items where id = any(${`{${it.id},${gone.id}}`}::uuid[])`).toHaveLength(0)
+
+    // a comment that says something else by now is not the one on the card
+    const thread = await createThread(env.comments!, { userId: P.editor.userId, source: 'agent', sourceDetails: { agentChatId: chatId, agentChatMessageId: messageId } }, A, docId, { anchor: { type: 'document' }, body: 'The time limit is missing' })
+    const comment = thread.comments[0]!.id
+    const del = await proposed(P.editor, [{ kind: 'delete', summary: 'Wrong', target: { type: 'comment', id: comment, label: 'The time limit is missing' } }])
+    await w.t.admin`update spec_comments set body = 'The time limit is missing, and who sets it' where id = ${comment}`
+    const stale = await apply(P.editor, del.chatId, del.messageId, 'p1', true)
+    expect([stale.status, stale.body.error.code]).toEqual([409, 'stale'])
+    expect(await appliedOf(P.editor, del.chatId, 'p1')).toBeNull()
+    expect(((await w.t.admin`select deleted_at from spec_comments where id = ${comment}`) as Array<{ deleted_at: Date | null }>)[0]!.deleted_at).toBeNull()
   })
 
   test('a target gone before the press is 404 and the proposal stays open; two presses at once make one change', async () => {

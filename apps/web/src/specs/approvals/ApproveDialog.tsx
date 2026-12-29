@@ -9,8 +9,8 @@
  * has looked again. Finish completes a phase whose open approvals already
  * reach a lowered `required`. A design also says what it does with the company's standards (DSI-2, `ApproveNotice`),
  * and requirements what they say about quality targets (SCP-5, `QualityApproveNotice`) and which topics the project's
- * documents miss (SCP-12, `TopicsApproveNotice`), which never keeps anyone from approving, and which open specs change
- * the same rule without an agreement (IMP-6). What the spec touches is said as on its
+ * documents miss (SCP-12, `TopicsApproveNotice`), which never keeps anyone from approving, which open specs change
+ * the same rule without an agreement (IMP-6), and that the agent still works on the document (`AgentAtWorkNotice`). What the spec touches is said as on its
  * Impact tab (IMP-1, `ImpactApproveNotice`). Every refusal keeps the dialog open with its sentence (`approvalProblem`).
  *
  * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
@@ -33,6 +33,7 @@ import { approveContracts, missingReasons, reasonAsks, type Reasons } from './co
 import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { PointsToDecide, type PointsPlace } from './PointsToDecide'
 import { LeftInText, leftInText, type TextLeft } from './LeftInText'
+import { AgentAtWorkNotice } from '../agent/AgentAtWorkNotice'
 import { useSpecChecksView } from '../checks/store'
 import { dayWords } from '../deputies/model'
 import { ApproveNotice } from '../standards/ApproveNotice'
@@ -259,6 +260,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />
       )}
+      {step.documentId && <AgentAtWorkNotice client={target.client} orgId={target.orgId} projectId={at.projectId} documentId={step.documentId} file={step.file} />}
       {step.phase === 'requirements' && step.documentId && <QualityApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
       <ImpactApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} phase={step.phase} required={policy.requireImpactLookedAt === true} href={impactHref} />
       {step.contracts.length > 0 && <ApisApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} required={policy.requireBreakingChangePlans === true} hrefOf={contractHref} refreshKey={round} />}

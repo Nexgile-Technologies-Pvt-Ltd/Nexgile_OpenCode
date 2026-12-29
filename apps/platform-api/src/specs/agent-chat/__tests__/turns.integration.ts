@@ -2547,7 +2547,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
   })
 
   /** A turn of `who` that calls `calls` with its token, then ends done; answers the tool results and the ended answer. */
-  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec', opts: { context?: Record<string, unknown>; extra?: Record<string, unknown>; tool?: string; chatId?: string } = {}) {
+  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec', opts: { context?: Record<string, unknown>; extra?: Record<string, unknown>; tool?: string; rules?: string; chatId?: string } = {}) {
     let token = ''
     let release: () => void = () => {}
     const chatId = opts.chatId ?? (await newChat(who, opts.context ? { context: opts.context } : {}))
@@ -2567,6 +2567,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
       const client = await mcpClient(token)
       try {
         names = (await lister.listTools()).tools.map((x) => x.name)
+        if (opts.rules) await client.callTool({ name: 'read_skill', arguments: { project: 'AGT', skill: opts.rules } })
         for (const args of calls) results.push((await client.callTool({ name: opts.tool ?? 'propose_test_cases', arguments: args })) as (typeof results)[number])
       } finally {
         await Promise.all([lister.close(), client.close()])
@@ -2704,6 +2705,80 @@ describe('TST-2.1: the agent drafts test cases', () => {
     } finally {
       await w.t.admin`update specs set deleted_at = null where id = ${T.specId}`
     }
+  })
+
+  /** The Lockout spec's requirements with `from` in other words (none: the criterion is taken out) while `fn` runs. */
+  async function reworded<R>(from: RegExp, to: string, fn: () => Promise<R>): Promise<R> {
+    const [doc] = (await w.t.admin`select id, markdown from spec_documents where spec_id = ${T.specId} and kind = 'requirements'`) as Array<{ id: string; markdown: string }>
+    expect(doc!.markdown).toMatch(from)
+    await w.t.admin`update spec_documents set markdown = ${doc!.markdown.replace(from, to)} where id = ${doc!.id}`
+    try {
+      return await fn()
+    } finally {
+      await w.t.admin`update spec_documents set markdown = ${doc!.markdown} where id = ${doc!.id}`
+    }
+  }
+
+  test('a criterion worded anew while the drafts wait: they are linked to the words that the agent read, so the case is marked, and the answer names the criterion', async () => {
+    flags.writes = true
+    const cases = [{ title: 'Unlock after an hour', steps: [step(1)], criteria: ['2.1'] }, { title: 'An admin unlocks', steps: [step(1)], criteria: ['1.1', '2.2'] }]
+    const turn = await draftTurn(P.editor, [{ spec: T.slug, cases, summary: 'Two cases' }])
+    // the keys of the words stay on the server: the chat, as its person reads it, has none
+    expect(turn.done.proposals[0]).toMatchObject({ criteriaKeys: { '1.1': expect.any(String), '2.1': expect.any(String), '2.2': expect.any(String) } })
+    const got = await api.call(P.editor, 'GET', chatPath(turn.chatId))
+    expect([got.status, JSON.stringify(got.body).includes('criteriaKeys')]).toEqual([200, false])
+    const criteriaOf = async (id: string) => {
+      const page = await api.call(P.editor, 'GET', `/api/v1/orgs/${A}/test-cases/${id}`)
+      return (page.body.testCase.criteria as Array<{ criterionId: string; changed: boolean }>).map((c) => [c.criterionId, c.changed])
+    }
+    let ids: string[] = []
+    await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {
+      const made = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+      expect([made.status, made.body.proposal?.applied.reworded, JSON.stringify(made.body).includes('criteriaKeys')]).toEqual([200, ['2.2'], false])
+      ids = made.body.proposal.applied.testCases.map((c: { id: string }) => c.id)
+      expect(await Promise.all(ids.map(criteriaOf))).toEqual([[['2.1', false]], [['1.1', false], ['2.2', true]]])
+    })
+    // the old words again: the cases are what they were drafted for
+    expect(await Promise.all(ids.map(criteriaOf))).toEqual([[['2.1', false]], [['1.1', false], ['2.2', false]]])
+    // nothing worded anew: nothing is said
+    const plain = await draftTurn(P.editor, [{ spec: T.slug, cases, summary: 'Two cases' }])
+    const applied = (await api.call(P.editor, 'POST', plain.path, { proposalId: 'p1' })).body.proposal.applied
+    expect(Object.keys(applied).sort()).toEqual(['at', 'testCases'])
+
+    // a change of a case drafted for the new words: the case is about these from then on, and not marked any more
+    await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {
+      expect(await criteriaOf(ids[1]!)).toEqual([['1.1', false], ['2.2', true]])
+      const [row] = (await w.t.admin`select number from test_cases where id = ${ids[1]!}`) as Array<{ number: number }>
+      const change = await draftTurn(P.editor, [{ spec: T.slug, update: `TC-${row!.number}`, cases: [{ title: 'An admin or the owner unlocks', steps: [step(1), step(2)], criteria: ['2.2'] }], summary: 'The owner too' }])
+      expect(change.results[0]!.isError).toBeUndefined()
+      const updated = await api.call(P.editor, 'POST', change.path, { proposalId: 'p1' })
+      expect([updated.status, updated.body.proposal?.applied.reworded]).toEqual([200, undefined])
+      expect(await criteriaOf(ids[1]!)).toEqual([['1.1', false], ['2.2', false]])
+    })
+  })
+
+  test('work items for criteria: one that is gone refuses them all, one worded anew is named once they are made, and only when an item made is for it', async () => {
+    flags.writes = true
+    const items = (tag: string) => [{ title: `Lock the account ${tag}`, criteria: ['1.1'] }, { title: `Record who unlocked ${tag}`, criteria: ['2.2'] }]
+    const turn = await draftTurn(P.editor, [{ spec: T.slug, items: items('once'), summary: 'Two items' }], 'Make work items for the Lockout spec', { tool: 'propose_work_items', rules: 'work-item-writing-rules' })
+    expect(turn.results[0]!.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'work_items' } })
+    const madeOf = async (tag: string) => ((await w.t.admin`select title from work_items where org_id = ${A} and title like ${`% ${tag}`} order by number`) as Array<{ title: string }>).map((r) => r.title)
+    await reworded(/2\. WHEN an admin unlocks[^\n]*\n/, '', async () => {
+      const refused = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+      expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([409, 'conflict', { reason: 'criterion_gone', criterionId: '2.2' }])
+      expect(await madeOf('once')).toEqual([])
+    })
+    await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {
+      const made = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+      expect([made.status, made.body.proposal?.applied.workItems.length, made.body.proposal?.applied.reworded, JSON.stringify(made.body).includes('criteriaKeys')]).toEqual([200, 2, ['2.2'], false])
+      expect(await madeOf('once')).toEqual(['Lock the account once', 'Record who unlocked once'])
+    })
+    // proposed again in the same chat: that item is there already, so nothing is said about its criterion
+    const again = await draftTurn(P.editor, [{ spec: T.slug, items: [...items('once').slice(1), { title: 'Mail the owner once', criteria: ['1.2'] }], summary: 'One more' }], 'And the mail', { tool: 'propose_work_items', rules: 'work-item-writing-rules', chatId: turn.chatId })
+    await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {
+      const made = await api.call(P.editor, 'POST', again.path, { proposalId: 'p1' })
+      expect([made.status, made.body.proposal?.applied.workItems.length, made.body.proposal?.applied.duplicates?.length, made.body.proposal?.applied.reworded]).toEqual([200, 1, 1, undefined])
+    })
   })
 
   test('with specs.agent_test_cases or specs.tests off the prompt does not offer the tool; a proposal made before still creates its drafts', async () => {

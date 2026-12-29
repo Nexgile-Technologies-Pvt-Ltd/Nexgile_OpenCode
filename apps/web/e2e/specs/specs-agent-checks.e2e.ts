@@ -25,9 +25,9 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
-import { documentAction, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { documentAction, expectDocumentAction, expectNoDocumentAction, pressStep, runDocumentAction } from './support/document-actions.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
+import { clientOf, createSpec, documentCalled, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 import { aboveList } from './support/work-items.ts'
 
@@ -236,8 +236,21 @@ test.describe('agent checks with runner containers', () => {
     await expectNoSeriousViolations(editor)
     await editor.screenshot({ path: test.info().outputPath('analyze-running.png') })
 
+    // whoever would approve the text meanwhile reads that the agent is not done with it, and is not kept from approving
+    const owner = team.owner.page
+    await openDocument(owner, team, target, 'requirements')
+    await pressStep(owner, 'requirements', 'approve')
+    const approve = owner.locator('[data-settings-dialog="approve-phase"]')
+    const atWork = approve.locator('[data-approve-agent-at-work]')
+    await expect(atWork).toHaveText(en('specs.approvals.approve.agentAtWork', { file: documentCalled('requirements'), name: job!.requestedByName! }))
+    await expect(approve.locator('[data-approve-confirm]')).toBeEnabled()
+    await expectNoSeriousViolations(owner)
+    await owner.screenshot({ path: test.info().outputPath('approve-while-the-agent-works.png') })
+
     // A2: the agent's answer
     held.open()
+    await expect(atWork, 'the agent is done: the open dialog says so no more').toHaveCount(0, { timeout: 60_000 })
+    await owner.keyboard.press('Escape')
     await expect(analyzePanel(editor).locator('[data-finding-from="agent"]')).toHaveCount(3, { timeout: 60_000 })
     const done = await finalJob(team, job!.id)
     expect(done).toMatchObject({ status: 'succeeded', suggestionCount: 1 })
@@ -260,6 +273,25 @@ test.describe('agent checks with runner containers', () => {
     await expect.poll(() => editorSelection(editor)).toEqual({ text: expect.stringContaining('warn the person in a timely manner'), inEditor: true })
     await analyzePanel(editor).locator(`[data-finding-suggestion="${suggestions[0]!.id}"]`).click()
     await expect.poll(async () => (await editorSelection(editor)).text).toContain('no request for 15 minutes')
+
+    // somebody else rewrites criterion 2.1 while the findings are on the screen: those about it say so; with the old words they do not
+    const since = analyzePanel(editor).locator('[data-finding-since]')
+    await expect(since).toHaveCount(0)
+    const criterion = editorContent(owner).locator('li').filter({ hasText: 'warn the person in a timely manner' })
+    await criterion.click()
+    await owner.keyboard.press('End')
+    await owner.keyboard.type(', at the latest after a minute')
+    await expect(since.first()).toHaveText(en('specs.agent.analyze.wordsChanged'), { timeout: 15_000 })
+    const old = analyzePanel(editor).locator('[data-finding]').filter({ has: editor.locator('[data-finding-since="changed"]') })
+    const about = await old.locator('[data-finding-go]').allTextContents()
+    // a finding about the whole of requirement 2 rests on its criteria too
+    expect(new Set(about)).toEqual(new Set([en('specs.agent.analyze.goCriterion', { id: '2.1' }), en('specs.agent.analyze.goRequirement', { id: '2' })]))
+    await expect(analyzePanel(editor).locator('[data-analyze-old]')).toHaveText(en('specs.agent.analyze.old_other', { number: about.length }))
+    await expectNoSeriousViolations(editor)
+    await editor.screenshot({ path: test.info().outputPath('analyze-words-changed.png') })
+    for (let i = 0; i < ', at the latest after a minute'.length; i++) await owner.keyboard.press('Backspace')
+    await expect(since).toHaveCount(0, { timeout: 15_000 })
+    await expect(analyzePanel(editor).locator('[data-analyze-old]')).toHaveCount(0)
 
     // B8: a document of 300 criteria; the checks' findings show within 1 s of the press
     const large = await createSpec(team, target.project.id, { name: 'Large', type: 'feature' })

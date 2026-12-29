@@ -5,9 +5,10 @@
  * dialog's changes and the sentences of the refusals (AC3, AC7, AC12, C12, C16, C17).
  */
 import { describe, expect, test } from 'bun:test'
-import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type SpecPhase, type SpecPhaseApproval, type SpecPhaseStatus } from '@nexgile/platform-client'
+import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type AgentJob, type SpecPhase, type SpecPhaseApproval, type SpecPhaseStatus } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { DOCUMENT_NAME_KEYS } from '../../phase'
+import { AgentAtWorkLine } from '../../agent/AgentAtWorkNotice'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
@@ -256,6 +257,16 @@ describe('the workflow bar', () => {
 })
 
 describe('the Approve dialog', () => {
+  test('the agent that still works on the document is named, and only while it does', () => {
+    const line = (job: { status: AgentJob['status']; requestedByName: string | null } | null | undefined) => textOf(render(<AgentAtWorkLine job={job} file="requirements.md" />))
+    for (const status of ['queued', 'running'] as const) {
+      expect(line({ status, requestedByName: 'Ben Editor' })).toBe('The agent is still working on requirements.md, for Ben Editor. What it suggests comes after your approval.')
+    }
+    expect(line({ status: 'running', requestedByName: null })).toContain('for Someone.')
+    for (const status of ['succeeded', 'failed', 'canceled'] as const) expect(line({ status, requestedByName: 'Ben Editor' })).toBe('')
+    for (const job of [null, undefined]) expect(line(job)).toBe('')
+  })
+
   test('QAL-1: what the checks still find in the text: errors by name, words of the template with the first of them, and nothing while they run', () => {
     const step = { ...stepsOf(approvals({ phases: [phase('requirements', { state: 'approved' }), phase('design', { state: 'approved' }), phase('tasks', { state: 'current', revision: 2 })] }), WORDS)[2]!, documentId: 'd1' }
     const finding = (id: string, over: Partial<ShownFinding>): ShownFinding => ({ id, code: 'SPEC102', source: 'grammar', severity: 'error', file: 'tasks', line: 3, message: id, text: `Task 1 names ${id}.`, underlined: true, ...over })

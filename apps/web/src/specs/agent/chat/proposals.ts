@@ -216,6 +216,13 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
 
 /** What happened once the proposal was applied. */
 export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string {
+  const done = doneLine(p, applied, t)
+  // what it is for says something else by now than what the agent read
+  const reworded = applied.reworded ?? []
+  return reworded.length > 0 ? `${done} ${t('specs.agent.chat.proposal.reworded', { count: reworded.length, ids: `${reworded.slice(0, 10).join(', ')}${reworded.length > 10 ? ', …' : ''}` })}` : done
+}
+
+function doneLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string {
   const suggested = () =>
     [
       applied.suggestionIds?.length ? t('specs.agent.chat.proposal.suggested', { count: applied.suggestionIds.length }) : '',

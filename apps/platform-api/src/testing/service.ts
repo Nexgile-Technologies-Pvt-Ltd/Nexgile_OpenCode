@@ -223,6 +223,18 @@ async function setCriteria(tx: OrgTx, caseId: string, criteria: ReadonlyArray<{ 
     on conflict do nothing`
 }
 
+/**
+ * The words of a spec's criteria that a case was drafted from, by their ids (`keys`): the case is linked to those, not to what the
+ * criteria say when a person takes the draft over, so one that was worded anew in between marks the case.
+ */
+export async function setCriteriaWords(tx: OrgTx, caseId: string, specId: string, keys: Readonly<Record<string, string>>): Promise<void> {
+  const ids = Object.keys(keys)
+  if (ids.length === 0) return
+  await tx.named('tests.criteria_words')`
+    update test_case_criteria c set criterion_key = k.key from unnest(${textArray(ids)}::text[], ${textArray(Object.values(keys))}::text[]) as k(id, key)
+    where c.org_id = ${tx.orgId} and c.case_id = ${caseId} and c.spec_id = ${specId} and c.criterion_id = k.id and c.criterion_key is distinct from k.key`
+}
+
 /** The keys of a case's work items and the refs of its criteria now (the history's before). */
 export async function linksNow(tx: OrgTx, caseId: string): Promise<{ workItems: string[]; criteria: string[] }> {
   const items = await tx.named('tests.links_items')<{ key: string }>`

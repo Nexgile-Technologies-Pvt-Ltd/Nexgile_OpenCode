@@ -140,6 +140,10 @@ describe('TST-2.1: a set of Draft test cases', () => {
     const two = { at: AT, testCases: [{ id: ID, number: 12 }, { id: ID, number: 13 }] }
     expect(appliedLine(cases(), two, en)).toBe('Created Draft test cases TC-12, TC-13.')
     expect(appliedLine(cases(), one, en)).toBe('Created Draft test cases TC-12.')
+    // criteria that were worded anew while the drafts waited
+    expect(appliedLine(cases(), { ...one, reworded: ['2.2'] }, en)).toBe("Created Draft test cases TC-12. Requirement 2.2 says something else than when the agent drafted this, so check that it still fits.")
+    expect(appliedLine(cases(), { ...one, reworded: ['1.1', '2.2'] }, en)).toContain('Requirements 1.1, 2.2 say something else')
+    expect(appliedLine(cases(), { ...one, reworded: Array.from({ length: 12 }, (_, i) => `1.${i + 1}`) }, en)).toContain('Requirements 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, … say')
     expect(createdHref(cases({ applied: one }), place)).toBe('/o/acme/specs/AGT/tests/cases/12')
     expect(createdHref(cases({ applied: two }), place)).toBe('/o/acme/specs/AGT/tests?status=draft')
     expect(createdHref(cases(), place)).toBeNull()
