@@ -61,11 +61,11 @@ test('a name that nobody knows is a mistake, with its line and the names that ex
 })
 
 test('a database that is new needs the switch, and the two that were there before need none', () => {
-  const warehouses: Record<string, string> = { redshift: 'host: asks.abc123.eu-central-1.redshift.amazonaws.com, database: shop, user: reader', snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents', bigquery: 'project: acme-sales, location: EU, sign_in: key' }
-  const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, ${warehouses[system] ?? 'host: db.acme.test, database: SHOP, user: reader'} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
+  const others: Record<string, string> = { dynamodb: 'region: eu-central-1, sign_in: access_key', redshift: 'host: asks.abc123.eu-central-1.redshift.amazonaws.com, database: shop, user: reader', snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents', bigquery: 'project: acme-sales, location: EU, sign_in: key' }
+  const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, ${others[system] ?? 'host: db.acme.test, database: SHOP, user: reader'} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.system`
   for (const system of ['postgresql', 'sqlserver']) expect(read(connection(system)).areas[0]!.connections).toHaveLength(1)
-  for (const system of ['oracle', 'mysql', 'mariadb', ...Object.keys(warehouses)]) {
+  for (const system of ['oracle', 'mysql', 'mariadb', 'mongodb', ...Object.keys(others)]) {
     for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(system, features))).toBe(`${field} (${LINE}): is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on`)
     expect(read(connection(system, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'shop', kind: 'sql', settings: { system } }])
   }

@@ -356,9 +356,13 @@ describe('MongoDB', () => {
   })
 
   describe('time', () => {
-    const working = async () => (await server.admin.db('admin').aggregate([{ $currentOp: { allUsers: true } }, { $match: { active: true, 'command.find': 'slow', 'command.$db': shop.settings.database } }]).toArray()).length
+    const working = async () => (await server.admin.db('admin').aggregate([{ $currentOp: { allUsers: true } }, { $match: { active: true, 'command.find': 'slow', 'command.$db': shop.settings.database } }]).toArray()) as { command: { maxTimeMS?: number } }[]
     const until = async (count: number) => {
-      for (const end = Date.now() + 3_000; (await working()) !== count; await Bun.sleep(20)) if (Date.now() > end) throw new Error(`the server works on ${await working()} reads`)
+      for (const end = Date.now() + 3_000; ; await Bun.sleep(20)) {
+        const reads = await working()
+        if (reads.length === count) return reads
+        if (Date.now() > end) throw new Error(`the server works on ${reads.length} reads`)
+      }
     }
     const SLOW: JsonObject = { table: 'slow', columns: { id: '_id' }, limit: 5 }
     beforeAll(async () => {
@@ -369,7 +373,8 @@ describe('MongoDB', () => {
     test('a slow read ends after 5 seconds, a shorter time of the call and a cancel end it too, and at the server as well', async () => {
       let begin = Date.now()
       const slow = read(SLOW, {}, { ...NATURAL, timeoutMs: 60_000 })
-      await until(1)
+      // the server knows the end as well: it stops also when the program that asked is gone without a word
+      expect((await until(1))[0]!.command.maxTimeMS).toBeWithin(1, 5_001)
       expect(codeOf(await slow)).toBe('not_known timeout')
       expect(Date.now() - begin).toBeWithin(4_800, 7_500)
       await until(0)

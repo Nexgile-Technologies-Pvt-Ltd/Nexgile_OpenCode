@@ -246,6 +246,10 @@ export function dynamoTests(name: string, start: () => Promise<{ behind?: string
           const found = await read({ table: t('odd-names_1'), columns: { v: name }, where: [{ column: name, is: 'equals', value: at }, { column: 'the key', is: 'one_of', value: ['one', 'two'] }], order: [{ column: name, direction: 'down' }], limit: 5 }, {}, NATURAL)
           expect({ name, found: found.kind === 'done' ? found.output : found }).toEqual({ name, found: [{ v: at }] })
         }
+        // the names of a key stand in another place of the question
+        await shop.make('odd-keys', { key: [['CUSTOMER NO S'], ['CamelCase N']] }, [1, 2, 3].map((CamelCase) => ({ 'CUSTOMER NO': 'one', CamelCase })))
+        const later: JsonObject[] = [{ column: 'CUSTOMER NO', is: 'equals', value: 'one' }, { column: 'CamelCase', is: 'more', value: 1 }]
+        expect(idsOf(await read({ table: t('odd-keys'), columns: { id: 'CamelCase' }, where: later, order: [{ column: 'CamelCase', direction: 'up' }], limit: 5 }, {}, NATURAL))).toEqual([2, 3])
       })
     })
 
