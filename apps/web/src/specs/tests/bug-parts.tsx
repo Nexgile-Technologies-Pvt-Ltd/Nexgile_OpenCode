@@ -30,6 +30,7 @@ import { Submitter } from '../submission'
 import { BUG_STATUS_KEYS, bugFaults, bugListQuery, fieldMax, hasBugFilters, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
 import { faultOf, readAsLong } from './model'
+import { useAgain } from './use-again'
 import { AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
@@ -89,7 +90,7 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
   const execution = scope.execution
 
   const load = useCallback(
-    async (f: BugFilters, shown = 0) => {
+    async (f: BugFilters, shown = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
@@ -115,6 +116,8 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
     if (!cursor || list.more) return
     const n = read.current
     setList((current) => ({ ...current, more: true }))
+    // the list is read again right now: it reads this page too
+    if (list.status === 'loading') return
     try {
       const page = await client.call('specs.testBugs.list', { params: { orgId, projectId }, query: bugListQuery(filtersRef.current, { run, execution }, cursor) })
       if (!alive.current || n !== read.current) return
@@ -123,11 +126,9 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
       if (!alive.current || n !== read.current) return
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
-  }, [client, execution, list.more, list.next, orgId, projectId, run])
+  }, [client, execution, list.more, list.next, list.status, orgId, projectId, run])
 
-  const shown = useRef(0)
-  shown.current = list.items.length
-  const reload = useCallback(() => void load(filtersRef.current, shown.current), [load])
+  const reload = useAgain(list, (rows) => void load(filtersRef.current, rows))
   return { list, reload, more }
 }
 

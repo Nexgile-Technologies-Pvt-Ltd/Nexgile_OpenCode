@@ -310,18 +310,29 @@ describe('a list read again because somebody changed something', () => {
 
   test('is as long as it was, so nobody is taken back to the first page; the totals are those of the first page', async () => {
     const p = pages(rows(1, 26), 10)
-    const now = await readAsLong(20, p.read)
+    const now = await readAsLong(() => 20, p.read)
     expect([now.items.length, now.next, now.first.total, p.asked]).toEqual([20, '20', 26, [null, '10']])
     // a first read asks for one page
-    expect((await readAsLong(0, pages(rows(1, 26), 10).read)).items).toHaveLength(10)
+    expect((await readAsLong(() => 0, pages(rows(1, 26), 10).read)).items).toHaveLength(10)
     // what is gone meanwhile is not waited for
-    const fewer = await readAsLong(26, pages(rows(1, 12), 10).read)
+    const fewer = await readAsLong(() => 26, pages(rows(1, 12), 10).read)
     expect([fewer.items.length, fewer.next]).toEqual([12, null])
+  })
+
+  test('whoever presses "Load more" while the list is read again gets the page too', async () => {
+    const p = pages(rows(1, 40), 10)
+    let shown = 20
+    const now = await readAsLong(() => shown, async (cursor) => {
+      const page = await p.read(cursor)
+      if (cursor === '10') shown = 21
+      return page
+    })
+    expect([now.items.length, now.next, p.asked]).toEqual([30, '30', [null, '10', '20']])
   })
 
   test('a row that moved to the next page meanwhile is there once', async () => {
     const answers = [{ items: rows(1, 2), nextCursor: 'b' }, { items: rows(2, 4), nextCursor: null }]
-    const now = await readAsLong(4, async () => answers.shift()!)
+    const now = await readAsLong(() => 4, async () => answers.shift()!)
     expect(now.items.map((r) => r.id)).toEqual(['tc1', 'tc2', 'tc3', 'tc4'])
   })
 

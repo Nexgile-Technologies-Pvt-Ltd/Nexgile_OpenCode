@@ -42,6 +42,7 @@ import { useProjectMembers } from '../project-people'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { isTestEvent, readAsLong, testsRights, type TestsRights } from './model'
+import { useAgain } from './use-again'
 import { NewTestRunDialog } from './NewTestRunDialog'
 import { RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import { SYSTEM_KEYS, SystemTag } from './run-system'
@@ -252,7 +253,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const rights = testsRights(list.allowed)
 
   const load = useCallback(
-    async (f: RunFilters, shown = 0) => {
+    async (f: RunFilters, shown = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
@@ -268,6 +269,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
     },
     [client, org.orgId, project.id, setNow],
   )
+  const again = useAgain(list, (rows) => void load(filters, rows))
 
   useEffect(() => {
     const timer = setTimeout(() => void load(filters), filters.q ? SEARCH_SETTLE_MS : 0)
@@ -275,13 +277,15 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   }, [filters, load])
 
   useProjectEventsOf(org.orgId, project.id, isTestEvent, () => {
-    if (!creating) void load(filters, list.items.length)
+    if (!creating) again()
   })
 
   async function more() {
     if (!list.next || list.more) return
     const n = read.current
     setList((current) => ({ ...current, more: true }))
+    // the list is read again right now: it reads this page too
+    if (list.status === 'loading') return
     try {
       const page = await client.call('specs.testRuns.list', { params: { orgId: org.orgId, projectId: project.id }, query: runListQuery(filters, now, list.next) as unknown as TestRunListQuery })
       if (n !== read.current) return

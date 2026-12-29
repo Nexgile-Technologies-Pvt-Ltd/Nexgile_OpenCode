@@ -13,6 +13,7 @@
 import { useSyncExternalStore } from 'react'
 import type { DocumentVersionSummary, PlatformClient } from '@nexgile/platform-client'
 import { subscribeProjectEvents, type ProjectEvent, type ProjectEventsStatus } from '@nexgile/spec-editor/collab/events'
+import { PagedList } from '../../settings/components/paged-list'
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -134,17 +135,26 @@ export interface HistorySnapshot {
 }
 
 export class HistoryStore {
-  private state: HistorySnapshot = { status: 'loading', items: [], nextCursor: null, loadingMore: false, error: null, namedOnly: false, currentRevision: null }
-  private listeners = new Set<() => void>()
-  private round = 0
+  private namedOnly = false
+  private currentRevision: number | null = null
+  private state: HistorySnapshot
   private started = false
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** Read again as long as it is: whoever looks at an old version far down stays there while a colleague saves another. */
+  private readonly list = new PagedList<DocumentVersionSummary>((cursor) => this.read(cursor), { keyOf: (version) => version.id, quiet: true })
+  private listeners = new Set<() => void>()
 
   constructor(
     private readonly client: VersionsClient,
     readonly orgId: string,
     readonly documentId: string,
-  ) {}
+  ) {
+    this.state = this.now()
+    this.list.subscribe(() => {
+      this.state = this.now()
+      for (const l of [...this.listeners]) l()
+    })
+  }
 
   snapshot = (): HistorySnapshot => this.state
 
@@ -153,13 +163,24 @@ export class HistoryStore {
     return () => this.listeners.delete(listener)
   }
 
-  private set(next: Partial<HistorySnapshot>): void {
-    this.state = { ...this.state, ...next }
-    for (const l of [...this.listeners]) l()
+  private now(): HistorySnapshot {
+    const { items, status, error, loadingMore, page } = this.list.getSnapshot()
+    return { items, status, error, loadingMore, nextCursor: page?.nextCursor ?? null, namedOnly: this.namedOnly, currentRevision: this.currentRevision }
   }
 
-  private query(cursor?: string) {
-    return { limit: HISTORY_PAGE, ...(this.state.namedOnly ? { named: 'true' as const } : {}), ...(cursor ? { cursor } : {}) }
+  private async read(cursor: string | undefined) {
+    const query = { limit: HISTORY_PAGE, ...(this.namedOnly ? { named: 'true' as const } : {}), ...(cursor ? { cursor } : {}) }
+    const page = this.client.call('specs.versions.list', { params: { orgId: this.orgId, documentId: this.documentId }, query })
+    if (cursor) return page
+    const [first, revision] = await Promise.all([
+      page,
+      this.client.call('specs.document.get', { params: { orgId: this.orgId, documentId: this.documentId } }).then(
+        (doc) => doc.revision,
+        () => null,
+      ),
+    ])
+    this.currentRevision = revision
+    return first
   }
 
   start(): void {
@@ -168,25 +189,9 @@ export class HistoryStore {
     void this.refresh()
   }
 
-  /** Reads the first page again (the rows already read past it stay until the next "Load more"). */
-  async refresh(): Promise<void> {
-    const mine = ++this.round
-    try {
-      const [page, revision] = await Promise.all([
-        this.client.call('specs.versions.list', { params: { orgId: this.orgId, documentId: this.documentId }, query: this.query() }),
-        this.client.call('specs.document.get', { params: { orgId: this.orgId, documentId: this.documentId } }).then(
-          (doc) => doc.revision,
-          () => null,
-        ),
-      ])
-      if (mine !== this.round) return
-      this.set({ status: 'ready', items: page.items, nextCursor: page.nextCursor, error: null, currentRevision: revision })
-    } catch (error) {
-      if (mine !== this.round) return
-      // a quiet read that fails keeps what is shown
-      if (this.state.status === 'ready') return
-      this.set({ status: 'error', error })
-    }
+  /** Reads the versions again, as many as are shown. */
+  refresh(): Promise<void> {
+    return this.list.refresh()
   }
 
   /** Reads again soon (events come in bursts). */
@@ -198,26 +203,14 @@ export class HistoryStore {
     }, SETTLE_MS)
   }
 
-  async loadMore(): Promise<void> {
-    if (!this.state.nextCursor || this.state.loadingMore) return
-    const mine = this.round
-    this.set({ loadingMore: true })
-    try {
-      const page = await this.client.call('specs.versions.list', { params: { orgId: this.orgId, documentId: this.documentId }, query: this.query(this.state.nextCursor) })
-      if (mine !== this.round) return
-      const seen = new Set(this.state.items.map((v) => v.id))
-      this.set({ items: [...this.state.items, ...page.items.filter((v) => !seen.has(v.id))], nextCursor: page.nextCursor, loadingMore: false })
-    } catch (error) {
-      if (mine !== this.round) return
-      this.set({ loadingMore: false, error })
-    }
+  loadMore(): Promise<void> {
+    return this.list.loadMore()
   }
 
   setNamedOnly(namedOnly: boolean): void {
-    if (namedOnly === this.state.namedOnly) return
-    this.round++
-    this.set({ namedOnly, status: 'loading', items: [], nextCursor: null })
-    void this.refresh()
+    if (namedOnly === this.namedOnly) return
+    this.namedOnly = namedOnly
+    void this.list.load()
   }
 }
 

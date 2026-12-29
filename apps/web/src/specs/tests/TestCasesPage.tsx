@@ -55,6 +55,7 @@ import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsProblem, type TestsProblem } from './errors'
 import { bulkInGroups, casesBackOf, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, isTestEvent, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, readAsLong, STATUS_KEYS, testsRights, type CaseFilters, type CasesBack, type CasesBulkChange, type TestsRights } from './model'
+import { useAgain } from './use-again'
 import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
@@ -609,7 +610,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   }
 
   const load = useCallback(
-    async (f: CaseFilters, shown = 0) => {
+    async (f: CaseFilters, shown = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
@@ -629,6 +630,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     },
     [client, org.orgId, project.id, setNow],
   )
+  const again = useAgain(list, (rows) => void load(filters, rows))
 
   // the address follows the filters (no history entry); the search waits until typing settles
   useEffect(() => {
@@ -639,13 +641,15 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   // somebody changed a case, or the agent made some beside the list: the same list again, as long as it was. A change of
   // ticked cases reads it itself, and the question before a delete keeps its number
   useProjectEventsOf(org.orgId, project.id, isTestEvent, () => {
-    if (!bulkBusy && !deleting) void load(filters, list.items.length)
+    if (!bulkBusy && !deleting) again()
   })
 
   async function more() {
     if (!list.next || list.more) return
     const n = read.current
     setList((current) => ({ ...current, more: true }))
+    // the list is read again right now: it reads this page too
+    if (list.status === 'loading') return
     try {
       const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(filters, list.next) as unknown as TestCaseListFilters })
       if (n !== read.current) return
@@ -675,8 +679,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     // a case deleted meanwhile is no longer ticked, so the same change can be applied to the others
     setSelected(new Set(left.filter((id) => !problem?.missing?.includes(id))))
     setBulkBusy(false)
-    // as long as it was: whoever is far down in it stays there
-    void load(filters, list.items.length)
+    again()
     if (problem && 'delete' in change) throw error
   }
 
@@ -699,7 +702,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     // what is left goes on with the next press
     setBulkBack(left)
     setBulkBusy(false)
-    void load(filters, list.items.length)
+    again()
   }
 
   /** What the last change of several came to is read, or the next one begins. */
@@ -811,7 +814,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
             setCreating(false)
             setCreated({ key: answer.testCase.key, number: answer.testCase.number })
             remember({ items: [answer.testCase] })
-            void load(filters)
+            again()
             newButton.current?.focus()
           }}
         />

@@ -66,6 +66,7 @@ import { spreadsheetQuery } from '../spreadsheet'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { readAsLong, testsRights, type TestsRights } from './model'
+import { useAgain } from './use-again'
 import { AgentMark, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import {
   completion,
@@ -772,7 +773,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   }, [client, org.orgId, project.id, runId, setNow])
 
   const loadList = useCallback(
-    async (f: ExecutionFilters, shown = 0) => {
+    async (f: ExecutionFilters, shown = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
@@ -789,6 +790,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     },
     [client, org.orgId, runId],
   )
+  const again = useAgain(list, (rows) => void loadList(filters, rows))
 
   useEffect(() => {
     void loadRun()
@@ -868,7 +870,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     setReadings((n) => n + 1)
     void loadRun()
     if (view === 'bugs') bugs.reload()
-    else void loadList(filters, list.items.length)
+    else again()
   }
   const refresh = () => {
     refreshResults()
@@ -921,6 +923,8 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     if (!list.next || list.more) return
     const n = read.current
     setList((current) => ({ ...current, more: true }))
+    // the list is read again right now: it reads this page too
+    if (list.status === 'loading') return
     try {
       const page = await client.call('specs.testRuns.executions', { params: { orgId: org.orgId, runId }, query: executionListQuery(filters, list.next) as unknown as TestExecutionListQuery })
       if (n !== read.current) return

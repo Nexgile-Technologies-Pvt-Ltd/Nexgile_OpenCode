@@ -22,6 +22,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_AREA, SPECS_LINK, SPECS_LINK_ACTION, SPECS_SECTION, SPECS_SELECT } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsaved } from '../hooks/useUnsaved'
+import { readAgain } from '../knowledge/model'
 import { automationRunPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { AUTOMATIONS_REFRESH_MS } from './model'
@@ -56,6 +57,9 @@ export function AutomationNotesPanel(p: AutomationNotesPanelProps) {
   const [done, setDone] = useState<Done | null>(null)
   const [clearing, setClearing] = useState(false)
   const [versions, setVersions] = useState<Versions | null>(null)
+  /** Read again after a change as many as are shown: a run that writes a note does not take a reader back to the first page. */
+  const versionsShown = useRef(0)
+  versionsShown.current = versions?.items.length ?? 0
   const latest = useRef(0)
   const { client, orgId, automationId } = p
 
@@ -76,12 +80,17 @@ export function AutomationNotesPanel(p: AutomationNotesPanelProps) {
       return null
     }
   }, [automationId, client, orgId, show])
+  const versionsOf = useCallback(
+    (cursor?: string) => client.call('specs.automations.noteVersions', { params: { orgId, automationId }, query: { limit: VERSIONS_PAGE_SIZE, ...(cursor ? { cursor } : {}) } }),
+    [automationId, client, orgId],
+  )
   const readVersions = useCallback(
     async (cursor: string | null) => {
-      const answer = await client.call('specs.automations.noteVersions', { params: { orgId, automationId }, query: { limit: VERSIONS_PAGE_SIZE, ...(cursor ? { cursor } : {}) } })
-      setVersions((v) => (cursor && v ? { items: [...v.items, ...answer.items.filter((x) => !v.items.some((o) => o.version === x.version))], nextCursor: answer.nextCursor } : answer))
+      if (cursor === null) return setVersions(await readAgain(versionsOf, () => versionsShown.current))
+      const answer = await versionsOf(cursor)
+      setVersions((v) => (v ? { items: [...v.items, ...answer.items.filter((x) => !v.items.some((o) => o.version === x.version))], nextCursor: answer.nextCursor } : answer))
     },
-    [automationId, client, orgId],
+    [versionsOf],
   )
 
   useEffect(() => {

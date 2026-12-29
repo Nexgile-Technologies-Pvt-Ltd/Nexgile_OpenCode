@@ -10,7 +10,7 @@
  * Every role reads the list. Commenters and above add a point; everything else happens on the point's own page. The list
  * is read again when someone changes a point.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { codeTodayWords, isOtherToday, openPointKey, RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Anchor, CircleHelp, FileStack, Plus, SearchCheck } from 'lucide-react'
@@ -39,6 +39,7 @@ import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { oldSpecsPath, openPointPath } from '../paths'
 import { seesLess } from '../permissions'
+import { useLongList } from '../components/use-long-list'
 import { AddPointDialog } from './AddPointDialog'
 import { waits } from './AlikePoints'
 import { AddOddityDialog } from './OddityDialogs'
@@ -48,7 +49,7 @@ import { BugLink, ruleHeading, RuleWords, todayBeside } from './RuleOfPoint'
 import { OddityCode, PointsNav, ReliedOnBy, untilKey, UntilText } from './oddity-parts'
 import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 
-export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown; /** What was asked for, to tell an answer to other filters. */ asked?: PointFilters } & OpenPointList)
+export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown } & OpenPointList)
 
 /**
  * The points of a list as they are read (QAL-2): those that wait and ask about the same sentence of a source stand below the first of them,
@@ -262,7 +263,7 @@ export function PointsSection({ list, filters, at, now, mayAdd, view = null, onM
   const { t } = useTranslation()
   const words = WORDS[view ?? 'points']
   // the answer to the filters from before says nothing about these: "none" would be wrong until theirs is here
-  if (list.status === 'loading' || (list.status === 'ready' && list.asked && list.asked !== filters)) return <SkeletonRows rows={3} label={t('specs.openPoints.loading')} />
+  if (list.status === 'loading') return <SkeletonRows rows={3} label={t('specs.openPoints.loading')} />
   if (list.status === 'error') return <SpecsProblemNotice problem={pointProblem(list.error)} onRetry={onRetry} />
   if (list.items.length === 0) {
     const none = countOf(list.counts, 'all') === 0 && !hasPointFilters(filters)
@@ -296,9 +297,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
   const id = useId()
   const me = useSession().session?.user.id ?? ''
   const [filters, setFilters] = useInAddress((search) => pointFiltersOf(search, view), pointFiltersSearch)
-  const [list, setList] = useState<PointsList>({ status: 'loading' })
   const [adding, setAdding] = useState(false)
-  const reads = useRef(0)
   const members = useMembers(org, project.id, client)
   const specs = useSpecsByName(org.orgId, project.id, client)
   const rights = pointRights(project.allowed)
@@ -309,40 +308,14 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
   const agent = usePointsAgent(org.orgId, project)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
 
-  const read = useCallback(
-    async (quiet: boolean) => {
-      const mine = ++reads.current
-      if (!quiet) setList((now) => (now.status === 'ready' ? now : { status: 'loading' }))
-      try {
-        const page = await client.call('specs.openPoints.list', { params: { orgId: org.orgId, projectId: project.id }, query: pointListQuery(filters, null, view) })
-        if (mine === reads.current) setList({ status: 'ready', ...page, asked: filters, loadingMore: false, moreError: null })
-      } catch (error) {
-        // a quiet read that failed leaves the list as it is: the next change or a visit reads it again
-        if (mine === reads.current && !quiet) setList({ status: 'error', error })
-      }
-    },
-    [client, filters, org.orgId, project.id, view],
-  )
-  useEffect(() => {
-    void read(false)
-    return () => {
-      reads.current += 1
-    }
-  }, [read])
-  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'open_point.changed', () => void read(true))
-
-
-  async function more() {
-    if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
-    const mine = reads.current
-    setList({ ...list, loadingMore: true, moreError: null })
-    try {
-      const page = await client.call('specs.openPoints.list', { params: { orgId: org.orgId, projectId: project.id }, query: pointListQuery(filters, list.nextCursor, view) })
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, items: [...now.items, ...page.items.filter((p) => !now.items.some((i) => i.id === p.id))], nextCursor: page.nextCursor, loadingMore: false } : now))
-    } catch (moreError) {
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, moreError } : now))
-    }
-  }
+  // the list stays as long as it is: whoever has read far down stays there when a colleague changes a point
+  const { list: long, last, reads } = useLongList<OpenPoint, OpenPointList>({
+    of: `${org.orgId}:${project.id}:${JSON.stringify([view, filters])}`,
+    read: (cursor) => client.call('specs.openPoints.list', { params: { orgId: org.orgId, projectId: project.id }, query: pointListQuery(filters, cursor ?? null, view) }),
+    keyOf: (point) => point.id,
+  })
+  const list: PointsList = long.status === 'ready' ? { ...long, ...long.page } : long
+  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'open_point.changed', () => void reads.refresh())
 
   const mayAdd = rights.comment && on
   const find = (from: Element | null) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t(words.request), view ? FIND_ODDITIES : FIND_CONTRADICTIONS, from)
@@ -377,8 +350,8 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
             )}
           </div>
         )}
-        <PointFiltersBar at={at} filters={filters} counts={list.status === 'ready' ? list.counts : null} found={filters.q !== '' && list.status === 'ready' && list.asked === filters ? countOf(list.counts, filters.state) : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
-        <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void more()} onRetry={() => void read(false)} onState={(state) => setFilters({ ...filters, state })} />
+        <PointFiltersBar at={at} filters={filters} counts={last?.counts ?? null} found={filters.q !== '' && list.status === 'ready' ? countOf(list.counts, filters.state) : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
+        <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void reads.loadMore()} onRetry={() => void reads.load()} onState={(state) => setFilters({ ...filters, state })} />
       </section>
       {adding && view === 'oddities' && (
         <AddOddityDialog client={client} at={at} projectId={project.id} isGuest={project.guest === true} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))} />

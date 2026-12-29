@@ -66,6 +66,20 @@ goes the other way round too: whoever moves to another address of the same page,
 that address says. The address changes in place, so Back leaves the page and does not undo each choice. `e2e/specs/specs-addresses.e2e.ts`
 does this with every list; a new one gets a line in its `LISTS`.
 
+## A long list while others work
+
+A list that is read page by page, with **Load more**, is `useLongList` (`apps/web/src/specs/components/use-long-list.ts`); one of a table in the
+settings is `usePagedList`. Both have the same rules, and a page does not write its own:
+
+- Read it again with `reads.refresh()` when a colleague changed something. It is read as long as it is shown, and swapped in at once: whoever stands in
+  the third page stays there.
+- **Load more** and reading again are one reading, whichever began first. The page that somebody asked for comes, once, and the button comes back.
+- What changes while the list is read is read once after it. A long list comes to its end, also while a pipeline writes several results a second.
+- Reading again that fails says nothing, and the rows stay. A page that somebody asked for says it, and the press can be repeated.
+- Another filter is another list (`of`). The rows of the one before are shown only with `keeps`.
+
+After an action of the person, call `reads.refresh()` too, never `reads.load()`: that one is for **Retry** after the first page failed.
+
 ## Cards, chips, counters, empty pages and tips
 
 All are in `apps/web/src/specs/components`. A title has at most 60 characters and a sentence 160: a longer one is cut with "…" for

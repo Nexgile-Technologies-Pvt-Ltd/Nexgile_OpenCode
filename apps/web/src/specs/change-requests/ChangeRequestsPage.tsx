@@ -6,7 +6,7 @@
  * Every role reads them and downloads them as CSV. Editors write one; project Admins and Owners set whether a frozen
  * version needs one, and who decides.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ChangeRequestList, ChangeRequestQuarter, ChangeRequestSummary, ChangeRequestUrgentFix, SpecProjectDetail } from '@nexgile/platform-client'
 import { Download, GitPullRequestArrow, Plus, Settings } from 'lucide-react'
@@ -34,6 +34,7 @@ import { changePath, newChangePath, urgentFixesPath, urgentFixPath } from '../pa
 import { spreadsheetQuery } from '../spreadsheet'
 import { quarterWords, STATE_KEYS as FIX_STATE_KEYS } from '../urgent/model'
 import { useVersionTimes } from '../versions/parts'
+import { useLongList } from '../components/use-long-list'
 import { ChangeSettingsDialog } from './dialogs'
 import { changeProblem, costWords, countOf, FILTER_KEYS, shownState, STATE_FILTERS, requestFiltersOf, requestFiltersSearch, type RequestFilters, type StateFilter } from './model'
 import { ChangeStateBadge, LINK, useCosts, type ChangesClient } from './parts'
@@ -157,8 +158,6 @@ export const statesToChoose = (counts: ChangeRequestList['counts'], chosen: Stat
   return states.length > 1 ? states : []
 }
 
-type List = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; value: ChangeRequestList; /** What it is the answer to. */ asked: RequestFilters; loadingMore: boolean; moreError: unknown }
-
 const asked = ({ state, q }: RequestFilters) => ({ state, ...(q ? { q } : {}) })
 
 function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
@@ -167,58 +166,32 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const id = useId()
   const [filter, setFilter] = useInAddress(requestFiltersOf, requestFiltersSearch)
   const [typed, setTyped] = useTypedSearch(filter.q, (q) => setFilter((now) => ({ ...now, q })))
-  const [list, setList] = useState<List>({ status: 'loading' })
   const [isSetting, setSetting] = useState(false)
   const [said, setSaid] = useState('')
   const csv = useOneAction(changeProblem)
-  const reads = useRef(0)
   const on = useFlag('specs.change_requests', org.orgId)
   const at: Place = { orgSlug: org.slug, projectKey: project.key }
 
-  const read = useCallback(
-    async (quiet: boolean) => {
-      const mine = ++reads.current
-      try {
-        const value = await client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { ...asked(filter), limit: PAGE } })
-        if (mine === reads.current) setList({ status: 'ready', value, asked: filter, loadingMore: false, moreError: null })
-      } catch (error) {
-        // a quiet read that failed leaves the list as it is: the next change or a visit reads it again
-        if (mine === reads.current && !quiet) setList({ status: 'error', error })
-      }
-    },
-    [client, filter, org.orgId, project.id],
-  )
-  useEffect(() => {
-    void read(false)
-    return () => {
-      reads.current += 1
-    }
-  }, [read])
-  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'change_request.changed' || event.type.startsWith('urgent_fix.'), () => void read(true))
+  // the list stays as long as it is: whoever has read far down stays there when a colleague changes something
+  const { list, isAnswer, reads } = useLongList<ChangeRequestSummary, ChangeRequestList>({
+    of: `${org.orgId}:${project.id}:${JSON.stringify(filter)}`,
+    read: (cursor) => client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { ...asked(filter), limit: PAGE, ...(cursor ? { cursor } : {}) } }),
+    keyOf: (request) => request.id,
+    keeps: true,
+  })
+  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'change_request.changed' || event.type.startsWith('urgent_fix.'), () => void reads.refresh())
 
-  async function more() {
-    if (list.status !== 'ready' || !list.value.nextCursor || list.loadingMore) return
-    const mine = reads.current
-    setList({ ...list, loadingMore: true, moreError: null })
-    try {
-      const page = await client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { ...asked(filter), limit: PAGE, cursor: list.value.nextCursor } })
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, value: { ...page, items: [...now.value.items, ...page.items.filter((r) => !now.value.items.some((i) => i.id === r.id))] }, loadingMore: false, moreError: null } : now))
-    } catch (moreError) {
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, moreError } : now))
-    }
-  }
   const download = () =>
     void csv.run(async () => {
       const res = await client.download('specs.changeRequests.export', { params: { orgId: org.orgId, projectId: project.id }, query: spreadsheetQuery() })
       saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `${project.key}-change-requests.csv`))
     })
 
-  const value = list.status === 'ready' ? list.value : null
+  const value = list.status === 'ready' ? list.page : null
   const total = value ? countOf(value.counts, 'all') : 0
   const mayExport = value !== null && (total > 0 || filter.q !== '' || value.urgentFixes.length > 0)
   const states = !newScreens ? STATE_FILTERS : value ? statesToChoose(value.counts, filter.state) : []
   const hasSearch = useHasSearch(total, typed)
-  const isAnswer = list.status === 'ready' && list.asked === filter
   const own: OwnInBar = {
     fact: t('specs.changes.fact'),
     action: value !== null && value.mayCreate && { id: 'new', label: t('specs.changes.new'), icon: Plus, href: newChangePath(org.slug, project.key), data: { 'data-change-new-open': '' } },
@@ -271,7 +244,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
           <FoundCount found={filter.q !== '' && value && isAnswer ? countOf(value.counts, filter.state) : null} />
         </div>}
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.changes.loading')} />}
-        {list.status === 'error' && <SpecsProblemNotice problem={changeProblem(list.error)} onRetry={() => { setList({ status: 'loading' }); void read(false) }} />}
+        {list.status === 'error' && <SpecsProblemNotice problem={changeProblem(list.error)} onRetry={() => void reads.load()} />}
         {value && value.items.length === 0 && (
           <ProjectEmpty icon={GitPullRequestArrow} data-changes-empty={filter.q !== '' ? 'search' : total === 0 ? 'none' : 'filter'}>
             {filter.q !== '' && total > 0 ? (
@@ -283,7 +256,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
         )}
         {value && value.items.length > 0 && <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby={`${id}-title`} data-changes-list={value.items.length}>{value.items.map((r) => <ChangeRow key={r.id} request={r} at={at} />)}</ul>}
         {list.status === 'ready' && list.moreError != null && <SpecsProblemNotice problem={changeProblem(list.moreError)} />}
-        {list.status === 'ready' && list.value.nextCursor && <SecondaryButton className="self-center" onClick={() => void more()} disabled={list.loadingMore} data-changes-more="">{t(list.loadingMore ? 'specs.changes.loading' : 'specs.changes.list.more')}</SecondaryButton>}
+        {list.status === 'ready' && list.page.nextCursor && <SecondaryButton className="self-center" onClick={() => void reads.loadMore()} disabled={list.loadingMore} data-changes-more="">{t(list.loadingMore ? 'specs.changes.loading' : 'specs.changes.list.more')}</SecondaryButton>}
         {value && <QuarterTable quarters={value.quarters} />}
         {value && <UrgentFixesBeside fixes={value.urgentFixes} at={at} />}
       </section>
@@ -298,7 +271,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
           onSaved={() => {
             setSetting(false)
             setSaid(t('specs.changes.said.settings'))
-            void read(true)
+            void reads.refresh()
           }}
         />
       )}
