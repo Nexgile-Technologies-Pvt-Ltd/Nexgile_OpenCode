@@ -36,7 +36,7 @@ import { type StudioLink, WantedTests } from '@nexgile/agent-runtime/studio-link
 import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/recovery'
-import { notAllowed, whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
+import { whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
 import { closeArea, isDown, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { Asked } from './asked/asked.ts'
@@ -76,7 +76,7 @@ import { SavedChannels } from './saved-channels.ts'
 import { SavedConnections } from './saved-connections.ts'
 import { modelsForTests } from './models-for-tests.ts'
 import { modelEnds } from './model-ends.ts'
-import { asPromised, createModels, createModelTests, type ModelsBase, openOutside, type Environment } from './models-part.ts'
+import { asPromised, createModels, createModelTests, modelRulesOf, type ModelsBase, openOutside, type Environment } from './models-part.ts'
 import { createOrganizationRules } from './organization-rules-part.ts'
 import { objectsOf } from './objects-part.ts'
 import { needsMeanings } from './package-rules.ts'
@@ -423,7 +423,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const rules = serverRules(settings)
     const { studioRules, part: studioRulesPart } = (await createStudioRules({ settings, store, clock, log })) ?? { studioRules: undefined, part: null }
     const { organizationRules, connect: connectRules } = await createOrganizationRules({ settings, store, clock, log })
-    const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), activeReleases: (area) => releases.activeReleases(area), modelRules: (area, { connection: name, model }, connection) => notAllowed(organizationRules.held?.models ?? null, model, asPromised(settings, area, name, connection)), bring: (area, name, after) => savedConnections.bring(area, name, after) }, schedules: { look: async (area, name, value) => (await schedules.look(area, name, value)).problems } })
+    const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), activeReleases: (area) => releases.activeReleases(area), modelRules: modelRulesOf(settings, () => organizationRules.held?.models ?? null), bring: (area, name, after) => savedConnections.bring(area, name, after) }, schedules: { look: async (area, name, value) => (await schedules.look(area, name, value)).problems } })
     const organizationRulesPart = connectRules(areaSettings)
     connectionsNow.andSaved(areaSettings)
     await putConnections(connectionsNow, settings, store, log, clock.now())
@@ -463,7 +463,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const modelSecrets = (options.modelKeys ?? modelKeys).beside(localSecrets(env, settings.folder))
     // one for all, so that an identity is asked for a token once
     const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineClock.now(), env })
-    const whyNot: ModelsBase['whyNot'] = (model, connection, { areaId, name }) => whyNotThisModel(organizationRules.held?.models ?? null, model, asPromised(settings, areaId, name, connection))
+    const whyNot: ModelsBase['whyNot'] = (names, connection, { areaId, name }) => whyNotThisModel(organizationRules.held?.models ?? null, names, asPromised(settings, areaId, name, connection))
     const vendors = await createModels({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, clock, machineClock, log })
     const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors

@@ -178,7 +178,7 @@ export async function catalogueOf(runtime: Base, area: string) {
       profile: connection.kind === 'amazon-bedrock' ? profileOf(model) : null,
       ends: end && state && { ...end, state },
       usedIn: await Promise.all(used.map(async ({ role, as, one }) => ({ role, as, price: await priceIn(role, one) }))),
-      notAllowed: notAllowed(allowed, model, asPromised(settings, area, name, connection)),
+      notAllowed: notAllowed(allowed, { model, knownAs }, asPromised(settings, area, name, connection)),
       lacks: lacksLabels(connection, ofFile?.modelLabels ?? []),
       facts: own && {
         key: own.key, value: own.value as unknown as Json, isOfFile: !stored || stored.not !== null || stored.row.value === null, isLocked: setting?.isLocked ?? true, change: setting?.change?.row.number ?? null,

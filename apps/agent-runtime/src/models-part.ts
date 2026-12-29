@@ -4,10 +4,12 @@ import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
 import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
+import { type HeldRules, nameNotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import type { ModelRules } from './area-settings/not-allowed.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import { SettingsError, type Settings } from './settings.ts'
@@ -79,6 +81,12 @@ const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelState
  */
 export const asPromised = ({ models }: Pick<Settings, 'models'>, area: string, name: string, connection: ConnectionSettings): ConnectionSettings =>
   Object.hasOwn(connectionsIn(models, area), name) ? connection : { ...connection, labels: [] }
+
+/** What the rules of the organisation say about a model that somebody chooses. They can change at any moment. */
+export const modelRulesOf = (settings: Pick<Settings, 'models'>, held: () => HeldRules['models']): ModelRules => (area, one, connection) => {
+  const why = notAllowed(held(), one, asPromised(settings, area, one.connection, connection))
+  return why && { ...why, name: nameNotAllowed(held(), one) }
+}
 
 /** It is of one area, whose administrator has saved it on a page, now or before somebody has put it into the settings file. */
 const isOfArea = ({ models }: Settings) => (_area: string, connection: string): boolean => !Object.hasOwn(models.connections, connection)

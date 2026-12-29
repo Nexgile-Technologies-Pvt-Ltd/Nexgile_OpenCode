@@ -78,7 +78,7 @@ export interface ModelClientParts {
   /** Has this release proved that its answers stay as good when its requests go to the models of the levels of this role (MDL-3)? Without it: no. */
   levelsTested?(question: LevelsQuestion): Promise<boolean>
   /** Why nothing may be sent to this model at all, whatever the area says: the rules of the organisation (SAF-1). Null: they allow it. */
-  whyNot?(model: string, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
+  whyNot?(names: { model: string; knownAs?: string | undefined }, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
   /** What all copies of the program know of the models that do not answer. Without it, no model of a list has a test, and so none steps in. */
   states?: ModelStates
   stops: Stops
@@ -189,7 +189,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   function whyNever({ connectionId, connection, choice }: Chosen, { areaId, labels }: Pick<ModelRequest, 'areaId' | 'labels'>): string | null {
     const lacks = lacksLabels(connection, labels)
     if (lacks.length > 0) return `It lacks ${labelsInWords(lacks)}, which the agent asks for. Give this agent a role of its own, whose models have all of its labels.`
-    const why = parts.whyNot?.(choice.model, connection, { areaId, name: connectionId }) ?? null
+    const why = parts.whyNot?.(choice, connection, { areaId, name: connectionId }) ?? null
     return why === null ? null : `${why} Choose another model for this area. What waits goes on with it.`
   }
 
