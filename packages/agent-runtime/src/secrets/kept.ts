@@ -239,6 +239,7 @@ export class KeptSecrets {
 
   private async write(tx: AreaTx, areaId: string, name: string, values: readonly ToKeep[], actor: Person): Promise<void> {
     const { clock, keys } = this.deps
+    let signsInAnew = false
     for (const { part, row, value, endsAt, oldUntil } of values) {
       const before = await getSecret(tx, row)
       const times = { ...(endsAt && { endsAt: endsAt.toISOString() }), ...(oldUntil && { oldUntil: oldUntil.toISOString() }) }
@@ -251,9 +252,10 @@ export class KeptSecrets {
       }
       const version = await putSecret(tx, { name: row, source: 'stored', ...sealSecret(keys, ['secret', areaId, row], value), by: actor.id, at: clock.now(), endsAt, oldUntil })
       await addAreaEvent(tx, clock, { type: 'connection.secret_stored', v: 1, actor, details: { ...about, version } })
+      signsInAnew ||= part !== EVENT_SECRET
     }
-    // what was found out with the one before says nothing about this one
-    await forgetConnectionLook(tx, name)
+    // what was found out with the one before says nothing about this one. With the secret of its events nobody signs in, so that is as true as before
+    if (signsInAnew) await forgetConnectionLook(tx, name)
   }
 
   /** The Runtime forgets the value, or of a worker each one or the one with this name. Calls that need it do not leave until there is another. False: it keeps none. */
@@ -264,13 +266,14 @@ export class KeptSecrets {
       const own = connection ? secretRows(connection).filter((one) => part === null || one.part === part) : []
       // what nobody needs any more has only its own name
       const rows = part !== null || own.some(({ row }) => row === name) ? own : [...own, { row: name, part: null }]
-      let isRemoved = false
+      let [isRemoved, wasForSignIn] = [false, false]
       for (const one of rows) {
         if (!(await deleteStoredSecret(tx, one.row))) continue
         isRemoved = true
+        wasForSignIn ||= one.part !== EVENT_SECRET
         await addAreaEvent(tx, clock, { type: 'connection.secret_removed', v: 1, actor, details: { connection: name, ...(one.part !== null && { part: one.part }) } })
       }
-      if (isRemoved) await forgetConnectionLook(tx, name)
+      if (wasForSignIn) await forgetConnectionLook(tx, name)
       return isRemoved
     }, 'secrets.remove')
   }
