@@ -27,6 +27,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ai.modelWords.put` (PUT /api/v1/orgs/:orgId/ai-model-words) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.get` (GET /api/v1/orgs/:orgId/ai-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.put` (PUT /api/v1/orgs/:orgId/ai-policy) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.use.put` (PUT /api/v1/orgs/:orgId/ai-use) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.follow` (GET /api/v1/orgs/:orgId/audit-events/follow) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.list` (GET /api/v1/orgs/:orgId/audit-events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |

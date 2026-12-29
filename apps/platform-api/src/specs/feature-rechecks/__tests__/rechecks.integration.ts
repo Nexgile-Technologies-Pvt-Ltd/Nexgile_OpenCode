@@ -79,6 +79,8 @@ let gitlab: FakeGitLab
 let w: OrgsWorld
 let app: WorldApp
 let off: WorldApp
+/** The organisation uses no AI. */
+let withoutAi: WorldApp
 let deps: AppDeps
 let queue: JobQueue
 let collab: CollabService
@@ -217,6 +219,9 @@ beforeAll(async () => {
   const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.feature_rechecks', { enabled: false }]])), logger: w.deps.logger })
   await killed.start()
   off = w.app({ deps: { gitTokens, flags: killed } })
+  const aiOff = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.ai', { enabled: false }]])), logger: w.deps.logger })
+  await aiOff.start()
+  withoutAi = w.app({ deps: { gitTokens, flags: aiOff } })
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   queue = createJobQueue(w.t.db)
   await shareAiConnection(app, P.owner, A)
@@ -454,7 +459,9 @@ describe.each([...HOSTS])('what changed on %s', (host) => {
     })
     const r = await look(s)
     expect(verdicts(r)).toEqual(['unchanged', 'moved', 'moved', 'changed 0/1/0', 'gone 0/0/1', 'unknown no_code'])
-    expect(r).toMatchObject({ state: 'ready', spentUsd: 0, allowed: ['start'] })
+    expect(r).toMatchObject({ state: 'ready', spentUsd: 0, allowed: ['start'], estimate: { features: 1 } })
+    // where no AI is used the comparison is there as well, for people to read: nobody is offered an agent and what it would cost
+    expect(await latest(s, P.editor, withoutAi)).toMatchObject({ enabled: true, mayLook: true, recheck: { id: r.id, state: 'ready', allowed: [], estimate: null } })
     expect(r.items.map((i) => [i.settled, i.state])).toEqual([[true, null], [true, null], [true, null], [false, 'waiting'], [false, null], [false, null]])
     // the names and commits a person sees
     expect(r.items[3]).toMatchObject({ feature: { id: other.id }, commits: [{ repository: host === 'github' ? GITHUB : GITLAB, from: first, to: head }], evidence: { found: 1, lost: 1 } })

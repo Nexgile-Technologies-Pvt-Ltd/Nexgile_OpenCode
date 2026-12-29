@@ -219,6 +219,14 @@ describe('near-copies', () => {
     const second = await add(s, 'second.docx', copy('maple', { 7: 9 }))
     await findCopies()
     expect(await read(s, p.id, P.editor)).toMatchObject({ state: 'done', newFiles: 1, allowed: ['start', 'delete'] })
+    // an organisation that uses no AI: an agent would compare, so nothing new begins, and what is there is read and deleted
+    on['specs.agent_drafting'] = false
+    try {
+      expect(await read(s, p.id, P.editor)).toMatchObject({ state: 'done', newFiles: 1, allowed: ['delete'] })
+      expect(OldSpecPlans.parse((await app.call(P.editor, 'GET', s.url)).body)).toMatchObject({ enabled: false, mayRun: false, places: [], plans: [{ id: p.id }] })
+    } finally {
+      delete on['specs.agent_drafting']
+    }
     await started(s, p.id)
     await settle()
     expect(requests).toHaveLength(at)

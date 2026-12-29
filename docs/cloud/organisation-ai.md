@@ -17,7 +17,7 @@ The organisation role decides ([organisations-and-roles.md](organisations-and-ro
 | See the last four characters of a shared key | | | yes | yes |
 | Add, change, replace the key of or delete a shared connection (`secret.org.manage`) | | | yes | yes |
 | See which model stands behind Recommended, Strong and Quick | yes | yes | yes | yes |
-| Change the policies and those models, see and change what agents may spend (`org.update`) | | | yes | yes |
+| Say whether the organisation uses AI at all, change the policies and those models, see and change what agents may spend (`org.update`) | | | yes | yes |
 
 Nobody sees a key again once it is saved: no answer carries it, only its last four characters for owners and admins.
 A write the role does not allow answers 403 `forbidden`; another organisation's people get 404 for every route.
@@ -87,6 +87,26 @@ It is part of the product, not a server somebody added, and it works whatever th
 only its own servers still gets answers that rest on its documents, and security findings still reach its contacts. Only
 that connection is left out of the match, while it has the address the platform gave it; a source that a person adds in
 a workspace, also one to Nexgile Specs itself, needs an entry (`packages/shared/src/managed-settings/own-servers.ts`).
+
+## An organisation that uses no AI
+
+Some companies may not use AI at all: a contract, a regulator or the works council says so. An owner or admin says it once, at the top of
+**Settings > AI**: **This organisation uses AI**, on until somebody turns it off and confirms it. From then on:
+
+- **No agent works and nothing goes to a language model.** Ask the agent, drafts and checks, automations, cloud runs, Cowork and Studio are off for
+  everybody, the organisation's workspaces get no connection and no model (also none of a member's own), and the MCP server gives nothing of the
+  organisation to anybody's coding agent (`forbidden`, reason `uses_no_ai`). Agent jobs that run are cancelled within 10 seconds, a running
+  workspace learns of it at its next heartbeat.
+- **The pages leave out what needs an agent**, and ask nobody to connect a provider. Everything can be done by people: write, check, approve,
+  plan, test, release.
+- **What our own servers do stays**, because nothing leaves them: search by meaning, text recognition in scans, transcripts of recordings, the checks of
+  the texts and of personal data.
+- **Nothing is lost.** The connections, their keys and the policies stay as they are and work again once the switch is on.
+
+The switch is `org_ai_policies.uses_ai`. Every instance of platform-api reads the organisations without AI together with the feature flags (at once on a
+change, else every 10 seconds) and takes every flag with `needsAi` for off (`cloud.ai`, [kill-switches.md](../runbooks/kill-switches.md#cloudai)).
+A new feature where an agent works or a model is asked gets `needsAi: true` in the registry; `apps/platform-api/src/flags/__tests__/needs-ai.test.ts`
+lists the flags that speak of an agent and do not have it, with the reason.
 
 ## What agents may spend
 
@@ -405,7 +425,8 @@ The settings of platform-api (none of them in the repository; [secrets-and-keys.
 | `PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key` | `secret.org.manage` | `{ apiKey }` |
 | `DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId` | `secret.org.manage` | 204 |
 | `POST /api/v1/orgs/:orgId/ai-connections/:connectionId/check` | `secret.org.manage` | No body. `{ result, model }`: `works`, `credentials`, `balance`, `limited`, `model`, `no_answer` or `not_tried`, and the model that was asked (null when nobody was) |
-| `GET /api/v1/orgs/:orgId/ai-policy` | `org.read` | `{ policy }`, version 0 and `updatedAt: null` before the first save |
+| `GET /api/v1/orgs/:orgId/ai-policy` | `org.read` | `{ policy, usesAi }`, version 0 and `updatedAt: null` before the first save |
+| `PUT /api/v1/orgs/:orgId/ai-use` | `org.update` | `{ usesAi }` → the policy's answer; the policy, its version and the connections stay as they are |
 | `PUT /api/v1/orgs/:orgId/ai-policy` | `org.update` | `{ expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowBypassPermissions, allowWorkspaceConnections, defaultConnectionSlug }`, all of them (`null`: not managed) but `allowBypassPermissions`, which stays as it is when it is left out. `allow-all` as the default while `allowBypassPermissions` is `false` answers 400 |
 | `GET /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ agentLimits: { own, defaults, min, max, today, version, updatedAt } }`; `own` has null where the standard holds |
 | `PUT /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ expectedVersion, own }`, all seven numbers (`null`: the standard); one out of bounds is 400 `validation_failed` at `body.own.<name>` |
@@ -474,6 +495,7 @@ details):
 | `ai_connection.delivered` | runner instance, version, connection ids, count, `hosted_model` when Nexgile's model was in it (actor: the runner) |
 | `ai_policy.updated` | the policies that changed and their new values |
 | `agent_limits.updated` | `changes`: each number that changed, `limit`, `from` and `to` |
+| `ai_use.updated` | `uses_ai`: an owner or admin said that the organisation uses no AI, or uses it again |
 | `ai_hosted_model.updated` | `enabled`: an owner turned Nexgile's model on or off |
 | `ai_model_words.updated` | the connection and the model behind each word, or that the choice was removed |
 
@@ -483,7 +505,7 @@ No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
 `org_ai_connections` (the key encrypted, its last four characters, the last error a workspace reported: its code,
 time and workspace), `org_ai_connection_workspaces`, `org_ai_policies`
-(with `hosted_model_enabled`, the owners' switch for Nexgile's model, and `model_words`, the models behind the three words) and `org_ai_settings` (the version, and
+(with `hosted_model_enabled`, the owners' switch for Nexgile's model, `uses_ai`, whether the organisation uses AI at all, and `model_words`, the models behind the three words) and `org_ai_settings` (the version, and
 `hosted_delivered`: a fingerprint of the Nexgile's model settings the agent workspaces were last told, never the key)
 belong to the organisation: row-level security keeps each organisation's rows its
 own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,

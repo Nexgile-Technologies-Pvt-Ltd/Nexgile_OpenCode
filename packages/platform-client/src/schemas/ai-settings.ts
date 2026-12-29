@@ -13,6 +13,7 @@
  * PUT    /api/v1/orgs/:orgId/ai-policy                     ai.policy.put             org.update
  * GET    /api/v1/orgs/:orgId/ai-hosted-model               ai.hostedModel.get        org.read
  * PUT    /api/v1/orgs/:orgId/ai-hosted-model               ai.hostedModel.put        billing.manage (owners)
+ * PUT    /api/v1/orgs/:orgId/ai-use                        ai.use.put                org.update
  *
  * The key is write-only: no answer carries it. Owners and admins see its last four characters (`keyLast4`) and the
  * last error a workspace reported for the connection (`lastError`); other members see `null` there, and the name,
@@ -263,7 +264,18 @@ export const PutAiPolicyBody = z.strictObject({
 })
 export type PutAiPolicyBody = z.input<typeof PutAiPolicyBody>
 
-export const AiPolicyAnswer = z.strictObject({ policy: AiPolicy })
+export const AiPolicyAnswer = z.strictObject({
+  policy: AiPolicy,
+  /**
+   * False: the organisation uses no AI (`ai.use.put`), so no agent works and nothing goes to a model. No part of the policy, which a form
+   * reads and saves whole. Left out by a service of before it existed.
+   */
+  usesAi: z.boolean().optional(),
+})
+
+/** Whether the organisation uses AI at all. The connections and the other policies are kept while it uses none. */
+export const PutAiUseBody = z.strictObject({ usesAi: z.boolean() })
+export type PutAiUseBody = z.input<typeof PutAiUseBody>
 
 /** `details` of the 409 a write with an old `expectedVersion` answers. */
 export const AiVersionConflictDetails = z.object({ reason: z.literal('version_conflict'), currentVersion: z.number().int().min(0) })
@@ -436,6 +448,16 @@ export const AI_SETTINGS_ROUTES = {
     path: '/api/v1/orgs/:orgId/ai-policy',
     params: z.strictObject({ orgId: Id }),
     body: PutAiPolicyBody,
+    response: AiPolicyAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.use.put': defineRoute({
+    id: 'ai.use.put',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/ai-use',
+    params: z.strictObject({ orgId: Id }),
+    body: PutAiUseBody,
     response: AiPolicyAnswer,
     auth: 'session',
     scope: 'org',

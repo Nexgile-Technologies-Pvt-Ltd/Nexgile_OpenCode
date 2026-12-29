@@ -44,6 +44,8 @@ import type { RunnerAiConnection, RunnerAiPolicy, RunnerAiSettingsResponse } fro
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { NexgileEnv } from '../../config.ts'
+import { AI_FLAG } from '../../flags/flags.ts'
+import { FLAGS_CHANNEL } from '../../flags/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import { bytes } from '../keys/crypto.ts'
@@ -101,6 +103,7 @@ interface PolicyRow {
   allow_bypass_permissions: boolean
   allow_workspace_connections: boolean
   default_connection_slug: string | null
+  uses_ai: boolean
   version: number
   updated_by: string | null
   updated_at: Date
@@ -140,8 +143,11 @@ function connectionOf(r: ConnectionRow, workspaceIds: string[], showKey: boolean
   }
 }
 
-function policyOf(r: PolicyRow | undefined): AiPolicy {
-  if (!r) return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null, version: 0, updatedAt: null }
+/** The policy, and beside it whether the organisation uses AI at all. */
+export type OrgAiPolicy = AiPolicy & { usesAi: boolean }
+
+function policyOf(r: PolicyRow | undefined): OrgAiPolicy {
+  if (!r) return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null, usesAi: true, version: 0, updatedAt: null }
   return {
     allowedModels: r.allowed_models,
     allowedMcpServers: r.allowed_mcp_servers,
@@ -149,6 +155,7 @@ function policyOf(r: PolicyRow | undefined): AiPolicy {
     allowBypassPermissions: r.allow_bypass_permissions,
     allowWorkspaceConnections: r.allow_workspace_connections,
     defaultConnectionSlug: r.default_connection_slug,
+    usesAi: r.uses_ai,
     version: Number(r.version),
     updatedAt: r.updated_by === null ? null : iso(r.updated_at),
   }
@@ -180,9 +187,9 @@ const columns = (tx: OrgTx) =>
     last_error_code, last_error_at, last_error_workspace_id`
 
 /** The organisation's AI policy (the defaults before its first change), in the caller's transaction. */
-export async function readAiPolicy(tx: OrgTx): Promise<AiPolicy> {
+export async function readAiPolicy(tx: OrgTx): Promise<OrgAiPolicy> {
   const rows = await tx.named('ai_settings.policy_get')<PolicyRow>`
-    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, version, updated_by, updated_at
+    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, uses_ai, version, updated_by, updated_at
     from org_ai_policies where org_id = ${tx.orgId}`
   return policyOf(rows[0])
 }
@@ -407,11 +414,11 @@ export class AiSettingsService {
     await this.record(tx, actor, 'ai_connection.deleted', connectionId, { slug: row.slug })
   }
 
-  getPolicy(tx: OrgTx): Promise<AiPolicy> {
+  getPolicy(tx: OrgTx): Promise<OrgAiPolicy> {
     return readAiPolicy(tx)
   }
 
-  async putPolicy(tx: OrgTx, actor: AiSettingsActor, body: PutAiPolicyBody): Promise<AiPolicy> {
+  async putPolicy(tx: OrgTx, actor: AiSettingsActor, body: PutAiPolicyBody): Promise<OrgAiPolicy> {
     await this.lock(tx)
     const current = await this.getPolicy(tx)
     // A form that read no policy (version 0) overwrites nobody's change while the stored one holds nothing, whatever
@@ -474,11 +481,32 @@ export class AiSettingsService {
         default_permission_mode = excluded.default_permission_mode, allow_bypass_permissions = excluded.allow_bypass_permissions,
         allow_workspace_connections = excluded.allow_workspace_connections, default_connection_slug = excluded.default_connection_slug, version = org_ai_policies.version + 1, updated_by = excluded.updated_by,
         updated_at = excluded.updated_at
-      returning allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, version,
+      returning allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, uses_ai, version,
         updated_by, updated_at`
     await this.bump(tx, now)
     await this.audit(tx, actor, 'ai_policy.updated', { type: 'organization', id: tx.orgId }, details)
     return policyOf(row)
+  }
+
+  /**
+   * Whether the organisation uses AI at all (Settings > AI). While it uses none, every feature where an agent works or a model is asked is
+   * off for it (`cloud.ai` in flags/flags.ts), its runners get no connection and no model, and the connections and policies stay as they
+   * are for the day it uses AI again. The policy's version stays, so an open policy form still saves. Every instance hears of it at once
+   * (`feature_flags`). Audited `ai_use.updated` when it changed.
+   */
+  async putUse(tx: OrgTx, actor: AiSettingsActor, usesAi: boolean): Promise<OrgAiPolicy> {
+    await this.lock(tx)
+    const before = await this.getPolicy(tx)
+    if (before.usesAi !== usesAi) {
+      const now = new Date(this.o.now())
+      await tx.named('ai_settings.use_put')`
+        insert into org_ai_policies (org_id, uses_ai, updated_by, updated_at) values (${tx.orgId}, ${usesAi}, ${actor.userId}, ${now})
+        on conflict (org_id) do update set uses_ai = excluded.uses_ai`
+      await this.bump(tx, now)
+      await this.audit(tx, actor, 'ai_use.updated', { type: 'organization', id: tx.orgId }, { uses_ai: usesAi })
+      await tx.named('ai_settings.use_notify')`select pg_notify(${FLAGS_CHANNEL}, ${AI_FLAG})`
+    }
+    return this.getPolicy(tx)
   }
 
   /**
@@ -565,6 +593,9 @@ export class AiSettingsService {
    */
   async forRunner(tx: OrgTx, workspaceId: string): Promise<{ answer: RunnerAiSettingsResponse; connectionIds: string[]; hostedModel: boolean }> {
     const version = await aiSettingsVersion(tx)
+    const p = await this.getPolicy(tx)
+    // an organisation without AI: no key leaves the store, and no connection of a member counts either
+    if (!p.usesAi) return { answer: { version, connections: [], policy: { allowedModels: [], allowWorkspaceConnections: false } }, connectionIds: [], hostedModel: false }
     // BRN-4: an agent workspace of only some people's repositories uses the connections of its project's own
     const scoped = await connectionScopeWorkspace(tx, workspaceId)
     const rows = await tx.named('ai_settings.runner_connections')<ConnectionRow & { key_ciphertext: Uint8Array }>`
@@ -597,7 +628,6 @@ export class AiSettingsService {
     const hosted = await hostedModelState(tx, this.o.hostedModel)
     const hostedModel = hosted.inUse && !!this.o.hostedModel?.config && !rows.some((r) => r.slug === HOSTED_CONNECTION_SLUG) && (await isSpecsAgentWorkspace(tx, workspaceId))
     if (hostedModel && this.o.hostedModel?.config) connections.push(hostedRunnerConnection(this.o.hostedModel.config, hosted.models))
-    const p = await this.getPolicy(tx)
     const listed = new Set(rows.map((r) => r.slug))
     const policy: RunnerAiPolicy = {
       ...(p.allowedModels !== null ? { allowedModels: p.allowedModels } : {}),

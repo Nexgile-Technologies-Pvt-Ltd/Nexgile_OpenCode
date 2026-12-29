@@ -40,7 +40,7 @@ export function oldSpecsHandlers(deps: AppDeps): Handlers<R> {
     const project = await findLiveProject(tx, projectId)
     if (!project) throw new ApiError('not_found')
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { userId, enabled: deps.flags.isEnabled(OLD_SPECS_FLAG, { orgId: tx.orgId, userId }), mayRun: allowed.includes('document.edit'), rulesOn: rulesOn(tx.orgId, userId) }
+    return { userId, enabled: deps.flags.isEnabled(OLD_SPECS_FLAG, { orgId: tx.orgId, userId }), hasAgent: deps.flags.isEnabled('specs.agent_drafting', { orgId: tx.orgId, userId }), mayRun: allowed.includes('document.edit'), rulesOn: rulesOn(tx.orgId, userId) }
   }
   const at = () => new Date(deps.now())
   type Change = (tx: OrgTx, sctx: SpecsContext, actor: SpecsChangeActor) => Promise<PlanRow>

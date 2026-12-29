@@ -69,7 +69,9 @@ export async function readFirstSteps(tx: OrgTx, projectId: string, userId: strin
         w.purpose !~ '[^[:space:]]' and jsonb_array_length(w.acceptance) = 0 and cardinality(w.requirement_ids) = 0 as empty,
         exists (select 1 from work_items c where c.org_id = w.org_id and c.parent_id = w.id and c.status <> 'canceled') as divided,
         exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and (r.status = 'finished' or r.pr_url is not null))
-          or exists (select 1 from work_item_links l where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null) as built,
+          or exists (select 1 from work_item_links l where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null)
+          -- where no agent builds, a person says that it is done
+          or (w.status = 'done' and exists (select 1 from org_ai_policies p where p.org_id = w.org_id and not p.uses_ai)) as built,
         exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and r.status in ('queued', 'starting', 'running', 'needs_you')) as running
       from work_items w
       where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and (w.spec_id is null or w.spec_id in (select id from written))

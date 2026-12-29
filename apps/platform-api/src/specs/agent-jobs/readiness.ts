@@ -8,6 +8,7 @@
  * job an automation queued ends `refused` / `no_ai_connection` before the dispatcher wakes a runner.
  *
  * The reasons (`AGENT_NOT_READY_REASONS`), first match wins:
+ * - `feature_disabled`: the organisation uses no AI (Settings > AI, `ai.use.put`);
  * - `no_default_connection`: the AI policy names no default connection, or names one that is gone;
  * - `connection_not_shared`: the default connection is shared with selected workspaces only, and the project's agent
  *   workspace is not one of them (a project without an agent workspace yet is never one of them: the dispatcher makes
@@ -37,7 +38,7 @@ import type { OrgTx } from '@nexgile/db'
 import { AGENT_BLOCKING_CONNECTION_ERRORS, type AgentNotReadyReason, type AgentReadiness } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { hostedModelState, type HostedModelGate, type HostedModelState } from '../../modules/ai-settings/hosted-model.ts'
-import { defaultConnectionFacts } from '../../modules/ai-settings/service.ts'
+import { defaultConnectionFacts, readAiPolicy } from '../../modules/ai-settings/service.ts'
 
 export interface ReadinessFacts {
   /** `specs.agent_drafting` is on for the organisation (and the person). */
@@ -89,6 +90,8 @@ export async function agentWorkspaceOf(tx: OrgTx, projectId: string): Promise<st
 
 /** Whether the project's agent can work now, in `tx` (a transaction of the project's organisation). */
 export async function agentReadiness(tx: OrgTx, projectId: string, options: { flagOn: boolean; canFix: boolean; hosted?: HostedModelGate | null }): Promise<AgentReadiness> {
+  // an organisation without AI is asked to connect none
+  if (!(await readAiPolicy(tx)).usesAi) return { ready: false, reason: 'feature_disabled', canFix: false, connection: null }
   const connection = await defaultConnectionFacts(tx, await agentWorkspaceOf(tx, projectId))
   const hosted = connection ? undefined : await hostedModelState(tx, options.hosted)
   return decideReadiness({ flagOn: options.flagOn, connection, ...(hosted ? { hosted } : {}) }, options.canFix)

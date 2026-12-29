@@ -56,7 +56,8 @@ export function urgentFixHandlers(deps: AppDeps): Handlers<typeof SPECS_URGENT_F
     const row = await readFix(tx, fixId)
     if (!row) throw new ApiError('not_found')
     traceProject(ctx, row.projectId)
-    return fixJson(tx, row, actorOf(ctx).userId, today())
+    const { userId } = actorOf(ctx)
+    return fixJson(tx, row, userId, today(), deps.flags.isEnabled('specs.agent_drafting', { orgId: tx.orgId, userId }))
   }
 
   return {

@@ -101,6 +101,20 @@ bun run admin beta remove --id <entry id> --operator <your email>
 
 The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
+### cloud.ai
+
+- **When**: nothing of an organisation may go to a language model any more and its owners cannot say so themselves, or a provider of
+  models leaks what it is sent.
+- **Command**: `bun run admin flags set cloud.ai --deny-org <slug> …` for one organisation, `kill` for everyone.
+- **What people see**: every flag with `needsAi` in the registry is off with it: Ask the agent, drafts and checks, automations, cloud
+  runs, Cowork, Studio and the MCP server. The web app leaves them out and says that the organisation uses no AI. Agent jobs that run
+  are cancelled within 10 seconds.
+- **What keeps working**: everything that people do themselves. Search by meaning, text recognition and transcripts of recordings stay:
+  their models run on our own servers.
+- **An organisation that uses no AI** says so itself under Settings > AI ([organisation-ai.md](../cloud/organisation-ai.md#an-organisation-that-uses-no-ai)).
+  That is no rule of this flag, `flags list` does not show it, and `--allow-org` does not undo it.
+- **Back on**: `bun run admin flags set cloud.ai --remove-deny-org <slug> …`
+
 ### cloud.workspace.create
 
 - **When**: workspace creation is abused (mass creation) or broken (bad image, provider errors on create).

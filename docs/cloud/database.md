@@ -2113,6 +2113,8 @@ The base tables:
 - `0564_sources_of_suggestions.sql` (QAL, [../specs/design-docs.md](../specs/design-docs.md)) lets `source_ref` hold 256 KB in
   `spec_suggestions` and 8 KB in `spec_comments`, `open_points` and `requirement_sources` instead of 2: a suggestion that follows 20 moved
   files remembers the old and the new path of each. Expand only: wider checks, added `not valid` and validated afterwards.
+- `0565_org_uses_ai.sql` ([organisation-ai.md](organisation-ai.md#an-organisation-that-uses-no-ai)) adds `org_ai_policies.uses_ai`, true until an owner
+  or admin says that the organisation uses no AI, with an index that holds only those organisations. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

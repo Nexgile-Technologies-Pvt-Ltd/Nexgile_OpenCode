@@ -238,6 +238,21 @@ describe('each step from the state of the project', () => {
     expect(await done(p)).toEqual([])
   })
 
+  test('where no AI is used, an item that a person says is done is built; with AI it takes a run or a pull request', async () => {
+    const p = await newProject()
+    const item = await newItem(p, 'Paint the sign')
+    await w.t.admin`update work_items set status = 'in_progress' where id = ${item.id}`
+    await ok(w.call(owner, 'PUT', `/api/v1/orgs/${A}/ai-use`, { usesAi: false }))
+    try {
+      expect(await done(p)).toEqual(['work_items'])
+      await w.t.admin`update work_items set status = 'done' where id = ${item.id}`
+      expect(await done(p)).toEqual(['work_items', 'build'])
+    } finally {
+      await ok(w.call(owner, 'PUT', `/api/v1/orgs/${A}/ai-use`, { usesAi: true }))
+    }
+    expect(await done(p)).toEqual(['work_items'])
+  })
+
   test('two people do steps at the same moment, and ask at the same moment: both steps are ticked for both, and every answer is a 200', async () => {
     const p = await newProject()
     await Promise.all([note(p, 'one.md', owner), note(p, 'two.md', editor), newItem(p, 'Make the table'), newSpec(p, 'Saved basket', { requirements: REQUIREMENTS })])

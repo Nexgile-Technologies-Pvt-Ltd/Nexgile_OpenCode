@@ -293,6 +293,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
             'specs.enabled': deps.flags.isEnabled('specs.enabled', subject),
             'studio.enabled': deps.flags.isEnabled('studio.enabled', subject),
             'cloud.cowork.direct': deps.flags.isEnabled('cloud.cowork.direct', subject),
+            'cloud.ai': deps.flags.isEnabled('cloud.ai', subject),
           }]
         }))
         ctx.responseHeaders.set('Cache-Control', 'no-store')

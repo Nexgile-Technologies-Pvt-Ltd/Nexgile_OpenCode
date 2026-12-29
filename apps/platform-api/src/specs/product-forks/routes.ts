@@ -8,6 +8,7 @@
 import type { SPECS_FORK_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../../authz/authorize.ts'
+import type { FlagKey } from '../../flags/registry.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -33,8 +34,9 @@ export function productForkHandlers(deps: AppDeps): Handlers<typeof SPECS_FORK_R
     const project = await findLiveProject(tx, projectId)
     if (!project) throw new ApiError('not_found')
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    const enabled = deps.flags.isEnabled(PRODUCT_FORKS_FLAG, { orgId: tx.orgId, userId })
-    return { enabled, mayManage: enabled && allowed.includes('repositories.manage'), mayCompare: enabled && allowed.includes('document.edit') }
+    const isOn = (key: FlagKey) => deps.flags.isEnabled(key, { orgId: tx.orgId, userId })
+    const enabled = isOn(PRODUCT_FORKS_FLAG)
+    return { enabled, hasAgent: isOn('specs.agent_drafting'), mayManage: enabled && allowed.includes('repositories.manage'), mayCompare: enabled && allowed.includes('document.edit') }
   }
   const change = async (ctx: RequestContext, projectId: string, make: (tx: OrgTx, sctx: SpecsContext, actor: SpecsChangeActor) => Promise<void>) => {
     const { tx } = orgScope(ctx)

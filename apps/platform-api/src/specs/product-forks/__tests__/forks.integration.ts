@@ -76,6 +76,7 @@ let w: OrgsWorld
 let app: WorldApp
 let off: WorldApp
 let withoutVariants: WorldApp
+let withoutAi: WorldApp
 let deps: AppDeps
 let queue: JobQueue
 let collab: CollabService
@@ -176,6 +177,7 @@ beforeAll(async () => {
   }
   off = await without('specs.product_forks')
   withoutVariants = await without('specs.variants')
+  withoutAi = await without('cloud.ai')
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   queue = createJobQueue(w.t.db)
   await shareAiConnection(app, P.owner, A)
@@ -378,6 +380,10 @@ test('the made-up product: five real differences and no other, the cost of each 
   expect(suedhafen!.compared).toMatchObject({ history: 'common', behind: 0, ahead: 4 })
   // what each fork costs is shown before anything is read
   expect([nordwind, suedhafen].map((f) => [f!.compared!.estimate!.items, f!.compared!.estimate!.files, f!.allowed])).toEqual([[1, 1, ['compare', 'start']], [3, 3, ['compare', 'start']]])
+  // where no AI is used the differences are there as well: no fork is offered to an agent, and no price of one is shown
+  const people = await table(s, P.editor, withoutAi)
+  expect([people.enabled, people.mayCompare, people.rows.length]).toEqual([true, true, (await table(s, P.editor)).rows.length])
+  expect(people.forks.map((f) => [f.allowed, f.compared!.estimate])).toEqual(FORKS.map(() => [['compare'], null]))
   expect(nordwind!.compared!.estimate!.lowUsd).toBeGreaterThan(0)
   expect(suedhafen!.compared!.estimate!.highUsd).toBeGreaterThan(nordwind!.compared!.estimate!.highUsd)
   // files that a formatter wrote anew are the same

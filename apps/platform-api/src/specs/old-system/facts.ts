@@ -198,7 +198,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
       looks,
     })
   })
-  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()), withCode)) } }))
+  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG) && isOn('specs.agent_drafting'), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()), withCode)) } }))
   const experts = await one('experts', async () => {
     const samples = isOn(RULE_SAMPLES_FLAG) ? await sampleHeads(tx, await samplesOf(tx, projectId, ids, 1)) : []
     return expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))), sample: samples[0] ?? null })
@@ -212,7 +212,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
   return {
     repositories,
     steps,
-    next: ids.length === 0 ? null : nextOf(steps, { ...on, check: isFree && isOn(RECOVERY_FLAG) && isOn(RULE_VERDICTS_FLAG), compare: isOn(OLD_SPECS_FLAG) }, byHand),
+    next: ids.length === 0 ? null : nextOf(steps, { ...on, check: isFree && isOn(RECOVERY_FLAG) && isOn(RULE_VERDICTS_FLAG), compare: isOn(OLD_SPECS_FLAG) && isOn('specs.agent_drafting') }, byHand),
     sorts,
     run,
     checkRun,

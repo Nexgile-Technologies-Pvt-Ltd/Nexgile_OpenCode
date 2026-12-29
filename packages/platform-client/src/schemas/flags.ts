@@ -19,6 +19,7 @@ import { BIDI_CONTROLS_MESSAGE, Email, Id, noBidiControls } from './common.ts'
 export const FLAG_KEYS = [
   'cloud.signup',
   'cloud.beta_allowlist',
+  'cloud.ai',
   'cloud.workspace.create',
   'cloud.cowork.direct',
   'cloud.runner.wake',

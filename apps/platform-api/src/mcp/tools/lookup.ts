@@ -64,6 +64,12 @@ async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: M
   }
 }
 
+/** Whoever asks here is an agent: an organisation that uses no AI (Settings > AI, the flag `cloud.ai`) gives it nothing. */
+function usesAi(deps: McpToolDeps, org: McpOrganisation): void {;
+  if (deps.app.flags.isEnabled('cloud.ai', { orgId: org.id })) return
+  throw new OrgRefused('forbidden', `${org.slug} uses no AI, so agents get nothing from it here. Its owners and admins decide that in the AI settings.`, { reason: 'uses_no_ai', organisation: org.slug })
+}
+
 /** Whether guests with a role on a project come in here (SGN-10): the tools that are made for them say so by `OrgTx.areasOf`. */
 const guestsOn = (deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation): boolean =>
   (['specs.guests', 'specs.project_guests'] as const).every((flag) => deps.app.flags.isEnabled(flag, { orgId: org.id, userId: ctx.principal.userId }))
@@ -74,6 +80,7 @@ export function inOrg<T>(deps: McpToolDeps, ctx: McpToolContext, org: McpOrganis
     org.id,
     async (tx) => {
       await orgGate(deps, ctx, tx, org)
+      usesAi(deps, org)
       return fn(tx)
     },
     { userId: ctx.principal.userId, name: `mcp.${name}` },

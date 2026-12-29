@@ -5470,6 +5470,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // The direct Cowork chat: the organisation has no connection it can use, so nothing leaves the test
   'ai.cowork.models': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'ai.cowork': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { turns: [], message: 'What does the other organisation build?' } }, ids: [] }) },
+  // Whether an organisation uses AI (an intruder turns nobody's off)
+  'ai.use.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { usesAi: true } }, ids: [] }) },
   // ACC-5: Nexgile's own model (an intruder can neither read nor turn another organisation's)
   'ai.hostedModel.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'ai.hostedModel.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },

@@ -149,6 +149,8 @@ export interface ForkViewer {
   enabled: boolean
   mayManage: boolean
   mayCompare: boolean
+  /** Whether an agent may read here at all: where the organisation uses no AI, the differences are shown and people read them. */
+  hasAgent: boolean
 }
 
 const sum = <T>(rows: readonly T[], of: (row: T) => number) => rows.reduce((n, r) => n + of(r), 0)
@@ -205,11 +207,11 @@ export async function forksJson(tx: OrgTx, projectId: string, viewer: ForkViewer
             behind: last.behind,
             ahead: last.ahead,
             files: last.files,
-            estimate: left.length > 0 ? { lowUsd, highUsd, items: left.length, files } : null,
+            estimate: left.length > 0 && viewer.hasAgent ? { lowUsd, highUsd, items: left.length, files } : null,
             spentUsd: sum(own, (c) => c.costUsd),
           }
         : null,
-      allowed: !may ? [] : newest && isActive(newest) ? ['stop'] : [...(['compare'] as const), ...(mayStart(last, newest, own) ? (['start'] as const) : [])],
+      allowed: !may ? [] : newest && isActive(newest) ? ['stop'] : [...(['compare'] as const), ...(viewer.hasAgent && mayStart(last, newest, own) ? (['start'] as const) : [])],
     }
   })
 
@@ -221,7 +223,9 @@ export async function forksJson(tx: OrgTx, projectId: string, viewer: ForkViewer
   const known = features.filter((f) => f.own.length > 0)
   const areas = [...new Set(flat.flatMap((c) => c.area ?? []))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a < b ? -1 : 1))
   return {
-    ...viewer,
+    enabled: viewer.enabled,
+    mayManage: viewer.mayManage,
+    mayCompare: viewer.mayCompare,
     base: forks[0] ? shown(byId.get(forks[0].baseId)!) : null,
     forks: columns,
     repositories: viewer.mayManage ? repositories.map(shown) : [],

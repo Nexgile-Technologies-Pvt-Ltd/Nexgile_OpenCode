@@ -6464,6 +6464,13 @@ export const AUDIT_ACTIONS = {
     description: 'An admin changed what the agents of the organisation may spend or do at once: each limit that changed, with the number before and after (US dollars, or a count).',
     sample: { changes: [{ limit: 'runsDayUsd', from: 200, to: 500 }, { limit: 'jobsAtOnce', from: 3, to: 5 }] },
   },
+  // Whether the organisation uses AI at all (docs/cloud/organisation-ai.md, "An organisation that uses no AI")
+  'ai_use.updated': {
+    targetType: ORG,
+    details: z.strictObject({ uses_ai: z.boolean() }),
+    description: 'An owner or admin said that the organisation uses no AI, or that it uses AI again (Settings > AI).',
+    sample: { uses_ai: false },
+  },
   // ACC-5: an owner turned Nexgile's own model on or off for the organisation (docs/adr/0018-hosted-default-model.md)
   'ai_hosted_model.updated': {
     targetType: ORG,

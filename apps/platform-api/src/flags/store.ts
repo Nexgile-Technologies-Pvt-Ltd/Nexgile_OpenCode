@@ -24,6 +24,10 @@ export function dbFlagSource(db: Db): FlagRulesSource {
       const rows = await db.system('flags', (tx) => tx.named('flags.load')<{ key: string; rules: unknown }>`select key, rules from feature_flags`, { name: 'flags.load' })
       return new Map(rows.map((r) => [r.key, r.rules]))
     },
+    async withoutAi() {
+      const rows = await db.system('flags', (tx) => tx.named('flags.without_ai')<{ org_id: string }>`select org_id from org_ai_policies where not uses_ai`, { name: 'flags.without_ai' })
+      return new Set(rows.map((r) => r.org_id))
+    },
     async listen(onChange) {
       const sub = await db.listen(FLAGS_CHANNEL, () => onChange(), { onListen: () => onChange() })
       return () => sub.unlisten()

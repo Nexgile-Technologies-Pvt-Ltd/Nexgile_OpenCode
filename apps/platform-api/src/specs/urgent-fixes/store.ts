@@ -227,14 +227,15 @@ export const mayDraft = (r: UrgentFixRow): boolean => r.state === 'open' && r.pr
 /** Whether the pull request could not be read since it was named: nobody knows its state, and the reason stands where the draft's does. */
 export const neverRead = (r: Pick<UrgentFixRow, 'prNumber' | 'prState' | 'draftState'>): boolean => r.prNumber !== null && r.prState === null && r.draftState === 'failed'
 
-export async function fixJson(tx: OrgTx, r: UrgentFixRow, userId: string, today: string): Promise<UrgentFix> {
+/** `hasAgent`: whether an agent may write drafts here at all. Without one a person can still have the pull request looked up again. */
+export async function fixJson(tx: OrgTx, r: UrgentFixRow, userId: string, today: string, hasAgent: boolean): Promise<UrgentFix> {
   const actions = await projectActionsOf(tx, r.projectId, userId)
   const write = actions.has('workItem.write')
   const allowed: UrgentFix['allowed'] = []
   if (write && r.state === 'open') allowed.push('edit')
   if (write && r.state === 'open' && actions.has('project.manage')) allowed.push('date')
   if (write && r.state === 'open') allowed.push('close')
-  if (write && (mayDraft(r) || (r.state === 'open' && neverRead(r)))) allowed.push('draft')
+  if (write && ((hasAgent && mayDraft(r)) || (r.state === 'open' && neverRead(r)))) allowed.push('draft')
   if (write && r.state !== 'open') allowed.push('reopen')
   return {
     ...summaryJson(r, today),

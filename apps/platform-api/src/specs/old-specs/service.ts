@@ -53,6 +53,8 @@ const iso = (at: Date | null) => at?.toISOString() ?? null
 export interface OldSpecsViewer {
   userId: string
   enabled: boolean
+  /** An agent compares: without one nothing new begins. What was found before is still read and decided. */
+  hasAgent: boolean
   mayRun: boolean
   /** Whether the rules of the code are looked for in the old files too (OLD-4). */
   rulesOn: boolean
@@ -223,8 +225,9 @@ export async function plansJson(tx: OrgTx, projectId: string, viewer: OldSpecsVi
     const found = await findingCounts(tx, plan.id)
     plans.push(headOf(plan, (await readFiles(tx, plan.id)).map((f) => verdictOf(f, found.get(f.id)?.differs ?? 0))))
   }
-  const mayRun = viewer.enabled && viewer.mayRun
-  return { plans, places: mayRun ? await placesOf(tx, projectId, viewer.userId) : [], enabled: viewer.enabled, mayRun }
+  const enabled = viewer.enabled && viewer.hasAgent
+  const mayRun = enabled && viewer.mayRun
+  return { plans, places: mayRun ? await placesOf(tx, projectId, viewer.userId) : [], enabled, mayRun }
 }
 
 const sum = <T>(rows: readonly T[], of: (row: T) => number) => rows.reduce((n, r) => n + of(r), 0)
@@ -285,7 +288,7 @@ export async function planJson(tx: OrgTx, plan: PlanRow, viewer: OldSpecsViewer,
     onlyOld,
     withoutPoint,
     rules: rulesJson(rules),
-    allowed: !may ? [] : [...(mayStart(plan, rows, newFiles, rules) ? (['start'] as const) : []), ...(plan.state === 'running' || plan.state === 'paused' ? (['stop'] as const) : []), ...(mayDelete(plan) ? (['delete'] as const) : [])],
+    allowed: !may ? [] : [...(viewer.hasAgent && mayStart(plan, rows, newFiles, rules) ? (['start'] as const) : []), ...(plan.state === 'running' || plan.state === 'paused' ? (['stop'] as const) : []), ...(mayDelete(plan) ? (['delete'] as const) : [])],
   }
 }
 

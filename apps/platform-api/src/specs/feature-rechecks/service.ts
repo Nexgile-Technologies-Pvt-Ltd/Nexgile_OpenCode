@@ -101,6 +101,8 @@ export async function stopRecheck(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
 export interface RecheckViewer {
   enabled: boolean
   mayLook: boolean
+  /** Whether an agent may read here at all: where the organisation uses no AI, what changed is shown and people read it. */
+  hasAgent: boolean
 }
 
 type Decided = (suggestionId: string) => boolean
@@ -170,6 +172,7 @@ export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: Rechec
   const ended = items.filter((i) => i.state === 'done').map((i) => ({ files: Math.max(1, readFiles(i)), costUsd: i.costUsd }))
   const range = ({ lowUsd, highUsd }: ReturnType<typeof estimateOf>) => ({ lowUsd, highUsd })
   const may = viewer.enabled && viewer.mayLook
+  const mayRead = may && viewer.hasAgent && mayStart(recheck, items)
   return {
     id: recheck.id,
     state: recheck.state,
@@ -181,7 +184,7 @@ export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: Rechec
     endedAt: iso(recheck.endedAt),
     items: shown,
     estimate:
-      left.length === 0
+      left.length === 0 || !viewer.hasAgent
         ? null
         : {
             ...range(estimateOf({ spentUsd: 0, ended, left: { areas: left.length, files } })),
@@ -190,7 +193,7 @@ export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: Rechec
             whole: { ...range(estimateOf({ spentUsd: 0, ended: [], left: { areas: recheck.fullFeatures, files: recheck.files } })), features: recheck.fullFeatures, files: recheck.files },
           },
     spentUsd: sum(items, (i) => i.costUsd),
-    allowed: !may ? [] : [...(mayStart(recheck, items) ? (['start'] as const) : []), ...(mayStop(recheck) ? (['stop'] as const) : [])],
+    allowed: !may ? [] : [...(mayRead ? (['start'] as const) : []), ...(mayStop(recheck) ? (['stop'] as const) : [])],
   }
 }
 

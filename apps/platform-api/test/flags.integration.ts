@@ -84,6 +84,7 @@ describe('the flag routes', () => {
       'specs.enabled': own.body.flags['specs.enabled'],
       'studio.enabled': own.body.flags['studio.enabled'],
       'cloud.cowork.direct': own.body.flags['cloud.cowork.direct'],
+      'cloud.ai': true,
     })
     expect(session.body.productFlags[ctx.orgB.id]).toBeUndefined()
     // Neither rules nor another organisation's id are in the answer

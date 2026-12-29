@@ -51,6 +51,10 @@ describe('read', () => {
     // a repository that was added later and that nobody has read yet
     expect(says(read({ repositories: 2 }))).toBe('needs_you')
     expect(says(read({ repositories: 2, isOn: false }))).toBe('done: switched_off')
+    // turned off, no repository gets its turn: nothing goes on, and nobody is asked
+    expect([waits, reads, failed].map((one) => says(read({ sorted: [one], languages: [], isOn: false })))).toEqual(Array(3).fill('not_begun: switched_off'))
+    expect(says(read({ repositories: 2, sorted: [isRead, waits], isOn: false }))).toBe('done: switched_off')
+    expect(says(read({ isOn: false }))).toBe('done')
     expect(says(read({ languages: [] }))).toBe('done: no_code')
   })
 
@@ -106,6 +110,11 @@ describe('sort', () => {
     for (const pause of ['budget', 'failures', 'agent_unavailable'] as const) expect(paused(pause)).toBe(`needs_you: ${pause}`)
     expect(says(sort(aSort({ person: 2, sorted: 8 })))).toBe('needs_you: pieces_to_decide')
     expect(says(sort(aSort()))).toBe('done')
+    // turned off, nothing of it goes on and nobody can: it is done with what is sorted
+    const off = (one: Partial<SortFacts['sorts'][number]>) => says(sortStep({ isOn: false, sorts: [aSort(one)] }))
+    expect([off({ state: 'running', waiting: 4, sorted: 6 }), off({ state: 'paused', pause: 'budget', waiting: 4, sorted: 6 }), off({ state: 'paused', pause: 'daily_limit', waiting: 4, sorted: 6 }), off({ person: 2, sorted: 8 })]).toEqual(Array(4).fill('done: switched_off'))
+    expect(off({ state: 'stopped', waiting: 10, sorted: 0 })).toBe('not_begun: switched_off')
+    expect(off({})).toBe('done')
     // no code in it
     expect(says(sort(aSort({ state: 'draft', pieces: 0, sorted: 0, lines: { sorted: 0, business: 0 } })))).toBe('not_begun')
   })
@@ -144,6 +153,18 @@ describe('write', () => {
     expect(says(write(run('done')))).toBe('done')
     expect(says(write(run('paused', { pause: 'daily_limit' })))).toBe('going: daily_limit')
     for (const pause of ['person', 'budget', 'failures', 'agent_unavailable'] satisfies RecoveryPause[]) expect(says(write(run('paused', { pause })))).toBe(`needs_you: ${pause}`)
+  })
+
+  test('while it is turned off, as in an organisation that uses no AI, nobody is asked for what only an agent goes on with', () => {
+    const off = (r: WriteFacts['run'], more: Partial<Omit<WriteFacts, 'run'>> = {}) => says(write(r, { ...more, isOn: false }))
+    const failed = run('done', { areas: { all: 3, done: 2, failed: 1 } })
+    const stuck = [run('planned'), run('failed'), run('stopped'), failed, ...(['person', 'budget', 'failures', 'agent_unavailable', 'daily_limit'] as const).map((pause) => run('paused', { pause }))]
+    expect(new Set(stuck.map((r) => off(r, { rules: 4 })))).toEqual(new Set(['done: switched_off']))
+    expect(new Set(stuck.map((r) => off(r)))).toEqual(new Set(['not_begun: switched_off']))
+    // what a person does stays theirs
+    expect(off(run('stopped', { toReview: 2 }), { rules: 4 })).toBe('needs_you: documents_to_review')
+    expect(off(run('done'), { rules: 4, toAccept: { ...NONE, toAccept: 1 } })).toBe('needs_you: texts_to_accept')
+    expect(off(run('done'), { rules: 4 })).toBe('done')
   })
 
   test('40 areas of which 3 failed: the documents to look at come first, then the areas', () => {
@@ -186,6 +207,7 @@ describe('check, compare, experts, publish', () => {
     expect(says(check(3, { running: 1 }))).toBe('going')
     expect(says(check(3, { looked: 3, running: 1 }))).toBe('going')
     expect(says(check(3, { looked: 2 }))).toBe('needs_you: features_left')
+    expect([says(check(3, { looked: 2 }, false)), says(check(3, { looked: 3 }, false))]).toEqual(['done: switched_off', 'done'])
     const step = check(3, { looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
     expect(says(step)).toBe('done')
     expect(step.numbers).toEqual({ rules: null, runId: null, features: 3, looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
@@ -254,6 +276,11 @@ describe('check, compare, experts, publish', () => {
     // one that nobody decided is enough; those that experts are asked about, or that are decided, are nobody's work
     expect(compare(plan('done', null, 1))).toBe('needs_you: differences_to_decide')
     expect(compare(plan('running', null, 1))).toBe('going')
+    // turned off: what only an agent goes on with is nobody's, and what was found is still decided
+    expect([compare(plan('stopped'), false), compare(plan('paused', 'budget'), false), compare(plan('paused', 'daily_limit'), false)]).toEqual(Array(3).fill('done: switched_off'))
+    expect(compare({ ...plan('stopped')!, compared: 0 }, false)).toBe('not_begun: switched_off')
+    expect(compare(plan('stopped', null, 1), false)).toBe('needs_you: differences_to_decide')
+    expect(compare({ ...plan('done', null, 1)!, rules: { all: 30, looked: 27, left: 3 } }, false)).toBe('needs_you: differences_to_decide')
     expect(compareStep({ isOn: true, plan: null }).numbers).toEqual({ planId: null, name: null, files: 0, compared: 0, rules: null, kinds: [], same: 0 })
   })
 

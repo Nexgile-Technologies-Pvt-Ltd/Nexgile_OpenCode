@@ -4,6 +4,8 @@
  *
  * - **going**: agents work, or it goes on by itself the next day. **needs you**: nothing goes on until a person does something.
  * - A step that has nothing to do yet has not begun, whatever the one before it is doing.
+ * - Nobody is asked for what only an agent can go on with while the step is turned off, as in an organisation that uses no AI:
+ *   it is done with what there is.
  */
 import { OLD_SYSTEM_LIMITS, type CodeSortPause, type CodeSortState, type CodeSortUnknown, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type OldSystemNumbers, type OldSystemReason, type OldSystemState, type OldSystemStepName, type OldSystemStepOf, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { goalStand } from '@nexgile/spec-model/rule-samples'
@@ -61,10 +63,12 @@ export function readStep({ isOn, repositories, sorted, languages, planned }: Rea
     repositories: { all: repositories, read: of('read') + (byPlan?.repositories ?? 0), failed: of('failed') },
   }
   const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('read', numbers, state, reason)
+  // the sorting reads the code: while it is turned off no repository gets its turn
+  if (!isOn && numbers.repositories.read < repositories) return step(numbers.repositories.read > 0 ? 'done' : 'not_begun', 'switched_off')
   if (of('waiting') + of('reading') > 0) return step('going')
   if (numbers.repositories.failed > 0) return step('needs_you', 'repository_failed')
-  if (numbers.repositories.read === 0) return step('not_begun', isOn ? null : 'switched_off')
-  if (numbers.repositories.read < repositories) return step(isOn ? 'needs_you' : 'done', isOn ? null : 'switched_off')
+  if (numbers.repositories.read === 0) return step('not_begun')
+  if (numbers.repositories.read < repositories) return step('needs_you')
   return step('done', numbers.files === 0 ? 'no_code' : null)
 }
 
@@ -97,10 +101,11 @@ export function sortStep({ isOn, sorts }: SortFacts): OldSystemStepOf<'sort'> {
   }
   const says = order[0] ? sortSays(order[0]) : 'nothing'
   const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('sort', numbers, state, reason)
+  if (says === 'done') return step('done')
+  if (!isOn) return step(numbers.sorted > 0 ? 'done' : 'not_begun', 'switched_off')
   if (says === 'going') return step('going')
   if (says === 'daily_limit') return step('going', says)
-  if (says === 'done') return step('done')
-  if (says === 'not_begun' || says === 'nothing') return step('not_begun', isOn ? null : 'switched_off')
+  if (says === 'not_begun' || says === 'nothing') return step('not_begun')
   return step('needs_you', says)
 }
 
@@ -118,26 +123,27 @@ export interface WriteFacts {
 export function writeStep({ isOn, rules, features, run, toAccept }: WriteFacts): OldSystemStepOf<'write'> {
   const numbers = { rules, features, runId: run?.id ?? null, areas: run?.areas ?? { all: 0, done: 0, failed: 0 }, toReview: run?.toReview ?? 0, toReviewBy: run && run.toReview > 0 ? run.startedBy : null, ...toAccept }
   const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('write', numbers, state, reason)
+  const toRunAgain = (reason: OldSystemReason | null) => (isOn ? step('needs_you', reason) : step(rules > 0 ? 'done' : 'not_begun', 'switched_off'))
   if (!run) return rules > 0 ? step('done', 'without_run') : step('not_begun', isOn ? null : 'switched_off')
   switch (run.state) {
     case 'planning':
     case 'planned':
       // everything is described already, or left out
-      if (run.state === 'planned' && run.areas.all === 0) return rules > 0 ? step('done') : step('needs_you', 'no_areas')
+      if (run.state === 'planned' && run.areas.all === 0) return rules > 0 ? step('done') : toRunAgain('no_areas')
       // a run for what is left, once there are rules
-      return step(rules > 0 && run.state === 'planned' ? 'needs_you' : 'not_begun', run.state)
+      return rules > 0 && run.state === 'planned' ? toRunAgain('planned') : step('not_begun', isOn ? run.state : 'switched_off')
     case 'running':
       return step('going')
     case 'paused':
-      return run.pause === 'daily_limit' ? step('going', 'daily_limit') : step('needs_you', run.pause)
+      return run.pause === 'daily_limit' && isOn ? step('going', 'daily_limit') : toRunAgain(run.pause)
     case 'failed':
-      return step('needs_you', 'plan_failed')
+      return toRunAgain('plan_failed')
     case 'stopped':
     case 'done':
       if (run.toReview > 0) return step('needs_you', 'documents_to_review')
       if (toAccept.toAccept > 0) return step('needs_you', 'texts_to_accept')
-      if (run.state === 'stopped') return step('needs_you', 'stopped')
-      return run.areas.failed > 0 ? step('needs_you', 'areas_failed') : step('done')
+      if (run.state === 'stopped') return toRunAgain('stopped')
+      return run.areas.failed > 0 ? toRunAgain('areas_failed') : step('done')
   }
 }
 
@@ -175,7 +181,8 @@ export function checkStep({ isOn, rules, run, isWriting, features, looks: { runn
   }
   if (running > 0) return step('going')
   if (found.looked === 0) return step('not_begun', isOn ? null : 'switched_off')
-  return found.looked < features ? step('needs_you', 'features_left') : step('done')
+  if (found.looked >= features) return step('done')
+  return isOn ? step('needs_you', 'features_left') : step('done', 'switched_off')
 }
 
 // ---- compare ----
@@ -188,6 +195,11 @@ export interface CompareFacts {
 export function compareStep({ isOn, plan }: CompareFacts): OldSystemStepOf<'compare'> {
   const numbers = { planId: plan?.id ?? null, name: plan?.name ?? null, files: plan?.files ?? 0, compared: plan?.compared ?? 0, rules: plan?.rules ?? null, kinds: plan?.kinds ?? [], same: plan?.same ?? 0 }
   const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('compare', numbers, state, reason)
+  const toDecide = numbers.kinds.some((k) => k.open > 0)
+  const toRunAgain = (reason: OldSystemReason | null) => {
+    if (isOn) return step('needs_you', reason)
+    return toDecide ? step('needs_you', 'differences_to_decide') : step(numbers.compared > 0 ? 'done' : 'not_begun', 'switched_off')
+  }
   if (!plan) return step('not_begun', isOn ? 'no_handbook' : 'switched_off')
   switch (plan.state) {
     case 'draft':
@@ -195,13 +207,13 @@ export function compareStep({ isOn, plan }: CompareFacts): OldSystemStepOf<'comp
     case 'running':
       return step('going')
     case 'paused':
-      return plan.pause === 'daily_limit' ? step('going', 'daily_limit') : step('needs_you', plan.pause)
+      return plan.pause === 'daily_limit' && isOn ? step('going', 'daily_limit') : toRunAgain(plan.pause)
     case 'stopped':
-      return step('needs_you', 'stopped')
+      return toRunAgain('stopped')
     case 'done':
       // rules that are newer than the comparison: what an agent can do comes before what people decide
-      if ((plan.rules?.left ?? 0) > 0) return step('needs_you', 'rules_left')
-      return plan.kinds.some((k) => k.open > 0) ? step('needs_you', 'differences_to_decide') : step('done')
+      if (isOn && (plan.rules?.left ?? 0) > 0) return step('needs_you', 'rules_left')
+      return toDecide ? step('needs_you', 'differences_to_decide') : step('done')
   }
 }
 
