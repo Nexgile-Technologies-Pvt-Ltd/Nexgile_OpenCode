@@ -167,6 +167,15 @@ describe('linesOf', () => {
     expect(silent.sort()).toEqual(alone.sort())
   })
 
+  test('two questions in one document are told apart by their words', () => {
+    const line = (comment?: string) => linesOf({ type: 'specs.comment.replied', payload: SAMPLE_PAYLOADS['specs.comment.replied'], name: 'Dark mode', comment }, WORDS)
+    expect(line('Why 15 minutes?').detail).toEqual({ key: 'web.notifications.inbox.comment', values: { text: 'Why 15 minutes?' } })
+    expect(line('Why 15 minutes?').subject).toBe(line().subject)
+    // a question that was deleted, a guest, a server of before
+    expect(line().detail).toBeNull()
+    expect(en['web.notifications.inbox.comment']).toBe('“{{text}}”')
+  })
+
   test('which limit of the plan is near, and how near', () => {
     expect(said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 83 })).toEqual([null, 'inbox.quota.runner', { percent: 83 }])
     expect(said('quota.warning', { limitKey: 'ai.cost_estimate_microusd.monthly', threshold: '100', percent: 100 })).toEqual([null, 'inbox.quota.ai', { percent: 100 }])

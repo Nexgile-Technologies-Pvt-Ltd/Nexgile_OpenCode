@@ -37,11 +37,11 @@ export type Placement = ReadonlyMap<string, ThreadPlace>
 type OnRange = SpecCommentThread & { anchor: RangeAnchor }
 
 /**
- * The open range threads, placed in `doc` by `resolve` (one call for all); a place outside `doc` is left out. `active` is there too when it is
- * settled: who reads an old answer sees in the text what it was about.
+ * The open range threads, placed in `doc` by `resolve` (one call for all); a place outside `doc` is left out. `read` is there too, the settled
+ * one that the person opened: who reads an old answer sees in the text what it was about.
  */
-export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMirrorNode, resolve: (threads: OnRange[]) => Array<ThreadPlace | null>, active: string | null = null): Placement {
-  return placesOf(threads.filter((t) => t.status === 'open' || t.id === active), doc, resolve)
+export function placeThreads(threads: readonly SpecCommentThread[], doc: ProseMirrorNode, resolve: (threads: OnRange[]) => Array<ThreadPlace | null>, read: string | null = null): Placement {
+  return placesOf(threads.filter((t) => t.status === 'open' || t.id === read), doc, resolve)
 }
 
 /** Where the settled ones stand in the text now, for the list of them. It is read when that is drawn: the text has no mark of theirs to follow. */
@@ -255,9 +255,17 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
     const found = doc && yjsAdapter.passagesNow(doc, kind, [place as unknown as SpecAnchor])[0]
     return found && found.to <= state.doc.content.size ? found : null
   }
+  // the one in front of the person, and whether it was open there: its mark goes with their own "Resolve"
+  let last: { id: string | null; wasOpen: boolean } = { id: null, wasOpen: false }
+  const settledOne = (): string | null => {
+    const id = store.selected()
+    if (id !== last.id) last = { id, wasOpen: false }
+    if (id !== null && store.get(id)?.status === 'open') last.wasOpen = true
+    return last.wasOpen ? null : id
+  }
   const build = (state: EditorState): HighlightState => {
     const threads = store.list()
-    const placed = placeThreads(threads, state.doc, resolveIn(state), store.selected())
+    const placed = placeThreads(threads, state.doc, resolveIn(state), settledOne())
     const byId = new Map(threads.map((x) => [x.id, x]))
     const decorations = kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen)
     const preview = store.preview()

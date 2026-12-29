@@ -214,13 +214,16 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   const [stored] = await threads(team, documentId)
   expect(stored!.comments.map(c => [c.authorUserId, c.mentions])).toEqual([[team.people[COMMENTER]!.userId, []], [team.people[EDITOR]!.userId, [team.owner.userId]]])
 
-  // The Owner: one mention, read from the inbox; its text names no comment words
+  // The Owner: one mention, read from the inbox. The notice holds no comment words; its line says which question it is about, not the answer
   const mentions = async () => (await clientOf(team).call('me.notifications.list', { query: { orgId: team.orgId, limit: 50 } })).items.filter((n: NotificationItem) => n.type === 'specs.comment.mentioned')
   await expect.poll(async () => (await mentions()).length, { timeout: 15_000 }).toBe(1)
   await holds(async () => (await mentions()).length, 1, 1_000, 'one mention notification')
   const [notice] = await mentions()
   expect(JSON.stringify(notice)).not.toContain('Agreed')
+  expect(JSON.stringify(notice!.payload)).not.toContain(stored!.comments[0]!.body)
+  expect(notice!.comment).toBe(stored!.comments[0]!.body)
   await openInbox(owner, team)
+  await expect(owner.locator('[data-inbox-item]').filter({ has: owner.locator(`[data-inbox-link][href*="thread=${stored!.id}"]`) }).locator('[data-inbox-detail]')).toHaveText(`“${stored!.comments[0]!.body}”`)
   const link = owner.locator('[data-inbox-item]').filter({ has: owner.locator(`[data-inbox-link][href*="thread=${stored!.id}"]`) }).locator('[data-inbox-link]')
   await expect(link).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}?thread=${stored!.id}`)
   await link.click()

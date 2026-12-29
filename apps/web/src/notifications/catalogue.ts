@@ -156,9 +156,9 @@ function gitConnectionOf({ type, payload }: { type: string; payload: unknown }):
   return label && host && !label.includes(host) ? `${label} · ${host}` : null
 }
 
-/** The two short lines under a notification's title: what it is about, and what became of it. The project alone when there is neither. */
-export function linesOf(item: { type: string; payload: unknown; name?: string | undefined }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
-  const detail = detailOf(item, words)
+/** The two short lines under a notification's title: what it is about, and what became of it, or the words of the comment. The project alone when there is neither. */
+export function linesOf(item: { type: string; payload: unknown; name?: string | undefined; comment?: string | undefined }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
+  const detail = detailOf(item, words) ?? (item.comment ? { key: 'web.notifications.inbox.comment', values: { text: item.comment } } : null)
   const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
   const subject = gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document, item.name ?? null) ?? project
   const more = moreOf(item.payload)

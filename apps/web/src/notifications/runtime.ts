@@ -161,7 +161,8 @@ export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
   // whose organisation it is, for the link of the alert's click
   if (isGuestItem(item)) void guestOrgs.load()
   // Outside React, so outside `SpaceWording`: the item's own space decides the wording (ADR 0014)
-  const { subject, detail } = linesOf(item, lineWords((key, values) => i18n.t(key, values), i18n.language || 'en'))
+  // An alert also comes up while others look at the screen: what somebody asked stands in the inbox only
+  const { subject, detail } = linesOf({ ...item, comment: undefined }, lineWords((key, values) => i18n.t(key, values), i18n.language || 'en'))
   const words = [subject, detail && i18n.t(detail.key, detail.values)].filter(Boolean).join(' · ')
   const session = sessionStore.snapshot().session
   const own = session?.memberships.find(m => m.orgId === item.orgId)

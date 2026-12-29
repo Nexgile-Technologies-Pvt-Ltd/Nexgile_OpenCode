@@ -194,6 +194,31 @@ describe('which threads are highlighted, and where', () => {
     drawn.destroy!()
   })
 
+  test('who opens a settled thread sees its text marked; who settles the open one in front of them does not', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account')
+    const store = storeWith([lock])
+    store.upsert({ ...lock, status: 'resolved' })
+    const { editor, view } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    const isMarked = () => {
+      view.dispatch(view.state.tr.setMeta(commentHighlightsKey, true))
+      return commentHighlightsKey.getState(view.state)!.placed.has(lock.id)
+    }
+    expect(isMarked()).toBe(false)
+    store.select(lock.id)
+    expect(isMarked()).toBe(true)
+    store.upsert({ ...lock, status: 'open' })
+    expect(isMarked()).toBe(true)
+    store.upsert({ ...lock, status: 'resolved' })
+    expect(isMarked()).toBe(false)
+    // closed and opened again: it is an old one now
+    store.select(null)
+    expect(isMarked()).toBe(false)
+    store.select(lock.id)
+    expect(isMarked()).toBe(true)
+  })
+
   test('a resolved thread loses its highlight when the threads are read again; reopened, it is back', () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account')

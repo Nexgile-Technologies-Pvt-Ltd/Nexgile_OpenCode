@@ -54348,6 +54348,7 @@
   "web.notifications.inbox.automationWaits_one": "The agent waits for you to approve or reject {{count}} thing it wants to do.",
   "web.notifications.inbox.automationWaits_other": "The agent waits for you to approve or reject {{count}} things it wants to do.",
   "web.notifications.inbox.by": "by {{name}}",
+  "web.notifications.inbox.comment": "“{{text}}”",
   "web.notifications.inbox.doneForYou.approved": "{{actorName}} approved it for you.",
   "web.notifications.inbox.doneForYou.reopened": "{{actorName}} reopened it for you.",
   "web.notifications.inbox.doneForYou.sentBack": "{{actorName}} sent it back for you.",

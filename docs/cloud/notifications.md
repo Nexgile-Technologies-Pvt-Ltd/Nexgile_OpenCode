@@ -185,6 +185,8 @@ type without a `resource` is also for people without a role on the project (a qu
 **The name of the thing.** A payload holds keys and never a title. The list and the stream add `name`, what a work item, an open
 point, a bug, a test case, a change request, a theme or the spec of a document is called now (`names.ts`), read each time with
 the person's own rights. Whoever sees a part of a project only, and a guest, get none. Emails go without it.
+A notice about a comment has `comment` too, the first line of the comment that began the thread, so that answers to two questions in
+one document can be told apart. The inbox and the bell's list show it; an alert that pops up does not, since others may see the screen.
 
 **Read by opening the page.** The web app marks a notice read once the page that its link opens was in front of the person for
 1.5 seconds, however they came there; one about a comment, once its thread was opened (`apps/web/src/notifications/visited.ts`).

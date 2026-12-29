@@ -23,8 +23,9 @@ export interface NotificationItem {
   actor: { id: string; displayName: string | null } | null
   resource: { type: string; id: string } | null
   payload: Record<string, unknown>
-  /** What the thing is called now (names.ts). */
+  /** What the thing is called now, and the words of the comment that it is about (names.ts). */
   name?: string
+  comment?: string
 }
 
 interface Row {
@@ -62,6 +63,7 @@ export const itemJson = (i: NotificationItem) => ({
   resource: i.resource,
   payload: i.payload,
   ...(i.name === undefined ? {} : { name: i.name }),
+  ...(i.comment === undefined ? {} : { comment: i.comment }),
 })
 
 /** The page after (`createdAt`, `id`); newest first. */
@@ -105,7 +107,7 @@ export class Inbox {
   /** The items with the names of what they are about, read now with the person's rights. */
   private async named(userId: string, items: NotificationItem[]): Promise<NotificationItem[]> {
     const names = await namesOf(this.db, userId, items)
-    return names.size === 0 ? items : items.map((i) => (names.has(i.id) ? { ...i, name: names.get(i.id)! } : i))
+    return names.size === 0 ? items : items.map((i) => ({ ...i, ...names.get(i.id) }))
   }
 
   async list(userId: string, opts: { orgId?: string; unreadOnly?: boolean; limit: number; cursor?: ListCursor | null }): Promise<{ items: NotificationItem[]; nextCursor: ListCursor | null }> {
