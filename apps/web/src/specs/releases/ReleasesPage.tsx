@@ -166,6 +166,11 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
     // another tab may have changed what the dialog was about
     void reads.refresh()
   }
+  /** The page has what was saved at once, not only with its next answer: the dialog opened again shows it. */
+  const savedPolicy = (policy: ReleasePolicy) => {
+    reads.change((page) => ({ ...page, policy }))
+    done(t('specs.releases.said.policy'))
+  }
   const write = list.status === 'ready' && list.allowed.includes('releases.write')
   /** The release of an open form as the list has it now. */
   const now = (release: Release): Release => (list.status === 'ready' && list.items.find((one) => one.id === release.id)) || release
@@ -205,7 +210,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
       {dialog?.kind === 'change' && <ReleaseForm {...params} client={client} release={now(dialog.release)} onStale={() => void reads.refresh()} onClose={close} onSaved={({ release: r }) => done(t('specs.releases.said.changed', { name: r.name }))} />}
       {dialog?.kind === 'freeze' && <FreezeDialog {...params} client={client} release={dialog.release} onClose={close} onFrozen={({ release: r }) => done(t('specs.releases.said.frozen', { name: r.name }))} />}
       {dialog?.kind === 'delete' && <DeleteReleaseDialog orgId={org.orgId} client={client} release={now(dialog.release)} onStale={() => void reads.refresh()} onClose={close} onDeleted={() => done(t('specs.releases.said.deleted', { name: dialog.release.name }))} />}
-      {dialog?.kind === 'policy' && list.status === 'ready' && <PolicyDialog {...params} client={client} policy={list.policy} onClose={close} onSaved={() => done(t('specs.releases.said.policy'))} />}
+      {dialog?.kind === 'policy' && list.status === 'ready' && <PolicyDialog {...params} client={client} policy={list.policy} onClose={close} onSaved={savedPolicy} />}
     </ProjectFrame>
   )
 }

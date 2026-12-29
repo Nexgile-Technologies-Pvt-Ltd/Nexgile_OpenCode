@@ -188,7 +188,7 @@ export interface ChangeSettingsDialogProps {
   settings: ChangeRequestList['settings']
   hasFrozen: boolean
   onClose(): void
-  onSaved(): void
+  onSaved(settings: ChangeRequestList['settings']): void
 }
 
 /** What the project asks for after a frozen version, and who decides. */
@@ -223,8 +223,8 @@ export function ChangeSettingsDialog({ client, orgId, projectId, settings, hasFr
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          await saveSettings(form, before, (next, expected) => client.call('specs.changeRequests.settings', { params: { orgId, projectId }, body: { ...next, expected } }))
-          onSaved()
+          const saved = await saveSettings(form, before, (next, expected) => client.call('specs.changeRequests.settings', { params: { orgId, projectId }, body: { ...next, expected } }))
+          onSaved({ ...saved, templateName: [...own, ...listed].find((x) => x.id === saved.templateId)?.name ?? null })
         })
       }
       actions={

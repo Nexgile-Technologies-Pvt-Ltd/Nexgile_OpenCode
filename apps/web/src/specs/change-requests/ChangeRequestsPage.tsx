@@ -249,7 +249,9 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
           settings={value.settings}
           hasFrozen={value.hasFrozen}
           onClose={() => setSetting(false)}
-          onSaved={() => {
+          onSaved={(settings) => {
+            // at once, not only with the next answer: the dialog opened again shows what was saved
+            reads.change((page) => ({ ...page, settings }))
             setSetting(false)
             setSaid(t('specs.changes.said.settings'))
             void reads.refresh()

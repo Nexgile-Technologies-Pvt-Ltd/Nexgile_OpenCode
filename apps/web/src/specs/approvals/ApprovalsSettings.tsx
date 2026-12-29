@@ -104,7 +104,9 @@ export function ApprovalsSettings({ org, project, client, onNotAllowed: tellNotA
     }
   }
 
-  const done = () => {
+  /** `changed`: the template as it is saved now. The page has it at once, not only with its next answer: the dialog opened again shows it. */
+  const done = (changed?: ApprovalTemplate) => {
+    if (changed) setLoaded((now) => (now.status === 'ready' ? { ...now, templates: now.templates.map((each) => (each.id === changed.id ? changed : each)) } : now))
     setOpen(null)
     setSaved(false)
     void load(true)
@@ -214,7 +216,7 @@ export function ApprovalsSettingsView({ templates, chosen, canChoose, canManage,
 }
 
 /** Make a template, or change one: its name and the fields of a policy. */
-function TemplateDialog({ org, client, template, onClose, onDone }: { org: CurrentOrg; client: SpecsClient; template: ApprovalTemplate | null; onClose(): void; onDone(): void }) {
+function TemplateDialog({ org, client, template, onClose, onDone }: { org: CurrentOrg; client: SpecsClient; template: ApprovalTemplate | null; onClose(): void; onDone(changed?: ApprovalTemplate): void }) {
   const { t } = useTranslation()
   const id = useId()
   const stepsAllowed = useFlag('specs.approval_steps', org.orgId)
@@ -264,9 +266,10 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
     setChangedMeanwhile(false)
     const body = { name: trimmed, policy: policyOfDraft(draft) }
     try {
-      if (template) await client.call('specs.approvalTemplates.update', { params: { orgId: org.orgId, templateId: template.id }, body: { ...body, expected: before } })
+      let changed: ApprovalTemplate | undefined
+      if (template) changed = await client.call('specs.approvalTemplates.update', { params: { orgId: org.orgId, templateId: template.id }, body: { ...body, expected: before } })
       else await client.call('specs.approvalTemplates.create', { params: { orgId: org.orgId }, body })
-      if (open.current) onDone()
+      if (open.current) onDone(changed)
     } catch (error) {
       if (!open.current) return
       const now = settingsNow<ApprovalPolicy>(error)

@@ -336,7 +336,9 @@ function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting, 
         <ScopeSettingsDialog
           settings={board.settings}
           onSave={async (settings, before) => {
-            await saveSettings(settings, before, (next, expected) => client.call('specs.scope.setSettings', { params, body: { ...next, expected } }))
+            const saved = await saveSettings(settings, before, (next, expected) => client.call('specs.scope.setSettings', { params, body: { ...next, expected } }))
+            // at once, not only with the next answer: the dialog opened again shows what was saved
+            setState((now) => (now.status === 'ready' ? { status: 'ready', board: { ...now.board, settings: saved } } : now))
             onSetting(false)
             setSaid(t('specs.scope.said.settings'))
             void load()

@@ -4,11 +4,16 @@
  *
  * - a simple form (the writing standard, urgent fixes, the rules of a release) is saved with both changes in it, and shows both;
  * - the rules of approvals show both changes and say so, and are saved once the person pressed Save again.
+ *
+ * And one person alone: a dialog that is opened again right after its save shows what was saved, also while the page has not
+ * read anew yet.
  */
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu } from './support/document-actions.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { pressTool, toolOrMenu } from './support/own-bar.ts'
+import { editorSpec, seedDocument } from './support/spec-editor.ts'
 
 const KEY = 'BOTH'
 /** The one who saves meanwhile. */
@@ -93,4 +98,83 @@ test('the rules of approvals show what somebody else saved meanwhile before they
   await dialog.locator('[data-approval-template-save]').click()
   await expect(dialog).toHaveCount(0)
   expect(await policyNow()).toMatchObject({ required: 2, blockOnOpenComments: true, allowSamePerson: true })
+})
+
+test('a dialog of settings that is opened again right after its save shows what was saved', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const { spec, documents } = await editorSpec(team, {}, KEY)
+  // the scope has its settings once there is something to sort
+  await seedDocument(team, documents.requirements!, '# Requirements\n\n### Requirement 1: Keep the basket\n\n**User Story:** As a buyer, I want my basket back, so that I can go on.\n\n#### Acceptance Criteria\n\n1. WHEN a buyer comes back THEN the shop SHALL show the basket\n')
+  const { page } = team.owner
+  const base = specsPaths.project(team.orgSlug, KEY)
+
+  /** Saves what `change` did in the dialog, and opens it again while no answer to `path` arrives: a slow line. */
+  const again = async (at: { url: string; path: RegExp; ready: string; open(): Promise<void>; dialog: string; save: string; change(): Promise<void>; check(): Promise<void> }) => {
+    await openShown(page, team, at.url, toolOrMenu(page, at.ready))
+    await at.open()
+    const dialog = page.locator(`[data-settings-dialog="${at.dialog}"]`)
+    await expect(dialog).toBeVisible()
+    let arrive = () => {}
+    const slow = new Promise<void>((resolve) => { arrive = resolve })
+    const isRead = (url: URL) => at.path.test(url.pathname)
+    await page.route(isRead, async (route) => {
+      if (route.request().method() === 'GET') await slow
+      await route.fallback()
+    })
+    const asked = page.waitForRequest((request) => request.method() === 'GET' && isRead(new URL(request.url())))
+    await at.change()
+    await dialog.locator(at.save).click()
+    await expect(dialog).toHaveCount(0)
+    await asked
+    await at.open()
+    await at.check()
+    const answered = page.waitForResponse((response) => response.request().method() === 'GET' && isRead(new URL(response.url())))
+    arrive()
+    await answered
+    await at.check()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await page.unroute(isRead)
+    // and the page as it comes from the server says the same
+    await openShown(page, team, at.url, toolOrMenu(page, at.ready))
+    await at.open()
+    await at.check()
+    await page.keyboard.press('Escape')
+  }
+
+  await test.step('what stops a freeze', () => again({
+    url: `${base}/releases`, path: /\/spec-projects\/[^/]+\/releases$/, ready: '[data-release-policy-open]', dialog: 'release-policy', save: '[data-release-policy-save]',
+    open: () => pressTool(page, '[data-release-policy-open]'),
+    change: () => page.locator('[data-release-policy="openPoints"]').check(),
+    check: () => expect(page.locator('[data-release-policy="openPoints"]')).toBeChecked(),
+  }))
+  await test.step('when a change needs a request', () => again({
+    url: `${base}/changes`, path: /\/spec-projects\/[^/]+\/change-requests$/, ready: '[data-change-settings-open]', dialog: 'change-request-settings', save: '[data-change-settings-save]',
+    open: () => pressTool(page, '[data-change-settings-open]'),
+    change: () => page.locator('[data-change-required]').check(),
+    check: () => expect(page.locator('[data-change-required]')).toBeChecked(),
+  }))
+  await test.step('the days of a scope', () => again({
+    url: `${base}/scope?spec=${spec.id}`, path: /\/spec-projects\/[^/]+\/scope$/, ready: '[data-scope-settings]', dialog: 'scope-settings', save: '[data-scope-save="settings"]',
+    open: () => pressTool(page, '[data-scope-settings]'),
+    change: () => page.locator('[data-scope-setting="L"]').fill('34'),
+    check: () => expect(page.locator('[data-scope-setting="L"]')).toHaveValue('34'),
+  }))
+  const { id: templateId } = await clientOf(team).call('specs.approvalTemplates.create', {
+    params: { orgId: team.orgId },
+    body: { name: 'Bank', policy: { approverRoles: ['owner', 'admin'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false } },
+  })
+  await test.step('a template of approvals', () => again({
+    url: specsPaths.settings(team.orgSlug, KEY, 'approvals'), path: /\/approval-templates$/, ready: `[data-approval-template="${templateId}"]`, dialog: 'approval-template', save: '[data-approval-template-save]',
+    open: () => page.locator(`[data-approval-template="${templateId}"] [data-approval-template-edit]`).click(),
+    change: () => page.locator('[data-policy-block="comments"]').check(),
+    check: () => expect(page.locator('[data-policy-block="comments"]')).toBeChecked(),
+  }))
+  await test.step('who approves a spec', () => again({
+    url: specsPaths.spec(team.orgSlug, KEY, spec.slug, 'requirements'), path: new RegExp(`/specs/${spec.id}/approvals$`), ready: '[data-editor-ready="true"]', dialog: 'approval-policy', save: '[data-approval-policy-save]',
+    open: async () => (await inDocumentMenu(page, '[data-approval-policy-open]')).click(),
+    change: () => page.locator('[data-policy-block="comments"]').check(),
+    check: () => expect(page.locator('[data-policy-block="comments"]')).toBeChecked(),
+  }))
 })
