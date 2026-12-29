@@ -32,6 +32,9 @@ test('who has made a file: a program of an agent, an agent with its tool, or a s
   expect(of('clerk', 'claim.docx', 1)).toEqual(['written by the agent “clerk” from the template “claim.docx”', 'vom Agenten „clerk“ geschrieben, aus der Vorlage „claim.docx“'])
   expect(of(null, 'claim.docx', 3)).toEqual(['written by the workflow from the template “claim.docx”', 'vom Ablauf geschrieben, aus der Vorlage „claim.docx“'])
   expect(of(null, null, 3)).toEqual(['written by the workflow', 'vom Ablauf geschrieben'])
+  // the answer of a copy of the server from before there were pictures
+  const { drawn: _, ...before } = { agent: 'clerk', step: 'write', template: null, drawn: null }
+  expect(fromWhom(en, { givenBy: null, madeBy: before as NonNullable<File['madeBy']>, version: null })).toBe('made by a program of the agent “clerk”')
 })
 
 test('a picture that a model made says so wherever its file is named', () => {

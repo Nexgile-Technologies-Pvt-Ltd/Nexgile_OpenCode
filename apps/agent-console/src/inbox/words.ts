@@ -34,7 +34,8 @@ export const toolName = ({ tools }: PackageNames, kind: string, id: string): str
 export const fromWhom = ({ t }: Pick<Texts, 't'>, { givenBy, madeBy, version }: Pick<Approval['files'][number], 'givenBy' | 'madeBy' | 'version'>, agentOf: (id: string) => string = (id) => t('runs.quoted', { text: visible(id) })): string => {
   if (madeBy === null) return t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') })
   const { agent, template, drawn } = madeBy
-  if (drawn !== null && agent !== null) return t('inbox.files.drawnFor', { agent: agentOf(agent) })
+  // a copy of the server from before says nothing of pictures while the installation is updated
+  if (drawn && agent !== null) return t('inbox.files.drawnFor', { agent: agentOf(agent) })
   // only what the Runtime has written has a version. What a program of the agent has made has none
   if (agent !== null && version === null) return t('inbox.files.madeBy', { agent: agentOf(agent) })
   const who = agent === null ? t('inbox.files.written') : t('inbox.files.writtenBy', { agent: agentOf(agent) })

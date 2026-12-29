@@ -430,7 +430,7 @@ test('a file that was made of what somebody else alone may read says whose it is
   const { id } = await bench.tell('ask', { role })
   await bench.signInAs(context, 'Mia', { finance: [role, 'approver'] })
   const page = await context.newPage()
-  const file = { type: 'text/csv', size: 1200, givenBy: null, madeBy: { agent: 'analyst', step: 'reader', template: null }, version: null, newer: null, holds: null, lookedBy: null, read: null, recognised: null, hasPictures: false }
+  const file = { type: 'text/csv', size: 1200, givenBy: null, madeBy: { agent: 'analyst', step: 'reader', template: null, drawn: null }, version: null, newer: null, holds: null, lookedBy: null, read: null, recognised: null, hasPictures: false }
   // that the Runtime says so: others-data.integration.ts
   await page.route(`**/api/v1/areas/finance/approvals/${id}`, async (route) => {
     const answer = await route.fetch()
