@@ -162,12 +162,16 @@ test('the code page of mainframe files: keyboard, reload, slow and failed saves,
     await setFlag('specs.code_files', '--remove-deny-org', team.orgSlug)
   }
 
-  // a repository that somebody disconnected while the page was open
+  // a repository that somebody disconnected while the page was open. The page follows within a moment (its list is read again), so
+  // for the moment before that the test holds its list
   await expect.poll(() => client.call('specs.codePage.set', { params: { ...params, repositoryId: connected.id }, body: { codePage: null } }).then(() => 'on', () => 'off'), { timeout: 30_000 }).toBe('on')
   await expect.poll(async () => {
     await reloadShown(page, team, select(page, shop.fullName))
     return select(page, shop.fullName).isEnabled()
   }, { timeout: 60_000 }).toBe(true)
+  const listOfBefore = await client.call('specs.repositories.list', { params, query: { limit: 100 } })
+  const isList = (url: URL) => url.pathname.endsWith(`/spec-projects/${params.projectId}/repositories`)
+  await page.route(isList, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: listOfBefore }) : route.fallback()))
   await client.call('specs.repositories.disconnect', { params: { ...params, repositoryId: other.id } })
   await select(page, shop.fullName).selectOption('ibm273')
   await save(page, shop.fullName).click()
@@ -176,6 +180,8 @@ test('the code page of mainframe files: keyboard, reload, slow and failed saves,
 
   // disconnecting it here as well is no failure: it is out of the project, which is what was asked for
   await page.getByRole('button', { name: `Disconnect ${shop.fullName}`, exact: true }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.unroute(isList)
   await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText(`${shop.fullName} is disconnected.`)).toBeAttached()

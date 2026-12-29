@@ -1,7 +1,19 @@
 /** SPC-02 step 11, the browser side: subscribeProjectEvents on a fake EventSource. */
 import { describe, expect, test } from 'bun:test'
-import { AGENTS_AT_WORK_EVENT } from '@nexgile/platform-client'
-import { noteOwnRole, parseProjectEvent, projectEventsUrl, sharedProjectStreams, subscribeProjectEvents, tellProjectEvent, type EventSourceLike, type ProjectEvent, type ProjectEventsStatus } from '../events.ts'
+import { AGENTS_AT_WORK_EVENT, SPECS_EVENTS_READ_MS_MAX } from '@nexgile/platform-client'
+import {
+  noteOwnRole,
+  parseProjectEvent,
+  projectEventsUrl,
+  READ_BEFORE_MS,
+  sharedProjectStreams,
+  subscribeProjectEvents,
+  tellProjectEvent,
+  type EventSourceLike,
+  type ProjectEvent,
+  type ProjectEventsStatus,
+  type SubscribeProjectEventsOptions,
+} from '../events.ts'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -54,6 +66,9 @@ class FakeEventSource implements EventSourceLike {
   }
 }
 
+/** An address without the time since the page began to read, which has tests of its own. */
+const address = (es: FakeEventSource | undefined) => es?.url.replace(/[?&]readMs=[0-9]+$/, '')
+
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 
 describe('subscribeProjectEvents', () => {
@@ -63,7 +78,7 @@ describe('subscribeProjectEvents', () => {
     const statuses: ProjectEventsStatus[] = []
     const sub = subscribeProjectEvents(ORG, PROJECT, (e) => seen.push(e), { EventSource: FakeEventSource, baseUrl: 'http://api.test/', onStatus: (s) => statuses.push(s) })
     const es = FakeEventSource.made[0] as FakeEventSource
-    expect(es.url).toBe(`http://api.test/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`)
+    expect(address(es)).toBe(`http://api.test/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`)
     expect(es.init).toEqual({ withCredentials: true })
     es.open()
     es.send(JSON.stringify(event('7')))
@@ -160,7 +175,7 @@ describe('subscribeProjectEvents', () => {
     noteOwnRole(project, 'viewer')
     const two = subscribeProjectEvents(ORG, project, () => undefined, { EventSource: FakeEventSource })
     const other = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource })
-    expect(FakeEventSource.made.map((es) => es.url.replace(/^.*\/spec-projects\//, ''))).toEqual([`${project}/events?role=editor`, `${PROJECT}/events`])
+    expect(FakeEventSource.made.map((es) => address(es)?.replace(/^.*\/spec-projects\//, ''))).toEqual([`${project}/events?role=editor`, `${PROJECT}/events`])
     const first = FakeEventSource.made[0] as FakeEventSource
     first.open()
     first.send(JSON.stringify(event('7')))
@@ -168,6 +183,96 @@ describe('subscribeProjectEvents', () => {
     await tick(20)
     expect(FakeEventSource.made.at(-1)?.url).toEndWith(`${project}/events?lastEventId=7&role=viewer`)
     for (const sub of [one, two, other]) sub.close()
+  })
+})
+
+describe('what changes while the page is still loading (a work item stayed on the status of a moment before)', () => {
+  /** A subscriber with a clock of its own; `tab` can be hidden from the start. */
+  function page(over: Partial<SubscribeProjectEventsOptions> = {}) {
+    FakeEventSource.made = []
+    const clock = { ms: 5_000_000 }
+    const statuses: ProjectEventsStatus[] = []
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => {}, {
+      EventSource: FakeEventSource,
+      now: () => clock.ms,
+      onStatus: (s) => statuses.push(s),
+      backoff: { minMs: 1, maxMs: 1 },
+      ...over,
+    })
+    return { clock, statuses, sub, query: () => new URL(FakeEventSource.made.at(-1)!.url, 'http://h').search, last: () => FakeEventSource.made.at(-1) as FakeEventSource }
+  }
+
+  test('a new stream names how long ago the page began to read; one that opens in time needs no second read', () => {
+    const p = page()
+    expect(p.query()).toBe(`?readMs=${READ_BEFORE_MS}`)
+    p.clock.ms += READ_BEFORE_MS
+    p.last().open()
+    expect(p.statuses).toEqual(['connecting', 'open'])
+    p.sub.close()
+  })
+
+  test('a request that waited longer than that for a free connection: the pages read once more, and only once', () => {
+    const p = page()
+    p.clock.ms += READ_BEFORE_MS + 1
+    p.last().open()
+    expect(p.statuses).toEqual(['connecting', 'reconnecting', 'open'])
+    p.clock.ms += 60_000
+    // the browser's own new connection: it says so itself
+    p.last().drop()
+    p.last().open()
+    expect(p.statuses).toEqual(['connecting', 'reconnecting', 'open', 'reconnecting', 'open'])
+    p.sub.close()
+  })
+
+  test('an error answer before the first event: the next stream names the whole time since the page began to read', async () => {
+    const p = page()
+    p.clock.ms += 2_500
+    p.last().fail()
+    await tick(20)
+    expect(FakeEventSource.made).toHaveLength(2)
+    expect(p.query()).toBe(`?readMs=${2_500 + READ_BEFORE_MS}`)
+    p.clock.ms += 5_000
+    p.last().open()
+    // said by the error answer and by the new request, and not a third time
+    expect(p.statuses).toEqual(['connecting', 'reconnecting', 'reconnecting', 'open'])
+    p.sub.close()
+  })
+
+  test('the time has a longest value, and a clock that was set back does not make it negative', async () => {
+    const late = page()
+    late.clock.ms += 3_600_000
+    late.last().fail()
+    await tick(20)
+    expect(late.query()).toBe(`?readMs=${SPECS_EVENTS_READ_MS_MAX}`)
+    late.sub.close()
+
+    const back = page()
+    back.clock.ms -= 3_600_000
+    back.last().fail()
+    await tick(20)
+    expect(back.query()).toBe(`?readMs=${READ_BEFORE_MS}`)
+    back.sub.close()
+  })
+
+  test('a stream that goes on from an event does not name it: what came after that event is sent anyway', async () => {
+    const p = page()
+    p.last().open()
+    p.last().send(JSON.stringify(event('41')))
+    p.last().fail()
+    await tick(20)
+    expect(p.query()).toBe('?lastEventId=41')
+    p.clock.ms += 5_000
+    p.last().open()
+    expect(p.statuses).toEqual(['connecting', 'open', 'reconnecting', 'reconnecting', 'open'])
+    p.sub.close()
+  })
+
+  test('the pages of one project share a stream whenever they began', () => {
+    const p = page()
+    const again = subscribeProjectEvents(ORG, PROJECT, () => {}, { EventSource: FakeEventSource, now: () => p.clock.ms + 700 })
+    expect(FakeEventSource.made).toHaveLength(1)
+    again.close()
+    p.sub.close()
   })
 })
 
@@ -219,7 +324,7 @@ describe('one stream per project on a page (SAG-09 follow-up: six open requests 
       subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, lastEventId: '5' }),
       subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, baseUrl: '/' }),
     ]
-    expect(FakeEventSource.made.map((e) => e.url)).toEqual([
+    expect(FakeEventSource.made.map(address)).toEqual([
       `/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`,
       `/api/v1/orgs/${ORG}/spec-projects/${DOC}/events`,
       `http://api.test/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`,
@@ -428,7 +533,7 @@ describe('a page that is online again, or whose computer woke up', () => {
     FakeEventSource.made[0]!.open()
     FakeEventSource.made[0]!.send(JSON.stringify(event('41')))
     back()
-    expect(FakeEventSource.made.map((s) => [s.closed, s.url.split('?')[1] ?? ''])).toEqual([[true, ''], [false, 'lastEventId=41']])
+    expect(FakeEventSource.made.map((s) => [s.closed, address(s)?.split('?')[1] ?? ''])).toEqual([[true, ''], [false, 'lastEventId=41']])
     FakeEventSource.made[1]!.open()
     expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open'])
     sub.close()
@@ -560,6 +665,7 @@ describe('parseProjectEvent and projectEventsUrl', () => {
   test('the URL escapes its ids and only takes a decimal lastEventId', () => {
     expect(projectEventsUrl('', 'a/b', 'c', 'x')).toBe('/api/v1/orgs/a%2Fb/spec-projects/c/events')
     expect(projectEventsUrl('http://h', ORG, PROJECT, '12')).toBe(`http://h/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events?lastEventId=12`)
+    expect(projectEventsUrl('', ORG, PROJECT, null, 'viewer', 2_000)).toBe(`/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events?role=viewer&readMs=2000`)
   })
 })
 

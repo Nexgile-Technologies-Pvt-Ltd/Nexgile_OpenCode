@@ -1105,6 +1105,67 @@ describe('the project event stream (M3)', () => {
     await r.close()
   })
 
+  test('?readMs=: a new stream begins with what changed since the page began to read, and with nothing older', async () => {
+    const doc = docs[10]!
+    await serverLine(doc.id, 'A line that the page has read.')
+    const older = await newestActivity()
+    // the clock of the rows is the database's: this one was written a minute ago
+    await w.t.admin`update spec_activity set at = now() - interval '61 seconds' where project_id = ${projectId} and id <= ${older}::bigint and at > now() - interval '61 seconds'`
+    await serverLine(doc.id, 'A line from while the page was loading.')
+    const expected = (await activityAfter(older)).map((r) => r.id)
+    expect(expected.length).toBeGreaterThanOrEqual(1)
+
+    const said = await openEvents(P.viewer, { query: '?readMs=2000' })
+    const longest = await openEvents(P.viewer, { query: '?readMs=60000' })
+    const silent = await openEvents(P.editor)
+    const zero = await openEvents(P.editor, { query: '?readMs=0' })
+    await until(() => said.events.length >= expected.length && longest.events.length >= expected.length, 'what changed in between', 3000)
+    await until(() => silent.text.includes(': connected') && zero.text.includes(': connected'), 'the others connected')
+    await tick(200)
+    expect([said, longest, silent, zero].map((s) => s.events.map((e) => e.id))).toEqual([expected, expected, [], []])
+
+    // from here on each of them hears the same, once
+    await serverLine(doc.id, 'A line for everybody.')
+    const all = (await activityAfter(older)).map((r) => r.id)
+    const next = all.slice(expected.length)
+    await until(() => said.events.length >= all.length && silent.events.length >= next.length, 'the next change', 3000)
+    await tick(100)
+    expect([said, longest, silent, zero].map((s) => s.events.map((e) => e.id))).toEqual([all, all, next, next])
+
+    // with an event to go on from, that one counts
+    const resumed = await openEvents(P.commenter, { query: `?lastEventId=${all.at(-1)}&readMs=60000` })
+    await until(() => resumed.text.includes(': connected'), 'connected')
+    await tick(200)
+    expect(resumed.events).toEqual([])
+    for (const s of [said, longest, silent, zero, resumed]) await s.close()
+  })
+
+  test('?readMs=: a change that commits after the stream has opened is sent once, whenever it began', async () => {
+    const wrote = Promise.withResolvers<string>()
+    const gate = Promise.withResolvers<void>()
+    const done = w.t.db.withOrg(A, async (tx) => {
+      wrote.resolve((await recordSpecsEvent(tx, sctx, { projectId, ...ownerActor, actorUserId: ownerActor.userId, verb: 'specs.document.changed', objectType: 'spec_document', objectId: docs[0]!.id, data: { project_id: projectId, revision: 1, size_bytes: 1, previous_size_bytes: 1 } })).id)
+      await gate.promise
+    })
+    done.catch(wrote.reject)
+    const id = await wrote.promise
+    const s = await openEvents(P.viewer, { query: '?readMs=2000' })
+    await until(() => s.text.includes(': connected'), 'connected')
+    gate.resolve()
+    await done
+    await until(() => s.events.some((e) => e.id === id), 'the change that was still being written', 3000)
+    await tick(200)
+    expect(s.events.filter((e) => e.id === id)).toHaveLength(1)
+    await s.close()
+  })
+
+  test('?readMs= is a whole number of at most a minute', async () => {
+    for (const readMs of ['-1', '1.5', '60001', 'x']) {
+      const r = await openEvents(P.viewer, { query: `?readMs=${readMs}` })
+      expect([readMs, r.status]).toEqual([readMs, 400])
+    }
+  })
+
   test('two changes at the same moment: the one with the lower id, which commits last, still reaches every stream, once', async () => {
     const change = (tx: OrgTx, documentId: string) =>
       recordSpecsEvent(tx, sctx, { projectId, ...ownerActor, actorUserId: ownerActor.userId, verb: 'specs.document.changed', objectType: 'spec_document', objectId: documentId, data: { project_id: projectId, revision: 1, size_bytes: 1, previous_size_bytes: 1 } })

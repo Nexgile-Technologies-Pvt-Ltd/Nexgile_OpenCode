@@ -88,6 +88,8 @@ export type SpecsProjectEvent = z.infer<typeof SpecsProjectEvent>
 
 /** Up to so many open pages of a project hear of a change without a word about how many they are. */
 export const SPECS_EVENT_CROWD = 5
+/** The longest time before its stream that a page may name as the moment when it began to read (`readMs`). */
+export const SPECS_EVENTS_READ_MS_MAX = 60_000
 /** At most this many open event streams per person and project (on one instance). */
 export const SPECS_EVENT_STREAMS_PER_PROJECT = 5
 
@@ -132,8 +134,9 @@ export const SPECS_COLLAB_ROUTES = {
     /**
      * `lastEventId`: where to resume when the `Last-Event-ID` header cannot be sent (a new EventSource after an error). `role`: the
      * role that the page knows its person has; when it is another one by now, the stream begins with a `member.changed` about them.
+     * `readMs`: so many milliseconds ago the page began to read what it shows; a new stream begins with what changed since then.
      */
-    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional(), role: SpecsRoleSchema.optional() }),
+    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional(), role: SpecsRoleSchema.optional(), readMs: z.coerce.number().int().min(0).max(SPECS_EVENTS_READ_MS_MAX).optional() }),
     response: { kind: 'sse' },
     auth: 'session',
     scope: 'org',

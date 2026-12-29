@@ -19,6 +19,8 @@
  *   other change is sent when its transaction commits.
  * - Resume: the SSE `id` is the highest id the stream sent; a reconnect with `Last-Event-ID` (or `?lastEventId=`) gets
  *   every row after it, and a new stream starts after the newest row. Rows below it that commit later are sent too.
+ * - A page reads what it shows while its stream is being opened, and the page may be the earlier one. So a new stream says how long ago the page
+ *   began to read (`?readMs=`), and starts with the rows since then: at worst the page reads once more than it had to.
  * - A heartbeat comment every 25 s; at most 5 open streams per person and project on an instance (the 6th answers
  *   429 `limit_reached`); the route answers 401 signed out and 404 for a project of another organisation or one the
  *   person cannot see (the route's `specs.document.read`, which every role that views a project has). KB-3: the
@@ -298,23 +300,26 @@ export class ProjectEventStreams {
 
   /**
    * A new stream for `userId` (the route checked `specs.document.read`). `after` is `Last-Event-ID` or `?lastEventId=`;
-   * without it the stream starts after the project's newest row. `role`: the one that the page knows. Throws `TooManyEventStreams`.
+   * without it the stream starts after the project's newest row, or with those of the last `readMs` milliseconds. `role`: the one that the page
+   * knows. Throws `TooManyEventStreams`.
    */
-  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null; role?: SpecsRole }): Promise<ReadableStream<Uint8Array>> {
+  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null; role?: SpecsRole; readMs?: number }): Promise<ReadableStream<Uint8Array>> {
     if (this.closed) throw new ApiError('unavailable', 'The server is shutting down.')
     const key = `${input.userId}:${input.projectId}`
     const max = this.deps.maxPerPerson ?? SPECS_EVENT_STREAMS_PER_PROJECT
     if ((this.perPerson.get(key) ?? 0) >= max) throw new TooManyEventStreams()
     // an open stream hears every notification from now on (a failed listen leaves the 5 s reads)
     await this.listen()
-    // the rows of the last minute that are there now: the page reads what it shows once the stream is open. A row below
+    // the rows of the last minute that are there now, without those that the page may not have read. A row below
     // them that is not there yet belongs to a change that has not committed, and is sent when it has
     const after = input.after !== null ? BigInt(input.after) : null
+    const readMs = after === null ? (input.readMs ?? 0) : 0
     const lateMs = this.deps.lateMs ?? EVENTS_LATE_MS
     const [there] = await tx.named('specs.events.newest')<{ floor: string; ids: string }>`
       select f.id::text as floor, coalesce((select string_agg(x.id::text, ',' order by x.id) from (
         select a.id from spec_activity a where a.org_id = ${tx.orgId} and a.project_id = ${input.projectId} and a.id > f.id
           and (${input.after}::bigint is null or a.id <= ${input.after}::bigint)
+          and (${readMs} = 0 or a.at <= now() - make_interval(secs => ${readMs / 1000}))
         order by a.id desc limit ${EVENTS_READ_MEMORY}) x), '') as ids
       from (select coalesce((
         select b.id from spec_activity b where b.org_id = ${tx.orgId} and b.project_id = ${input.projectId}
@@ -374,7 +379,7 @@ export class ProjectEventStreams {
         controller = c
         c.enqueue(utf8.encode(`retry: ${retryMs([...this.byProject.values()].reduce((n, of) => n + of.size, 0))}\n: connected\n\n`))
         // a resumed stream sends what it missed at once, and a page that knows another role hears that it is over
-        if (input.after !== null || !isKnown) void this.read(stream)
+        if (input.after !== null || !isKnown || readMs > 0) void this.read(stream)
       },
       cancel: () => this.drop(stream),
     })
