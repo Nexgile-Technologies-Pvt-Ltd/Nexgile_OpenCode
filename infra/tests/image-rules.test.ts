@@ -16,7 +16,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { workspaceManifests } from '../dockerfile-rules.ts'
-import { checkBudget, dockerfileProblems, entryFolders, importsLeftOut, inspectProblems, labelPairs, leftOutBy, platformOf, readImageList, ROOT, sourceCopyProblems, SOURCE_URL, workspaceFoldersLoadedBy, type InspectedImage } from '../image-rules.ts'
+import { checkBudget, dockerfileProblems, entryFolders, importsLeftOut, inspectProblems, labelPairs, leftOutBy, pageSourceProblems, platformOf, readImageList, ROOT, sourceCopyProblems, SOURCE_URL, workspaceFoldersLoadedBy, type InspectedImage } from '../image-rules.ts'
 import { sumLayerSizes } from '../runner/check-image-size.ts'
 
 const images = readImageList()
@@ -103,6 +103,13 @@ describe('the Dockerfile of each image', () => {
   test('SHP-1: the image of the agent Runtime copies the sources of every workspace package that the program loads', () => {
     // The two that it does not load: the bench of the ontology is a script, and curry replaces an npm package that the Runtime does not have.
     expect(sourceCopyProblems(readFileSync(join(ROOT, 'infra/Dockerfile.agent-runtime'), 'utf8'), 'apps/agent-runtime').map((p) => p.split('copy ')[1])).toEqual(['packages/agent-ontology/bench', 'packages/curry/src'])
+  })
+
+  test('the image of the agent Runtime has every source that the pages of the Console are built from', () => {
+    const text = readFileSync(join(ROOT, 'infra/Dockerfile.agent-runtime'), 'utf8')
+    expect(pageSourceProblems(text, 'console', 'apps/agent-console/src/main.tsx')).toEqual([])
+    // What broke the image on main: the tours of the Console lie in the package of the parts that it shares with Studio.
+    expect(pageSourceProblems(text.replace('COPY packages/ui/src packages/ui/src\n', 'COPY packages/ui/src/styles packages/ui/src/styles\n'), 'console', 'apps/agent-console/src/main.tsx')).toContain('packages/ui/src/components/tour/index.ts')
   })
 
   test('DRD-11, DRD-14: the build arguments of an image are arguments of its Dockerfile; only the extract image has the speech models, and LibreOffice is in that one and in agent-office', () => {

@@ -112,8 +112,8 @@ COPY packages/agent-spec/src packages/agent-spec/src
 COPY packages/agent-connectors/src packages/agent-connectors/src
 # And the picture of a workflow, the same as in Studio
 COPY packages/agent-picture/src packages/agent-picture/src
-# Its colours and sizes are those of the other products
-COPY packages/ui/src/styles packages/ui/src/styles
+# Its colours and sizes are those of the other products, and some parts of the pages, such as the tours and the tables of an answer
+COPY packages/ui/src packages/ui/src
 RUN cd apps/agent-console && bun run build
 
 # OPS-14: the notices of what the program and the pages are made of.
