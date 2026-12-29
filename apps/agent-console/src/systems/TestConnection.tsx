@@ -12,7 +12,13 @@ import type { Connected } from './state.ts'
 
 export const mayTest = (roles: readonly string[]): boolean => roles.includes('operator') || roles.includes('administrator')
 
-type Tested = Pick<Answer<'connections.test'>, 'ok' | 'code' | 'message'>
+type Tested = Pick<Answer<'connections.test'>, 'ok' | 'code' | 'message' | 'steps'>
+
+/**
+ * The test found nothing wrong, and it could not find out whether the system takes the account: a stranger gets the same answer, or whoever tests has
+ * no account of their own there. Nobody says of such a connection that it works.
+ */
+export const isAccountOpen = ({ steps }: Pick<Tested, 'steps'>): boolean => steps.some(({ question, state, code }) => question === 'sign_in' && state === 'not_tested' && (code === 'not_proven' || code === 'no_person_access'))
 
 export interface TestConnectionProps {
   area: string
@@ -43,7 +49,7 @@ export function TestConnection({ area, connection: { name, ready: { system } }, 
         {t('connections.test')}
       </Button>
       <Said when={state} className="text-label empty:hidden">
-        {state === 'asks' ? t('connections.test.asks', { system }) : tested?.ok ? t('connections.test.works', { system }) : null}
+        {state === 'asks' ? t('connections.test.asks', { system }) : tested?.ok ? t(isAccountOpen(tested) ? 'connections.test.answers' : 'connections.test.works', { system }) : null}
       </Said>
       <div role="alert" className="empty:hidden">
         {state instanceof Lost && <Notice kind="bad">{t('connections.test.unsure')}</Notice>}

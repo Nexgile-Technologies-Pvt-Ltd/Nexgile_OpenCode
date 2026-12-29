@@ -94,7 +94,7 @@ test('bank lists older than 90 days are found and deleted with a reason, a contr
   await expectAccessible(page)
   // it cannot be deleted by hand, also not beside others
   await tick(page, 'contract-weber.txt')
-  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. The last column says why.')
+  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. “Kept until” says why.')
   await tick(page, 'order.txt')
   await button(page, 'Delete now').click()
   await expect(page.getByRole('dialog', { name: 'Delete 1 file for ever?' })).toContainText('contract-weber.txt: It is held for a legal case.')
@@ -188,7 +188,7 @@ test('a file of an open case, one that two cases have, one that is still being d
   })
   await expect(row(page, /^fresh/)).toContainText('While its case is open')
   await tick(page, 'fresh.txt')
-  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. The last column says why.')
+  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. “Kept until” says why.')
   // the browser clicks on it all the same, and nothing happens
   await button(page, 'Delete now').click({ force: true })
   await expect(page.getByRole('dialog')).toHaveCount(0)

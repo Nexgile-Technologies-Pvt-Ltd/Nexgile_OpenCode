@@ -23,6 +23,10 @@ const CARDS: readonly Card[] = [
   { systems: ['dynamodb'], title: null, ways: 'database.card.dynamodb' },
 ]
 
+/** The databases among the forms, with their names. A system with documents and a search index have a form with a system, too, and pages of their own. */
+export const databasesOf = (forms: readonly { kind: string; system: { id: string; title: string } | null }[]): ReadonlyMap<string, string> =>
+  new Map(forms.flatMap(({ kind, system }) => (kind === 'sql' && system ? [[system.id, system.title] as const] : [])))
+
 /** Those that this Runtime can read. What it knows and this page does not comes last, with its own name. */
 export function cardsOf(systems: readonly string[]): Card[] {
   const known = CARDS.flatMap((card) => {

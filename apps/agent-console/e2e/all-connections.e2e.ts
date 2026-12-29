@@ -95,7 +95,7 @@ async function testNow(page: Page): Promise<void> {
   await settled(page)
   await button(page, 'Test now').click()
   await expect(button(page, 'Test now')).toBeEnabled()
-  await expect(card(page, 'Test').getByText(/ works\.$|found something wrong\.$/)).toBeVisible()
+  await expect(card(page, 'Test').getByText(/ works\.$| takes the account\.$|found something wrong\.$/)).toBeVisible()
 }
 async function remove(page: Page, name: string): Promise<void> {
   await confirm(page, 'Remove', 'Nobody needs it', 'Remove it now')
@@ -578,6 +578,29 @@ test('two tabs and a double press: one connection, one change, and both tabs sho
   await page.goBack()
   await expect(button(page, 'Replace the secret')).toBeVisible()
   await expect(secret(page, 'Key')).toHaveCount(0)
+})
+
+test('a wrong key at a system that also answers strangers: nobody calls it a connection that works, and the page says how to find out', async ({ context, bench }) => {
+  const { page, systems } = await open(bench, context, 'coppersmith')
+  const kind = KINDS['a service over HTTP']!
+  await fillIn(page, { ...systems, ledgerly: { ...systems.ledgerly, key: 'wrong' } }, { ...kind, name: 'open-door' })
+  await field(page, 'What a test reads').fill('')
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'open-door')).toBeVisible()
+  await testNow(page)
+  expect(await answers(page)).toEqual(['yes', 'not_tested', 'not_tested', 'not_tested', 'not_tested'])
+  await expect(card(page, 'Test')).toContainText('“open-door” answers. Nobody knows yet whether it takes the account.')
+  await expect(card(page, 'Test')).not.toContainText('“open-door” works.')
+  await expect(card(page, 'Test')).toContainText('write something that needs the sign-in into “What a test reads”, under “Its own authority, a description and limits”')
+
+  await main(page).locator('summary').filter({ hasText: 'Its own authority, a description and limits' }).click()
+  await field(page, 'What a test reads').fill('/customers?limit=1')
+  await confirm(page, 'Save')
+  await testNow(page)
+  expect(await answers(page)).toEqual(['yes', 'not_tested', 'no', 'not_tested', 'not_tested'])
+  // the line is not encrypted, and the no to the key changes nothing about that
+  await expect(card(page, 'Test')).toContainText('The line is not encrypted, so there is no certificate')
+  await remove(page, 'open-door')
 })
 
 test('a test that takes long, one without an answer, and a secret of which nobody knows whether it arrived', async ({ context, bench }) => {

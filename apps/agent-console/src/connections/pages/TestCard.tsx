@@ -6,7 +6,7 @@ import type { Held } from '../../http-services/pages/use-edit.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
-import { mayTest } from '../../systems/TestConnection.tsx'
+import { isAccountOpen, mayTest } from '../../systems/TestConnection.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -44,8 +44,13 @@ function lineOf(t: Texts['t'], kind: string, { question, state, code, message, m
       </>
     )
   }
-  if (code !== undefined && Object.hasOwn(WHY, code)) return `${t(OPEN[question])} ${t(WHY[code]!)}`
-  const isBehind = steps.some((one) => one.state === 'no')
+  if (code !== undefined && Object.hasOwn(WHY, code)) {
+    // only a service over HTTP has a field for what its test reads, and the field stands in a part of the form that is closed at first
+    const why = code === 'not_proven' && kind === 'http' ? 'connect.check.why.notProven.path' : WHY[code]!
+    return `${t(OPEN[question])} ${t(why, { field: t('connect.field.test_path'), more: t('connect.more.place') })}`
+  }
+  // a no ends the test: what comes after it was not asked
+  const isBehind = steps.slice(0, steps.findIndex((one) => one.question === question)).some((one) => one.state === 'no')
   if (!isBehind && question === 'certificate') return t(kind === 'worker' ? 'connect.check.certificate.none' : 'connect.check.certificate.plain')
   if (!isBehind && question === 'no_write') return t(kind === 'index' ? 'connect.check.noWrite.index' : kind === 'document_system' ? 'connect.check.noWrite.documents' : 'connect.check.noWrite.release')
   return `${t(OPEN[question])} ${t('connect.check.notYet')}`
@@ -207,7 +212,7 @@ export function TestCard({ area, name, system, held, isUnsaved, refresh }: TestC
       <LastGood {...held} />
       {may && isUnsaved && <p className="text-label font-medium">{t('connect.check.saved')}</p>}
       <Said when={state} className="text-label font-medium empty:hidden">
-        {state === 'asks' ? t('connect.check.asks', { system }) : tested?.ok ? t('connect.check.good', { name: visible(name) }) : null}
+        {state === 'asks' ? t('connect.check.asks', { system }) : tested?.ok ? t(isAccountOpen(tested) ? 'connect.check.answers' : 'connect.check.good', { name: visible(name) }) : null}
       </Said>
       <div role="alert" className="empty:hidden">
         {tested && !tested.ok && <p className="text-label font-medium text-destructive">{t('connect.check.bad', { name: visible(name) })}</p>}

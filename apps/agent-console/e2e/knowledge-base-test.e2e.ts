@@ -123,7 +123,8 @@ test('nothing is found, the version is empty, and a question without a word', as
   const { search } = await testOf(bench, context, page)
   await search('Zyzzyva')
   await expect(main(page)).toContainText('Nothing was found.')
-  await expect(main(page)).toContainText('An agent gets no part for this question and says so.')
+  // no lowest score holds here, so nobody can lower it
+  await expect(main(page)).toContainText('An agent gets no part for this question and says so. Ask in other words, or look whether a document about it is there.')
   await search('?!')
   await expect(main(page)).toContainText('Nothing was found.')
   // a letter more than the Runtime takes cannot be written

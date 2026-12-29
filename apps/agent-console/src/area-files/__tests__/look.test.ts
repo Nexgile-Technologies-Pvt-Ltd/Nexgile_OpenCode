@@ -1,7 +1,7 @@
 /** What the page of all files makes of its address, and of what the Runtime says about a file. */
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { addressText, ageIn, caseToHold, isLooking, type ListedFile, lookedIn, nameOfFile, queryOf, whatBecame, whoText, whyStays } from '../look.ts'
+import { addressText, ageIn, caseToHold, isLooking, type ListedFile, lookedIn, namesOf, nameOfFile, queryOf, whatBecame, whoText, whyStays } from '../look.ts'
 import { daysText, daysToChoose, isLonger } from '../pages/HowLong.tsx'
 import { roomText } from '../pages/Room.tsx'
 
@@ -52,6 +52,16 @@ describe('a file', () => {
     expect(whatBecame([a, b, c], now(held, deleting))).toEqual({ deleted: 2, deleting: 1, left: [{ file: held, why: 'held' }] })
     // nothing was done, or not everything: somebody can press again
     expect([whatBecame([a, b], now(a, b)), whatBecame([a, b], now(b)), whatBecame([b], now(held))]).toEqual([null, null, null])
+  })
+
+  test('is told apart by its case from another one with its name, and only then', () => {
+    const named = (language: typeof en, ...files: ListedFile[]) => [...namesOf(language, files).values()].map((name) => name.replace(/[\u2068\u2069]/g, ''))
+    const at = (id: string, key: string | null) => file({ id, case: { id: `case-${id}`, key, run: null, isTry: false } })
+    expect(named(en, at('a', 'B-777'), file({ id: 'b', case: null }), at('c', null), file({ id: 'd', name: 'photo.jpg' }), file({ id: 'e', case: null, base: { id: 'rules', title: 'Rules' } }))).toEqual([
+      'order.pdf (B-777)', 'order.pdf (Not used yet)', 'order.pdf (A forgotten case)', 'photo.jpg', 'order.pdf (Rules)',
+    ])
+    expect(named(de, at('a', 'B-777'), file({ id: 'b', case: null }))).toEqual(['order.pdf (B-777)', 'order.pdf (Noch nicht verwendet)'])
+    expect(named(en, at('a', 'B-777'))).toEqual(['order.pdf'])
   })
 
   test('has a name, somebody who gave it, and an age in words', () => {
