@@ -19,7 +19,7 @@
 # infra/images.json): every stage names its image by tag and digest, the image runs as a numeric non-root uid, has a
 # HEALTHCHECK, and carries the OCI source, revision and licenses labels; CI passes GIT_SHA and VERSION.
 
-FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS deps
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS deps
 WORKDIR /app
 
 # Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
@@ -95,7 +95,7 @@ RUN bun build /app/infra/dr/drill.ts --target=bun --outfile=/out/drill.js
 # PostgreSQL 16's official image, for pg_dump 16 (the server's major version, OPS-02's postgres module). It has no
 # pgvector (LNG-1.1): pg_dump writes `CREATE EXTENSION vector` and reads the vectors through the server that has it, and
 # the server a dump is restored into needs the extension (docs/cloud/database.md, "Search by meaning").
-FROM postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+FROM postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
 # Debian's security and point-release updates, as in Dockerfile.api. The base image's gosu goes: only its entrypoint
 # (dropped below) uses it to leave root, this image starts as the postgres user, and it is a Go binary whose
 # standard library Trivy holds to the release gate on its own schedule.
