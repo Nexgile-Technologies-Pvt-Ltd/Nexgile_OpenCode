@@ -35,7 +35,9 @@ function App() {
     h('button', { onClick: () => set(n + 1) }, 'Next'),
     h('p', { id: 'count' }, n, ' of 9 ', h('b', null, 'done'), n === 2 && ' Saving…', n >= 3 ? ' Saved' : null),
     h('p', { id: 'list' }, n >= 4 && 'First ', 'Last ', h('i', null, 'one')),
-    h('p', { id: 'alone' }, 'Step ' + n))
+    h('p', { id: 'alone' }, 'Step ' + n),
+    h('div', { id: 'code' }, h('p', null, 'Run ', h('code', null, 'bun step ' + n)), n >= 2 && h('div', { dir: 'ltr' }, h('pre', null, 'let n = ' + n)),
+      h('pre', { className: 'p-1 font-mono' }, 'if (n)'), h('pre', { className: 'font-mono', dir: 'auto' }, 'A note'), h('pre', null, 'A text')))
 }
 createRoot(document.getElementById('root')).render(h(App))
 `
@@ -85,6 +87,22 @@ describe.skipIf(typeof browser === 'string')('a page that the browser translates
       }
     })
   }
+
+  test('code keeps its words, also code that comes later; what somebody wrote is translated', async () => {
+    const { page, errors, next } = await opened()
+    const code = async () => (await page.innerText('#code')).split('\n').map(line => line.trim()).filter(Boolean)
+    try {
+      await page.evaluate(translate, false)
+      expect(await code()).toEqual(['«Run»bun step 1', 'if (n)', '«A note»', '«A text»'])
+      await next()
+      expect(await code()).toEqual(['«Run»bun step 2', 'let n = 2', 'if (n)', '«A note»', '«A text»'])
+      await next()
+      expect(await code()).toEqual(['«Run»bun step 3', 'let n = 3', 'if (n)', '«A note»', '«A text»'])
+      expect(errors).toEqual([])
+    } finally {
+      await page.close()
+    }
+  })
 
   test('changes nothing of the browser while nobody translates', async () => {
     const { page, said, next } = await opened()

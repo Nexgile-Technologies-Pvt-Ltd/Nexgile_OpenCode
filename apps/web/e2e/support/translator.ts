@@ -7,7 +7,7 @@
 export function translate(insertFirst: boolean): void {
   const exchange = (text: Text) => {
     const parent = text.parentNode
-    if (!parent || !text.data.trim() || /^(FONT|SCRIPT|STYLE|TEXTAREA|OPTION|TITLE|TEXT|TSPAN)$/i.test(parent.nodeName) || parent.parentElement?.closest('[translate="no"]')) return
+    if (!parent || !text.data.trim() || /^(FONT|SCRIPT|STYLE|TEXTAREA|OPTION|TITLE|TEXT|TSPAN)$/i.test(parent.nodeName) || text.parentElement?.closest('[translate="no"]')) return
     const outer = document.createElement('font')
     outer.append(document.createElement('font'))
     outer.firstElementChild!.textContent = `«${text.data.trim()}»`
