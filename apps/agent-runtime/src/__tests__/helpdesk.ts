@@ -18,7 +18,7 @@ import { until } from './test-runs.ts'
 const HELPDESK = resolve(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/helpdesk')
 export const helpdeskFiles = (): Map<string, Uint8Array> => new Map([...new Bun.Glob('**/*').scanSync(HELPDESK)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(HELPDESK, file)))]))
 /** For an area. Many tests open the agent to other people there, and its own test talks with it as an employee. */
-const filesOfArea = (): Map<string, Uint8Array> => new Map([...helpdeskFiles()].filter(([path]) => path !== 'tests/a-talk-about-a-refund.yaml'))
+export const filesOfArea = (): Map<string, Uint8Array> => new Map([...helpdeskFiles()].filter(([path]) => path !== 'tests/a-talk-about-a-refund.yaml'))
 
 export interface Heard {
   /** The messages of the person, as the model gets them, the oldest first. */
