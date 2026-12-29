@@ -484,8 +484,12 @@ test('for how long files stay: less holds after a week, more needs a second admi
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(dialog).toBeHidden()
   }
+  await expect(row(page, 'old.txt')).toContainText('As long as the record')
   await save('90', 'It counts one week later. Until then nothing is deleted because of it, and you can take it back.')
   await expect(howLong(page)).toContainText(/From \d+ \w+ \d{4} on: 90 days after the case ended\./)
+  // the list beside it knows it at once, without opening the page again
+  await expect(row(page, 'old.txt')).toContainText(/\d+ \w+ \d{4}$/)
+  await expect(row(page, 'old.txt')).not.toContainText('As long as the record')
   // it is past the new time already, and stays for a week all the same
   expect(await bench.tell('roundOfFiles', { area: 'sideboard' })).toEqual({ deleted: 0 })
   await expect(row(page, 'old.txt')).toBeVisible()
