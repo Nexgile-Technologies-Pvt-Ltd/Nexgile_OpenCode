@@ -32,6 +32,7 @@ function archivedItem(overrides: Partial<SpecArchivedProjectItem> = {}): SpecArc
     archivedAt: '2026-12-01T10:00:00.000Z',
     purgeAfter: '2026-12-31T10:00:00.000Z',
     specsCount: 2,
+    featuresCount: 0,
     ...overrides,
   }
 }

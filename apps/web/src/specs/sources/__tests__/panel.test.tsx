@@ -134,6 +134,15 @@ describe('a source in the list', () => {
     // lines that are gone, or as they were, have no new ones to say yes to
     for (const state of ['checked', 'gone', 'wrong'] as const) expect(view([code({ state })], { onStillRight: noop })).not.toContain('data-source-still-right')
   })
+  test('who changed the lines: a way to the host’s page of their authors, at the lines of now; none where the server knows no such page', () => {
+    const authorsUrl = 'https://github.com/octo-org/shop/blame/beef001/src/billing/refund.ts#L44-L46'
+    const markup = view([code({ ...CHANGED, now: { ...CHANGED.now!, authorsUrl } })])
+    expect(markup.match(/data-source-authors/g)).toHaveLength(1)
+    expect(markup).toContain(`href="${authorsUrl}"`)
+    expect(textOf(markup)).toContain('Who changed them, on GitHub src/billing/refund.ts:44-46 (opens in a new tab)')
+    expect(markup.indexOf('data-source-authors')).toBeGreaterThan(markup.indexOf('data-source-code="now"'))
+    expect(view([code({ ...CHANGED })])).not.toContain('data-source-authors')
+  })
   test('RUL-1.2: a commit that a forced push took away is said to be gone, and has no link', () => {
     const markup = view([code({ ...CHANGED, commitGone: true, url: null })])
     expect(textOf(markup)).toContain('The commit c0ffee1 is no longer in the repository')

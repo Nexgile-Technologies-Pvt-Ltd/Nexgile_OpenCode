@@ -1,6 +1,6 @@
 /** RPO-3.2 and RPO-4: the addresses of commits, lines and pull requests on each host (`../host-pages.ts`). */
 import { describe, expect, test } from 'bun:test'
-import { commitPage, filePage, folderPage, pullRequestAddressOf, pullRequestName, pullRequestPage } from '../host-pages.ts'
+import { authorsPage, commitPage, filePage, folderPage, pullRequestAddressOf, pullRequestName, pullRequestPage } from '../host-pages.ts'
 
 const SHA = 'a'.repeat(40)
 const github = { provider: 'github', htmlUrl: 'https://github.com/acme/shop' }
@@ -45,6 +45,17 @@ describe('the page of a commit, a file and a pull request', () => {
     expect([bitbucket, server].map((r) => filePage(r, { ...lines, to: 3 })!.split('#')[1])).toEqual(['lines-3', '3'])
     expect([bitbucket, server].map((r) => filePage(r, { path: 'src/a.ts', commit: SHA }))).toEqual([`${bitbucket.htmlUrl}/src/${SHA}/src/a.ts`, `${server.htmlUrl}/browse/src/a.ts?at=${SHA}`])
     expect(filePage(azure, { path: 'src/a.ts', commit: SHA })).toBe(`${azure.htmlUrl}?path=/src/a.ts&version=GC${SHA}`)
+  })
+
+  test('who wrote the lines: on GitHub and GitLab, and nothing where the page for it is not known', () => {
+    const lines = { path: 'a b/#x?.ts', commit: SHA, from: 3, to: 9 }
+    expect([github, gitlab, azure, bitbucket, server, { provider: 'import', htmlUrl: 'https://app.test/x' }, { provider: null, htmlUrl: 'https://git.test/x' }, { provider: 'github', htmlUrl: 'javascript:alert(1)' }].map((r) => authorsPage(r, lines))).toEqual([
+      `https://github.com/acme/shop/blame/${SHA}/a%20b/%23x%3F.ts#L3-L9`,
+      `https://git.example.test/tools/gitlab/acme/web/shop/-/blame/${SHA}/a%20b/%23x%3F.ts#L3-9`,
+      ...Array<null>(6).fill(null),
+    ])
+    expect([github, gitlab].map((r) => authorsPage(r, { ...lines, to: 3 })!.split('#').pop())).toEqual(['L3', 'L3'])
+    expect(authorsPage(github, { ...lines, path: 'x'.repeat(5000) })).toBeNull()
   })
 
   test('a branch, the default branch, names with spaces and signs, and Markdown with lines as text', () => {

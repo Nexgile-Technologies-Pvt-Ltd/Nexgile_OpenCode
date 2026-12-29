@@ -573,6 +573,31 @@ test('typed notes, a picture and any other file: offered where it may be a meeti
     await expectNoSeriousViolations(page)
   })
 
+  await test.step('a file and a note whose name says that they are a meeting: the button stands above the text', async () => {
+    const text = '# Notes\n\nWe decided to take the higher number.\n'
+    const uploaded = await uploadFile(shop, 'Meeting 12 Dec.md', Buffer.from(text), 'text/markdown')
+    const { file: note } = await client.call('specs.knowledge.project.createNote', { params: shop.params, body: { name: 'Workshop returns', markdown: text } })
+    await expect.poll(async () => (await client.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: note.id } })).file.status, { timeout: 60_000 }).toBe('ready')
+    // beside the agent's tab, which has the same button, there is no second one
+    await expect(page.locator('[data-meeting-hint]')).toHaveCount(0)
+    await page.locator('.frame-panel').getByRole('tab', { name: en('specs.frame.comments') }).click()
+    const hint = (at: Page) => at.locator('[data-meeting-hint="none"]')
+    for (const id of [uploaded, note.id]) {
+      await openShown(page, team, shop.filePath(id), hint(page))
+      await expect(hint(page)).toContainText(words('intro'))
+      await expect(hint(page).getByRole('button', { name: words('find') })).toBeInViewport({ ratio: 1 })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect(hint(page).getByRole('button', { name: words('find') })).toBeVisible()
+      await noWiderThanScreen(page)
+      await page.setViewportSize(DESK)
+    }
+    // who may not have it read is told nothing of it
+    const viewer = team.people[VIEWER]!.page
+    await openShown(viewer, team, shop.filePath(uploaded), fileOf(viewer))
+    await expect(fileOf(viewer)).toContainText('We decided to take the higher number.')
+    await expect(viewer.locator('[data-meeting-hint]')).toHaveCount(0)
+  })
+
   await test.step('a picture without a description has no words yet', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
     const file = await uploadFile(shop, 'whiteboard.png', png, 'image/png')

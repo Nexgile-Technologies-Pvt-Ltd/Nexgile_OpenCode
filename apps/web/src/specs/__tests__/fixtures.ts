@@ -119,6 +119,7 @@ export function listItem(overrides: Partial<SpecProjectListItem> = {}): SpecProj
     updatedAt: T0,
     myRole: 'owner',
     specsCount: 0,
+    featuresCount: 0,
     lastActivityAt: T0,
     ...overrides,
   }

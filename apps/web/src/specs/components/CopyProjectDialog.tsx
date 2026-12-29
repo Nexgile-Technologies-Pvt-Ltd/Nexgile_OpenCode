@@ -242,7 +242,7 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
     if (outcome.kind === 'done') {
       const made = outcome.value.project
       // The Specs home shows it at once, whether the dialog is still open or not
-      projectsStore(org.orgId, client).update(items => [{ ...made, specsCount: 0, lastActivityAt: made.updatedAt }, ...items.filter(p => p.id !== made.id)])
+      projectsStore(org.orgId, client).update(items => [{ ...made, specsCount: 0, featuresCount: 0, lastActivityAt: made.updatedAt }, ...items.filter(p => p.id !== made.id)])
     }
     if (!open.current) return
     setBusy(false)

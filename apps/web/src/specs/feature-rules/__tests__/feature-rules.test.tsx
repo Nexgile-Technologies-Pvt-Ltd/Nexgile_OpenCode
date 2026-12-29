@@ -311,9 +311,9 @@ describe('RUL-2: how far a rule can be relied on', () => {
   test('the numbers are the server’s, in the words agents are given, with what has no evidence when there is any', () => {
     const counts = marked().certainty!
     const words = countsWords(counts)
-    expect(en(words.key, words.values)).toBe('4 rules: 1 read, 1 concluded, 1 confirmed, 1 without evidence')
+    expect(en(words.key, words.values)).toBe('4 rules: 1 read, 1 concluded, 1 confirmed, 1 with no code named')
     for (const c of [counts, { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 0, confirmed: 1, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 0 }, { read: 1, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 3 }]) expect(en(countsWords(c).key, countsWords(c).values)).toBe(ruleCountsText(c))
-    expect(textOf(list())).toContain('4 rules: 1 read, 1 concluded, 1 confirmed, 1 without evidence')
+    expect(textOf(list())).toContain('4 rules: 1 read, 1 concluded, 1 confirmed, 1 with no code named')
     const bar = render(createElement(CountsLine, { counts: { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, onOpen: noop }))
     expect(textOf(bar)).toContain('42 rules: 30 read, 9 concluded, 3 confirmed')
     expect(textOf(bar)).toContain('Show the rules')
@@ -333,7 +333,7 @@ describe('RUL-2: how far a rule can be relied on', () => {
     const earlier = textOf(one(certainty({ state: 'without_evidence', confirmation: by({ current: false }), evidence: { pieces: 2, unchecked: 0, changed: 0, earlierWording: 2 } })))
     // QAL-2: somebody looked, for other words: "no evidence" alone would hide that
     for (const part of ['Its words changed after its lines of code were read', 'Confirmed in an earlier wording', 'A cart is kept for 5 days.', 'By Ada Editor', '2 places in the code were named for an earlier wording']) expect(earlier).toContain(part)
-    expect(textOf(one(certainty({ state: 'without_evidence', confirmation: null, evidence: NONE })))).toContain('No evidence')
+    expect(textOf(one(certainty({ state: 'without_evidence', confirmation: null, evidence: NONE })))).toContain('No code is named for it')
     const reworded = rules()
     reworded.items = [{ ...reworded.items[1]!, decision: null, changes: [], state: 'live', certainty: certainty({ state: 'without_evidence', evidence: { ...NONE, pieces: 2, earlierWording: 2 } }) }]
     reworded.certainty = { read: 1, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 1 }
@@ -437,7 +437,7 @@ describe('RUL-2: how far a rule can be relied on', () => {
       [id(1), undefined, 'Will change with Raise the limit'],
       [id(2), 'concluded', 'concluded'],
       [id(3), 'confirmed', 'confirmed'],
-      [id(4), 'without_evidence', 'no evidence'],
+      [id(4), 'without_evidence', 'no code named'],
     ])
     expect(marks[2]!.label).toBe('Concluded, not read in the code. Show the rule')
     let state = stateOf(FEATURE)

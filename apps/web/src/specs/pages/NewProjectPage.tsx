@@ -112,7 +112,7 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
       const project = outcome.value
       // The home shows it at once when the person goes back
       if (programme) programmesStore(org.orgId, client).update(items => [...items.filter(p => p.id !== project.id), { ...project, projectsCount: 0 }])
-      else projectsStore(org.orgId, client).update(items => [{ ...project, specsCount: 0, lastActivityAt: project.updatedAt }, ...items.filter(p => p.id !== project.id)])
+      else projectsStore(org.orgId, client).update(items => [{ ...project, specsCount: 0, featuresCount: 0, lastActivityAt: project.updatedAt }, ...items.filter(p => p.id !== project.id)])
       // HLP-1: whoever makes a project meets the steps to its first change, open and with the focus
       const path = programme ? programmePath : newScreens ? getStartedPath : projectPath
       navigateShell(path(org.slug, project.key))

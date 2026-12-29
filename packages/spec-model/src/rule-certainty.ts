@@ -50,6 +50,6 @@ export const isMarked = (c: RuleCertaintyCounts): boolean => c.read + c.conclude
 /** `42 rules: 30 read, 9 concluded, 3 confirmed`: the numbers as agents and their reports are given them. */
 export function ruleCountsText(c: RuleCertaintyCounts): string {
   const n = rulesIn(c);
-  const parts = [`${c.read} read`, `${c.concluded} concluded`, ...(c.observed > 0 ? [`${c.observed} seen on a screen`] : []), `${c.confirmed} confirmed`, ...(c.withoutEvidence > 0 ? [`${c.withoutEvidence} without evidence`] : [])];
+  const parts = [`${c.read} read`, `${c.concluded} concluded`, ...(c.observed > 0 ? [`${c.observed} seen on a screen`] : []), `${c.confirmed} confirmed`, ...(c.withoutEvidence > 0 ? [`${c.withoutEvidence} with no code named`] : [])];
   return `${n} rule${n === 1 ? '' : 's'}: ${parts.join(', ')}`;
 }

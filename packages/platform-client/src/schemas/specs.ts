@@ -154,12 +154,13 @@ export const SpecProject = z.strictObject({
 })
 
 /**
- * A project in the list, with the caller's effective role on it, how many live specs it has, and when its newest
+ * A project in the list, with the caller's effective role on it, how many live specs and features it has, and when its newest
  * activity was (its `updatedAt` when it has none), which the web app's Specs home sorts by (SPC-16).
  */
 export const SpecProjectListItem = SpecProject.extend({
   myRole: SpecsRoleSchema,
   specsCount: z.number().int().min(0),
+  featuresCount: z.number().int().min(0),
   lastActivityAt: Timestamp,
 })
 
@@ -263,12 +264,13 @@ export const SpecProjectArchived = z.strictObject({
 
 /**
  * SPJ-2: an archived project the caller may restore (a project owner, or an organisation owner or admin), with when it
- * was archived, when it is deleted for good, and how many live specs it had.
+ * was archived, when it is deleted for good, and how many live specs and features it had.
  */
 export const SpecArchivedProjectItem = SpecProject.extend({
   archivedAt: Timestamp,
   purgeAfter: Timestamp,
   specsCount: z.number().int().min(0),
+  featuresCount: z.number().int().min(0),
 })
 
 export const SpecArchivedProjectsPage = Page(SpecArchivedProjectItem)

@@ -1974,7 +1974,7 @@ describe('the permission matrix over HTTP', () => {
     const listed = async (projectId: string) => {
       const list = await api(P.owner, 'GET', `${org()}/spec-projects?limit=100`)
       expect(list.status).toBe(200)
-      return list.body.items.find((p: { id: string }) => p.id === projectId) as { specsCount: number; lastActivityAt: string; updatedAt: string }
+      return list.body.items.find((p: { id: string }) => p.id === projectId) as { specsCount: number; featuresCount: number; lastActivityAt: string; updatedAt: string }
     }
     const newest = async (projectId: string) =>
       ((await w.t.admin`select max(at) as at from spec_activity where org_id = ${A} and project_id = ${projectId}`)[0] as { at: Date }).at.toISOString()
@@ -1996,6 +1996,17 @@ describe('the permission matrix over HTTP', () => {
     expect((await api(P.owner, 'POST', `${org()}/spec-projects/${other.projectId}/specs`, { name: 'Other spec', type: 'feature' })).status).toBe(201)
     expect((await listed(s.projectId)).lastActivityAt).toBe(after.lastActivityAt)
     expect((await listed(other.projectId)).specsCount).toBe(2)
+    // features count on their own, without those that are retired or deleted
+    const features = await listed(s.projectId)
+    const made: string[] = []
+    for (const name of ['billing', 'refunds', 'letters', 'archive']) {
+      const res = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/documents`, { kind: 'feature', name, title: name })
+      expect(res.status).toBe(201)
+      made.push(res.body.id)
+    }
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${made[2]!}`
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${made[3]!}`
+    expect(await listed(s.projectId)).toMatchObject({ specsCount: 2, featuresCount: features.featuresCount + 2 })
     // A project without activity rows (a seed that wrote none) reads its updatedAt
     await w.t.admin`delete from spec_activity where org_id = ${A} and project_id = ${other.projectId}`
     const bare = await listed(other.projectId)

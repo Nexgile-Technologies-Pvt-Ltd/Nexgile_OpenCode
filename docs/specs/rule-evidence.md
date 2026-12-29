@@ -218,7 +218,7 @@ left out, as in the [code coverage](design-documents.md).
 | ≈ | **concluded** | an agent followed it from several places or from names, and says in one sentence from what |
 | ◉ | **seen** | somebody saw it on a screen of a program whose source is lost ([lost-programs.md](lost-programs.md)); `observed` in the API |
 | ✓ | **confirmed** | a person said that it is right, in the words it has now |
-| ○ | **no evidence** | none of these. **words changed** stands in its place when lines of code were named for an earlier wording of the rule: somebody looked, and nobody has said yet whether the code does what the new words say |
+| ○ | **no code named** | none of these. A rule that a meeting decided can have its sources all the same: they stand beside it. **words changed** stands in its place when lines of code were named for an earlier wording of the rule: somebody looked, and nobody has said yet whether the code does what the new words say |
 
 A confirmed rule is confirmed whatever the code says. A rule the agent calls concluded stays so also when it names lines
 beside it, for they are what it concluded the rule from and do not say it. There is no percentage of confidence: models are not good at giving one, and
@@ -233,7 +233,7 @@ word, and the two routes take a person's browser session only.
 
 - **In the text**, after each rule, its symbol and its word. A press opens the rule in the section **Rules**. Like the other
   marks they are not part of the text: they are in no export, version or copy.
-- **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen or have no evidence
+- **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen or have no code named
   when there are any.
 - **In the section Rules**, each rule's state in words, why it was concluded or what was seen, who confirmed it and when, and what a reader
   should know of its code: lines that a push changed, that are not compared yet, or that stand in a test alone. **Show what is not confirmed** leaves

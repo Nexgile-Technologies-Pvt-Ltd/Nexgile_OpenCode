@@ -40,8 +40,8 @@ interface MeetingPanelProps {
   client: MeetingClient
   /** The name of the file. */
   fileName: string
-  /** What was said in it is its text: without a press the panel says what it can do. */
-  isTranscript: boolean
+  /** It is one for sure, by its text or its name (`isMeeting`): without a press the panel says what it can do. */
+  isMeeting: boolean
   /** The recording is kept, and a minute can be played. */
   hasRecording: boolean
   /** The picture has no description yet, and the person may write one. */
@@ -54,7 +54,7 @@ export function MeetingPanel(props: MeetingPanelProps) {
   const { meeting, status } = state
   if (!meeting) {
     // for somebody who sees only a part of the project there is none of this
-    if (status === 'failed') return !state.problem?.gone && (isAsked || props.isTranscript) ? <Frame><SpecsProblemNotice problem={state.problem} onRetry={() => void store.load()} /></Frame> : null
+    if (status === 'failed') return !state.problem?.gone && (isAsked || props.isMeeting) ? <Frame><SpecsProblemNotice problem={state.problem} onRetry={() => void store.load()} /></Frame> : null
     return isAsked ? <Frame><SkeletonRows rows={3} label={t('specs.knowledge.meeting.loading')} /></Frame> : null
   }
   if (!meeting.reading) return <NotRead {...props} meeting={meeting} />
@@ -62,10 +62,10 @@ export function MeetingPanel(props: MeetingPanelProps) {
 }
 
 /** In the middle, while the tab Agent is not open: that there is something, and the way to it. */
-export function MeetingHint({ open: { store, state }, isTranscript, onShow }: { open: OpenMeeting; isTranscript: boolean; onShow(): void }) {
+export function MeetingHint({ open: { store, state }, isMeeting, onShow }: { open: OpenMeeting; isMeeting: boolean; onShow(): void }) {
   const { t } = useTranslation()
   const { meeting } = state
-  if (!meeting || (!meeting.reading && (!isTranscript || meeting.notReadable !== null))) return null
+  if (!meeting || (!meeting.reading && (!isMeeting || meeting.notReadable !== null))) return null
   const { reading, points } = meeting
   const words = !reading ? [t('specs.knowledge.meeting.intro'), ...(meeting.price ? [t(priceWords(meeting.price).key, priceWords(meeting.price).values)] : [])].join(' ') : reading.state === 'reading' ? t('specs.knowledge.meeting.reading') : points.length === 0 ? t(reading.state === 'stopped' ? 'specs.knowledge.meeting.stoppedAtFirst' : 'specs.knowledge.meeting.nothing') : countWords(t, decisionsIn(points).length, todosIn(points).length)
   return (
@@ -121,12 +121,12 @@ function NoConnection({ client, at, address, children }: Pick<MeetingPanelProps,
 }
 
 /** Nobody had it read yet. */
-function NotRead({ open, meeting, isTranscript, onDescribe, client, at, address }: MeetingPanelProps & { meeting: MeetingPoints }) {
+function NotRead({ open, meeting, isMeeting, onDescribe, client, at, address }: MeetingPanelProps & { meeting: MeetingPoints }) {
   const { t } = useTranslation()
   const { store, state, isAsked } = open
   const why = meeting.notReadable
   // nobody asked, and it is no meeting for sure: one quiet button
-  if (!isAsked && !isTranscript) {
+  if (!isAsked && !isMeeting) {
     if (why !== null) return null
     return (
       <section aria-label={t('specs.knowledge.meeting.title')} className="border-b border-border px-3 py-2" data-meeting="quiet">

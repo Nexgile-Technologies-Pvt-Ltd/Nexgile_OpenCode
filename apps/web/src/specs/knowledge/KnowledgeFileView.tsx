@@ -41,7 +41,7 @@ import { FileContent, type FileTextProps } from './KnowledgeFilePage'
 import { KnowledgePreview, previewOffered, type KnowledgePreviewClient } from './KnowledgePreview'
 import { MeetingHint, MeetingPanel } from './meeting/MeetingPanel'
 import { MeetingPlayer } from './meeting/MeetingPlayer'
-import { decisionsIn, isTranscript, mayBeMeeting, todosIn } from './meeting/model'
+import { decisionsIn, isMeeting, mayBeMeeting, todosIn } from './meeting/model'
 import type { TextOfMeeting } from './meeting/SpokenLines'
 import { useMeeting, type OpenMeeting } from './meeting/useMeeting'
 import { canRetry, isImageFile, knowledgeDownloadPath, knowledgeProblem, originalHref, stillWorking } from './model'
@@ -230,12 +230,12 @@ function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) 
           address={{ orgSlug: p.orgSlug, projectKey: p.projectKey }}
           client={p.client}
           fileName={file.name}
-          isTranscript={isTranscript(file)}
+          isMeeting={isMeeting(file)}
           hasRecording={canListen(file)}
           onDescribe={isImageFile(file) && actions.canManage ? describe : null}
         />
       </InFrame>
-      {shown !== 'agent' && mayBeMeeting(file) && <MeetingHint open={meeting} isTranscript={isTranscript(file)} onShow={() => frame?.reveal('agent')} />}
+      {shown !== 'agent' && mayBeMeeting(file) && <MeetingHint open={meeting} isMeeting={isMeeting(file)} onShow={() => frame?.reveal('agent')} />}
     </>
   )
 }
