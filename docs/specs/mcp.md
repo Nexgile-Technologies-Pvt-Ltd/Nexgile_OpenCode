@@ -353,7 +353,7 @@ id), that project; without it, every project the person can view, in `organisati
 `query` is 1 to 200 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`), with the
 filters of the box (`in:`, `project:`, `spec:`, `kind:`, `status:`, `assignee:me`, `is:open|resolved`); `type` keeps
 documents, comments or work items; `limit` is 1 to 50, default 10. Each result has `organisation`, `objectType`,
-`objectId`, `projectKey`, `documentKind`, `specSlug` and `headingPath` where they apply, `title`, `snippet` (`text`
+`objectId`, `projectKey`, `documentKind`, `specSlug`, `specTitle` and `headingPath` where they apply, `title`, `snippet` (`text`
 and the `marks` of the matched words), `anchor` (the block, the `route` or `component` of an API contract, the comment thread or the item key) and `url` (the whole
 address in the web app). The text lists each result on a line with the id of its document (and a project document's name)
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
@@ -2925,6 +2925,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1955):** a result of `search_specs` that is of a spec has `specTitle`, what people call the spec, beside its `specSlug`.
 - **2026-12 (CWK-8):** `get_next_work_item`, a read tool of every client, and `start_next_work_item`, a write tool of every client but the
   Ask the agent chat: which item to build next and why, and taking it. To make room for the first in a turn's list, the descriptions of
   `comment_on_document`, `list_parity`, `propose_contract`, `propose_demands`, `propose_parity`, `propose_terms`, `propose_wireframe`,

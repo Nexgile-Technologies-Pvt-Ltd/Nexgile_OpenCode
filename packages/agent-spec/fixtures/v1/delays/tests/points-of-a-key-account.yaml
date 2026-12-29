@@ -1,0 +1,7 @@
+id: points-of-a-key-account
+title: All four rows fit, and their points are added up
+rule: delay-points
+input: { days_late: 12, orders: 6, key_account: true }
+expect:
+  output:
+    - ${output.points} == 85

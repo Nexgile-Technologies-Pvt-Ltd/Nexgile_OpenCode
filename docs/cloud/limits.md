@@ -1788,6 +1788,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.map.settings` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.source` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/source) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.notes.people` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/notes/people) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-8 |
+| `studio.packages.get` (GET /api/v1/orgs/:orgId/studio/packages/:name) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-5 |
+| `studio.packages.list` (GET /api/v1/orgs/:orgId/studio/packages) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-5 |
 | `studio.pipeline.check` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/package/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPN-1 |
 | `studio.pipeline.release` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/progress) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPN-1 |
 | `studio.pipeline.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/package) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPN-1 |

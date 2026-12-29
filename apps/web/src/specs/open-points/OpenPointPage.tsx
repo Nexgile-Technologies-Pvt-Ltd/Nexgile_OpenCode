@@ -30,6 +30,7 @@ import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pa
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
@@ -438,6 +439,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   const comments = useRef<Submitter<string, OpenPointDetail> | null>(null)
   comments.current ??= new Submitter((body: string, idempotencyKey) => client.call('specs.openPoints.comment', { params, body: { body } }, { idempotencyKey }), createIdempotencyKey)
 
+  useShownAs(state.status === 'ready' ? state.detail.point.title : null)
   if (state.status === 'gone') return <NotFoundPage />
   if (state.status !== 'ready')
     return (

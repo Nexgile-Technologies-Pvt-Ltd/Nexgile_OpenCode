@@ -16,7 +16,7 @@ import { useSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { Find, useParts } from '../access/AccessPage'
 import { aboutWho, nameOfWho, ROLE, sinceWords } from '../access/access-words'
-import { Avatar } from '../access/parts'
+import { afterSent, Avatar, because, NextWhy, WhyField } from '../access/parts'
 import { WhoPicker } from '../access/WhoPicker'
 import { MoreButton, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
@@ -101,6 +101,7 @@ export function UnitPeopleCard({ which, client, orgId, orgName, orgSlug, detail,
   const [isAdding, setIsAdding] = useState(false)
   const [asks, setAsks] = useState<{ entry: StudioUnitEntry; may: StudioUnitRight | null } | null>(null)
   const [said, setSaid] = useState('')
+  const [why, setWhy] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   // What the other card changes shows here too: both are read when the numbers of the unit are
   usePeriodicRefresh(() => { if (busy === null && !isAdding && asks === null) void again() }, REFRESH_MS)
@@ -108,13 +109,15 @@ export function UnitPeopleCard({ which, client, orgId, orgName, orgSlug, detail,
   const isRunning = which === 'administrators'
   const total = value?.first.total ?? 0
   const change = async ({ id: entryId, who, may: was }: StudioUnitEntry, may: StudioUnitRight) => {
-    await client.call('studio.units.changePerson', { params: { orgId, unitId: unit.id, entryId }, body: { may, was } })
+    await client.call('studio.units.changePerson', { params: { orgId, unitId: unit.id, entryId }, body: { may, was, ...because(why) } })
+    setWhy(afterSent(why))
     setSaid(t('studio.access.said.changed', { name: nameOfWho(who), right: t(UNIT_RIGHT[may]) }))
     onChanged()
     await again()
   }
   const take = async ({ id: entryId, who }: StudioUnitEntry) => {
-    await untilGone(client.call('studio.units.removePerson', { params: { orgId, unitId: unit.id, entryId } }))
+    await untilGone(client.call('studio.units.removePerson', { params: { orgId, unitId: unit.id, entryId }, body: because(why) }))
+    setWhy(afterSent(why))
     setSaid(t('studio.unit.people.taken', { name: nameOfWho(who), unit: name }))
     onChanged()
     await again()
@@ -126,6 +129,7 @@ export function UnitPeopleCard({ which, client, orgId, orgName, orgSlug, detail,
         <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t(isRunning ? 'studio.unit.people.administrators' : 'studio.unit.people.others', { name })}</h2>
         {mayChange && <SecondaryButton onClick={() => { setSaid(''); setIsAdding(true) }} aria-label={t(isRunning ? 'studio.unit.people.addAdministrator' : 'studio.unit.people.addOther', { name })} data-unit-add={which}>{t('studio.access.add.button')}</SecondaryButton>}
       </div>
+      {mayChange && total > 0 && <NextWhy value={why} onChange={setWhy} />}
       <Refused error={refused} />
       <SaidHere>{said && refused === null && <p className="text-label-sm" data-unit-people-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={() => void again()} />}
@@ -188,6 +192,7 @@ function AddDialog({ client, orgId, detail: { unit }, first, onClose, onDone }: 
   const [chosen, setChosen] = useState<StudioAccessWho | null>(null)
   const [may, setMay] = useState<StudioUnitRight>(first)
   const [isMissing, setIsMissing] = useState(false)
+  const [why, setWhy] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, unitProblem)
@@ -205,7 +210,7 @@ function AddDialog({ client, orgId, detail: { unit }, first, onClose, onDone }: 
           field.current?.focus()
           return
         }
-        const body = { kind: chosen.kind, id: chosen.id, may }
+        const body = { kind: chosen.kind, id: chosen.id, may, ...because(why) }
         void run('add', async () => {
           await once(body, (idempotencyKey) => client.call('studio.units.addPerson', { params, body }, { idempotencyKey }))
           onDone(chosen, may)
@@ -224,6 +229,7 @@ function AddDialog({ client, orgId, detail: { unit }, first, onClose, onDone }: 
         ))}
       </fieldset>
       <p className="text-label-sm text-secondary">{t('studio.unit.people.ceiling')}</p>
+      <WhyField hint={t('studio.access.why.keptHint')} value={why} disabled={busy !== null} onChange={setWhy} />
       <Refused error={error} />
     </SettingsDialog>
   )

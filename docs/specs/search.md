@@ -124,10 +124,11 @@ these, changed or not: each project has the same forty, and none is what the com
 ranks like any document, and `kind:skill` shows skills alone.
 
 **Results.** Each result names where it is and how to open it: its project key, the document's kind and title (and
-spec slug, or the name of a product, steering or system design document), the heading path of a document section, the
+the spec's title and slug, or the name of a product, steering or system design document), the heading path of a document section, the
 thread of a comment (and whether it is resolved), or the item's key and title. The snippet is at most 1,200 characters
 from `ts_headline` (two fragments around the matched words): plain text, with the ranges of the matched words as
-`marks`, so the web app draws `<mark>` from the ranges and never renders HTML from a document. In a text without
+`marks`, so the web app draws `<mark>` from the ranges and never renders HTML from a document. It calls the document of a
+spec "Sign in: Requirements" and leaves out the signs that Markdown writes for bold and code. In a text without
 spaces, and for a question in one, `text-search/highlight.ts` finds the matched characters instead of `ts_headline`, and
 takes at most two pieces of the text around them. `url` opens the result
 in the web app: the document at the section's block (`?block=`), a contract at its route or component, the document with the thread open

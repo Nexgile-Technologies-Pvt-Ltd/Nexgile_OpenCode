@@ -6,7 +6,7 @@ import { fixtureWith, packageWith, workflowFile } from '../../interpreter/__test
 import { ask, asksExpert, EXPERT, EXPERT_INPUT, experts, note, saying } from '../../interpreter/__tests__/two-packages.ts'
 import { innerRunId } from '../../runs/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
-import { getRunsAbove, listAreaEvents, sumUsage, USAGE_BY, type UsageBy } from '../../store/index.ts'
+import { addRun, getRunsAbove, listAreaEvents, sumUsage, USAGE_BY, type UsageBy } from '../../store/index.ts'
 import { MemoryGateway } from '../../testing/index.ts'
 import { UsageDesk, USUAL_USAGE } from '../../usage/index.ts'
 import type { Budget, Budgets } from '../index.ts'
@@ -86,10 +86,12 @@ const costOf = async (...runs: string[]): Promise<number> => {
   return sum
 }
 const added = async (a: string, b: string): Promise<string> => ((await world.sql`select trim_scale(${a}::text::numeric + ${b}::text::numeric)::text as sum`) as [{ sum: string }])[0].sum
-/** Somebody else has used all of it today. */
-const useUp = async (name = 'credit-check'): Promise<void> => {
+/** Somebody else has used so much of it today. */
+const useUp = async (subject = 'credit-check', { kind = 'package', usd = 9 } = {}): Promise<void> => {
+  // the first look counts what is there, and takes away what is not in the record
+  await world.desk.ready('finance')
   const day = world.clock.now().toISOString().slice(0, 10)
-  await world.sql`insert into budget_days (area_id, kind, subject, day, part, usd) values ('finance', 'package', ${name}, ${day}::date, 0, 9)`
+  await world.sql`insert into budget_days (area_id, kind, subject, day, part, usd) values ('finance', ${kind}, ${subject}, ${day}::date, 0, ${usd})`
 }
 const stepOf = async (runId: string, key: string) => (await world.steps(runId)).find((step) => step.key === key)
 
@@ -122,6 +124,18 @@ describe('the budget of a package that another one calls', () => {
     expect((await world.over(second)).result).toBe('done')
   })
 
+  test('is asked alone: the case that calls holds the others already, and goes on when it is the last one that fits into them', async () => {
+    const last: Partial<Budget> = { package: undefined, atEnd: 'refuse' }
+    world.budgets = {
+      area: aDay({ ...last, for: 'area', money: '0.50' }), mia: aDay({ ...last, for: 'person', money: '0.50' }), caller: aDay({ package: 'refunds', money: '0.50', atEnd: 'refuse' }),
+      both: { ...ofUnit('0.50', ['refunds', 'credit-check']), atEnd: 'refuse' }, one: aDay({ ...last, for: 'area', money: undefined, runs: 1 }), credit: aDay({}),
+    }
+    play([ask, { text: 'Fine.' }], [note, { why: 'One.' }])
+    const run = await start(asksExpert())
+    expect((await world.over(run)).result).toBe('done')
+    expect((await world.events(run, 'step.finished')).find(({ step }) => step === CALL)).toMatchObject({ result: 'done' })
+  })
+
   test('refuses the call of an agent, which hears why and goes on without it', async () => {
     world.budgets = { credit: aDay({ atEnd: 'refuse' }) }
     await useUp()
@@ -130,6 +144,36 @@ describe('the budget of a package that another one calls', () => {
     expect(await world.over(run)).toMatchObject({ result: 'done', output: { got: { text: 'Without them.' } } })
     const [call] = (await world.events(run, 'step.finished')).filter(({ step }) => step === CALL)
     expect(call).toMatchObject({ result: 'failed', problem: { code: 'budget_over', message: expect.stringMatching(/^The budget of the package "credit-check" for today/) as never } })
+  })
+
+  test('of the agent alone that is asked holds too', async () => {
+    world.budgets = { credit: aDay({}), expert: aDay({ for: 'agent', agent: 'expert', atEnd: 'refuse' }) }
+    await useUp('credit-check/expert', { kind: 'agent' })
+    play([ask, { text: 'Without them.' }], [])
+    const run = await start(asksExpert())
+    expect((await world.over(run)).result).toBe('done')
+    expect((await world.events(run, 'step.finished')).find(({ step }) => step === CALL)).toMatchObject({ result: 'failed', problem: { code: 'budget_over', message: expect.stringContaining('agent "expert"') as never } })
+  })
+
+  test('lets a call pass by a case that waits in the line and has not begun: what has begun comes to its end first', async () => {
+    world.budgets = { credit: aDay({ money: '1.60' }) }
+    await useUp('credit-check', { usd: 0.3 })
+    play([], [{ why: 'One.' }])
+    const caller = startsCheck()
+    const once = checks()
+    const { check } = once.workflows
+    const twice: AgentPackage = { ...once, workflows: { ...once.workflows, check: { ...check!, steps: [...check!.steps, { ...check!.steps[0]!, id: 'once-more' }] } } }
+    const at = world.clock.now()
+    // a case of the package itself has 0.50, and 0.80 are left. The next one may use 1.00, and the call 0.50
+    for (const [pkg, kind] of [[once, 'begins'], [twice, 'waits']] as const) {
+      const runId = Bun.randomUUIDv7()
+      await world.t.store.inArea('finance', async (tx) => {
+        const [{ id: caseId }] = (await world.sql`select id from cases where area_id = 'finance' limit 1`) as [{ id: string }]
+        await addRun(tx, { id: runId, caseId, releaseId: 'finance-credit-check-4.0.0', package: 'credit-check', workflow: 'check', state: 'queued', startedBy: { kind: 'person', id: 'mia' }, input: { inline: {} }, at })
+        expect(await world.desk.enter(tx, { runId, pkg, workflow: 'check', personId: null, accessKey: null, at, until: new Date(at.getTime() + HOUR) })).toMatchObject({ kind })
+      })
+    }
+    expect(await world.over(await start(caller))).toMatchObject({ result: 'done', output: { got: { why: 'One.' } } })
   })
 
   test('refuses the call of a step, which fails or answers it', async () => {
@@ -176,6 +220,36 @@ describe('the budget of a package that another one calls', () => {
     expect(await world.over(run)).toMatchObject({ result: 'done', output: { got: { why: 'In the end.' } } })
     // it is one case: its call counts on the day on which it began
     expect((await world.steps(run)).filter(({ key }) => key === 'check')).toHaveLength(1)
+  })
+
+  test('ends no wait: the case that calls is over at its deadline, and the other flow never begins', async () => {
+    world.budgets = { credit: aDay({}) }
+    await useUp()
+    play([], [])
+    const caller = startsCheck()
+    const flow = caller.workflows.flow!
+    const run = await start({ ...caller, workflows: { ...caller.workflows, flow: { ...flow, deadline: '40m' } } })
+    for (const minutes of [16, 16, 16]) {
+      await world.until(async () => ((await stepOf(run, 'check'))?.state ?? 'open') !== 'open', 'the step waits')
+      await Bun.sleep(200)
+      await world.forward(minutes * 60_000)
+    }
+    expect(await world.over(run)).toMatchObject({ result: 'overdue' })
+    expect((await stepOf(run, 'check'))!.state).not.toBe('waiting')
+    expect(await world.sql`select id from runs where area_id = 'finance' and parent_run_id = ${run}`).toHaveLength(0)
+
+    // the same when an agent asks: its step is over, and its model is not asked again
+    play([ask], [])
+    const asks = asksExpert()
+    const asked = await start({ ...asks, workflows: { ...asks.workflows, flow: { ...asks.workflows.flow!, deadline: '40m' } } })
+    await world.until(async () => (await stepOf(asked, 'assess'))?.state === 'waiting', 'the agent waits')
+    for (const minutes of [16, 16, 16]) {
+      await Bun.sleep(200)
+      await world.forward(minutes * 60_000)
+    }
+    expect(await world.over(asked)).toMatchObject({ result: 'overdue' })
+    expect((await stepOf(asked, 'assess'))!.state).not.toBe('waiting')
+    expect(await world.sql`select id from runs where area_id = 'finance' and parent_run_id = ${asked}`).toHaveLength(0)
   })
 
   test('is never asked for more together than it holds, when many call at once', async () => {

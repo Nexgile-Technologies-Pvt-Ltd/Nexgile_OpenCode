@@ -256,7 +256,40 @@ describe('the tests of the area', () => {
     const agent = Object.keys((read.ok && read.package.model.agents) || {})[0]!
     const release = await installedRelease(program, { files, models: { main: 'large' } })
     await program.runtime.releases.activate({ areaId: 'finance', releaseId: release, actor: { kind: 'person', id: 'mia' }, reason: 'New' })
-    expect((await catalogue()).agents).toMatchObject([{ package: 'refund', id: agent, role: 'main', tools: true, labels: [] }])
+    expect((await catalogue()).agents).toMatchObject([{ package: 'refund', id: agent, role: 'main', tools: true, labels: [], talks: false }])
+  })
+})
+
+describe('a model that no role has any more', () => {
+  test('stays there with what its last role said of it, and says where it worked', async () => {
+    const give = async (value: object | null) => {
+      const change = (await settingOf('small')).change?.number ?? null
+      return value === null ? call(program, who.administrator, 'POST', `${SETTINGS}/models.small/back`, { to: 0, replaces: change, reason: 'As before' }) : put('models.small', value, { replaces: change })
+    }
+    const works = async (connection: string, model: string) => {
+      const { usedIn, before } = await entryOf(connection, model)
+      return [usedIn.map(({ role }: { role: string }) => role), before?.roles ?? []]
+    }
+    expect(await works('azure', 'our-deployment')).toEqual([['small'], []])
+    expect((await give({ connection: 'house', model: 'ours-2', prices: { input: '0.40', output: '0.80' }, contextTokens: 40_000, sees: true })).status).toBe(200)
+    // of the settings file: the name of the vendor and the price of the list are still known
+    expect(await entryOf('azure', 'our-deployment')).toMatchObject({ knownAs: 'gpt-4o-mini', usedIn: [], before: { roles: ['small'], said: {} }, price: { from: 'list' } })
+    expect((await give({ connection: 'house', model: 'ours-2', prices: { input: '0.50', output: '0.80' }, contextTokens: 40_000, sees: true })).status).toBe(200)
+    expect(await works('house', 'ours-2')).toEqual([['small'], []])
+    expect((await give({ connection: 'house', model: 'ours-3', prices: { input: '0.10', output: '0.20' } })).status).toBe(200)
+    // of a change: the last price that counted, not the first
+    expect(await entryOf('house', 'ours-2')).toMatchObject({ usedIn: [], before: { roles: ['small'], said: { prices: { input: '0.50', output: '0.80' }, contextTokens: 40_000, sees: true } }, price: { input: '0.50', output: '0.80' }, reads: 40_000, pictures: { yes: true, from: 'settings' }, facts: null })
+    // what the area says itself holds in every role, so the last role does not say it again
+    expect((await put('modelFacts.ours-2', { connection: 'house', model: 'ours-2', prices: { input: '0.60', output: '0.90' } })).status).toBe(200)
+    const { price, before } = await entryOf('house', 'ours-2')
+    expect([price.input, before.said]).toEqual(['0.60', { contextTokens: 40_000, sees: true }])
+    expect((await give(null)).status).toBe(200)
+    expect(await works('azure', 'our-deployment')).toEqual([['small'], []])
+    expect(await works('house', 'ours-3')).toEqual([[], ['small']])
+    // a model of the search stays one of the search, and another area hears nothing of it
+    expect((await entryOf('here', 'granite-embedding-311m-multilingual-r2')).writes).toBe('vectors')
+    const { models } = (await call(program, who.other, 'GET', '/api/v1/areas/sales/models/catalogue')).body
+    expect(models.filter(({ model, before }: { model: string; before: object | null }) => model.startsWith('ours') || before !== null)).toEqual([])
   })
 })
 

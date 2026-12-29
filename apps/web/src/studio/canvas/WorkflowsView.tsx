@@ -11,6 +11,8 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { SaidHere } from '../changes/parts'
 import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
+import { useGap } from '../gaps'
+import { useOthers, useOtherTitles } from '../others/use-others'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
@@ -47,6 +49,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   const path = shown?.path ?? ''
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
   const notThere = useNotThere(query, workflows, shown, () => picture.steps)
+  const others = useOtherTitles(useOthers({ client: platform, orgId: org.orgId, files, model: read.package.model, isOn: useGap('flw', org.orgId) }))
 
   useNameInTitle(shown?.title ?? null)
 
@@ -77,7 +80,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   return (
     <InCode hrefOf={hrefOfLine}>
       <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
-      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} notes={notes?.canvas} {...(marks && { marks })}>
+      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} others={others} notes={notes?.canvas} {...(marks && { marks })}>
         {workflows.length > 1 && (
           <div className="flex min-w-0 items-center gap-2">
             <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

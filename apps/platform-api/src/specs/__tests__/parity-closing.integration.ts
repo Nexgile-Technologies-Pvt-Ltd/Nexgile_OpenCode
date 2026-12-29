@@ -18,7 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createHash } from 'node:crypto'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { CLOSING_LIMITS, CreateAttachmentResponse, SPECS_CLOSING_ROUTES, SpecProjectDetail, type Closing, type ClosingPoint } from '@nexgile/platform-client'
+import { CLOSING_LIMITS, commentMention, CreateAttachmentResponse, SPECS_CLOSING_ROUTES, SpecProjectDetail, type Closing, type ClosingPoint } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { CLOSING_TEMPLATE_KINDS, CLOSING_TEXTS } from '@nexgile/spec-model/closing'
 import { png } from './attachment-fixtures.ts'
@@ -581,6 +581,50 @@ describe('closing the system', () => {
       'specs.release_fixes.missing', 'specs.theme_case.returned', 'specs.urgent_fix.due', 'specs.urgent_fix.overdue', 'specs.urgent_fix.weekly',
     ])
     expect(await state()).toEqual({ set: 'closed', case: 'to_decide', looked: 1 })
+  })
+
+  test('while the old project can only be read, nothing in it waits for anybody: not on its Home, in its menu, on a page or on the Home of the organisation', async () => {
+    const p = await aList([])
+    const old = `${org()}/spec-projects/${p.oldId}`
+    const { specId, requirements } = await inOrg(async (tx) => {
+      const { spec, documents } = await createSpec(tx, sctx, person(P.owner), p.oldId, { name: 'Checkout', type: 'feature', flow: 'requirements-first' })
+      return { specId: spec.id, requirements: documents.find((d) => d.kind === 'requirements')!.id }
+    })
+    await write(requirements, '# Requirements\n\n## Requirements\n\n### Requirement 1: Paying\n\n**User Story:** As a customer, I want to pay, so that I get my order.\n\n#### Acceptance Criteria\n\n1. WHEN a customer pays THE SYSTEM SHALL send a receipt\n')
+    // the Editor is asked in a comment, has the work item of the spec, and nothing tests what is built; somebody sent feedback
+    const thread = await w.call(P.owner, 'POST', `${org()}/documents/${requirements}/comment-threads`, { anchor: { type: 'document' }, body: `What do you say, ${commentMention(P.editor.userId, 'Eddie')}?` })
+    expect(thread.status).toBe(201)
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, spec_id, status, assignee_user_id) values (${Bun.randomUUIDv7()}, ${A}, ${p.oldId}, 900, 'Build it', ${specId}, 'in_progress', ${P.editor.userId})`
+    expect((await w.call(P.editor, 'POST', `${old}/feedback`, { title: 'It is slow', body: 'It takes a minute.' })).status).toBe(201)
+
+    const asked = async (who: Person) => {
+      const [home, list, counts, alerts, organisation] = await Promise.all([
+        w.call(who, 'GET', `${old}/home`), w.call(who, 'GET', `${old}/waits`), w.call(who, 'GET', `${old}/menu-counts`),
+        w.call(who, 'GET', `${org()}/documents/${requirements}/alerts`), w.call(who, 'GET', `${org()}/home`),
+      ])
+      expect([home, list, counts, alerts, organisation].map((a) => a.status)).toEqual([200, 200, 200, 200, 200])
+      const key = SpecProjectDetail.parse((await w.call(who, 'GET', old)).body).key
+      return {
+        home: home.body.waits.items.map((one: { kind: string }) => one.kind),
+        list: [list.body.total, list.body.items.length, list.body.missing.length],
+        counts: counts.body,
+        alerts: alerts.body.items.map((one: { kind: string }) => one.kind),
+        organisation: organisation.body.waiting.filter((one: { projectKey?: string }) => one.projectKey === key).map((one: { kind: string }) => one.kind),
+      }
+    }
+    const before = await asked(P.editor)
+    expect(before).toEqual({ home: ['comment'], list: [1, 1, 0], counts: { requirements: 1, work: 1, feedback: 1 }, alerts: expect.arrayContaining(['untested']), organisation: ['comments'] })
+
+    good(await close(p))
+    const nothing = { home: [], list: [0, 0, 0], counts: { requirements: 0, work: 0, feedback: 0 }, alerts: [], organisation: [] }
+    for (const who of [P.owner, P.editor, P.viewer]) expect(await asked(who)).toEqual(nothing)
+    // what an open page still offers for a moment is refused, and keeps nothing
+    const { id } = (await w.t.admin`select id from spec_comment_threads where document_id = ${requirements}`)[0] as { id: string }
+    expect((await w.call(P.editor, 'PUT', `${old}/waits/comment/${id}/put-off`, { putOff: true, timeZone: 'Europe/Vienna' })).status).toBe(404)
+    expect(reasonOf(await w.call(P.viewer, 'POST', `${org()}/documents/${requirements}/alerts/untested/tell`))).toEqual([409, 'nobody_to_tell'])
+
+    good(await reopen(p))
+    expect(await asked(P.editor)).toEqual(before)
   })
 
   test('names what took its place only for who may see that', async () => {

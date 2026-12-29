@@ -2891,7 +2891,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "connection_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -4687,7 +4687,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too. */
+  /** Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too. A name that nothing in the area has now is taken all the same, and the answer says so. */
   'stops.set': {
     params: {
       area: string
@@ -4711,6 +4711,12 @@ export interface ApiRoutes {
         by: string
         at: string
       }
+      covered: boolean | null
+      message: string | null
+      didYouMean: {
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area"
+        id: string
+      } | null
     }
   }
   /** Takes a stop away. What waited goes on by itself, unless another stop covers it. */
@@ -5055,7 +5061,7 @@ export interface ApiRoutes {
       changes: Array<{
         package: string
         entry: {
-          kind: "object" | "link" | "number" | "rule" | "read" | "action"
+          kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
           id: string
         }
         title: string
@@ -5084,7 +5090,7 @@ export interface ApiRoutes {
     params: {
       area: string
       package: string
-      kind: "object" | "link" | "number" | "rule" | "read" | "action"
+      kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
       entry: string
     }
     query: undefined
@@ -5092,7 +5098,7 @@ export interface ApiRoutes {
     answer: {
       package: string
       entry: {
-        kind: "object" | "link" | "number" | "rule" | "read" | "action"
+        kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
         id: string
       }
       title: string
@@ -5130,7 +5136,7 @@ export interface ApiRoutes {
     params: {
       area: string
       package: string
-      kind: "object" | "link" | "number" | "rule" | "read" | "action"
+      kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
       entry: string
     }
     query: undefined
@@ -9970,7 +9976,7 @@ export interface ApiRoutes {
           tests: {
             at: string | null
             again: {
-              why: "no_report" | "other_model" | "other_values" | "other"
+              why: "no_report" | "other_model" | "other_values" | "levels" | "other"
               was: string | null
               message: string | null
             } | null
@@ -10067,9 +10073,9 @@ export interface ApiRoutes {
           } | null
           isTesting: boolean
           away: {
-            reason: "away" | "slow" | "limit"
+            reason: "away" | "slow" | "limit" | "refused" | "gone"
             since: string
-            nextTryAt: string
+            nextTryAt: string | null
             message: string
           } | null
           stopped: {
@@ -10388,6 +10394,7 @@ export interface ApiRoutes {
         role: string
         labels: Array<string>
         tools: boolean
+        talks: boolean
       }>
       reports: number
       models: Array<{
@@ -10450,6 +10457,10 @@ export interface ApiRoutes {
             } | null
           } | null
         }>
+        before: {
+          roles: Array<string>
+          said: unknown
+        } | null
         notAllowed: {
           labels: Array<string>
         } | null
@@ -12835,6 +12846,10 @@ export interface ApiRoutes {
           id: string
           title: string
         }>
+        example?: {
+          id: string
+          title: string
+        }
         person: {
           id: string
           name: string
@@ -15332,6 +15347,7 @@ export interface ApiRoutes {
           count: number
         }> | null
         lookedBy: string | null
+        values: "shown" | "other_person"
         read: {
           why: string | null
           holds: Array<{
@@ -15678,6 +15694,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
+          values: "shown" | "other_person"
           read: {
             why: string | null
             holds: Array<{
@@ -15999,6 +16016,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
+          values: "shown" | "other_person"
           read: {
             why: string | null
             holds: Array<{
@@ -16318,6 +16336,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
+          values: "shown" | "other_person"
           read: {
             why: string | null
             holds: Array<{
@@ -16574,6 +16593,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
+          values: "shown" | "other_person"
           read: {
             why: string | null
             holds: Array<{

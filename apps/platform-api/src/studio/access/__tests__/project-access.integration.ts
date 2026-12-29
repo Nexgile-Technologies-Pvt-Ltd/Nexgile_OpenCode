@@ -230,6 +230,27 @@ describe('what people press and send', () => {
     for (const kind of ['group', 'directory'] as const) expect(reasonOf(await s.call(eddie, 'POST', `/projects/${id}/access/people`, { kind, id: Bun.randomUUIDv7(), may: 'look' }))).toEqual([404, 'who_not_found'])
   })
 
+  test('whoever changes who sees a project can say why, and the record keeps it with their name', async () => {
+    const id = await s.project('Why')
+    const people = `/projects/${id}/access/people`
+    await s.ok(eddie, 'PUT', `/projects/${id}/access`, { access: 'people', was: 'everyone', reason: 'The audit begins on Monday' })
+    await s.ok(eddie, 'POST', people, { kind: 'person', id: mia.userId, may: 'look', reason: ' She checks the numbers ' })
+    const entry = await entryOf(id, mia)
+    await s.ok(eddie, 'PATCH', `${people}/${entry.id}`, { may: 'change', was: 'look', reason: 'She repairs them too' })
+    await s.ok(eddie, 'PATCH', `${people}/${entry.id}`, { may: 'look', was: 'change' })
+    expect((await s.call(eddie, 'DELETE', `${people}/${entry.id}`, { reason: 'The audit is over' })).status).toBe(204)
+    const mine = { kind: 'person', whoId: mia.userId }
+    expect((await auditOf(id)).map(({ action, by, details }) => [action, by, details])).toEqual([
+      ['studio.access.set', eddie.userId, { access: 'people', was: 'everyone', reason: 'The audit begins on Monday' }],
+      ['studio.access.given', eddie.userId, { ...mine, may: 'look', was: null, reason: 'She checks the numbers' }],
+      ['studio.access.given', eddie.userId, { ...mine, may: 'change', was: 'look', reason: 'She repairs them too' }],
+      ['studio.access.given', eddie.userId, { ...mine, may: 'look', was: 'change' }],
+      ['studio.access.taken_away', eddie.userId, { ...mine, was: 'look', reason: 'The audit is over' }],
+    ])
+    // it is for the record, not for everybody who opens the page
+    expect(JSON.stringify(await s.ok(eddie, 'GET', `/projects/${id}/access`))).not.toContain('audit')
+  })
+
   test('bodies that are not right are refused with the name of the field, and nothing changes', async () => {
     const id = await s.project('Bodies')
     const people = `/projects/${id}/access/people`
@@ -241,6 +262,9 @@ describe('what people press and send', () => {
       ['POST', people, { kind: 'person', id: "x' or 1=1 --", may: 'look' }, 'id'],
       ['POST', people, { kind: 'person', id: mia.userId, may: 'everything' }, 'may'],
       ['PATCH', `${people}/${entry.id}`, { may: 'look' }, 'was'],
+      ['POST', people, { kind: 'person', id: mia.userId, may: 'look', reason: ' ' }, 'reason'],
+      ['PUT', `/projects/${id}/access`, { access: 'people', was: 'everyone', reason: 'x'.repeat(L.reason + 1) }, 'reason'],
+      ['DELETE', `${people}/${entry.id}`, { reason: 7 }, 'reason'],
       ['PATCH', '/access', { newProjects: null }, 'newProjects'],
       ['PATCH', '/access', { newProjects: 'people', more: 1 }, 'more'],
     ]

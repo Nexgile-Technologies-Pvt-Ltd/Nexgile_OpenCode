@@ -56,7 +56,10 @@ const ConsentSchema = z.strictObject({
   between_rights: z.enum([' ', ',']).describe('What stands between two rights. Without it, a space.').optional(),
   always: z.array(line(500)).max(20).describe('What is asked for beside the rights of the actions, such as "offline_access".').optional(),
   scope: line(500).describe('What is asked for in place of "always" and the rights of the actions, for a system with one right for all: "https://${settings.site}.example.com/use offline_access".').optional(),
+  asks_rights: z.literal(false).describe('The rights of the actions are not asked for: whoever registers the program gives them to it.').optional(),
   extra: z.record(line(100), line(500)).describe('More for the address of the page, such as "access_type: offline".').optional(),
+  asks_in: z.literal('json').describe('How a token is asked for, where the service takes no form.').optional(),
+  pkce: z.literal(false).describe('The service knows nothing of PKCE (RFC 7636) and refuses a field that it does not know. Then the state and the secret of the client alone keep the answer safe.').optional(),
   told_in: z.enum(['scope', 'nowhere']).describe('Where the answer with the token says which rights it has. Without it, in "scope".').optional(),
   told_after: line(200).describe('What the answer with the token can write in front of a right, such as "https://graph.microsoft.com/". "rights" has them without it.').optional(),
 })
@@ -225,6 +228,7 @@ export const ActionDescriptionSchema = z
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
     right_with: RightWithSchema.optional(),
+    person_only: z.literal(true).describe('Over there only the account of a person can do it, although a program can have the right for something else. An action whose right only a person can have needs no such line.').optional(),
     input: ObjectDataSchema,
     output: DataSchemaSchema,
     codes: CodesSchema.optional(),
@@ -311,6 +315,7 @@ export const StartDescriptionSchema = z
         every: DurationSchema,
         prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request.').optional(),
         open_end: z.literal(true).describe('For a request that a function makes: it names no end, so a shorter time gives no fewer entries.').optional(),
+        whole_minutes: z.literal(true).describe('The system tells a time only to the minute. What happens in the minute in which the workflow is switched on is then told too, also when it was some seconds before.').optional(),
         request: RequestSchema.optional(),
         code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that gives the entries of this time.').optional(),
         answer: AnswerSchema.optional(),
@@ -409,7 +414,9 @@ export const AppDescriptionSchema = z
         docs: link,
         right: NeededSchema,
         kinds: z.record(line(200), WordsSchema).describe('The kinds of records, by the name that the system has for them. Without it, the system says which there are.').optional(),
+        by_name: z.literal(true).describe('Nobody can list the kinds, because each is found only by its address, such as a list of SharePoint. So a person writes which one.').optional(),
       })
+      .refine(({ kinds, by_name: byName }) => kinds === undefined || byName === undefined, { error: 'Where the kinds are listed, nobody has to write one. Say "kinds" or "by_name".' })
       .describe('The system says which fields its records have in this company, and what can be chosen there. The functions are in src/run/<app>.ts.')
       .optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),

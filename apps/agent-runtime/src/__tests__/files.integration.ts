@@ -205,7 +205,7 @@ describe('a run begins with files', () => {
     const id = await askApproval(program, { run: inner, role, standIn: `${role}-head` })
     const approval = async (caller: TestCaller) => (await call(program, caller, 'GET', `${AREA}/approvals/${id}`)).body
     expect([await seen(lena), await seen(head), await seen(other)]).toEqual([[200, 200], [404, 404], [404, 404]])
-    expect((await approval(lena)).files).toEqual([{ id: file.id, name: 'invoice.pdf', type: 'application/pdf', size: file.size, givenBy: 'Clara', lookedBy: 'ClamAV', read: null, recognised: null, madeBy: null, version: null, newer: null, holds: null, hasPictures: true }])
+    expect((await approval(lena)).files).toEqual([{ id: file.id, name: 'invoice.pdf', type: 'application/pdf', size: file.size, givenBy: 'Clara', lookedBy: 'ClamAV', read: null, recognised: null, madeBy: null, version: null, newer: null, holds: null, values: 'shown', hasPictures: true }])
     expect([(await approval(head)).values, (await approval(head)).files]).toEqual(['not_yet', []])
     const nora = await addPerson(program, 'Nora', { finance: [`${role}-self`] })
     const ofItself = await askApproval(program, { run: body.runId, role: `${role}-self` })

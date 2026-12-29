@@ -42,6 +42,13 @@ describe('a snippet', () => {
     expect(render(<Snippet snippet={{ text: '', marks: [] }} />)).toBe('')
   })
 
+  test('the signs of Markdown for bold and code are not shown, and the words stay marked', () => {
+    const snippet = marked('Requirement 2 **User Story:** As a [[buyer]], I call `**[[save]]()**` * 2')
+    expect(plain(render(<Snippet snippet={snippet} />))).toBe('Requirement 2 User Story: As a buyer, I call save() * 2')
+    expect(markedWords(snippet)).toEqual(['buyer', 'save'])
+    expect(snippetParts({ text: '**', marks: [] })).toEqual([])
+  })
+
   test('the words a snippet marks, each once whatever its case: the editor highlights them', () => {
     expect(markedWords(marked('[[Lockout]] then a [[lockout]] and the [[locks]]'))).toEqual(['Lockout', 'locks'])
     expect(markedWords(marked('nothing marked'))).toEqual([])

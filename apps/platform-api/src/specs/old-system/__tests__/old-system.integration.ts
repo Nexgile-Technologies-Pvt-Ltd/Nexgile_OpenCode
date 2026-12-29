@@ -278,6 +278,14 @@ async function createdAsSuggested(s: Scene, runId: string, name: string, rules: 
   expect(ids).toHaveLength(2)
   return documentId
 }
+/** The rules of the documents that a run proposed, as the check beside their code counts them (OLD-3). */
+async function counted(runId: string, rules: Record<string, number>): Promise<void> {
+  for (const [name, count] of Object.entries(rules))
+    await w.t.admin`
+      insert into rule_verdicts (id, org_id, project_id, run_id, recovery_document_id, position, under, rule_text, before_key, wording_key, code_key)
+      select gen_random_uuid(), d.org_id, r.project_id, d.run_id, d.id, i, 'Requirements', 'A rule ' || i, repeat('a', 64), repeat('a', 64), repeat('a', 64)
+      from recovery_documents d join recovery_runs r on r.id = d.run_id cross join generate_series(1, ${count}::int) i where d.run_id = ${runId} and d.name = ${name}`
+}
 const decide = async (documentId: string, body: DecideSuggestionsBody): Promise<void> => {
   const res = await app.call(P.editor, 'POST', `${org()}/documents/${documentId}/suggestions/decide`, body)
   expect([res.status, res.body.skipped]).toEqual([200, []])
@@ -459,14 +467,14 @@ describe('one page with the seven steps', () => {
     const run = RecoveryRun.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}`)).body)
     const counts = await inOrg((tx) => projectRuleCounts(tx, s.projectId))
     const lists = await Promise.all(docs.map(async (id) => FeatureRuleList.parse((await app.call(P.viewer, 'GET', `${org()}/documents/${id}/rules`)).body).items.filter((r) => !r.retired).length))
-    expect(numbers(now, 'write')).toEqual({ rules: lists.reduce((a, b) => a + b, 0), features: counts.features, runId, areas: { all: 40, done: run.areas.done, failed: run.areas.failed }, toReview: run.toReview.documents, toReviewBy: run.startedBy, toAccept: 0, firstToAccept: null })
+    expect(numbers(now, 'write')).toEqual({ rules: lists.reduce((a, b) => a + b, 0), features: counts.features, runId, areas: { all: 40, done: run.areas.done, failed: run.areas.failed }, toReview: run.toReview.documents, toReviewBy: run.startedBy, toAccept: 0, firstToAccept: null, rulesWaiting: 0 })
     expect(run.startedBy).toMatchObject({ id: P.editor.userId })
     expect(numbers(now, 'write')).toMatchObject({ rules: 5, features: 2, areas: { done: 37, failed: 3 }, toReview: 2 })
 
     const looks = await Promise.all(docs.map(async (id) => SecondLook.parse((await app.call(P.editor, 'GET', `${org()}/documents/${id}/second-look`)).body).result?.pairs ?? null))
     const sum = (is: (p: SecondLookPair) => boolean) => looks.reduce((n, l) => n + (l?.filter(is).length ?? 0), 0)
     // no line of code is named for these rules (rule-verdicts.integration.ts has the step with some)
-    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 5 }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
+    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 5, reworded: 0, rewordedFirst: [] }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
     expect(numbers(now, 'check')).toMatchObject({ looked: 2, same: 3, different: 1, onlyDocument: 1, onlyCode: 2 })
 
     const plan = OldSpecPlan.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)
@@ -540,35 +548,38 @@ describe('one page with the seven steps', () => {
     const { runId } = numbers(system, 'write')
     await plannedRun(s, 'alpha', ['src/a', 'src/b'])
     await runEnds(s, runId!, { spentUsd: 1, documents: ['one', 'two', 'three'] })
+    // without the check of rules nobody knows how many the documents hold
+    expect(numbers((await get(s, system.id, P.viewer)).system, 'write')).toMatchObject({ rules: 0, toReview: 3, rulesWaiting: 0 })
+    await counted(runId!, { one: 1, two: 2, three: 1 })
     const stands = async () => {
       const now = (await get(s, system.id, P.viewer)).system
-      const { rules, toReview, toAccept, firstToAccept } = numbers(now, 'write')
-      return [says(now).write, rules, toReview, toAccept, firstToAccept?.name ?? null]
+      const { rules, toReview, toAccept, firstToAccept, rulesWaiting } = numbers(now, 'write')
+      return [says(now).write, rules, toReview, toAccept, firstToAccept?.name ?? null, rulesWaiting]
     }
     const two = await createdAsSuggested(s, runId!, 'two', [rule('TWO', 1), rule('TWO', 2)])
     // what nobody created yet comes first
-    expect(await stands()).toEqual(['needs_you: documents_to_review', 0, 2, 1, 'two'])
+    expect(await stands()).toEqual(['needs_you: documents_to_review', 0, 2, 1, 'two', 4])
     const one = await createdAsSuggested(s, runId!, 'one', [rule('ONE', 1)])
     await created(runId!, await feature(s, 'three', [rule('THREE', 1)]), 'three')
     // in the order in which the run proposed them
-    expect(await stands()).toEqual(['needs_you: texts_to_accept', 1, 0, 2, 'one'])
+    expect(await stands()).toEqual(['needs_you: texts_to_accept', 1, 0, 2, 'one', 3])
 
     await decide(one, { decision: 'accept' })
     await until(async () => (await stands())[1] === 2)
-    expect(await stands()).toEqual(['needs_you: texts_to_accept', 2, 0, 1, 'two'])
+    expect(await stands()).toEqual(['needs_you: texts_to_accept', 2, 0, 1, 'two', 2])
     // one section of two: the other one still waits
     const [first, second] = await waitingIn(two)
     await decide(two, { decision: 'accept', ids: [first!] })
     await until(async () => (await stands())[1] === 4)
-    expect(await stands()).toEqual(['needs_you: texts_to_accept', 4, 0, 1, 'two'])
+    expect(await stands()).toEqual(['needs_you: texts_to_accept', 4, 0, 1, 'two', 0])
     // what somebody does not want waits no more
     await decide(two, { decision: 'reject', ids: [second!] })
-    expect(await stands()).toEqual(['done', 4, 0, 0, null])
+    expect(await stands()).toEqual(['done', 4, 0, 0, null, 0])
 
     // a later suggestion, of a person or of another answer of the agent, is no text of the run that waits
     const later = { userId: P.editor.userId, source: 'agent' as const, sourceRef: 'agent-chat:x', sourceDetails: { agentChatId: runId!, agentChatMessageId: crypto.randomUUID() } }
     expect((await suggestSections(suggestionsEnv(deps), later, A, one, '## Notes\n\nMore.\n', () => {})).ids).toHaveLength(1)
-    expect(await stands()).toEqual(['done', 4, 0, 0, null])
+    expect(await stands()).toEqual(['done', 4, 0, 0, null, 0])
   })
 
   test('a document that is deleted before its text is accepted waits for nobody', async () => {
@@ -578,12 +589,13 @@ describe('one page with the seven steps', () => {
     await plannedRun(s, 'alpha', ['src/a'])
     await runEnds(s, runId!, { spentUsd: 1, documents: ['one', 'two'] })
     const [one, two] = [await createdAsSuggested(s, runId!, 'one', [rule('ONE', 1)]), await createdAsSuggested(s, runId!, 'two', [rule('TWO', 1)])]
+    await counted(runId!, { one: 1, two: 3 })
     const waits = async () => numbers((await get(s, system.id)).system, 'write')
-    expect(await waits()).toMatchObject({ toAccept: 2, firstToAccept: { kind: 'feature', name: 'one' } })
+    expect(await waits()).toMatchObject({ toAccept: 2, firstToAccept: { kind: 'feature', name: 'one' }, rulesWaiting: 4 })
     await w.t.admin`update spec_documents set deleted_at = now() where id = ${one}`
-    expect(await waits()).toMatchObject({ toAccept: 1, firstToAccept: { kind: 'feature', name: 'two' } })
+    expect(await waits()).toMatchObject({ toAccept: 1, firstToAccept: { kind: 'feature', name: 'two' }, rulesWaiting: 3 })
     await w.t.admin`update spec_documents set retired_at = now() where id = ${two}`
-    expect(await waits()).toMatchObject({ toAccept: 0, firstToAccept: null })
+    expect(await waits()).toMatchObject({ toAccept: 0, firstToAccept: null, rulesWaiting: 0 })
   })
 
   test('a document that rests on the code of two systems counts in both; a deleted or retired one in none', async () => {

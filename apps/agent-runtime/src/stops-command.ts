@@ -1,17 +1,21 @@
 /**
  * `stops list`, `stops set` and `stops lift`: the switches for whoever may use the server, when the sign-in service, Studio, a model or the
- * Runtime itself is down. They need the settings and the database and nothing else. Only they stop the whole Runtime.
+ * Runtime itself is down. They need the settings and the database and nothing else: whether a stop goes by a name that is there, they say after it
+ * is set, as far as they can look. Only they stop the whole Runtime.
  */
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
-import { type NewStop, type OpenStop, StopSwitches } from '@nexgile/agent-runtime/stops'
-import { listAreas, openStore } from '@nexgile/agent-runtime/store'
+import { StoredReleases } from '@nexgile/agent-runtime/releases'
+import { coveredBy, goesByName, type NewStop, type OpenStop, StopSwitches } from '@nexgile/agent-runtime/stops'
+import { listAreas, openStore, type Store } from '@nexgile/agent-runtime/store'
+import { createAreaSettings } from './area-settings-part.ts'
 import { reason as reasonField } from './http/fields.ts'
 import { loginName } from './login.ts'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
 import type { Settings } from './settings.ts'
+import { coveredNow } from './stop-names.ts'
 
 export const STOPS_USAGE = `Usage: stops list [--area <area>]
        stops set --everything --form pause|end --reason <why>
@@ -84,7 +88,7 @@ export async function stopsCommand(command: StopsCommand, settings: Settings, ou
       case 'list':
         return await list(switches, named === undefined ? areas : [named], output)
       case 'set':
-        return await set(switches, command, output)
+        return await set(switches, command, output, (area, stop) => sayName(settings, store, area, stop))
       case 'lift':
         return await lift(switches, areas, command, output)
     }
@@ -105,7 +109,7 @@ async function list(switches: StopSwitches, areas: string[], output: Output): Pr
   return 0
 }
 
-async function set(switches: StopSwitches, command: Extract<StopsCommand, { what: 'set' }>, output: Output): Promise<number> {
+async function set(switches: StopSwitches, command: Extract<StopsCommand, { what: 'set' }>, output: Output, aboutName: (area: string, stop: NewStop) => Promise<string | null>): Promise<number> {
   const result = command.everything
     ? { kind: 'set' as const, stop: await switches.setForAll(command, command.by) }
     : await switches.set(command.area, command.stop, { kind: 'server', name: command.by })
@@ -116,7 +120,18 @@ async function set(switches: StopSwitches, command: Extract<StopsCommand, { what
   output.out(`The stop ${result.stop.stopId} holds now: it ${describe(result.stop)}.`)
   if (result.stop.form === 'end') output.out('A Runtime that runs ends the runs that it covers in the next seconds. One that does not ends them when it starts.')
   output.out(`To let it go on: stops lift --stop ${result.stop.stopId} --reason <why>`)
+  const about = command.everything ? null : await aboutName(command.area, command.stop)
+  if (about !== null) output.out(about)
   return 0
+}
+
+const NO_LOG = { info: () => {}, warn: () => {}, error: () => {} }
+/** What there is to say about the name of a stop, or null. The Runtime does not have to run for it. */
+async function sayName(settings: Settings, store: Store, area: string, stop: NewStop): Promise<string | null> {
+  if (!goesByName(stop.covers)) return null
+  const areaSettings = await createAreaSettings({ settings, store, clock: systemClock, log: NO_LOG }).then((made) => made.areaSettings, () => null)
+  const releases = new StoredReleases({ store, clock: systemClock, keys: settings.releases.keys, models: () => ({}), isForTests: (id) => settings.areas.find((one) => one.id === id)?.forTests ?? false })
+  return (areaSettings ? await coveredNow({ releases, areaSettings, log: NO_LOG }, area, stop) : coveredBy(stop, null)).message
 }
 
 async function lift(switches: StopSwitches, areas: string[], { stop, reason, by }: Extract<StopsCommand, { what: 'lift' }>, output: Output): Promise<number> {

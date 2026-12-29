@@ -17,6 +17,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -82,8 +83,9 @@ function Loader({ org, project, tableId, client }: PageProps) {
   const readFlags = useCallback<ReadFlags>((query) => client.call('specs.configTables.flags', { params: { orgId: org.orgId, projectId: project.id, tableId }, query }), [client, org.orgId, project.id, tableId])
   const onNewer = useCallback(() => void reload(true), [reload])
   const problem = state.status === 'error' ? tablesProblem(state.error) : null
-  if (problem?.gone) return <NotFoundPage />
   const detail = state.status === 'ready' ? state.value : null
+  useShownAs(detail?.table.name)
+  if (problem?.gone) return <NotFoundPage />
   const kind = detail?.table.kind ?? 'settings'
   return (
     <Frame org={org} project={project} title={detail ? <bdi className="wrap-anywhere">{detail.table.name}</bdi> : t('specs.configTables.title')}>

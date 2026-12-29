@@ -156,6 +156,33 @@ test('they run in the area for tests with the model of the area that wants them,
   expect(JSON.stringify(studio.answers.get(id))).not.toContain('payouts')
 }, 90_000)
 
+/** On the walk of #1968 the page to compare said "Not run" beside each agent, without cost and time, although its tests had just ended. */
+test('one model after the other: the catalogue has what each agent did with it, what a case cost and how long it took, before any release has the report', async () => {
+  const ofModel = async (name: string) => (await call(program, ada, 'GET', '/api/v1/areas/payouts/models/catalogue')).body.models.find((one: Loose) => one.model === name) as Loose
+  const choose = async (name: string) => {
+    const { change, value } = (await call(program, ada, 'GET', '/api/v1/areas/payouts/settings')).body.settings.find((one: Loose) => one.name === 'models.main')
+    if (value.model === name) return
+    expect((await call(program, ada, 'PUT', '/api/v1/areas/payouts/settings/models.main', { value: { connection: 'own', model: name, prices: { input: '1.00', output: '2.00' }, temperature: 0 }, replaces: change.number, reason: 'To compare' })).status).toBe(200)
+  }
+  try {
+    for (const name of ['ours-7', 'ours-8']) {
+      await choose(name)
+      await reportOf(await ask())
+      await itIs('passed')
+    }
+    const numbers = { tests: 1, right: 1, runs: 1, costUsd: expect.any(Number), ms: expect.any(Number) }
+    const result = { package: 'refund', releaseVersion: '1.1.0', release: null, isActive: false, role: 'main', as: 'role', numbers, agents: expect.arrayContaining([{ id: 'letter-reader', title: 'Reads the letter of the customer', numbers }]) }
+    const [before, now] = [await ofModel('ours-7'), await ofModel('ours-8')]
+    expect(now.results).toEqual([expect.objectContaining(result)])
+    expect(now.results[0].numbers.costUsd).toBeGreaterThan(0)
+    // and those with the one before are not lost with it
+    expect(before.results[0]).toMatchObject(result)
+    expect([before.headline, now.headline]).toEqual([{ tests: 1, right: 1, packages: 1, isPart: false }, { tests: 1, right: 1, packages: 1, isPart: false }])
+  } finally {
+    await choose('ours-7')
+  }
+}, 90_000)
+
 test('an order that nobody here asked for gets the models of the area for tests, also when it names the same package', async () => {
   const id = crypto.randomUUID()
   const before = (await tests()).last

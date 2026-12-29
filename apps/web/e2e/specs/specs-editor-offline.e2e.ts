@@ -13,6 +13,8 @@
  *   person it is stored; another person signing in in that browser removes the first one's offline copies.
  * - #1116: a paragraph somebody removed while the person typed in it offline: the banner offers those words, and the rest
  *   is stored.
+ * - #1883: a browser that does not open its storage, never answers, or has no room left: the document opens and is stored all the same;
+ *   offline the line says that nothing is kept, and the browser asks before the page goes.
  * - #1120: a spec or a feature that somebody deletes while the person types in it offline: the page stays, offers those
  *   words, and is "Page not found" once the person let them go.
  */
@@ -99,6 +101,63 @@ test('AC6: offline typing is kept and sent when back, also across a reload; the 
   expect(stored.split('typed-before-the-reload')).toHaveLength(2)
   expect(stored.split(TWO_HUNDRED.trim())).toHaveLength(2)
 })
+
+/** What the storage of a browser does when its profile is broken, in Safari on a bad day, and on a full disk. */
+const BROKEN_STORAGE = {
+  'cannot open its storage': () => {
+    IDBFactory.prototype.open = () => {
+      const request = new EventTarget() as unknown as IDBOpenDBRequest
+      Object.defineProperty(request, 'error', { value: new DOMException('Internal error opening backing store for indexedDB.open.', 'UnknownError') })
+      setTimeout(() => request.onerror?.({ target: request } as unknown as Event), 5)
+      return request
+    }
+  },
+  'gets no answer from its storage': () => {
+    IDBFactory.prototype.open = () => new EventTarget() as unknown as IDBOpenDBRequest
+  },
+  'has no room left in its storage': () => {
+    const add = IDBObjectStore.prototype.add
+    let copies = 0
+    IDBObjectStore.prototype.add = function (...of) {
+      const request = add.apply(this, of)
+      // the first is the document as it was opened
+      if (this.name === 'updates' && ++copies > 1) this.transaction.abort()
+      return request
+    }
+  },
+}
+
+for (const [what, breakStorage] of Object.entries(BROKEN_STORAGE))
+  test(`a browser that ${what}: the document opens and is stored, and offline the page says that it keeps nothing`, async ({ page, browser, specsTeam, consoleGuard }) => {
+    test.setTimeout(120_000)
+    consoleGuard.allow(OFFLINE_ERRORS)
+    // y-indexeddb leaves the first write that the browser gave up to nobody; there is no second one
+    consoleGuard.allow('AbortError: The transaction was aborted')
+    const team = await specsTeam(browser, [])
+    const target = await editorSpec(team, {})
+    await page.addInitScript(breakStorage)
+    await openDocument(page, team, target, 'requirements')
+    await caretAtEndOf(page, 'so that <benefit>')
+    await page.keyboard.type(' typed on this computer')
+    await untilStored(team, target.documents.requirements!, (markdown) => markdown.includes('typed on this computer'), 'the words typed on this computer')
+
+    await page.context().setOffline(true)
+    await expect(collabStatus(page).getByRole('status')).toHaveText(en('specs.editor.status.offlineNotKept'))
+    await page.keyboard.type(' and without a network')
+    const asked = page.waitForEvent('dialog')
+    await page.close({ runBeforeUnload: true })
+    const question = await asked
+    expect(question.type()).toBe('beforeunload')
+    await question.dismiss()
+    await expect(editorContent(page)).toContainText('and without a network')
+
+    await page.context().setOffline(false)
+    await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced', { timeout: BACK_WITHIN })
+    await untilStored(team, target.documents.requirements!, (markdown) => markdown.includes('typed on this computer and without a network'), 'the words typed without a network')
+    // all is stored: nobody is asked any more
+    await page.reload()
+    await expect(editorContent(page)).toContainText('and without a network')
+  })
 
 test('#1116: words typed offline in a paragraph that somebody removed meanwhile can still be copied', async ({ page, browser, browserName, specsTeam, consoleGuard }) => {
   consoleGuard.allow(OFFLINE_ERRORS)
@@ -195,7 +254,7 @@ for (const isSlow of [false, true]) {
   })
 }
 
-for (const what of ['spec', 'feature'] as const) {
+for (const what of ['spec', 'feature', 'note'] as const) {
   test(`a ${what} deleted by somebody else while a person types offline: the page stays with their words until they let it go`, async ({ browser, specsTeam }) => {
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
     const target = await editorSpec(team, { [EDITOR]: 'editor' })
@@ -206,8 +265,14 @@ for (const what of ['spec', 'feature'] as const) {
     person.consoleGuard.allow(OFFLINE_ERRORS)
     // the page reads what is gone once more
     person.consoleGuard.allow(/status of 404/)
+    let note: string | null = null
     if (what === 'spec') await openDocument(editor, team, target, 'requirements')
-    else {
+    else if (what === 'note') {
+      const { file } = await client.call('specs.knowledge.project.createNote', { params: { orgId, projectId: target.project.id }, body: { name: 'Parcels', markdown: '# Parcels\n\nOne box for each order.' } })
+      note = file.id
+      await openShown(editor, team, `${specsPaths.project(team.orgSlug, target.project.key)}/knowledge/${note}`, editorContent(editor))
+      await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'synced')
+    } else {
       await client.call('specs.projectDocs.create', { params: { orgId, projectId: target.project.id }, body: { kind: 'feature', title: 'Parcels', name: 'parcels' } })
       await openShown(editor, team, `${specsPaths.project(team.orgSlug, target.project.key)}/features/parcels`, editorContent(editor))
       await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'synced')
@@ -217,7 +282,8 @@ for (const what of ['spec', 'feature'] as const) {
     await person.context.setOffline(true)
     await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'offline')
     await editor.keyboard.type(' WORDS-NOBODY-ELSE-HAS')
-    if (what === 'spec') await client.call('specs.specs.delete', { params: { orgId, specId: target.spec.id } })
+    if (note !== null) await client.call('specs.knowledge.delete', { params: { orgId, fileId: note } })
+    else if (what === 'spec') await client.call('specs.specs.delete', { params: { orgId, specId: target.spec.id } })
     else {
       const { items } = await client.call('specs.projectDocs.list', { params: { orgId, projectId: target.project.id }, query: { kind: 'feature' } })
       await client.call('specs.projectDocs.delete', { params: { orgId, documentId: items.find((d) => d.name === 'parcels')!.id } })
@@ -228,7 +294,7 @@ for (const what of ['spec', 'feature'] as const) {
     await expect(banner).toBeVisible({ timeout: BACK_WITHIN })
     await expect(banner).toContainText(en('specs.editor.status.unsentNoAccess'))
     await expect(editorContent(editor)).toContainText('WORDS-NOBODY-ELSE-HAS')
-    const notFound = editor.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
+    const notFound = what === 'note' ? editor.locator('[data-knowledge-file-gone]') : editor.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
     await holds(() => notFound.count(), 0, 2_000, 'the page with the words')
     await banner.locator('[data-dismiss-unsent]').click()
     await expect(notFound).toBeVisible()

@@ -29,6 +29,7 @@ from nexgile_adk.checking import Finding
 from nexgile_adk.entries import (
     Action,
     BusinessObject,
+    Example,
     KnownAnswer,
     Link,
     Number,
@@ -39,6 +40,7 @@ from nexgile_adk.entries import (
     ask_tables,
     business_object,
     check,
+    example,
     found_by,
     known,
     link,
@@ -76,8 +78,8 @@ from nexgile_adk.simulating import SimulatedUser, Wish, simulated_user, wish
 from nexgile_adk.workflows import Column, Step, Steps, Workflow, column, decides_about, retry, workflow
 
 __all__ = [
-    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Column", "Connection", "Document", "DocumentFacts", "Fact", "Finding", "Judge", "Kept", "KnownAnswer", "Link", "Model", "Money", "Number", "OtherAgent", "OtherWorkflow", "Place", "Policy", "Questions",
+    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Column", "Connection", "Document", "DocumentFacts", "Example", "Fact", "Finding", "Judge", "Kept", "KnownAnswer", "Link", "Model", "Money", "Number", "OtherAgent", "OtherWorkflow", "Place", "Policy", "Questions",
     "Read", "Rule", "Script", "SimulatedUser", "Skill", "Step", "Steps", "Template", "Thing", "Value", "Wish", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "all_rows", "approval", "approved", "ask_tables", "build", "business_object", "calculate", "call",
-    "chat", "check", "column", "connection", "content", "data", "decide", "decides_about", "document", "every_sentence", "expr", "fact", "facts", "fill_template", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
+    "chat", "check", "column", "connection", "content", "data", "decide", "decides_about", "document", "every_sentence", "example", "expr", "fact", "facts", "fill_template", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
     "number", "other_agent", "other_workflow", "outside", "person", "policy", "prompt", "proposals", "questions", "read", "retry", "role", "rows", "rule", "scoring", "script", "sent_in_field", "sent_in_header", "simulated_user", "skill", "skill_folder", "source", "start", "team", "template", "testing", "thing", "wish", "workflow", "write_files",
 ]  # fmt: skip

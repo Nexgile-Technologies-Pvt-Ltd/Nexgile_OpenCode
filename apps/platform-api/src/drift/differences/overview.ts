@@ -37,13 +37,13 @@ type Line = z.input<typeof DifferenceLine>
 type Reader = Pick<DifferenceReader, 'actions' | 'me' | 'repositories' | 'isForParts' | 'isGuest'>
 
 /** A page of the list, in short lines. */
-async function linesOf(tx: OrgTx, projectId: string, query: z.output<typeof DifferenceOverviewQuery>, reader: Reader): Promise<{ items: Line[]; nextCursor: string | null }> {
+async function linesOf(tx: OrgTx, projectId: string, query: z.output<typeof DifferenceOverviewQuery>, reader: Reader): Promise<{ items: Line[]; nextCursor: string | null; matching?: number }> {
   // any month: a link to one stays right for as long as the differences are kept
   const month = query.foundIn === undefined ? null : new Date(`${query.foundIn}-01T00:00:00.000Z`)
-  const { rows, nextCursor } = await listDifferences(
+  const { rows, nextCursor, matching } = await listDifferences(
     tx,
     projectId,
-    { state: query.show === 'mine' ? 'waiting' : query.show, ...(query.show === 'mine' ? { mine: 'true' as const } : {}), limit: query.limit, cursor: query.cursor, ...(month ? { found: { from: month, to: startOfUtcMonth(month, 1) } } : {}) },
+    { state: query.show === 'mine' ? 'waiting' : query.show, ...(query.show === 'mine' ? { mine: 'true' as const } : {}), limit: query.limit, cursor: query.cursor, ...(month ? { found: { from: month, to: startOfUtcMonth(month, 1) } } : {}), ...(query.q === undefined ? {} : { search: { words: query.q, repositories: reader.repositories } }) },
     reader.me,
   )
   const ids = rows.map((r) => r.id)
@@ -61,6 +61,7 @@ async function linesOf(tx: OrgTx, projectId: string, query: z.output<typeof Diff
   }
   return {
     nextCursor,
+    ...(matching === null ? {} : { matching }),
     items: rows.map((r) => {
       const own = places.get(r.id) ?? []
       const left = own.map((p) => p.kind)

@@ -17,12 +17,15 @@ export interface Context {
   titles: ReadonlyMap<string, string>
   /** What stands in the file of a thing that is not finished yet and so not in the model. Null: there is no such file. */
   begun?(part: PartName, id: string): Fields | null
+  /** What is known of another project whose flow a step starts (FLW-5): its title, the release that is taken now, and the unit that answers for it. */
+  others?: OtherTitles
 }
+export type OtherTitles = (name: string, range: string) => { title: string; version: string | null; unit: string | null } | null
 
 /** The context of a picture of these files. */
-export function contextOf(t: TFunction, model: PackageModel, picture: Picture, files: PackageFiles): Context {
+export function contextOf(t: TFunction, model: PackageModel, picture: Picture, files: PackageFiles, others?: OtherTitles): Context {
   return {
-    t, model, titles: titlesOf(picture),
+    t, model, titles: titlesOf(picture), others,
     begun(part, id) {
       const value = lookAt(files, filePath(part, id))?.value
       return isFields(value) ? value : null
@@ -46,8 +49,10 @@ export const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
   classify: 'studio.canvas.about.classify', rank: 'studio.canvas.about.rank', improve: 'studio.canvas.about.improve', wait: 'studio.canvas.about.wait',
   data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', remember: 'studio.canvas.about.remember', 'write-file': 'studio.canvas.about.write-file', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
 }
-export const kindAbout = (t: TFunction, { known }: PictureStep): string => (known ? t(KIND_ABOUT[known]) : t('studio.canvas.about.unknown'))
-export const kindWord = (t: TFunction, { known, kind }: PictureStep): string => (known ? t(KIND_WORDS[known]) : t('studio.canvas.kind.unknown', { kind }))
+/** Whether a step starts a flow of another project (FLW-5). */
+export const isOfOther = ({ known, value }: Pick<PictureStep, 'known' | 'value'>): boolean => known === 'workflow' && textOf(value.package) !== ''
+export const kindAbout = (t: TFunction, step: PictureStep): string => (isOfOther(step) ? t('studio.canvas.about.otherWorkflow') : step.known ? t(KIND_ABOUT[step.known]) : t('studio.canvas.about.unknown'))
+export const kindWord = (t: TFunction, step: PictureStep): string => (isOfOther(step) ? t('studio.canvas.kind.otherWorkflow') : step.known ? t(KIND_WORDS[step.known]) : t('studio.canvas.kind.unknown', { kind: step.kind }))
 
 /** The title of what a step uses, or its id when it is not there. */
 function usedTitle({ model, begun }: Context, part: 'agents' | 'reads' | 'rules' | 'actions' | 'objects' | 'workflows', id: string): string {
@@ -99,7 +104,11 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'write-file': return fileWords(context, value)
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
     case 'remember': return keepWords(context, value)
-    case 'workflow': return field('package') ? `${field('package')}/${given('workflow')}` : usedTitle(context, 'workflows', given('workflow'))
+    case 'workflow': {
+      if (!isOfOther(step)) return usedTitle(context, 'workflows', given('workflow'))
+      const other = context.others?.(field('package'), field('release'))
+      return other ? [`${other.title} ${other.version ?? field('release')}`.trim(), other.unit].filter(Boolean).join(' · ') : `${field('package')}/${given('workflow')}`
+    }
     case 'end': return value.state === 'failed' ? t('studio.canvas.what.endFailed', { result: given('result') }) : t('studio.canvas.what.end', { result: given('result') })
   }
 }

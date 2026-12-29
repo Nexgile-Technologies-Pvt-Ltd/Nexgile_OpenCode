@@ -8,7 +8,7 @@ import { ORG_HOME_LIMITS, workItemKey, type OrgHomeWaitingEntry, type WORK_ITEM_
 import { memberAllows, roleAllows, type Standing } from '../../authz/policy.ts'
 import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { effectiveRole, findLiveProject, viewableProjectCondition } from '../../specs/authz.ts'
+import { effectiveRole, findLiveProject, readOnlyRow, viewableProjectCondition } from '../../specs/authz.ts'
 import { deputiesNow } from '../../specs/deputies/store.ts'
 import { approvalsFor, automationCallsFor, commentsFor, questionSetsFor } from '../../specs/home-lists.ts'
 import { questionSetsOn } from '../../specs/question-sets/flag.ts'
@@ -97,7 +97,7 @@ async function inProjects(tx: OrgTx, deps: HomeDeps, person: HomePerson, now: Da
           select 1 from automation_pending_calls c join automation_runs r on r.org_id = c.org_id and r.id = c.run_id join automations a on a.org_id = r.org_id and a.id = r.automation_id
           where c.org_id = p.org_id and a.project_id = p.id and c.status = 'pending' and c.expires_at > ${now}) as calls
       from spec_projects p left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${person.userId}
-      where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, person.role)}
+      where p.org_id = ${tx.orgId} and p.archived_at is null and not ${readOnlyRow(tx)} and ${viewableProjectCondition(tx, person.role)}
     ) found
     where approvals or comments or questions or calls
     order by updated_at desc, id

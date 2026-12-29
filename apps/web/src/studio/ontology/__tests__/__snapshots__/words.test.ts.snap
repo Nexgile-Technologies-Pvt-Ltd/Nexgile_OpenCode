@@ -103,3 +103,14 @@ exports[`what an entry says one entry of each kind, in full 8`] = `
   "valid: From Jan 1, 2027 on, without an end",
 ]
 `;
+
+exports[`what an entry says one entry of each kind, in full 9`] = `
+[
+  "description: The regions with the most turnover come first.",
+  "question: Which countries brought us the most turnover last quarter?",
+  "also: Where did we sell the most in the last three months?",
+  "query: SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC",
+  "owner: the role finance-head",
+  "valid: From Jan 1, 2027 on, without an end",
+]
+`;

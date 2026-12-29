@@ -142,6 +142,14 @@ export async function readEntries(tx: OrgTx, projectId: string, keys: readonly S
   return rows.map(fromRow)
 }
 
+/** The links that have one of these objects on each side. */
+export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly string[]): Promise<MapRow[]> {
+  const rows = await tx.named('studio.map.links_among')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = 'link' and e.state <> 'removed'
+      and e.content->'from'->>'object' = any(${textList(tx, objects)}) and e.content->'to'->>'object' = any(${textList(tx, objects)})`
+  return rows.map(fromRow)
+}
+
 const nameOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
 /** Every entry whose first source is this one: what it is called, and where it stands there. */

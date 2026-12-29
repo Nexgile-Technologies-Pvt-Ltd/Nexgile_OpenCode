@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { asksForTests, asValue, draftOf, isChanged, moved, type Role, testKey, testOf, tokensIn, valueOf, withModel, withoutModel, withValue } from '../draft.ts'
+import { asksForTests, asValue, draftOf, isChanged, moved, type Role, testKey, testOf, valueOf, wereTestedWith, withModel, withoutModel, withValue } from '../draft.ts'
+import { tokensIn } from '../tokens.ts'
 
 const prices = { input: '3.00', output: '15.00' }
 const value = {
@@ -62,11 +63,19 @@ test('releases need new tests after another first model or another value, and no
   expect(asksForTests(withValue(draftOf({ connection: 'a', model: 'b' }), 'thinking', 'off'), { connection: 'a', model: 'b' })).toBe(false)
 })
 
+test('whoever takes the model back with which the tests ran needs no new ones (found on the walk of #1968)', () => {
+  const back = draftOf({ connection: 'a', model: 'old' })
+  const usedBy = (...all: Array<{ why: string; was: string | null } | null | 'for tests'>) => ({ usedBy: all.map((again) => ({ tests: again === 'for tests' ? null : { at: null, again, last: null } })) }) as unknown as Pick<Role, 'usedBy'>
+  const old = { why: 'other_model', was: 'old' }
+  expect(wereTestedWith(back, usedBy(old, 'for tests', old))).toBe(true)
+  for (const not of [usedBy(), usedBy('for tests'), usedBy(null), usedBy(old, null), usedBy(old, { why: 'other_model', was: 'older' }), usedBy({ why: 'no_report', was: null }), usedBy({ why: 'other_values', was: 'old' })]) expect(wereTestedWith(back, not)).toBe(false)
+})
+
 test('so many tokens, as people write them', () => {
-  expect(['200000', ' 200,000 ', '200.000', '200 000', '1', '100,000,000'].map((text) => tokensIn(text))).toEqual([200_000, 200_000, 200_000, 200_000, 1, 100_000_000])
+  expect(['200000', ' 200,000 ', '200.000', '200 000', '1', '100,000,000', '200k', '1 M'].map((text) => tokensIn(text))).toEqual([200_000, 200_000, 200_000, 200_000, 1, 100_000_000, 200_000, 1_000_000])
   expect(tokensIn('  ')).toBeNull()
   expect([tokensIn('200', 1_000), tokensIn('999', 1_000), tokensIn('1000', 1_000), tokensIn('', 1_000)]).toEqual([NaN, NaN, 1_000, null])
-  for (const wrong of ['0', '-1', '1.5', '20,00', '200k', '1e5', 'many', '100,000,001', '٣٠٠', '<b>']) expect([wrong, tokensIn(wrong)]).toEqual([wrong, NaN])
+  for (const wrong of ['0', '-1', '1.5', '20,00', '1.5k', '101m', 'k', '1e5', 'many', '100,000,001', '٣٠٠', '<b>']) expect([wrong, tokensIn(wrong)]).toEqual([wrong, NaN])
 })
 
 test('what the page shows of a list that nobody can change here says each limit that is not the one of the list', () => {

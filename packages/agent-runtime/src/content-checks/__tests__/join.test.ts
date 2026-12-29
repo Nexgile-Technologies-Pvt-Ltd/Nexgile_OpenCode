@@ -128,10 +128,21 @@ test('what lets more through is named with its place, and never with the words o
   expect(wordsOf(from, from)).toEqual([])
 })
 
+test('own words that let more through in one place alone are named, and so is another pattern', () => {
+  const words = (more = {}) => policy({ own: [{ name: 'Project', words: ['Bluebird'], pattern: 'P-[0-9]{4}', then: 'refuse', ...more }] })
+  for (const place of CONTENT_PLACES) {
+    expect(wordsOf(words(), words({ places: { [place]: 'note' } }))).toEqual(['own.Project is missing, or finds less than before'])
+    expect(wordsOf(words({ places: { [place]: 'note' } }), words())).toEqual([])
+  }
+  expect(wordsOf(words(), words({ pattern: 'P-[0-9]{5}' }))).toEqual(['own.Project is missing, or finds less than before'])
+  expect(wordsOf(words({ pattern: undefined }), words())).toEqual([])
+})
+
 test('written as the settings file has it, and read again: the same', () => {
   for (const input of [
     undefined,
     { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' },
+    { own: [{ name: 'One alone', words: ['Bluebird'] }] }, { topics: [{ name: 'Law', about: 'A question about the law' }] }, { readable: ['Acme'] },
     { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
     { own: [{ name: 'Project "x"', words: ['Bluebird'], pattern: 'P-[0-9]{4}', places: { to_person: 'note' } }, { name: 'Only words', words: ['ab'], then: 'ask' }], topics: [{ name: 'Law', about: 'A question about the law', places: ['to_person'], then: 'approval' }] },
   ] as Array<Parameters<typeof parseContentPolicy>[0]>) {

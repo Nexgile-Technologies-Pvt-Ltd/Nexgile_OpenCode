@@ -31,7 +31,7 @@ export const OF_THE_ORGANISATION = idsOf(`
   skills.list skills.create skills.look skills.get skills.change skills.write skills.file skills.decide
   judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer
   store.list store.putIn store.use store.delete store.withdraw store.bringBack store.compare store.package store.decide store.takeBack
-  registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
+  packages.list packages.get registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
   registry.readCard registry.views registry.keepView registry.deleteView registry.settings
   units.list units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
   units.rules units.setRules units.placeRuntime units.placeText units.placeEntry

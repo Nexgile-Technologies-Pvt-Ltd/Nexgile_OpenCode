@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import type { PackageNote } from '@nexgile/agent-spec/schema'
 import { isWrong, nameOfStep, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
-import { iconOf, START_ICON } from '@nexgile/agent-picture/page'
+import { iconOfStep, START_ICON } from '@nexgile/agent-picture/page'
 import { stepOf } from '../notes/model'
 import { NoteRow } from '../notes/NotesList'
 import { factsInWords, kindWord, laneWords, startWords } from './facts'
@@ -35,7 +35,7 @@ const PULL_LINE = 'inset-x-0 -bottom-1.5 h-1'
 function Step({ step, lane, insert, ...props }: ListProps & { step: PictureStep; lane: string; insert: ReactNode }) {
   const { context, words, came, open, found, onActive, onOpen, renderDetails, notes, onNote, picture } = props
   const word = words.get(step.key)
-  const Icon = iconOf(step.known)
+  const Icon = iconOfStep(step)
   const wrong = isWrong(step)
   const isHeld = isInHand(useHeldKey(), step.key)
   return (

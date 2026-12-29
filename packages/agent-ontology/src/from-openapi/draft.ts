@@ -187,7 +187,7 @@ class Drafts {
   private readonly byRoute = new Map<string, ApiOperation>()
   /** A read and an action are both tools of an agent, and a policy tells tools apart by their names: the two share theirs. */
   private readonly tools = new Set<string>()
-  private readonly ids: Record<EntryKind, Set<string>> = { object: new Set(), link: new Set(), number: new Set(), read: this.tools, rule: new Set(), action: this.tools }
+  private readonly ids: Record<EntryKind, Set<string>> = { object: new Set(), link: new Set(), number: new Set(), example: new Set(), read: this.tools, rule: new Set(), action: this.tools }
   private readonly names = new Map<string, number>()
   private readonly takenOf = new Map<ApiOperation, Taken | null>()
   private readonly objects = new Map<ApiRecord, string>()

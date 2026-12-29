@@ -36,6 +36,8 @@ changes the lines that it is about, and comments, the order and fields that this
 - **A step** opens with its form. A text is taken over with Enter or when the person leaves the field, a choice at once. Fields that the
   format needs are there from the beginning and say **Missing**; the others are buttons below, such as **Only when**. Nothing that is a
   decision is filled in for the person.
+- **A flow of another project** (with the switch `studio.gaps.flw`): a step of the kind **Other workflow** chooses the project, the release and the
+  flow, and says what it wants, gets and gives back. [Flows and agents of other packages](other-packages.md#in-studio) has the rest.
 - **What a step uses**, such as its action, opens beside it with the arrow behind the choice, and so do the business system and the object
   behind the action. **All parts** lists everything that the project has, and makes more of it.
   With **Ready connections** there, an action, a read or a start comes [from the catalogue of systems](ready-connections.md#choosing-it-in-studio).

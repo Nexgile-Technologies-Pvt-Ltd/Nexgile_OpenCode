@@ -230,7 +230,7 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 
 ### The page “Models”
 
-`areas/<area>/models` shows for each role which models it has and in which order, when each one steps in, what it costs, and how its last test ended. Below each one stands what keeps it from its work: it is away and is asked again at this time, a person has stopped it, it has no price (then no agent works with the first one, because each agent has a limit for its money), or it does not work for every agent, with the names of these agents and what they lack. Administrators, operators, builders and auditors see it.
+`areas/<area>/models` shows for each role which models it has and in which order, when each one steps in, what it costs, and how its last test ended. Below each one stands what keeps it from its work: it is away and is asked again at this time, it does not take the key or its vendor does not have it any more, a person has stopped it, it has no price (then no agent works with the first one, because each agent has a limit for its money), or it does not work for every agent, with the names of these agents and what they lack. Administrators, operators, builders and auditors see it.
 
 - **Test all** asks the models of a role now, with the values that stand on the page, also with ones that are not saved yet. Administrators and operators can do it. An operator can only test what the settings name. The one that makes vectors and the one that sorts for a search have a test too. **Can do 4 of 5** below a test opens [what each question brought](#what-a-model-can-do).
 - **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in, its price, and how many tokens it reads and writes at most; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
@@ -242,7 +242,7 @@ A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{a
 
 ### Choose a model
 
-`areas/<area>/models/choose` has every model that the connections of the area lead to: those that a role has, those of the [list that comes with the program](#prices-and-costs), and those that [this area has written down](#what-the-area-knows-about-a-model). Which one is good enough for your work is answered by your own tests, and they stand beside each one.
+`areas/<area>/models/choose` has every model that the connections of the area lead to: those that a role has or had before, those of the [list that comes with the program](#prices-and-costs), and those that [this area has written down](#what-the-area-knows-about-a-model). Which one is good enough for your work is answered by your own tests, and they stand beside each one.
 
 | Beside each model | Where it comes from |
 | --- | --- |
@@ -253,9 +253,9 @@ A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{a
 | Region, labels, and its last day | The provider, and [when a model ends](#when-a-model-ends) |
 
 1. **Look for what you need.** Name the agent for which you choose: then the list asks for the [labels](#labels) of its data and for tools when it has some. Or ask for a price, a size, pictures. Models of which something is not known stand apart below the list, and one press shows them too.
-2. **Compare up to four** beside each other, with the tests of each package by agent. "Not run" means that no test of this package ran with this model. [Run the tests](#whose-tests-have-to-run-again) with it, or ask for them with a release: the page never shows 0 % for something that nobody has tested.
-3. **Try it** opens the [chat of Studio](try-a-draft.md#talk-with-an-agent) with these models side by side. The chat works in an area for tests (`forTests: true`) with `features: [chat]`, and it names a model by its role there. A model that has no role there gets one from an administrator of that area, with a reason: `try-<model>`, which no agent uses. Studio hears of it within a minute.
-4. **Choose** gives it to a role: in place of the first model, or as the one that steps in after the others. Nothing holds yet. You come to the role with the change that nobody has saved, can test it there, and save it with a reason, like every change of a role.
+2. **Compare up to four** beside each other, with the tests of each package by agent. "Not run" means that no test of this package ran with this model. [Run the tests](#whose-tests-have-to-run-again) with it, or ask for them with a release: the page never shows 0 % for something that nobody has tested. Tests that you start from the page “Models” stand here as soon as they have ended, for 90 days, with the right answers, the cost and the time of each agent. So you can try one model after the other, and compare all of them before you make a release.
+3. **Try it** opens the [chat of Studio](try-a-draft.md#talk-with-an-agent) with these models side by side, for an agent to which people write (`chat` in its file). The chat works in an area for tests (`forTests: true`) with `features: [chat]`, and it names a model by its role there. A model that has no role there gets one from an administrator of that area, with a reason: `try-<model>`, which no agent uses. Studio hears of it within a minute.
+4. **Choose** gives it to a role: in place of the first model, or as the one that steps in after the others. Nothing holds yet. You come to the role with the change that nobody has saved, can test it there, and save it with a reason, like every change of a role. The model that it replaces stays in the list as "Was in use", with its tests and its last price, so you can go back to it.
 
 A model that the [rules of the organisation](content-rules.md) do not allow is there and says so, and nobody can choose it. The same holds for one whose provider lacks a label that the area asks for. What a page does not offer, the Runtime refuses too.
 
@@ -414,7 +414,7 @@ An agent that reads, acts, asks a rule or another agent, remembers, opens a skil
 
 ### Whose tests have to run again
 
-A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
+A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. So they do when the role has a [cheaper model for easy requests](#easy-requests-go-to-a-cheaper-model) that was not in these tests: until then it answers nothing. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
 
 An operator or an administrator starts them there with **Run the tests again**:
 
@@ -430,7 +430,7 @@ There is no button when
 - you are no operator or administrator of an area for tests of this Runtime. The tests cost money there and here, and nobody starts them in an area where they may start nothing else;
 - this is an area for tests itself: its releases need no report.
 
-A program gets the same over HTTP: `usedBy` of each role and `tests` in `GET /api/v1/areas/{area}/models`, and `POST …/models/release-tests` with `package` and `place`, the id of the area for tests. The answer comes at once. When the tests do not start, it is a 409 whose `reason` says why, such as `tests_running`, `package_unknown` or `studio_away`.
+A program gets the same over HTTP: `usedBy` of each role and `tests` in `GET /api/v1/areas/{area}/models`, and `POST …/models/release-tests` with `package` and `place`, the id of the area for tests. The answer comes at once. When the tests do not start, it is a 409 whose `reason` says why, such as `tests_running`, `package_unknown`, `studio_away`, or `studio_off` when Studio starts no tests for a Runtime at the moment.
 
 ### Labels
 
@@ -534,7 +534,7 @@ For the rest, the smaller model says of which kind the request is: small talk, o
 - no more of the right answers are lost than `mayFall` allows, and
 - the models, their values and `sureFrom` are those of the tests. A higher `sureFrom` is fine: it sends fewer requests there.
 
-Until then all requests go to the model of the role, and nobody waits. So the way is: write the levels, let the tests of the packages run with the settings of this area, release them again. An area for tests needs no report. Both models need a [price](#prices-and-costs), the [labels](#labels) of the agent, and the permission of the [rules of the whole organization](content-rules.md). When one of them has none, all requests of the agent stay with the model of the role.
+Until then all requests go to the model of the role, and nobody waits. So the way is: write the levels, let the tests of the packages run with the settings of this area, release them again. On the page “Models” the tests start with **Run the tests again** below the role, as after [another model](#whose-tests-have-to-run-again), and the comparison of the models then shows how many of the answers to easy requests were right. An area for tests needs no report. Both models need a [price](#prices-and-costs), the [labels](#labels) of the agent, and the permission of the [rules of the whole organization](content-rules.md). When one of them has none, all requests of the agent stay with the model of the role.
 
 **Everything else holds as for every call:** limits, budgets, checks of the content, stops and the record. The [budget](budgets.md) counts with the dearest model that a call can reach.
 
@@ -562,7 +562,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 
 | What happens | What the Runtime does |
 | --- | --- |
-| No connection, 429, or an error of the server (5xx, or no answer in time) | Asks up to three times, after about 1 and 4 seconds, or after the time that the vendor names, up to 20 seconds. A vendor that said nothing at all until its time was over is asked once. Then the reserve, if it may. In a role with a [list](#models-in-their-order), the first call that gets no answer asks once more after a second, and then the next model. All other calls go to the next model at once. Else the step [waits and tries again later](agent-step.md#a-model-that-is-away), if need be for hours. After five minutes without an answer, `away`: an entry for the operators, also when the reserve does the work |
+| No connection, 429, or an error of the server (5xx, or no answer in time) | Asks up to three times, after about 1 and 4 seconds, or after the time that the vendor names, up to 20 seconds. A vendor that said nothing at all until its time was over is asked once. Then the reserve, if it may. In a role with a [list](#models-in-their-order), the first call that gets no answer asks once more after a second, and then the next model. All other calls go to the next model at once. Else the step [waits and tries again later](agent-step.md#a-model-that-is-away), if need be for hours. After five minutes without an answer, `away`: an entry for the operators, also when the reserve does the work. Whoever wants to hear of it by mail or in a chat makes [an alert](alerts.md#what-an-alert-can-ask) (`model_away`) |
 | The answer breaks off in the middle | Is not repeated here, because it may have cost something. The step decides |
 | The answer does not end | Is cut off after 10 MB and 1,000 bytes for each token that the model may write, and counts as one that broke off. The library of AWS reads the answers of Amazon Bedrock by itself, without this limit |
 | 401, 403, or an error of the sign-in of AWS, Azure or Google | `not_allowed`, and an entry for the operators. The step [waits](agent-step.md#a-model-that-is-away) for a key that is taken, and asks again after 10 seconds, a minute, and then every 5 to 30 minutes. So it does for the next two |

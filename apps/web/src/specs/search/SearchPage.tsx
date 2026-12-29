@@ -25,7 +25,7 @@ import { cellWords, placeName } from '../places/model'
 import { PlaceOptions } from '../places/parts'
 import { useVersionTimes } from '../versions/parts'
 import { openSearchResult } from './jump'
-import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
+import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, PAGE_RESULTS, queryFilters, resultPlace, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
 import { usePlaceChoice, type PlaceChoice } from './usePlaceChoice'
@@ -68,7 +68,7 @@ function ResultItem({ result, inPlace, onOpen }: { result: SpecsSearchResult; /*
           }}
           data-search-result-link=""
         >
-          {result.objectType === 'comment' ? t('specs.search.result.commentOn', { title: result.title }) : result.title}
+          {resultTitle(t, result)}
         </a>
         <KeyBadge projectKey={result.projectKey} />
         {result.programme && <span className="inline-flex max-w-full items-center rounded-full bg-accent-tint px-2 py-0.5 text-caption wrap-anywhere text-accent" data-search-programme="">{result.programme}</span>}

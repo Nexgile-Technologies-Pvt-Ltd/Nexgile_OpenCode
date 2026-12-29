@@ -15,7 +15,7 @@ const model = (name: string, more: Partial<ModelOfCatalogue> = {}): ModelOfCatal
     profile: null, ends: null, usedIn: [], notAllowed: null, lacks: [], facts: null, headline: null, results: [], ...more,
   }) as ModelOfCatalogue
 const at = (name: string, labels: string[] = []) => ({ name, kind: 'openai-compatible', labels, at: null }) as ConnectionOfCatalogue
-const agent = (id: string, more: Partial<AgentToChooseFor> = {}): AgentToChooseFor => ({ package: 'post-room', packageTitle: 'Post room', id, title: id, role: 'main', labels: [], tools: false, ...more })
+const agent = (id: string, more: Partial<AgentToChooseFor> = {}): AgentToChooseFor => ({ package: 'post-room', packageTitle: 'Post room', id, title: id, role: 'main', labels: [], tools: false, talks: true, ...more })
 const of = (models: ModelOfCatalogue[], asked: Partial<typeof NOTHING_ASKED> = {}, agents: AgentToChooseFor[] = [], connections = [at('house', ['eu']), at('away')]) => {
   const { models: fit, open } = foundIn({ models, agents, connections }, { ...NOTHING_ASKED, ...asked })
   return [fit, open].map((some) => some.map(({ model: name }) => name))

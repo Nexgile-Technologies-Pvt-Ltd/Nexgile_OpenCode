@@ -218,12 +218,20 @@ test('each button leads to the exact control in one press, or to the document wi
   // no Git server is connected to the organisation yet: that comes first
   await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repositories-settings] [data-git-settings-link]'))
   await leadsTo('requirement', `${base}/new`, page.locator('[data-change-form] textarea'))
-  await press('design')
-  await expect(page).toHaveURL((url) => url.pathname === `${base}/design`)
-  await press('work_items')
-  await expect(page).toHaveURL((url) => url.pathname === `${base}/items`)
-  await press('build')
-  await expect(page).toHaveURL((url) => url.pathname === `${base}/items`)
+  const begins: ReadonlyArray<[ProjectFirstStep, string, Locator]> = [
+    ['design', `${base}/design`, page.locator('[data-map-empty] [data-piece-action="main"]')],
+    ['work_items', `${base}/items`, page.locator('[data-place-empty] [data-piece-action="main"]')],
+    ['build', `${base}/items`, page.locator('[data-place-empty] [data-piece-action="main"]')],
+  ]
+  for (const [id, path, control] of begins) {
+    await leadsTo(id, path, control)
+    // pressed once more on that page, where the address does not change: it still says where to begin
+    await go(page, id).focus()
+    await expect(page.locator('[data-led-here]'), id).toHaveCount(0)
+    await go(page, id).click()
+    await expect(control, id).toBeFocused()
+    await expect(control, id).toHaveAttribute('data-led-here', '')
+  }
 
   await fakeGithub.installApp(team.org, { repositories: ['shop-demo'] })
   await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repository-select]'))
@@ -658,6 +666,14 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   const note = editorContent(page).locator('[data-type="raw-block"]')
   await expect(note).toHaveAttribute('data-comment', 'true')
   await expect(note).toContainText(en('specs.editor.rawBlock.comment'))
+  // it reads as a note, without the marks of a comment, until somebody writes in it
+  const marks = note.locator('.spec-comment-mark')
+  await expect(marks).toHaveCount(2)
+  for (const mark of await marks.all()) await expect(mark).toBeHidden()
+  await expect(note).toContainText('Numbered checkbox tasks')
+  await note.locator('code').click()
+  await expect(marks).toHaveCount(0)
+  expect(await note.locator('code').evaluate((code: HTMLElement) => code.innerText)).toMatch(/^<!--[\s\S]*-->$/)
   // with the first task it has done its work
   await editorContent(page).click()
   await page.keyboard.press('ControlOrMeta+End')
@@ -669,7 +685,7 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   await expectNoSeriousViolations(page, { include: '[data-editor-ready="true"]' })
 })
 
-test('"Draft with agent" on the card of an empty page puts the request into the agent\'s box; the form of the menu has the whole tab until it is cancelled', async ({ page, browser, specsTeam, scriptedModel }) => {
+test('"Draft with agent" on the card of an empty page sends the request once, and leaves it in the box beside words of the person; the form of the menu has the whole tab until it is cancelled', async ({ page, browser, specsTeam, scriptedModel }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
@@ -677,6 +693,7 @@ test('"Draft with agent" on the card of an empty page puts the request into the 
   const card = page.locator('[data-document-alert="start-draft"]').getByRole('button', { name: en('specs.agent.actions.draft') })
   const form = page.locator('[data-agent-instruction="draft"]')
   const send = page.locator('[data-agent-drawer] [data-chat-send]')
+  const asked = page.locator('[data-chat-message="person"]').filter({ visible: true })
   const fresh = async (name: string, type: 'feature' | 'bugfix', doc: string, flow?: 'design-first') => {
     const spec = await createSpec(team, project.id, { name, type, ...(flow ? { flow } : {}) })
     await openShown(page, team, specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, doc), card)
@@ -689,18 +706,26 @@ test('"Draft with agent" on the card of an empty page puts the request into the 
     ['Pay later', 'feature', 'design', 'specs.firstSteps.ask.design', 'design-first'],
   ] as const) {
     const title = await fresh(name, type, doc, flow)
-    // twice: the sentence stands there once
-    for (let press = 0; press < 2; press++) {
-      await card.click()
-      await expect(question(page)).toHaveValue(en(words, { title }))
-      await expect(question(page)).toBeFocused()
-    }
-    // all of it is in sight, however many lines it takes, and so is Send
-    expect(await question(page).evaluate(box => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(1)
-    await expect(send).toBeInViewport({ ratio: 1 })
+    // twice: it is asked once
+    await card.dblclick()
+    await expect(asked).toHaveCount(1, { timeout: 20_000 })
+    await expect(asked).toContainText(en(words, { title }))
+    await expect(question(page)).toHaveValue('')
+    await expect(page.locator('[data-chat-message="agent"][data-answer-status="done"]').filter({ visible: true })).toHaveCount(1, { timeout: 60_000 })
     await expect(form).toHaveCount(0)
-    await expect(page.locator('[data-chat-message]')).toHaveCount(0)
   }
+
+  // the person's own words stand in the box: they do not go with the request unseen
+  const title = await fresh('Give back', 'feature', 'requirements')
+  await showTab(page, 'agent')
+  await question(page).fill('Only what was paid by card')
+  await card.click()
+  await expect(question(page)).toHaveValue(`${en('specs.firstSteps.ask.requirement', { title })}\n\nOnly what was paid by card`)
+  await expect(question(page)).toBeFocused()
+  await expect(asked).toHaveCount(0)
+  // all of it is in sight, however many lines it takes, and so is Send
+  expect(await question(page).evaluate(box => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(1)
+  await expect(send).toBeInViewport({ ratio: 1 })
 
   // with its sources, from the menu of the page: all of the form is in sight, and the chat comes back with what was typed
   const typed = await question(page).inputValue()

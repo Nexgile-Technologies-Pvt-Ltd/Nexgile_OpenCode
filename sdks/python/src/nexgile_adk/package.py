@@ -21,7 +21,7 @@ __all__ = ["AgentPackage", "Built", "agent_package", "build"]
 
 FORMAT = "nexgile.agents/v1"
 HEAD = "agent-package.yaml"
-_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/numbers/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "templates/", "documents/", "facts/", "tests/", "judges/", "personas/", "wishes/", "scripts/")  # fmt: skip
+_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/numbers/", "ontology/examples/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "templates/", "documents/", "facts/", "tests/", "judges/", "personas/", "wishes/", "scripts/")  # fmt: skip
 # those that are no YAML
 _FILES = {"skills/": "*/**/*", "templates/": "*.*", "policies/": "*.cedar", "documents/": "*.md", "scripts/": "*.*"}
 

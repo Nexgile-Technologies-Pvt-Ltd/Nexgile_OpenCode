@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { TriangleAlert, X } from 'lucide-react'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filesOfStep, isError, isWrong, type PictureStep } from '@nexgile/agent-picture'
-import { iconOf } from '@nexgile/agent-picture/page'
+import { iconOfStep } from '@nexgile/agent-picture/page'
 import { kindAbout, kindWord, rowsOf, type Context } from './facts'
 import { SUMMARY } from '../layout'
 import { FindingLine } from './Findings'
@@ -128,7 +128,7 @@ export function StepInWords({ step, context, files, path, hasLink }: Pick<StepDe
 export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(function StepDetails({ step, context, files, path, onClose, more }, heading) {
   const { t } = useTranslation()
   const id = useId()
-  const Icon = iconOf(step.known)
+  const Icon = iconOfStep(step)
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4 text-label" data-step-details={step.id}>
       <header className="flex min-w-0 items-start gap-2">

@@ -112,7 +112,7 @@ A vendor can be away for hours: no connection, 429, or errors of the server. Whe
 - The time of the wait counts for the `deadline`. Is there something better to do than to wait, such as asking a person? Then write an `on_failure` at the step.
 - A vendor that takes the question and says nothing for two minutes (`firstAnswerWithin` in the [settings of the models](models.md#settings)) counts as away. A step with a shorter `timeout` ends with `too_slow` before.
 - An answer that breaks off can have cost something. After the fourth one the step fails, whatever else holds.
-- The operators [hear of it](models.md#when-a-model-does-not-answer). A person can stop the model, let the reserve do its work, or cancel the case, at any time.
+- The operators [hear of it](models.md#when-a-model-does-not-answer), also by mail or in a chat with [an alert](alerts.md#what-an-alert-can-ask). A person can stop the model, let the reserve do its work, or cancel the case, at any time.
 - A case that a version of the Runtime without this wait has begun fails after six minutes, also in this one. A step that began before one of the repairs was waited for fails at it at once.
 
 ## After a stop of the program

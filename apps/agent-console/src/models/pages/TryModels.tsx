@@ -34,12 +34,13 @@ export function TryModels({ area, models, catalogue }: { area: AreaOfMe; models:
 function Way({ data, refresh, at, models, catalogue }: { data: WhereToTry; refresh(): Promise<void>; at: number | null; models: readonly ModelOfCatalogue[]; catalogue: Catalogue }) {
   const { t } = useTexts()
   const { studio, whyNot, areas } = data
-  const { agents } = catalogue
+  // the chat is for agents to which somebody may write
+  const agents = catalogue.agents.filter(({ talks }) => talks)
   const [agentIs, setAgent] = useState('')
   const [placeIs, setPlace] = useState('')
   if (studio === null) return <p className="text-label">{t(`models.try.whyNot.${whyNot ?? 'none'}`)}</p>
   if (areas.length === 0) return <p className="text-label">{t('models.try.noArea')}</p>
-  if (agents.length === 0) return <p className="text-label">{t('models.try.noAgent')}</p>
+  if (agents.length === 0) return <p className="text-label">{t(catalogue.agents.length === 0 ? 'models.try.noAgent' : 'models.try.nobodyTalks')}</p>
   const agent = agents.find((one) => agentKey(one) === agentIs) ?? agents[0]!
   const place = areas.find(({ id }) => id === placeIs) ?? areas[0]!
   const ready = readyIn(place, models)

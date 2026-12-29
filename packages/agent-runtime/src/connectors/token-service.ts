@@ -14,7 +14,7 @@ export interface OwnAnswer { token(answer: unknown): unknown; endsAt(answer: unk
 
 export interface Client {
   /** `certificate`: the line shows who asks (RFC 8705), and the form only names the client. */
-  settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate' }
+  settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate'; asksInJson?: true }
   /** Null for a client that needs none. */
   secret: string | null
   /** What is signed for each question with a key of the connection: in place of the secret of the client, or as the grant itself (RFC 7523). */
@@ -32,6 +32,8 @@ export interface GivenTokens {
   /** A token is renewed a while before its end. */
   renewAt: number
   endsAt: number
+  /** The service says nothing about an end, so these two are only a guess. */
+  isEndGuessed?: true
 }
 
 const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
@@ -106,7 +108,9 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
   else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
 
   const at = now()
-  const { status, answer, clock } = await heard(token_url, { headers, body: form.toString() }, { service, failed, fetch, at, withinMs })
+  if (settings.asksInJson) headers.set('content-type', 'application/json')
+  const body = settings.asksInJson ? JSON.stringify(Object.fromEntries(form)) : form.toString()
+  const { status, answer, clock } = await heard(token_url, { headers, body }, { service, failed, fetch, at, withinMs })
   const { access_token, refresh_token, token_type, expires_in, scope, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
   if (status !== 200 || typeof error === 'string') {
     const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null
@@ -120,7 +124,7 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text
   const seconds = Number(expires_in ?? USUAL_LIFE_S)
-  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, scope: typeof scope === 'string' ? scope : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at) }
+  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, scope: typeof scope === 'string' ? scope : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at), ...((expires_in ?? null) === null && { isEndGuessed: true }) }
 }
 
 interface Asking {
@@ -164,3 +168,5 @@ export function lifeOf(seconds: number, at: Date): Pick<GivenTokens, 'renewAt' |
   const life = seconds * 1000
   return { renewAt: at.getTime() + Math.max(life - BEFORE_END_MS, life * 0.75), endsAt: at.getTime() + life }
 }
+/** A token that holds until the system refuses it. */
+export const UNTIL_REFUSED: Pick<GivenTokens, 'renewAt' | 'endsAt'> = { renewAt: Number.MAX_SAFE_INTEGER, endsAt: Number.MAX_SAFE_INTEGER }

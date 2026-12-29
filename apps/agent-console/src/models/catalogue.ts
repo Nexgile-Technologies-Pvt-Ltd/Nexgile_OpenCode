@@ -1,5 +1,6 @@
 /** The catalogue of models (MDL-4): what a person asks of a model, which ones have it, and what stands beside each. What the area does not know is never taken for a no. */
 import type { Answer } from '../api/client.ts'
+import { tokensIn } from './tokens.ts'
 
 export type Catalogue = Answer<'models.catalogue'>
 export type ModelOfCatalogue = Catalogue['models'][number]
@@ -95,14 +96,8 @@ export function foundIn({ models, agents, connections }: Pick<Catalogue, 'models
   return { models: sort(groups.get('yes') ?? []), open: sort(groups.get('open') ?? []) }
 }
 
-/** `200000`, `200,000`, `200.000` and `200k`. */
-export function readsIn(text: string): number | null {
-  const said = text.trim().toLowerCase()
-  if (said === '') return null
-  const [, short, unit] = /^(\d+)\s?([km])$/.exec(said) ?? []
-  const count = short !== undefined ? Number(short) * (unit === 'k' ? 1_000 : 1_000_000) : /^(?:\d+|\d{1,3}(?:[.,\s’']\d{3})+)$/.test(said) ? Number(said.replaceAll(/\D/g, '')) : NaN
-  return count <= 100_000_000 ? count : NaN
-}
+/** What a model has to read at least. */
+export const readsIn = (text: string): number | null => tokensIn(text, 0)
 
 /** What the tests say about a model: of one agent, or of the newest tests of every package. */
 export function testsOf(one: Pick<ModelOfCatalogue, 'headline' | 'results'>, agent: AgentToChooseFor | null): { tests: number; right: number } | null {

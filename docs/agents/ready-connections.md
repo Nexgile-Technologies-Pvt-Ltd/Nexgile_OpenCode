@@ -273,12 +273,12 @@ An address can hold a field that an administrator fills in: `https://${settings.
 | Way | When |
 | --- | --- |
 | `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
-| `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access` |
+| `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access`. For a service that does it otherwise: `asks_rights: false` when whoever registers the program gives the rights to it, `extra` for more in the address of the page, `told_in: nowhere` when what comes beside a token about its rights cannot be used, `asks_in: json` when the service takes no form, and `pkce: false` when it refuses the fields of PKCE |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it |
 | `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
-`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
+`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
 
 An action whose field changes what it needs says so with `right_with`: `right: Mail.Read` and `right_with: { mailbox: Mail.Read.Shared }` asks for the second right in place of the first when the input names a mailbox. `acts_for` names this field for the whole system, with a title for people and `looks`: requests that change nothing and show whether the account gets into such a mailbox.
 
@@ -405,6 +405,7 @@ fields_of:                         # how the system says which fields there are;
   docs: https://developer.example.com/ticket-fields
   right: tickets:read
   kinds: { ticket: { en: Ticket, de: Ticket } }     # without it, the system says which kinds of records there are
+  # by_name: true                  # in place of kinds: nobody can list them, so a person writes which one, such as the address of a list
 actions:
   read-ticket:
     own_fields:
@@ -420,6 +421,7 @@ actions:
 ```
 
 - A package writes the fields that it needs into `more`, with their types, and gets no others. The check of a package looks at everything beside them, and warns about a field that has to be there: the account may not be allowed to see it.
+- With `by_name: true` the function that reads the fields gets what the person wrote, and can say with `at` what a call has to name in its place. In Studio there is a field for the address and no button that lists the kinds.
 - A name that a package cannot have is written in its letters: the field `360001` is `field_360001`, and `Lead score` is `Lead_score`.
 - **A field that the account may not see is never empty.** The Runtime knows from `fields_of` which fields there are for this account. One that is there without a value is `null`. One that is not there is left out, and the step says that it is missing and that this does not mean that it is empty.
 - A day or a time that the system counts in seconds comes as a day or a time. The day is the one in UTC.
@@ -478,7 +480,7 @@ task-finished:
 
 **The name of an entry** is the most important line. It has to be the same in the event and in the answer, whatever else the two write differently: a time counts as the same time in every spelling. It has to change when the same thing happens again. A task that is finished, opened and finished again is two entries, so its time is in the name.
 
-**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000. When a function makes the question, `open_end: true` says that it names no end.
+**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000. When a function makes the question, `open_end: true` says that it names no end. `whole_minutes: true` stands where the system cuts its times to the minute, as Notion does: what happens in the minute in which a workflow is switched on is then told too, also when it was some seconds before.
 
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 

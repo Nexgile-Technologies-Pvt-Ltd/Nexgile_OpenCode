@@ -325,6 +325,15 @@ test('without a made-up copy, every address is the one of the vendor', () => {
   const scope = 'https://${settings.site}.odd.example.test/use offline_access'
   const signedIn = (sign_in: object) => openApp({ app: 'odd', sign_in, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: { ...ODD, sign_in: { program: { ...program!, scope }, consent: { ...ODD.sign_in.consent!, scope } } } })!.sign_in
   for (const way of ['program', 'person']) expect(JSON.stringify(signedIn({ [way]: { client_id: 'c' } }))).toContain('"scope":"https://acme.odd.example.test/use offline_access"')
+  // a service that gives the rights to the program itself, takes no form and knows nothing of PKCE. What such an access may do is known to nobody
+  const consent = { ...ODD.sign_in.consent!, asks_in: 'json' as const, pkce: false as const, told_in: 'nowhere' as const }
+  const agreedTo = (more: object) => openApp({ app: 'odd', sign_in: { person: { client_id: 'c' } }, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: { ...ODD, sign_in: { consent: { ...consent, ...more } } } })!.sign_in as { person: JsonObject }
+  const { person } = agreedTo({ asks_rights: false, always: [] })
+  expect(person).toMatchObject({ asksInJson: true, knowsNoPkce: true, saysNoRights: true, asksOtherwise: true })
+  expect(person).not.toHaveProperty('scope')
+  // the page has a word of its own for all of it, and else the rights that were asked for are what the access may do
+  expect(agreedTo({ scope: 'all' }).person).toMatchObject({ scope: 'all', asksOtherwise: true })
+  expect(agreedTo({}).person).not.toHaveProperty('asksOtherwise')
   expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
   expect(at_once).toBe(50)
 })

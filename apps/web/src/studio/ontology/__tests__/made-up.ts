@@ -5,7 +5,7 @@ import { valueOfFile } from '@nexgile/agent-spec/files'
 import type { StudioMapEntry, StudioMapItem, StudioMapKind, StudioMapList } from '@nexgile/platform-client'
 
 const FIXTURES = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1')
-const FOLDERS: Readonly<Record<StudioMapKind, string>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers' }
+const FOLDERS: Readonly<Record<StudioMapKind, string>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 const KINDS = Object.keys(FOLDERS) as StudioMapKind[]
 
 export interface Example { from: string; kind: StudioMapKind; content: Record<string, unknown> }

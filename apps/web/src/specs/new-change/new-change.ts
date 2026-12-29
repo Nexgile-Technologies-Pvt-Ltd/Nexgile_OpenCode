@@ -9,6 +9,7 @@ import { AGENT_CHAT_LIMITS, type AgentChatMessage, type CreateSpecRequest } from
 import { changeKindOf, isNearlySameName, pageAbout } from '@nexgile/spec-model/new-change'
 import { safeStorage } from '../agent/chat/drawer-state'
 import { streamingAnswer } from '../agent/chat/store'
+import type { NewSpecValues } from '../new-spec-form'
 import { specNameOf } from '../start/start-spec'
 import { isChange, typeOfKind, type ChangeProposal } from './change-card'
 
@@ -82,6 +83,12 @@ export function ownPage(words: string, { untitled, number, folderId, repositoryI
   }
 }
 
+/** The same words in the form with all choices: what it is called and what it is about stand there already. */
+export function startOfForm(words: string): Pick<NewSpecValues, 'name' | 'type' | 'description'> & Partial<Pick<NewSpecValues, 'flow'>> {
+  const { name, type, flow, description = '' } = ownPage(words, { untitled: '' })
+  return { name, type, description, ...(flow && flow !== 'bugfix' ? { flow } : {}) }
+}
+
 // ── the words of the last visit ─────────────────────────────────────────────
 
 const KEPT = 'nexgile.specs.newChange'
@@ -92,31 +99,36 @@ export interface KeptFile {
   id: string
   name: string
 }
-export interface KeptWords {
+export interface ChangeWords {
   text: string
   files: readonly KeptFile[]
 }
+export interface KeptWords extends ChangeWords {
+  /** The chat in which the agent was asked, with its proposal, as long as nothing was made of it. */
+  chatId: string | null
+}
 
-const NONE: KeptWords = { text: '', files: [] }
+const NONE: KeptWords = { text: '', files: [], chatId: null }
+const CHAT_ID = /^[0-9a-f-]{36}$/i
 const keyOf = (userId: string, projectId: string): string => `${KEPT}.${userId}.${projectId}`
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export function readKept(userId: string, projectId: string, storage: Store | null = safeStorage(), now = Date.now()): KeptWords {
   try {
-    const value = JSON.parse(storage?.getItem(keyOf(userId, projectId)) ?? 'null') as { text?: unknown; files?: unknown; at?: unknown } | null
+    const value = JSON.parse(storage?.getItem(keyOf(userId, projectId)) ?? 'null') as { text?: unknown; files?: unknown; chatId?: unknown; at?: unknown } | null
     if (!value || typeof value.text !== 'string' || typeof value.at !== 'number' || now - value.at > KEPT_DAYS * 86_400_000) return NONE
     const files = Array.isArray(value.files) ? value.files.filter((one): one is KeptFile => typeof one?.id === 'string' && typeof one?.name === 'string') : []
-    return { text: value.text.slice(0, CHANGE_TEXT_MAX), files: files.map(({ id, name }) => ({ id, name })) }
+    return { text: value.text.slice(0, CHANGE_TEXT_MAX), files: files.map(({ id, name }) => ({ id, name })), chatId: typeof value.chatId === 'string' && CHAT_ID.test(value.chatId) ? value.chatId : null }
   } catch {
     return NONE
   }
 }
 
 /** Kept, or forgotten when there is nothing. A browser that refuses storage loses only this. */
-export function keepWords(userId: string, projectId: string, { text, files }: KeptWords, storage: Store | null = safeStorage(), now = Date.now()): void {
+export function keepWords(userId: string, projectId: string, { text, files, chatId }: KeptWords, storage: Store | null = safeStorage(), now = Date.now()): void {
   try {
-    if (!text.trim() && files.length === 0) storage?.removeItem(keyOf(userId, projectId))
-    else storage?.setItem(keyOf(userId, projectId), JSON.stringify({ text, files, at: now }))
+    if (!text.trim() && files.length === 0 && !chatId) storage?.removeItem(keyOf(userId, projectId))
+    else storage?.setItem(keyOf(userId, projectId), JSON.stringify({ text, files, chatId, at: now }))
   } catch {
     // no room, or not allowed
   }

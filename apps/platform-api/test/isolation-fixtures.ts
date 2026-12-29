@@ -4432,12 +4432,13 @@ function studioReleaseFixture(request: { state?: 'asked' | 'approved' | 'publish
       const [name, words, digest] = [`a-secret-package-${++n}`, `Why a secret package goes out ${n}`, createHash('sha256').update(release).digest('hex')]
       const { userId } = ctx.members.A.admin
       const db = ctx.world.t.admin
-      await db`
+      const [reviewed, published] = [state !== 'asked', state === 'published']
+      // the page about signing shows a limited number of keys, and only a signed release has one
+      if (published) await db`
         insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_by, created_at, replaced_at)
         values (${key}, ${A(ctx)}, 'A secret key of A', 'a public key', ${digest}, ${userId}, now(), now())`
       await db`
         insert into studio_test_reports (id, org_id, project_id, digest, source, report, added_by, added_at) values (${report}, ${A(ctx)}, ${p.projectId}, ${digest}, 'file', '{"a":"secret report"}', ${userId}, now())`
-      const [reviewed, published] = [state !== 'asked', state === 'published']
       await db`
         insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, state, report_id, asked_by, asked_at, asked_words, reviewed_by, reviewed_at, reviewed_words, statement, signed_with, published_by, published_at, file_digest, file_bytes)
         values (${release}, ${A(ctx)}, ${p.projectId}, 2, ${name}, '1.0.0', ${digest}, ${state}, ${report}, ${userId}, now(), ${words},
@@ -4510,6 +4511,20 @@ function studioSystemsFixture(request: { ofWork?: true; body?: true } = {}): Iso
         params: { orgId, projectId: p.projectId, ...(request.ofWork && { workId }) }, ...(request.body && { body: { do: 'kinds', runtimeId, area: 'try-out', connection } }),
       })
       return { input: make(A(ctx)), ids: [...p.ids, workId, runtimeId, name, connection], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** FLW-5: a signed release of A that lets another package use one of its flows. */
+function studioPackagesFixture(request: { ofPackage?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { input, ids } = await studioReleaseFixture({ ofRelease: true }).setup!(ctx)
+      const [flow, title] = [`a-secret-flow-${++n}`, `A secret title ${n}`]
+      const offers = [{ kind: 'workflow', id: flow, title, openTo: ['caller'], expects: { input: { type: 'object', properties: {} } } }]
+      const [row] = (await ctx.world.t.admin`update studio_releases set offers = ${{ offers }}::jsonb->'offers' where id = ${input.params!.releaseId!} returning package`) as Array<{ package: string }>
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...(request.ofPackage && { name: row!.package }) }, query: { caller: 'caller' } })
+      return { input: make(A(ctx)), ids: [...ids, flow, title], ...(request.ofPackage && { mixed: make(B(ctx)) }) }
     },
   }
 }
@@ -7423,6 +7438,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
     },
   },
+  // FLW-5: what the projects offer to each other
+  'studio.packages.list': studioPackagesFixture(),
+  'studio.packages.get': studioPackagesFixture({ ofPackage: true }),
   // OBS-5: all Runtimes with their areas
   'studio.allRuntimes.get': studioAllRuntimesFixture(),
   'studio.allRuntimes.csv': studioAllRuntimesFixture(),

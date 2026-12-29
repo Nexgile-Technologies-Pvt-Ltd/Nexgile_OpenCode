@@ -1,7 +1,7 @@
 /**
  * Runs the checks of a map and writes what they said beside each entry (ONT-5, docs/agents/map-checks.md).
  *
- * No check changes data: the questions about rows only read, and a rule or a number only calculates. A check that could not run, for whatever reason, is
+ * No check changes data: the questions about rows only read, a rule or a number only calculates, and an example is only held against the map. A check that could not run, for whatever reason, is
  * written down as such, and an entry with one is not `tested`.
  */
 import type { PastFile } from '@nexgile/agent-spec/make-tests'
@@ -9,6 +9,7 @@ import { hasSource, recordChecks } from '../entry/change.ts'
 import { entryDigest } from '../entry/canonical.ts'
 import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../entry/entry.ts'
 import { ConnectionLost } from '../from-sql/describe.ts'
+import { askableMap, checkExampleEntry } from './examples.ts'
 import { checkLink, type LinkLook, type LinkNumbers } from './links.ts'
 import { failed, fieldsAt, notRun, objectOfSide, passed, type Checked } from './look.ts'
 import { checkObject, NO_NUMBERS, type ObjectLook, type ObjectNumbers } from './objects.ts'
@@ -80,12 +81,12 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
   const shown = (rows: RowQuestions) => (options.examples === false ? withoutExamples(rows) : rows)
   const databases = new Map([...options.databases].map(([name, { reader, rows, zone }]) => [name, { reader, rows: shown(rows), zone: zone ?? 'UTC' }]))
   const rules = map.entries.filter(({ kind }) => kind === 'rule')
-  const isPossible = ({ kind, content }: MapEntry) => (kind === 'object' && options.records?.has(content.id)) || (databases.size > 0 && (kind === 'object' || kind === 'link' || kind === 'number'))
+  const isPossible = ({ kind, content }: MapEntry) => (kind === 'object' && options.records?.has(content.id)) || (databases.size > 0 && (kind === 'object' || kind === 'link' || kind === 'number' || kind === 'example'))
   const entries = [...map.entries.filter(isPossible), ...(options.cases ? rules : [])]
   const wanted = entries.filter((entry) => options.only?.(entry) ?? true)
   const written = new Map(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, content]))
   // a link needs the tables of its two objects, and a number the one of its rows, also when nobody asks about those
-  const objectsOf = ({ kind, content }: MapEntry) => (kind === 'object' ? [content.id] : kind === 'number' ? [content.object] : [objectOfSide(content, 'from'), objectOfSide(content, 'to')])
+  const objectsOf = ({ kind, content }: MapEntry) => (kind === 'example' ? [] : kind === 'object' ? [content.id] : kind === 'number' ? [content.object] : [objectOfSide(content, 'from'), objectOfSide(content, 'to')])
   const needed = new Set<unknown>(wanted.flatMap(objectsOf))
   const tables = new Map<string, Map<string, TableAt>>()
   for (const [name, { reader }] of databases) {
@@ -138,6 +139,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     return checkNumberEntry(content, { object, personal, table, rows, zone }, today, options.examples)
   }
 
+  let asked: ReturnType<typeof askableMap> | undefined
   const lookAtRule = options.cases && ruleChecks(rules, pastCases(options.cases), today, options.examples)
 
   const looks = new Map<MapEntry, EntryLook>()
@@ -153,6 +155,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
       let look: EntryLook
       try {
         if (kind === 'rule') { const { results, numbers } = lookAtRule!(entry); look = { digest, results, rule: numbers } }
+        else if (kind === 'example') look = { digest, results: checkExampleEntry(content, (asked ??= askableMap(map.entries)), today) }
         else if (lost >= GIVE_UP_AFTER) look = without(LOST)
         else {
           look = await within(timeoutMs, async (): Promise<EntryLook> => {

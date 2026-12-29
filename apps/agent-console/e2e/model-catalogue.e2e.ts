@@ -1,5 +1,6 @@
 /** The catalogue of the models (MDL-4, #2032): beside the roles, as a list to filter, up to four beside each other, and one with everything that is known of it. */
 import type { BrowserContext, Page } from '@playwright/test'
+import type { Answer } from '../src/api/client.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { settled } from './support/settled.ts'
@@ -45,13 +46,14 @@ const picture = async (page: Page, name: string): Promise<void> => {
 }
 
 test('somebody looks for a model with tools and pictures under a price, compares two, tries both and chooses one, with the keyboard alone', async ({ context, bench }) => {
-  await bench.tell('testedBookings', { area: 'marquee', models: ['large', 'medium'], cases: 150, wrong: 3 })
+  await bench.tell('testedBookings', { area: 'marquee', models: ['large', 'medium'], cases: 150, wrong: 3, talks: true })
   await studioToTry(bench, context, 'marquee', [{ id: 'maquette', name: 'Maquette' }])
   const { page, api } = await open(bench, context, 'marquee', { path: '', elsewhere: { maquette: ['administrator'] } })
   // as in the target picture: what it costs, how much it reads, and the tests of this area
   await expect(card(page).getByRole('columnheader')).toHaveText(['Model', 'Per million, in / out', 'Reads at once', 'Your tests'])
   await expect(card(page).getByRole('row', { name: /^large/ }).first()).toContainText('3.00 / 15.00')
   await expect(card(page).getByRole('row', { name: /^own-70b/ })).toContainText('Not run')
+  await expect(card(page).getByRole('row', { name: /^large/ }).getByRole('rowheader')).toHaveText([/azure/, /bedrock/])
   await card(page).getByRole('combobox', { name: 'What the model has to do' }).selectOption('Pictures')
   await expect(card(page).getByRole('row', { name: /^own-70b/ })).toHaveCount(0)
   await picture(page, 'beside')
@@ -86,7 +88,8 @@ test('somebody looks for a model with tools and pictures under a price, compares
   // Studio names its models by the roles of the area for tests, so the second one needs one there
   const tries = main(page).getByRole('region', { name: 'Try it' })
   await expect(tries.getByRole('listitem')).toHaveText(['large: has the role “main” in “Maquette”', 'medium: has no role in “Maquette” yet'])
-  await tries.getByRole('combobox', { name: 'Which agent answers' }).selectOption({ label: 'Books refunds, Bookings' })
+  // the only one of the package to which people write
+  await expect(tries.getByRole('combobox', { name: 'Which agent answers' }).getByRole('option')).toHaveText(['Answers questions, Bookings'])
   await tries.getByRole('button', { name: 'Give it a role there' }).press('Enter')
   await expect(dialog(page)).toContainText('“medium” gets the role “try-medium”.')
   await expectAccessible(page)
@@ -97,7 +100,7 @@ test('somebody looks for a model with tools and pictures under a price, compares
   await expect(tries.getByRole('listitem').nth(1)).toHaveText('medium: has the role “try-medium” in “Maquette”')
   await expect(tries.getByRole('heading', { name: 'Try it' })).toBeFocused()
   const chat = tries.getByRole('link', { name: 'Open the chat with 2 models in Studio' })
-  await expect(chat).toHaveAttribute('href', `${STUDIO}/try-models?runtime=made-up-runtime&package=bookings&agent=refund-booker&area=maquette&models=main%2Ctry-medium`)
+  await expect(chat).toHaveAttribute('href', `${STUDIO}/try-models?runtime=made-up-runtime&package=bookings&agent=advisor&area=maquette&models=main%2Ctry-medium`)
   await expect(chat).toHaveAttribute('target', '_blank')
   const there = (await (await context.request.get(`${bench.address}/api/v1/areas/maquette/models`)).json()).roles.find((one: { role: string }) => one.role === 'try-medium')
   expect(there.models[0].price).toMatchObject({ input: '1.00', output: '5.00', from: 'settings' })
@@ -231,6 +234,12 @@ test('each one sees what the role may: whoever only looks chooses nothing, and w
     await expect(main(page).getByRole('button', { name: 'Add a model' })).toHaveCount(0)
     await go(one(LARGE))
     await expect(main(page).getByRole('button', { name: /^(Choose|Change|Write down)/ })).toHaveCount(0)
+    // beside each other: no empty row for what they cannot do
+    await go(compare(LARGE, MEDIUM, SMALL))
+    await expect(main(page).getByRole('table').getByRole('row', { name: /^Choose/ })).toHaveCount(0)
+    await main(page).getByRole('link', { name: 'Without large' }).click()
+    await expect(main(page).getByRole('table').getByRole('columnheader')).toHaveCount(3)
+    await expect(main(page).getByRole('link', { name: /^Without/ })).toHaveCount(0)
     await page.close()
   }
   const approver = await open(bench, context, 'trellis', { name: 'Ali Approver', roles: ['approver'] })
@@ -243,6 +252,30 @@ test('each one sees what the role may: whoever only looks chooses nothing, and w
     expect([path, answer.status(), (await answer.text()).toLowerCase().includes('trellis')]).toEqual([path, 404, false])
   }
   await other.close()
+})
+
+test('a model that another one replaced is still there, and whoever goes back to it gets its price back too', async ({ context, bench }) => {
+  const { page, go, known } = await open(bench, context, 'gazebo')
+  const take = async (model: string, reason: string): Promise<void> => {
+    await go(one(`in-our-network/${model}`))
+    await main(page).getByRole('button', { name: `Choose ${model}` }).click()
+    await dialog(page).getByRole('combobox', { name: 'Role' }).selectOption('main')
+    await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+    await expect(role(page).getByRole('listitem').first()).toContainText(model)
+    await role(page).getByRole('button', { name: 'Save' }).click()
+    await dialog(page).getByLabel(REASON).fill(reason)
+    await dialog(page).getByRole('button', { name: 'Save now' }).click()
+    await hears(page, 'Saved.')
+  }
+  await take('medium', 'Costs half')
+  await go('/choose')
+  await expect(rowOf(page, 'by-contract')).toContainText('Was in use: main')
+  await expect(rowOf(page, 'by-contract')).toContainText('2.20 / 9.90')
+  await expectAccessible(page)
+  await go(compare('in-our-network/by-contract', MEDIUM))
+  await expect(main(page).getByRole('row', { name: /^Works in/ }).getByRole('cell')).toHaveText([/No role\. Before: main$/, /main/])
+  await take('by-contract', 'It was better')
+  expect(await known('by-contract')).toMatchObject({ usedIn: [{ role: 'main', price: { input: '2.20', output: '9.90', from: 'settings' } }], reads: 64_000, before: null })
 })
 
 test('two people write down something about one model: the second one is told, and nothing is overwritten in silence', async ({ context, bench, browser }) => {
@@ -305,6 +338,59 @@ test('no model, exactly one, and no report: the page says what to do first, and 
   await expect(main(page).getByRole('link', { name: 'Compare', exact: true })).toHaveCount(0)
   await go(compare(LARGE, 'gone/model'))
   await expect(main(page)).toContainText('One model of this address is not here any more.')
+})
+
+test('when nobody can try it, the page says what is missing: a Studio, its orders, an area for tests, or an agent to which people write', async ({ context, bench }) => {
+  const tries = (page: Page) => main(page).getByRole('region', { name: 'Try it' })
+  const { page, go } = await open(bench, context, 'marquee', { path: compare(LARGE, MEDIUM) })
+  // the Studio of this Runtime sends it no tries
+  await expect(tries(page)).toContainText('This Runtime takes no tries from Studio.')
+  for (const [whyNot, says] of [['none', 'This Runtime has no Studio, and the chat is there.'], ['not_connected', 'is not connected to its Studio yet'], ['not_taken', 'adds “try” to its orders in the settings file']] as const) {
+    await studioToTry(bench, context, 'marquee', [], whyNot)
+    await go(compare(LARGE, MEDIUM))
+    await expect(tries(page)).toContainText(says)
+  }
+  await studioToTry(bench, context, 'marquee', [])
+  await go(compare(LARGE, MEDIUM))
+  await expect(tries(page)).toContainText('needs an area for tests in which conversations are switched on, and you have a role in none.')
+
+  await studioToTry(bench, context, 'marquee', [{ id: 'marquee', name: 'Marquee' }])
+  const talking = new Set<string>()
+  await context.route('**/api/v1/areas/marquee/models/catalogue', async (route) => {
+    const answer = await route.fetch()
+    const agents = ['Answers questions', 'Books refunds'].map((title) => ({ package: 'bookings', packageTitle: 'Bookings', id: title, title, role: 'main', labels: [], tools: false, talks: talking.has(title) }))
+    await route.fulfill({ response: answer, json: { ...((await answer.json()) as Answer<'models.catalogue'>), agents } })
+  })
+  await go(compare(LARGE, MEDIUM))
+  await expect(tries(page)).toContainText('The chat needs an agent to which people write, and in this area there is none.')
+  await expect(tries(page).getByRole('link')).toHaveCount(0)
+  await expectAccessible(page)
+  talking.add('Books refunds')
+  await go(compare(LARGE, MEDIUM))
+  await expect(tries(page).getByRole('combobox', { name: 'Which agent answers' }).getByRole('option')).toHaveText(['Books refunds, Bookings'])
+})
+
+test('tests that somebody started from the page stand beside the others, by agent; those of which only the sum is known never say that an agent was not tested', async ({ context, bench }) => {
+  const at = '2026-12-29T04:31:33.000Z'
+  const numbers = { tests: 6, right: 6, runs: 18, costUsd: 0.0021, ms: 5600 }
+  const [reader, writer] = [{ id: 'reader', title: 'Reads letters' }, { id: 'writer', title: 'Answers letters' }]
+  const result = { version: null, role: 'main', as: 'role', at, package: 'letters', title: 'Letters', release: null, releaseVersion: '1.2.0', isActive: false }
+  const said: Record<string, object[]> = {
+    large: [{ ...result, numbers, agents: [{ ...reader, numbers: { ...numbers, tests: 4, right: 3 } }, { ...writer, numbers: { ...numbers, tests: 2, right: 2 } }] }],
+    medium: [{ ...result, numbers: { ...numbers, runs: null, costUsd: null, ms: null }, agents: [] }],
+    small: [{ ...result, numbers, agents: [{ ...reader, numbers }] }],
+  }
+  await context.route('**/api/v1/areas/marquee/models/catalogue', async (route) => {
+    const answer = await route.fetch()
+    const all = (await answer.json()) as Answer<'models.catalogue'>
+    await route.fulfill({ response: answer, json: { ...all, models: all.models.map((one) => ({ ...one, results: said[one.model] ?? [] })) } })
+  })
+  const { page } = await open(bench, context, 'marquee', { path: compare(LARGE, MEDIUM, SMALL) })
+  const cells = (name: RegExp) => main(page).getByRole('table').getByRole('row', { name }).getByRole('cell')
+  await expect(cells(/^Your tests: Letters/)).toHaveText([/100% 6 of 6 right\s*USD\s0\.0021 a case/, /100% 6 of 6 right$/, /100%/])
+  await expect(cells(/^Reads letters/)).toHaveText([/75% 3 of 4 right/, /Not known$/, /100%/])
+  await expect(cells(/^Answers letters/)).toHaveText([/100% 2 of 2 right/, /Not known$/, /Not run$/])
+  await expectAccessible(page)
 })
 
 test('a slow answer, none at all, and one that fails: the page waits, says so, and one press tries it again', async ({ context, bench }) => {

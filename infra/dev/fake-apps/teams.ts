@@ -60,6 +60,7 @@ export interface Message {
   /** Of a message that came over Microsoft Graph: its HTML and its mentions, as they were written. */
   html?: string
   mentions?: Record<string, unknown>[]
+  subject?: string
 }
 export interface Place {
   id: string
@@ -152,7 +153,7 @@ const FORGED = ['other_bot', 'other_tenant', 'wrong_issuer', 'other_service_url'
 type Forged = (typeof FORGED)[number]
 
 /** What a person writes over Microsoft Graph. */
-export interface Written { content: string; html: boolean; mentions: Record<string, unknown>[]; attachments: Record<string, unknown>[]; parent: Message | null; toBot: boolean }
+export interface Written { content: string; html: boolean; mentions: Record<string, unknown>[]; attachments: Record<string, unknown>[]; parent: Message | null; toBot: boolean; subject?: string }
 export interface TeamsService extends AppService {
   /** For Microsoft Graph: the same teams and chats, as the people have them. */
   readonly rooms: {
@@ -375,10 +376,10 @@ export function createTeams(around: Around): TeamsService {
 
   const plainText = (value: string) => value.replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<attachment[^>]*>(<\/attachment>)?/gi, '').replace(/<(?!\/?at\b)[^>]*>/g, '').replace(/<at [^>]*>/g, '<at>').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').trim()
   /** Over Microsoft Graph. The bot hears it as it hears what a person types: when it is mentioned, or when it hears everything. */
-  function write(place: Place, person: Person, { content, html, mentions, attachments, parent, toBot }: Written): Message {
+  function write(place: Place, person: Person, { content, html, mentions, attachments, parent, toBot, subject }: Written): Message {
     const text = html ? plainText(content) : content
     const entities: Record<string, unknown>[] = [...(toBot ? [{ type: 'mention', mentioned: { id: DEV_TEAMS_BOT.id, name: DEV_TEAMS_BOT.name }, text: `<at>${DEV_TEAMS_BOT.name}</at>` }] : []), clientInfo]
-    const message = add(place, { by: person, text, attachments, entities, ...(html ? { html: content } : {}), mentions, ...(parent ? { root: parent.root, replyTo: parent.root } : {}) })
+    const message = add(place, { by: person, text, attachments, entities, ...(html ? { html: content } : {}), ...(subject === undefined ? {} : { subject }), mentions, ...(parent ? { root: parent.root, replyTo: parent.root } : {}) })
     if (!parent) message.root = message.id
     if (place.installed && (toBot || bot.allMessages)) around.later(() => post(`message/${place.scope}`, { ...activity(place, 'message', message.id, person, message.root), textFormat: 'plain', text, attachments, entities, ...(parent ? { replyToId: message.root } : {}) }), 0)
     return message

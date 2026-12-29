@@ -159,9 +159,11 @@ export function cardOf(step: OldSystemStep, t: Translate): Card {
       return { main: formatPercent(businessShare), line: person > 0 ? t('specs.oldSystem.card.businessAndPerson', n(person)) : t('specs.oldSystem.card.business') }
     }
     case 'write': {
-      const { rules, toReview, toAccept } = step.numbers
-      if (rules + toReview + toAccept === 0) return notYet('specs.oldSystem.card.writeLater')
-      const line = toReview > 0 ? t('specs.oldSystem.card.rulesAndReview', n(toReview)) : toAccept > 0 ? t('specs.oldSystem.card.rulesAndAccept', n(toAccept)) : t('specs.oldSystem.card.rules', n(rules))
+      const { rules, toReview, toAccept, rulesWaiting } = step.numbers
+      if (rules + toReview + toAccept + rulesWaiting === 0) return notYet('specs.oldSystem.card.writeLater')
+      // "0 rules" alone reads as if nothing had been written, while the documents that wait hold many
+      const said = rulesWaiting > 0 ? t('specs.oldSystem.card.rulesOf', { all: formatNumber(rules + rulesWaiting) }) : t('specs.oldSystem.card.rules', n(rules))
+      const line = toReview > 0 ? t('specs.oldSystem.card.rulesAndReview', { ...n(toReview), rules: said }) : toAccept > 0 ? t('specs.oldSystem.card.rulesAndAccept', { ...n(toAccept), rules: said }) : said
       return { main: formatNumber(rules), line }
     }
     case 'check': {

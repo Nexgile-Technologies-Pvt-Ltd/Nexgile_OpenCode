@@ -32,8 +32,8 @@ export function studioAccessHandlers(deps: AppDeps): Handlers<typeof STUDIO_ACCE
     'studio.access.change': { authz: SHARE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => change(env, orgScope(ctx).tx, by(ctx), params.projectId, params.entryId, body) },
     'studio.access.remove': {
       authz: SHARE, rateLimit: CHANGES, audit: OWN_ROWS,
-      async handle(ctx, { params }) {
-        await remove(env, orgScope(ctx).tx, by(ctx), params.projectId, params.entryId)
+      async handle(ctx, { params, body }) {
+        await remove(env, orgScope(ctx).tx, by(ctx), params.projectId, params.entryId, body?.reason)
         return undefined
       },
     },
@@ -51,16 +51,16 @@ export function studioAccessHandlers(deps: AppDeps): Handlers<typeof STUDIO_ACCE
     'studio.groups.update': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => updateGroup(env, orgScope(ctx).tx, by(ctx), params.groupId, body) },
     'studio.groups.delete': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
-      async handle(ctx, { params }) {
-        await deleteGroup(env, orgScope(ctx).tx, by(ctx), params.groupId)
+      async handle(ctx, { params, body }) {
+        await deleteGroup(env, orgScope(ctx).tx, by(ctx), params.groupId, body?.reason)
         return undefined
       },
     },
-    'studio.groups.add': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params }) => addPerson(env, orgScope(ctx).tx, by(ctx), params.groupId, params.userId) },
+    'studio.groups.add': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => addPerson(env, orgScope(ctx).tx, by(ctx), params.groupId, params.userId, body?.reason) },
     'studio.groups.remove': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
-      async handle(ctx, { params }) {
-        await removePerson(env, orgScope(ctx).tx, by(ctx), params.groupId, params.userId)
+      async handle(ctx, { params, body }) {
+        await removePerson(env, orgScope(ctx).tx, by(ctx), params.groupId, params.userId, body?.reason)
         return undefined
       },
     },

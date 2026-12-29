@@ -24,6 +24,7 @@ describe('the report of the release', () => {
     expect(said({ again: again('other_values', { was: 'large-1' }) }).words).toBe('Its tests have to run again: on 28 Dec 2026 this model worked with other values.')
     expect(said({ at: null, again: again('no_report') }).words).toBe('Its tests have to run: this release has no test report.')
     expect(said({ again: again('other', { message: 'The tests are 91 days old.' }) })).toEqual({ tone: 'waiting', words: 'Its tests have to run again.', more: 'The tests are 91 days old.' })
+    expect(said({ again: again('levels') })).toEqual({ tone: 'waiting', words: 'Its tests have not run with the cheaper model for easy requests, as it is set now.', more: null })
     expect(said(null)).toMatchObject({ tone: 'plain', words: 'This is an area for tests, so it needs no test report.' })
     expect(said({ again: again('other_model', { was: 'large-1' }) }, de).words).toBe('Die Tests müssen noch einmal laufen: Am 28.12.2026 liefen sie mit large-1.')
   })
@@ -58,6 +59,10 @@ describe('the last tests', () => {
     expect(notRun('lost')).toEqual({ tone: 'bad', words: expect.stringMatching(/^The tests of .* did not run\. The program that ran them does not answer any more\.$/), more: null })
     expect(notRun('no_place', 'The Runtime belongs to another unit.')).toMatchObject({ words: expect.stringContaining('Studio cannot run the tests there.'), more: 'The Runtime belongs to another unit.' })
     expect(notRun('could_not_run', 'The login may not make a database.')).toMatchObject({ words: expect.stringMatching(/did not run\.$/), more: 'The login may not make a database.' })
+    // Studio does not listen to this Runtime (found on the walk of #1968): the sentence, and not our word for it, here and in the dialog
+    expect(notRun('studio_off')).toMatchObject({ words: expect.stringMatching(/did not run\. Studio starts no tests for a Runtime at the moment\./), more: null })
+    for (const why of ['runtime_unknown', 'signature_invalid']) expect(notRun(why)).toMatchObject({ words: expect.stringContaining('Studio does not know this Runtime any more.'), more: null })
+    for (const why of ['studio_off', 'runtime_unknown', 'signature_invalid']) expect(notRun(why).words).toEndWith(en.t(REFUSED[why]!))
     for (const why of ['word_of_later', 'constructor', '__proto__']) expect(notRun(why)).toMatchObject({ words: expect.stringMatching(/did not run\.$/), more: why })
   })
 })

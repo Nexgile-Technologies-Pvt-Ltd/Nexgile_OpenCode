@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { StudioPastLooked, StudioPastSample } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
+import { decidedBy } from '../row-words'
 import { dayWords } from '../words'
 import { FIELD, LABEL, Marked, Section, SUMMARY, Values } from './parts'
 import type { ReadingForm } from './reading-form'
@@ -105,7 +106,7 @@ function Sample({ one, looked, isLeft, disabled, onLeave }: { one: StudioPastSam
       <Values values={input} fields={looked.fields.input} marks={perhapsNames} />
       {start && <Values values={start} fields={[]} marks={perhapsNames} />}
       <p dir="auto" className="wrap-anywhere"><Marked text={t('studio.tests.case.said', { decision: decisionWords(t, decision, looked.fields.decision) })} words={perhapsNames} /></p>
-      {now?.decision && <p dir="auto" className="wrap-anywhere" data-sample-now="">{t('studio.tests.case.now', { decision: decisionWords(t, now.decision, looked.fields.decision) })}{now.row && ` ${t('studio.tests.case.row', { row: now.row })}`}</p>}
+      {now?.decision && <p dir="auto" className="wrap-anywhere" data-sample-now="">{t('studio.tests.case.now', { decision: decisionWords(t, now.decision, looked.fields.decision) })}{decidedBy(t, now)}</p>}
       {now && !now.decision && <p dir="auto" className="wrap-anywhere">{t('studio.tests.case.silent')} {now.message}</p>}
       {count > 0 && <p className="text-label-sm text-secondary" data-replaced={count}>{t('studio.tests.found.replaced', { count })}</p>}
       {perhapsNames.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{t('studio.tests.found.perhaps', { names: perhapsNames.join(', ') })}</p>}

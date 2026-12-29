@@ -215,7 +215,7 @@ A document's link from the chat opens it with the Suggestions panel showing only
   it off). A bulk decision is one notification with the number of your suggestions it decided. Deciding your own
   suggestion tells nobody.
 - When the spec agent or an automation suggests changes, the people who may accept them are told, at most once per
-  document every 10 minutes.
+  document every 10 minutes. The email goes out ten minutes later, and not at all when every one of them was decided by then.
 - Notifications and emails name the document and who decided, never the suggested text.
 
 ## Limits

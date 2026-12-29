@@ -13,7 +13,10 @@ const REFRESH_MS = 60_000
 export interface OverviewNow {
   /** Its numbers and its last check stay when another view is chosen; `items` is null until that one's lines are there. */
   overview: DifferenceOverview | null
+  /** While other words are searched, the lines of the last ones stay. */
   items: DifferenceOverview['items'] | null
+  /** The words that `items` were searched with. */
+  foundWith: string
   /** Why it could not be read the last time. What was read before stays. */
   problem: SpecsProblem | null
   isReading: boolean
@@ -22,13 +25,15 @@ export interface OverviewNow {
   more(): Promise<void>
 }
 
-type State = Pick<OverviewNow, 'overview' | 'problem' | 'isReading' | 'isReadingMore'> & { of: string; readFor: string | null }
+type Asked = Pick<ListAddress, 'show' | 'found' | 'q'>
+type State = Pick<OverviewNow, 'overview' | 'problem' | 'isReading' | 'isReadingMore' | 'foundWith'> & { of: string; readFor: string | null; readView: string | null }
 
-const queryOf = ({ show, found }: Pick<ListAddress, 'show' | 'found'>): DifferenceOverviewQuery => ({ show, ...(found === null ? {} : { foundIn: found }) })
+const queryOf = ({ show, found, q }: Asked): DifferenceOverviewQuery => ({ show, ...(found === null ? {} : { foundIn: found }), ...(q === '' ? {} : { q }) })
 
-export function useOverview(client: SpecsClient, orgId: string, projectId: string, { show, found }: Pick<ListAddress, 'show' | 'found'>): OverviewNow {
-  const of = `${orgId}:${projectId}:${show}:${found}`
-  const [state, setState] = useState<State>({ of, readFor: null, overview: null, problem: null, isReading: true, isReadingMore: false })
+export function useOverview(client: SpecsClient, orgId: string, projectId: string, { show, found, q }: Asked): OverviewNow {
+  const view = `${orgId}:${projectId}:${show}:${found}`
+  const of = `${view}:${q}`
+  const [state, setState] = useState<State>({ of, readFor: null, readView: null, foundWith: q, overview: null, problem: null, isReading: true, isReadingMore: false })
   const putCounts = usePutCounts(orgId, projectId)
   /** The newest read: an answer that was asked for before it and comes later is old. */
   const asked = useRef(0)
@@ -42,25 +47,25 @@ export function useOverview(client: SpecsClient, orgId: string, projectId: strin
     setState((was) => (was.of === of ? { ...was, isReading: true } : { ...was, of, problem: null, isReading: true }))
     try {
       const params = { orgId, projectId }
-      let overview = await client.call('specs.differences.overview', { params, query: queryOf({ show, found }) })
+      let overview = await client.call('specs.differences.overview', { params, query: queryOf({ show, found, q }) })
       for (let page = 1; page < pages.current && overview.nextCursor && isLatest(); page++) {
-        const next = await client.call('specs.differences.overview', { params, query: { ...queryOf({ show, found }), cursor: overview.nextCursor } })
+        const next = await client.call('specs.differences.overview', { params, query: { ...queryOf({ show, found, q }), cursor: overview.nextCursor } })
         overview = { ...overview, items: withMore(overview.items, next.items), nextCursor: next.nextCursor }
       }
       if (!isLatest()) return
       putCounts(overview.counts)
-      setState({ of, readFor: of, overview, problem: null, isReading: false, isReadingMore: false })
+      setState({ of, readFor: of, readView: view, foundWith: q, overview, problem: null, isReading: false, isReadingMore: false })
     } catch (error) {
       if (isLatest()) setState((was) => ({ ...was, problem: specsProblem(error), isReading: false, isReadingMore: false }))
     }
-  }, [client, orgId, projectId, show, found, of, putCounts])
+  }, [client, orgId, projectId, show, found, q, view, of, putCounts])
   const cursor = state.readFor === of ? state.overview?.nextCursor : undefined
   const more = useCallback(async () => {
     if (!cursor) return
     const mine = asked.current
     setState((was) => ({ ...was, isReadingMore: true, problem: null }))
     try {
-      const next = await client.call('specs.differences.overview', { params: { orgId, projectId }, query: { ...queryOf({ show, found }), cursor } })
+      const next = await client.call('specs.differences.overview', { params: { orgId, projectId }, query: { ...queryOf({ show, found, q }), cursor } })
       // it was read again meanwhile: the button is there again
       if (mine !== asked.current) return
       pages.current++
@@ -68,13 +73,13 @@ export function useOverview(client: SpecsClient, orgId: string, projectId: strin
     } catch (error) {
       if (mine === asked.current) setState((was) => ({ ...was, problem: specsProblem(error), isReadingMore: false }))
     }
-  }, [client, orgId, projectId, show, found, cursor])
+  }, [client, orgId, projectId, show, found, q, cursor])
   useEffect(() => {
     pages.current = 1
     void reload()
   }, [reload])
   useProjectEvents(orgId, projectId, () => void reload())
   usePeriodicRefresh(() => void reload(), REFRESH_MS)
-  const { overview, problem, isReading, isReadingMore, readFor } = state
-  return { overview, items: readFor === of ? overview!.items : null, problem, isReading, isReadingMore, reload, more }
+  const { overview, problem, isReading, isReadingMore, readView, foundWith } = state
+  return { overview, items: readView === view ? overview!.items : null, foundWith, problem, isReading, isReadingMore, reload, more }
 }

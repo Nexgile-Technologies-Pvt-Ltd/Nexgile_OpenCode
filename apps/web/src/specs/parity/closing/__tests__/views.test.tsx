@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement, type ComponentProps } from 'react'
 import { NO_CLOSING_DETAILS, type ClosingDate, type ClosingPoint } from '@nexgile/platform-client'
 import { render, textOf } from '../../../__tests__/fixtures'
-import { SwitchedOffBadge, SwitchedOffNote } from '../../../components/SwitchedOff'
+import { SwitchedOffBadge, SwitchedOffLine, SwitchedOffNote } from '../../../components/SwitchedOff'
 import { ClosedNote, DateList, PointList, Progress, Proposal } from '../parts'
 import { AT, date, EVIL, feed, ID, ME, OTHER, point, proof } from './fixtures'
 
@@ -125,15 +125,15 @@ describe('the later dates', () => {
 })
 
 describe('the project of a system that was switched off', () => {
-  test('says the day and what replaced it, with the way there', () => {
-    const html = render(createElement(SwitchedOffNote, { orgSlug: 'acme', switchedOff: { on: '2026-12-20', replacedBy: { key: 'SHOP', name: `New ${EVIL}`, planId: ID.plan } } }))
+  test.each([SwitchedOffNote, SwitchedOffLine])('%p says the day and what replaced it, with the way there', (Note) => {
+    const html = render(createElement(Note, { orgSlug: 'acme', switchedOff: { on: '2026-12-20', replacedBy: { key: 'SHOP', name: `New ${EVIL}`, planId: ID.plan } } }))
     expect(textOf(html)).toMatch(/Switched off on .*2026.*; replaced by New/)
     expect(html).toContain('href="/o/acme/specs/SHOP"')
     expect(html).toContain(`href="/o/acme/specs/SHOP/parity?plan=${ID.plan}&amp;view=closing"`)
     expect(html).not.toContain('<img')
   })
-  test('what replaced it is not named for who may not see it', () => {
-    const html = render(createElement(SwitchedOffNote, { orgSlug: 'acme', switchedOff: { on: '2026-12-20', replacedBy: null } }))
+  test.each([SwitchedOffNote, SwitchedOffLine])('%p does not name what replaced it for who may not see it', (Note) => {
+    const html = render(createElement(Note, { orgSlug: 'acme', switchedOff: { on: '2026-12-20', replacedBy: null } }))
     expect(html).not.toContain('<a ')
     expect(textOf(html)).toContain('This project can only be read, searched and exported.')
     expect(textOf(render(createElement(SwitchedOffBadge, { switchedOff: { on: '2026-12-20' } })))).toContain('Switched off on')

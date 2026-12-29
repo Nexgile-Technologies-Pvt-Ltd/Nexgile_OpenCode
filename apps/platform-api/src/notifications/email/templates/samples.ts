@@ -202,6 +202,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     reason: 'new_person',
   },
   'specs.member.added': { projectId: TEST_CASE.projectId, projectKey: 'NEX', projectName: 'Northwind checkout', role: 'editor', actorName: 'Sam Rivera' },
+  'specs.document.shared': { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000f9', title: 'Sign-in links: Requirements', role: 'viewer', actorName: 'Sam Rivera' },
   'specs.programme.joined': { projectId: TEST_CASE.projectId, projectKey: 'NEX', programmeId: '0195d8a4-6c1e-7a00-8000-0000000000f6', programme: 'New bank platform' },
   'specs.programme.week_sent': { projectId: TEST_CASE.projectId, projectKey: 'ONE', programme: 'New bank platform', weekId: '0195d8a4-6c1e-7a00-8000-0000000000f7', day: '2027-01-11' },
   'specs.deputy.changed': { kind: 'set', you: 'deputy', personName: 'Kim Example', deputyName: 'Dana Owner', actorName: 'Olivia Owner', from: '2027-01-05', until: '2027-01-23' },

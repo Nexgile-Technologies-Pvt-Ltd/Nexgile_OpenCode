@@ -241,7 +241,7 @@ function table(properties: Readonly<Record<string, unknown>>, rows: readonly Rec
     table: { rows: rows.map((when, index) => ({ id: String.fromCharCode(97 + index), when, then: {} })), ...more },
   }
 }
-const nothing = { overlaps: [], gaps: [], never: [], spellings: [], unknown: [], isMore: { overlaps: 0, gaps: false }, isFinished: true }
+const nothing = { overlaps: [], gaps: [], emptyGives: null, never: [], spellings: [], unknown: [], isMore: { overlaps: 0, gaps: false }, isFinished: true }
 
 describe('the edges of a range', () => {
   test('5000 between "from 1000 to less than 5000" and "from 5000" belongs to one row', () => {

@@ -90,16 +90,18 @@ export function offerOf(pkg: AgentPackage, { kind, id }: { kind: CalledKind; id:
   }
 }
 
+/** A flow or an agent of a package that others may use, with the names of these packages. */
+export type PackageOffer = { kind: CalledKind; id: string } & NonNullable<ReturnType<typeof offerOf>>
+
+/** Every flow and every agent of a package that says who else may use it. */
+export const allOffersOf = (pkg: AgentPackage): PackageOffer[] =>
+  CALLED_KINDS.flatMap((kind) => Object.values(kind === 'workflow' ? pkg.workflows : pkg.agents).flatMap(({ id, open_to: openTo }) => (openTo ? [{ kind, id, ...offerOf(pkg, { kind, id })! }] : [])))
+
+/** Those of them that one package may use. */
+export const offersFor = (offers: readonly PackageOffer[], caller: string): Array<Omit<PackageOffer, 'openTo'>> => offers.flatMap(({ openTo, ...offer }) => (openTo.includes(caller) ? [offer] : []))
+
 /** Every flow and every agent that this package may use of another one. */
-export function offersTo(pkg: AgentPackage, caller: string): Array<{ kind: CalledKind; id: string; title: string; description?: string; expects: Expects }> {
-  return CALLED_KINDS.flatMap((kind) =>
-    Object.keys(kind === 'workflow' ? pkg.workflows : pkg.agents).flatMap((id) => {
-      const offer = offerOf(pkg, { kind, id })!
-      const { openTo, ...more } = offer
-      return openTo.includes(caller) ? [{ kind, id, ...more }] : []
-    }),
-  )
-}
+export const offersTo = (pkg: AgentPackage, caller: string): Array<Omit<PackageOffer, 'openTo'>> => offersFor(allOffersOf(pkg), caller)
 
 /** Another package as a page shows it to whoever writes a package that may use it: its releases, the newest first, with what each one offers. */
 export interface OtherPackage {
@@ -119,17 +121,24 @@ const WORDS: Record<CalledKind, string> = { workflow: 'workflow', agent: 'agent'
 /** Why a release does not give what a call of the package `caller` expects of it, or null. */
 export function misfitOf(call: Pick<OtherCall, 'release' | 'kind' | 'id' | 'expects'>, caller: string, release: AgentPackage): Misfit | null {
   const { name, version } = release.manifest
-  const { kind, id, expects, release: range } = call
-  const what = `the ${WORDS[kind]} "${id}" of ${name} ${version}`
+  const { kind, id, release: range } = call
   if (!isInRange(version, range)) return { code: 'not_in_range', message: `${name} ${version} is none of the releases "${range}".` }
   const offer = offerOf(release, { kind, id })
   if (!offer) return { code: 'not_there', message: `${name} ${version} has no ${WORDS[kind]} "${id}".` }
-  if (!offer.openTo.includes(caller)) return { code: 'not_open', message: `The owner of ${what} does not let "${caller}" use it: "open_to" does not name it.` }
-  const input = whyNotTaken(expects.input, offer.expects.input, 'refused')
+  if (!offer.openTo.includes(caller)) return { code: 'not_open', message: `The owner of ${whatOf(call, name, version)} does not let "${caller}" use it: "open_to" does not name it.` }
+  return misfitOfOffer(call, caller, { name, version }, offer.expects)
+}
+const whatOf = ({ kind, id }: Pick<OtherCall, 'kind' | 'id'>, name: string, version: string): string => `the ${WORDS[kind]} "${id}" of ${name} ${version}`
+
+/** The same for an offer whose package is not at hand, as Studio knows it: whether what a release offers is what the call expects. */
+export function misfitOfOffer(call: Pick<OtherCall, 'kind' | 'id' | 'expects'>, caller: string, { name, version }: { name: string; version: string }, offered: Expects): Misfit | null {
+  const what = whatOf(call, name, version)
+  const { expects } = call
+  const input = whyNotTaken(expects.input, offered.input, 'refused')
   if (input) return { code: 'other_input', message: `What ${what} is given does not fit: ${lower(input)}` }
-  const output = expects.output && whyNotTaken(offer.expects.output ?? NOTHING_EXPECTED, expects.output, 'left_out')
+  const output = expects.output && whyNotTaken(offered.output ?? NOTHING_EXPECTED, expects.output, 'left_out')
   if (output) return { code: 'other_output', message: `What ${what} gives back is not what "${caller}" expects: ${lower(output)}` }
-  if (offer.expects.changes && !expects.changes) return { code: 'changes_something', message: `${what.charAt(0).toUpperCase()}${what.slice(1)} may change something in a business system, and "${caller}" expects that it only reads.` }
+  if (offered.changes && !expects.changes) return { code: 'changes_something', message: `${what.charAt(0).toUpperCase()}${what.slice(1)} may change something in a business system, and "${caller}" expects that it only reads.` }
   return null
 }
 const lower = (sentence: string): string => `${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`

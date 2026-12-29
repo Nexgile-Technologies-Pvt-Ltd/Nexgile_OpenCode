@@ -37,6 +37,12 @@ export function taken(draft: Draft, one: OneModel, how: How): Draft | null {
   return withModel(at === -1 ? draft : withoutModel(draft, at), 0, one)
 }
 
+/** Whether this person gives models to roles here. While a change of a role waits, it can still get another model later. One that the settings file keeps never can. */
+export function mayChoose(area: AreaOfMe, list: ModelsOfArea | null): boolean {
+  const isKept = list !== null && list.roles.length > 0 && list.roles.every(({ setting }) => setting?.may === 'locked')
+  return list !== null && !isKept && maySee({ needs: 'settings.set' }, area.roles)
+}
+
 export function TakeModel({ area, model, catalogue, list }: TakeProps) {
   const texts = useTexts()
   const { t } = texts
@@ -51,9 +57,7 @@ export function TakeModel({ area, model, catalogue, list }: TakeProps) {
   const [wrong, setWrong] = useState<Partial<Record<'role' | 'how' | 'deployment', string>>>({})
   const box = useRef<HTMLDivElement>(null)
   const next = useRef<Draft | null>(null)
-  // while a change of a role waits, it can still get another model later. One that the settings file keeps never can
-  const isKept = list !== null && list.roles.length > 0 && list.roles.every(({ setting }) => setting?.may === 'locked')
-  if (!list || isKept || !maySee({ needs: 'settings.set' }, area.roles) || whyNot(model) !== null) return null
+  if (!list || !mayChoose(area, list) || whyNot(model) !== null) return null
   const name = visible(model.model)
   const chosen = roles.find((one) => one.role === role) ?? null
   const draft = chosen && draftNow(area.id, chosen)
@@ -70,8 +74,8 @@ export function TakeModel({ area, model, catalogue, list }: TakeProps) {
       const isNamed = asksForName && named !== model.model
       const knownAs = isNamed ? model.model : (model.knownAs ?? undefined)
       const about = { connection: model.connection, model: asksForName ? named : model.model }
-      // what another role says of this model holds for it here too, such as the price of its contract
-      const there = knownModels(list).find((one) => keyOf(one) === keyOf(about))
+      // what another role says of this model holds for it here too, such as the price of its contract, and else what the last one said
+      const there = knownModels(list).find((one) => keyOf(one) === keyOf(about)) ?? (model.before?.said as Partial<OneModel> | undefined)
       const as = hasNext ? how : 'first'
       if (as === 'next' && draft!.models.length >= MOST_MODELS) found.how = t('models.choose.take.full', { count: MOST_MODELS })
       else {

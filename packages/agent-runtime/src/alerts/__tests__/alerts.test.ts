@@ -98,6 +98,8 @@ describe('the words', () => {
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'model', model: 'large-1', connection: 'house' }, found: { until: '2026-12-10T22:59:59.999Z' } }, 'The model "large-1" of the connection "house" ends on 2026-12-10'],
       [{ kind: 'ends_soon', days: 14 }, { about: { what: 'certificate', connection: 'orders' }, found: { until: null } }, 'The certificate of the connection "orders" ends soon'],
       [{ kind: 'action_unknown' }, { about: {}, found: { actions: 1, oldest: NOW.toISOString() } }, 'Nobody can say whether an action happened'],
+      ...([['away', 'does not answer'], ['slow', 'is too slow'], ['limit', 'takes no more requests for now'], ['refused', 'does not take our key'], ['gone', 'is not there any more']] as const).map(([reason, words]): [AlertWhen, Pick<AlertTimeRow, 'about' | 'found'>, string] => (
+        [{ kind: 'model_away' }, { about: { connection: 'main', model: 'large' }, found: { reason } }, `The model "large" of the connection "main" ${words}`])),
       [{ kind: 'connection_away' }, { about: { several: 'yes' }, found: { refused: false, count: 40, first: { connection: 'a' } } }, 'The connection "a" does not answer, and 39 more like this'],
     ]
     expect(new Set(cases.map(([{ kind }]) => kind))).toEqual(new Set(ALERT_KINDS))

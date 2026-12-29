@@ -9,6 +9,7 @@ import type { AgentChatMessage, AgentChatMessageReference } from '@nexgile/platf
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AskAgentView, type AskAgentViewProps } from '../AskAgentPanel'
 import { draftToAskAgain, questionToAskAgain } from '../model'
+import { setPartOpen } from '../open-parts'
 import { refOfSent, refOfTarget } from '../references'
 import { skillOfSent, type ChatSkill } from '../skill-menu'
 
@@ -60,6 +61,28 @@ describe('Ask again', () => {
     expect(view([asked, broke], { trouble })).toContain(`reported near ${failed.id}`)
     for (const messages of [[asked, broke, msg({ id: ID(4), role: 'person', text: 'Something else' })], [asked, msg({ text: 'Two oddities.' })], [asked, msg({ status: 'streaming' })]])
       expect(view(messages, { trouble })).not.toContain('reported near')
+  })
+
+  test('QAL-1: an answer that says it wrote something, and wrote nothing: said under it with how often it tried, the way to its steps, and Ask again', () => {
+    const claims = msg({ id: ID(3), text: 'It is on the page. Read it.', stepCount: 7, failedSteps: 6, nothingWritten: 6 })
+    const progress = { steps: {}, onRead: () => {}, onGoOn: () => {}, connectingAgain: false }
+    const html = view([asked, claims], { progress })
+    expect(textOf(html)).toContain('Nothing was written: the agent tried 6 times, and it never worked.')
+    expect(html.indexOf('It is on the page')).toBeLessThan(html.indexOf('data-answer-nothing-written="6"'))
+    expect(html).toContain('data-answer-nothing-written-steps=""')
+    expect(html).toContain('data-answer-ask-again=""')
+    expect(textOf(view([asked, { ...claims, nothingWritten: 1 }], { progress }))).toContain('Nothing was written: the agent tried once, and it did not work.')
+    // once the steps are open there is nothing more to open; and a page without them does not offer it
+    setPartOpen(claims.id, 'answer', true)
+    expect(view([asked, claims], { progress })).not.toContain('data-answer-nothing-written-steps')
+    setPartOpen(claims.id, 'answer', false)
+    expect(view([asked, claims])).not.toContain('data-answer-nothing-written-steps')
+    // a later question followed: the answer still says it, and is not asked again
+    const later = view([asked, claims, msg({ id: ID(4), role: 'person', text: 'Something else' })], { progress })
+    expect(later).toContain('data-answer-nothing-written="6"')
+    expect(later).not.toContain('data-answer-ask-again')
+    // while it is written, and after one that wrote something, nothing is said
+    for (const other of [{ ...claims, status: 'streaming' as const }, msg({ id: ID(3), text: 'It is on the page.', stepCount: 7, failedSteps: 5 })]) expect(view([asked, other], { progress })).not.toContain('data-answer-nothing-written')
   })
 
   test('the question is the one the answer was for: not a steer, and not the answers to a card', () => {

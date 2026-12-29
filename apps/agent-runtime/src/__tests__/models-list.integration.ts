@@ -3,7 +3,7 @@
  * change of a list. With the real program, a real release and made-up vendors. `every-route` asks who may call each route.
  */
 import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
-import { addStop } from '@nexgile/agent-runtime/store'
+import { addStop, answeredAgain, failedAgain, refusedNow } from '@nexgile/agent-runtime/store'
 import { goodAtTheTest, type MadeUpVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
@@ -133,6 +133,27 @@ describe('what the page shows', () => {
     expect(models[0]).toMatchObject({ away: { reason: 'away', since: expect.any(String), nextTryAt: expect.any(String) }, stopped: null })
     expect(models[1]).toMatchObject({ away: null, stopped: { reason: 'It invents invoices.', by: 'Otto' } })
     await t.owner`delete from stops where id = 's-1'`
+  })
+
+  test('a key that is refused stands there too, and of a role without a list only what somebody has found out within two hours', async () => {
+    const LARGE = { connection: 'house', model: 'large' }
+    const { store } = program.runtime
+    const known = async (minutes: number, reason: 'refused' | 'away') => {
+      const at = new Date(Date.now() - minutes * 60_000)
+      const row = { ...LARGE, reason: 'away' as const, since: at, failures: 1, triedAt: at, nextTryAt: at, message: '503' }
+      await store.inArea('finance', async (tx) => {
+        await answeredAgain(tx, LARGE)
+        await (reason === 'away' ? failedAgain(tx, LARGE, () => row) : refusedNow(tx, LARGE, { reason, message: '401', begun: at, at }, 0))
+      })
+      const { roles } = await list()
+      return ['main', 'judge'].map((name) => roles.find((one: { role: string }) => one.role === name).models[0].away).map((away) => away && [away.reason, away.nextTryAt === null])
+    }
+    expect(await known(119, 'refused')).toEqual([['refused', true], ['refused', true]])
+    expect(await known(121, 'refused')).toEqual([null, null])
+    // the list of the role goes by it, however old it is
+    expect(await known(119, 'away')).toEqual([['away', false], ['away', true]])
+    expect(await known(121, 'away')).toEqual([['away', false], null])
+    await store.inArea('finance', (tx) => answeredAgain(tx, LARGE))
   })
 
   test('without the part "settings", the page only shows', async () => {
@@ -310,10 +331,13 @@ describe('easy requests at a cheaper model', () => {
     ] as const) {
       expect((await save({ ...LARGE, levels })).status).toBe(200)
       expect([levels, await why()]).toEqual([levels, [expected]])
+      // and below the role stands that its tests have to run again, with the button for it (found on the walk of #1968)
+      expect((await role()).usedBy).toMatchObject([{ package: 'bookings', tests: { again: expected && { why: 'levels', was: null, message: null } } }])
     }
     // the values of the role belong to the tests too
     expect((await save({ ...LARGE, temperature: 0.9, levels: { easy: SMALL } })).status).toBe(200)
     expect(await why()).toEqual(['other_model'])
+    expect((await role()).usedBy[0].tests.again).toMatchObject({ why: 'other_values' })
   })
 
   test('tests that went worse: a test that has to pass says no, whatever the area allows', async () => {

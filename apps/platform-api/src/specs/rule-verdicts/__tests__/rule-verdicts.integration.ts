@@ -523,7 +523,7 @@ describe('the rules of a project', () => {
       [f.ref(4)]: undefined,
     })
     expect(Object.values(await marks(P.viewer, off))).toEqual([undefined, undefined, undefined, undefined])
-    expect(await numbers(s, f.id)).toEqual({ withCode: 3, agree: 3, again: 1, toAccept: 1, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 1 })
+    expect(await numbers(s, f.id)).toEqual({ withCode: 3, agree: 3, again: 1, toAccept: 1, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 1, reworded: 0, rewordedFirst: [] })
     // agents have no reason to look again, neither before nor after
     expect(answered(await createCheck(s))).toEqual([409, 'conflict', 'recovery_no_rules'])
     expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${waiting!.id}/accept`, {})).status).toBe(200)
@@ -1572,6 +1572,40 @@ describe('what changes meanwhile, and who may', () => {
       expect(await look(s)).toMatchObject({ is: 'needs_you stopped', next: 'check plan', nextId: null, numbers: { runId: second.id } })
       on['specs.rule_verdicts'] = false
       expect(await look(s)).toMatchObject({ is: 'not_begun', next: null, numbers: { rules: null } })
+    })
+
+    test('a rule in new words is counted apart, and is checked once somebody said that its lines of code still fit', async () => {
+      const s = await scene()
+      const words = (i: number) => `The customer ${i} is at least 18 years old.`
+      const f = await feature(s, [...Array.from({ length: 7 }, (_, i): Rule => [words(i + 1), { path: PROGRAM, from: 13, to: 15 }]), ['Nobody named code for this rule.']])
+      await system(s)
+      const reworded = async (who = P.editor) => {
+        const { is, next, numbers: { rules } } = await look(s, who)
+        const { withCode, left, noCode, reworded, rewordedFirst } = rules!
+        return { is, next, withCode, left, noCode, reworded, first: rewordedFirst.map((r) => r.anchor) }
+      }
+      expect(await reworded()).toEqual({ is: 'not_begun', next: 'check plan', withCode: 7, left: 7, noCode: 1, reworded: 0, first: [] })
+      const text = await markdownOf(f.id)
+      await write(f.id, text.replaceAll('18 years', '21 years'), '21 years')
+      const refs = Array.from({ length: 7 }, (_, i) => f.ref(i + 1))
+      expect(await reworded()).toEqual({ is: 'not_begun', next: null, withCode: 0, left: 0, noCode: 1, reworded: 7, first: refs.slice(0, 5) })
+      expect(await reworded(P.viewer)).toMatchObject({ reworded: 7, first: refs.slice(0, 5) })
+      expect((await look(s)).numbers.rules!.rewordedFirst[0]).toEqual({ name: f.name, title: f.name.replace('premiums-', 'Premiums '), anchor: f.ref(1) })
+
+      // somebody reads the lines of the first and says that they do what it says now
+      const [source] = (await w.t.admin`select id from requirement_sources where document_id = ${f.id} and anchor = ${f.ref(1)}`) as Array<{ id: string }>
+      const sure = await app.call(P.editor, 'POST', `${org()}/documents/${f.id}/sources/${source!.id}/confirm`, { words: words(1).replace('18', '21') })
+      expect([sure.status, sure.body?.error ?? null]).toEqual([200, null])
+      expect(await reworded()).toEqual({ is: 'not_begun', next: 'check plan', withCode: 1, left: 1, noCode: 1, reworded: 6, first: refs.slice(1, 6) })
+      // others are named for the second in its new words, those of the third are wrong, and the fourth has its old words again
+      await evidence(f.id, f.ref(2), { path: PROGRAM, from: 13, to: 15 })
+      await w.t.admin`update requirement_source_code c set state = 'wrong' from requirement_sources x where x.id = c.source_id and x.document_id = ${f.id} and x.anchor = ${f.ref(3)}`
+      await write(f.id, (await markdownOf(f.id)).replace(words(4).replace('18', '21'), words(4)), words(4))
+      expect(await reworded()).toEqual({ is: 'not_begun', next: 'check plan', withCode: 3, left: 3, noCode: 2, reworded: 3, first: refs.slice(4) })
+      // a rule that is gone is in no number
+      await write(f.id, (await markdownOf(f.id)).split('\n').filter((line) => !line.includes(f.ref(7))).join('\n'), f.ref(6))
+      await until(async () => !(await markdownOf(f.id)).includes(f.ref(7)))
+      expect(await reworded()).toMatchObject({ withCode: 3, noCode: 2, reworded: 2, first: refs.slice(4, 6) })
     })
 
     test('while the run that writes the documents checks their rules, the step is at work', async () => {

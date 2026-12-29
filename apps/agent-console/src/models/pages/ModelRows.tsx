@@ -4,7 +4,7 @@ import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { visible } from '../../ui/outside.ts'
-import { agoIn, clockIn } from '../../ui/time.ts'
+import { agoIn, clockIn, dayOf, momentIn } from '../../ui/time.ts'
 import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
 import { namesIn, numberIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
@@ -186,12 +186,12 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
-  const { test, known, staysOut, isTesting } = line
+  const { test, known, staysOut, isTesting, wasTested } = line
   const isNext = index > 0
   const said = isTesting
     ? t('models.test.isTesting')
     : test === null
-      ? t(isNext ? 'models.test.never.next' : 'models.test.never')
+      ? t(wasTested ? 'models.test.before' : isNext ? 'models.test.never.next' : 'models.test.never')
       : test.problem
         ? `${problemText(texts, test.problem, connection)}${isNext ? ` ${t('models.staysOut')}` : ''}`
         : t(writes ? 'models.test.good' : 'models.test.good.search', { time: secondsIn(language, test.ms) })
@@ -217,7 +217,12 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
       {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{known.notAllowed.labels.length === 0 ? t('models.notAllowed') : t('models.notAllowed.labels', { labels: namesIn(texts, known.notAllowed.labels), count: known.notAllowed.labels.length })}</p>}
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
       {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}
-      {known?.away && <p className="text-label font-medium">{t(`models.away.${known.away.reason}`, { since: clockIn(language, Date.parse(known.away.since), timeZone), next: clockIn(language, Date.parse(known.away.nextTryAt), timeZone) })}</p>}
+      {known?.away && (
+        <p className="text-label font-medium">
+          {t(`models.away.${known.away.reason}`, { since: (dayOf(Date.parse(known.away.since), timeZone) === dayOf(now, timeZone) ? clockIn : momentIn)(language, Date.parse(known.away.since), timeZone) })}
+          {known.away.nextTryAt !== null && ` ${t('models.away.next', { next: clockIn(language, Date.parse(known.away.nextTryAt), timeZone) })}`}
+        </p>
+      )}
       {notFor.length > 0 && (
         <details className="text-label">
           <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t(known?.moreNotFor ? 'models.notFor.more' : 'models.notFor', { count: notFor.length })}</summary>

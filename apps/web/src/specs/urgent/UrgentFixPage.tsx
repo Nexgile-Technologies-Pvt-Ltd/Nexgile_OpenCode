@@ -21,6 +21,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
@@ -178,7 +179,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
   const [problem, setProblem] = useState<UrgentFixProblem | null>(null)
   const [said, setSaid] = useState('')
   /** The fix as it was when Change opened: what somebody changes meanwhile is refused, never overwritten. */
-  const [editing, setEditing] = useState<UrgentFix | null>(null)
+  const [isEditing, setIsEditing] = useState(false)
   const [withdrawing, setWithdrawing] = useState(false)
   const running = useRef(false)
   // the pull request is read within seconds, and nothing of the project changes when it cannot be: look a few times
@@ -222,7 +223,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
       throw error
     }
     setProblem(null)
-    setEditing(null)
+    setIsEditing(false)
     setWithdrawing(false)
     await reload(true)
     setSaid(words)
@@ -230,6 +231,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
 
   const found = state.status === 'error' ? urgentFixProblem(state.error) : null
   const fix = state.status === 'ready' ? state.value : null
+  useShownAs(fix?.id === fixId && fix.projectId === project.id ? fix.text : null)
   if (found?.gone || (fix && fix.projectId !== project.id)) return <NotFoundPage />
   const at = { orgSlug: org.slug, projectKey: project.key }
   const now = serverNow()
@@ -251,16 +253,16 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
               <FinishForm {...at} fix={fix} busy={busy} client={client} orgId={org.orgId} projectId={project.id} testsOn={testsOn} onFinish={body => void run(() => close(body), t('specs.urgentFixes.said.done'))} onWithdraw={() => setWithdrawing(true)} />
             )}
           </div>
-          <FactsPanel {...at} fix={fix} now={now} busy={busy} onEdit={() => setEditing(fix)} />
+          <FactsPanel {...at} fix={fix} now={now} busy={busy} onEdit={() => setIsEditing(true)} />
           <p className="sr-only" role="status" data-urgent-said="">{said}</p>
         </div>
       )}
-      {editing && (
+      {fix && isEditing && (
         <EditWithOwners client={client} orgId={org.orgId} project={project} me={me} render={owners => (
-          <EditUrgentFixDialog fix={editing} owners={owners} today={new Date(now).toISOString().slice(0, 10)} onClose={() => setEditing(null)} onSave={change => inDialog(() => client.call('specs.urgentFixes.update', { params, body: { version: editing.version, ...change } }), t('specs.urgentFixes.said.changed'))} />
+          <EditUrgentFixDialog fix={fix} owners={owners} today={new Date(now).toISOString().slice(0, 10)} onClose={() => setIsEditing(false)} onSave={change => inDialog(() => client.call('specs.urgentFixes.update', { params, body: { version: fix.version, ...change } }), t('specs.urgentFixes.said.changed'))} />
         )} />
       )}
-      {fix && withdrawing && <WithdrawUrgentFixDialog onClose={() => setWithdrawing(false)} onWithdraw={note => inDialog(() => close({ as: 'withdrawn', version: fix.version, note }), t('specs.urgentFixes.said.withdrawn'))} />}
+      {fix && withdrawing && <WithdrawUrgentFixDialog fix={fix} onClose={() => setWithdrawing(false)} onWithdraw={note => inDialog(() => close({ as: 'withdrawn', version: fix.version, note }), t('specs.urgentFixes.said.withdrawn'))} />}
     </ProjectFrame>
   )
 }

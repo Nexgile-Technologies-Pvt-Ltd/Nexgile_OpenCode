@@ -8,6 +8,7 @@ import { appsNamed } from '@nexgile/agent-spec/apps'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { bytesOfWords, type PackageModel, readPackage } from '@nexgile/agent-spec/files'
 import { packPackage, prepareRelease, readReleaseFiles, sha256, verifyRelease } from '@nexgile/agent-spec/release'
+import { allOffersOf, type PackageOffer } from '@nexgile/agent-spec/others'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { checkReport, comparedWithOneAgent, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { type TrialOf, trialOf } from '@nexgile/agent-spec/trial'
@@ -61,7 +62,8 @@ export interface Looked {
 }
 
 export type Prepared = { ok: true; envelope: Uint8Array; toSign: Uint8Array } | { ok: false; message: string }
-export type Packed = { ok: true; archive: Uint8Array; digest: string } | { ok: false; message: string }
+/** `offers`: its flows and agents that say which other packages may use them (FLW-5). */
+export type Packed = { ok: true; archive: Uint8Array; digest: string; offers: PackageOffer[] } | { ok: false; message: string }
 export type Allowed = { ok: true; report: Uint8Array } | { ok: false; message: string }
 
 export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'numbers' } ? KeptNumbers | null : T extends { task: 'failures' } ? Failures | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : T extends { task: 'trial' } ? TrialOf | null : Allowed
@@ -191,7 +193,7 @@ async function pack({ files, report, envelope, key }: Extract<ReleaseTask, { tas
   if (!packed.ok) return { ok: false, message: sayProblems(packed.problems) }
   const read = await verifyRelease(packed.archive, { keys: [{ name: key.name, public_key: key.publicKey, state: 'active' }], test_report: report ? 'required' : 'optional' })
   if (!read.ok) return { ok: false, message: read.message }
-  return { ok: true, archive: packed.archive, digest: await sha256(packed.archive) }
+  return { ok: true, archive: packed.archive, digest: await sha256(packed.archive), offers: allOffersOf(read.package.model) }
 }
 
 function allow({ report, rule, person, reason, until }: Extract<ReleaseTask, { task: 'allow' }>): Allowed {

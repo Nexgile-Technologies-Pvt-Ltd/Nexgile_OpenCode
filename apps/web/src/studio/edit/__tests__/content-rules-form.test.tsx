@@ -22,7 +22,7 @@ const withRules = (value: Json): PackageFiles => {
   return done.files
 }
 const formOf = (files: PackageFiles, hasContentRules: boolean, path: Array<string | number> = []) => {
-  const editing = { files, model: readPackage(files).package, findings: checkPackage(files).findings, isLocked: false, hasContentRules, run: () => null } as unknown as Editing
+  const editing = { files, model: readPackage(files).package, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasContentRules, run: () => null } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={HEAD} path={path} title="Refunds" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 

@@ -10,6 +10,7 @@ import { parseDay, writeDay } from '../../expr/dates.ts'
 import { bytesOf, own } from '../../release/bytes.ts'
 import { checkData, withNulls } from '../../schema/data-check.ts'
 import type { DataSchema } from '../../schema/data.ts'
+import { takesAll } from '../../schema/fits.ts'
 import { PACKAGE_LIMITS } from '../../schema/limits.ts'
 import type { AgentPackage } from '../../schema/package.ts'
 import { TestFileSchema, withFilesAs, withTextsAsFiles } from '../../schema/test-files.ts'
@@ -48,6 +49,8 @@ export interface Differs {
   /** The fields that were decided, with what the rule says to them now. Null: it decides nothing for this input. */
   decision: JsonFields | null
   row: string | null
+  /** Of a table in which each row that fits has a part in the result: the first ones of those that did. */
+  rows?: string[]
   message: string | null
 }
 
@@ -285,7 +288,7 @@ function comparer(pkg: AgentPackage, id: string): ((one: PastCase) => Differs | 
     const result = evaluateRule(checked, input as Json, runAt(noon(dayOfTest(pkg, { kind: 'rule', id }, day)!)))
     if (!result.ok) return { decision: null, row: null, message: result.message }
     const now = Object.fromEntries(Object.keys(decision).map((name) => [name, result.output[name] ?? null]))
-    return equal(normal(now, rule.output), normal(decision, rule.output)) ? null : { decision: now, row: result.row ?? null, message: null }
+    return equal(normal(now, rule.output), normal(decision, rule.output)) ? null : { decision: now, row: result.row ?? null, ...(takesAll(rule.table?.fits ?? 'one') && { rows: (result.rows ?? []).slice(0, 20).map(({ row }) => row) }), message: null }
   }
 }
 

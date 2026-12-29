@@ -85,7 +85,7 @@ export const mapApprove: Command = {
     const all = new Map(first.disk.map.entries.map((entry) => [keyOf(entry), entry]))
     for (const key of wanted ?? []) if (!all.has(key)) throw wrongUse(`There is no ${key} in the package.`)
     const isWaiting = ({ state }: MapEntry): boolean => state !== 'approved'
-    const order = ['object', 'link', 'number', 'read', 'rule', 'action']
+    const order = ['object', 'link', 'number', 'example', 'read', 'rule', 'action']
     const waiting = wanted ? wanted.map((key) => all.get(key)!) : [...all.values()].filter(isWaiting).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || (a.content.id < b.content.id ? -1 : 1))
     const { findings } = checkFiles(first.files, first.show)
     const errors = new Map(waiting.map((entry) => [keyOf(entry), errorsOf(pathOf(entry.kind, entry.content.id), first, findings)]))

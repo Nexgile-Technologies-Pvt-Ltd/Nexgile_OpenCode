@@ -14,6 +14,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useLoaded, type Loaded } from '../../settings/components/use-loaded'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -277,6 +278,7 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
   }
   const name = interview?.expert ? (interview.expert.name ?? t('specs.members.unnamed')) : t('specs.ruleChecks.overview.deleted')
   const overview = ruleCheckProgressPath(org.slug, project.key)
+  useShownAs(interview && t('specs.expertInterviews.page.title', { name }))
   if (state.status === 'error' && interviewProblem(state.error).gone) return <NotFoundPage />
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={interview ? t('specs.expertInterviews.page.title', { name }) : t('specs.expertInterviews.list.title')}>

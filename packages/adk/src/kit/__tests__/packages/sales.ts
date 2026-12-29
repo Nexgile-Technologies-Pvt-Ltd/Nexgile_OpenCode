@@ -1,5 +1,5 @@
-/** packages/agent-spec/fixtures/v1/sales in TypeScript: what three tables mean, and three numbers that have one meaning. */
-import { agentPackage, boolean, date, dateTime, decimal, email, fields, integer, link, list, number, object, role, text } from '@nexgile/adk'
+/** packages/agent-spec/fixtures/v1/sales in TypeScript: what three tables mean, three numbers that have one meaning, and a question that was answered right. */
+import { agentPackage, boolean, date, dateTime, decimal, email, example, fields, integer, link, list, number, object, role, text } from '@nexgile/adk'
 
 const HEAD = role('sales-head')
 const LIVE = { state: 'approved', owner: HEAD, valid: { from: '2027-01-01', until: null } } as const
@@ -122,6 +122,7 @@ const order = object('order', {
   ...from('sales.orders'),
 })
 
+const APPROVED = { by: 'person:mia@acme.test', at: '2027-01-04T09:00:00Z', digest: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', tested: true } as const
 const turnover = number('turnover', {
   title: 'Turnover',
   description: 'What customers pay for their orders, without tax. An order that was cancelled does not count.',
@@ -135,7 +136,7 @@ const turnover = number('turnover', {
   ...LIVE,
   source: { kind: 'person', ref: 'The head of finance', quote: 'Cancelled orders are no turnover.' },
   owner: role('finance-head'),
-  approved: { by: 'person:mia@acme.test', at: '2027-01-04T09:00:00Z', digest: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', tested: true },
+  approved: APPROVED,
 })
 const onTime = number('orders-on-time', {
   title: 'Orders on time',
@@ -162,6 +163,18 @@ const newCustomers = number('new-customers', {
   source: { kind: 'person', ref: 'The head of sales' },
 })
 
+const byRegion = example('turnover-by-region', {
+  title: 'Turnover by region',
+  description: 'The regions with the most turnover come first.',
+  question: 'Which countries brought us the most turnover last quarter?',
+  also: ['Where did we sell the most in the last three months?'],
+  query: "SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC",
+  ...LIVE,
+  source: { kind: 'person', ref: 'Olivia Owner', quote: 'This answer was right.' },
+  owner: role('finance-head'),
+  approved: APPROVED,
+})
+
 export default agentPackage({
   name: 'sales',
   version: '1.0.0',
@@ -170,7 +183,7 @@ export default agentPackage({
   owner: HEAD,
   connections: { warehouse: { kind: 'sql', title: 'The data warehouse', access: 'itself' } },
   contents: [
-    turnover, onTime, newCustomers,
+    turnover, onTime, newCustomers, byRegion,
     link('order-customer', { title: 'was ordered by', from: { object: order, fields: ['customer'] }, to: { object: customer, fields: ['customer_no'] }, many: 'from', ...LIVE, source: { kind: 'database', ref: 'warehouse', place: 'sales.orders.cust_id', foundBy: KEY } }),
     link('order-product', { title: 'is an order for', from: { object: order, fields: ['product'] }, to: { object: product, fields: ['product_no'] }, many: 'from', ...LIVE, source: { kind: 'database', ref: 'warehouse', place: 'sales.orders.prod_id', foundBy: KEY } }),
   ],

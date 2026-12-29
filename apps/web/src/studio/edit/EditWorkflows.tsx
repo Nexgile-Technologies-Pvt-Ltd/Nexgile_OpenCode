@@ -66,6 +66,7 @@ import type { OnNew } from './ThingForm'
 import { ThingPanel } from './ThingPanel'
 import { nameOfThing, partWord, placeOfThing, sameThing, thingOfName, titleOfThing, valueOfThing, type Thing } from './things'
 import { deskOf, FileDeskContext } from '../given/kept-files'
+import { useOtherTitles } from '../others/use-others'
 import { useEditing } from './use-editing'
 
 // The catalogue comes along only for whoever opens it
@@ -120,7 +121,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
-  const context = useMemo(() => contextOf(t, model, picture, files), [t, model, picture, files])
+  const otherTitles = useOtherTitles(editing.others)
+  const context = useMemo(() => contextOf(t, model, picture, files, otherTitles), [t, model, picture, files, otherTitles])
   const notThere = useNotThere(query, workflows, shown, () => picture.steps)
   const notesOf = useNotes({ client, projectId: project.id, files, model, workflows, workflow: shownId, picture, noteId: wantedNote, editing, asFile, go })
   const closeNotes = notesOf?.closePage
@@ -407,7 +409,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   }
   const onNew: OnNew = (part, use, forWhat) => setMaking({ part, use, forWhat, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={kindsOffered({ data: offersData, classify: offersData, rank: offersData, improve: offersData, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} hasOthers={editing.hasOthers} kinds={kindsOffered({ data: offersData, classify: offersData, rank: offersData, improve: offersData, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
       ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (
@@ -474,7 +476,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     <InCode hrefOf={hrefOfLine}>
       {shown
         ? (
-            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} editing={canvasEditing} notes={notesOf?.canvas} {...(marks && { marks })}>
+            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} others={otherTitles} editing={canvasEditing} notes={notesOf?.canvas} {...(marks && { marks })}>
               {workflows.length > 1 && (
                 <div className="flex min-w-0 items-center gap-2">
                   <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

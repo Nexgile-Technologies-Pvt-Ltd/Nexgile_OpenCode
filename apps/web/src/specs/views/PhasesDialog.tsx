@@ -2,14 +2,20 @@
  * The project's phases, managed from the roadmap (SPC-11 step 1's phases routes): add one with its dates, rename it,
  * change its start and target dates and what was said about its time, move it up or down among the others, and delete it (its items go to "No phase").
  * Each change is saved at once; the roadmap's bands and lanes follow (the change also comes as a `phase.changed` event
- * to everyone else on the page).
+ * to everyone else on the page). A field is saved from what its person began with: when somebody else changed it meanwhile, the phase says
+ * what stands there now, and Enter puts theirs in its place. The lines of a note are kept, whoever wrote them.
  */
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { VIEW_LIMITS, type WorkItemPhase } from '@nexgile/platform-client'
-import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { VIEW_LIMITS, type UpdateWorkItemPhaseBody, type WorkItemPhase } from '@nexgile/platform-client'
+import { formatDate } from '../../format'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { codeOf } from '../../shell/errors'
+import { WordsToCopy } from '../../shell/KeptTyping'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
+import { linesWithTheirs } from '../edit-version'
 import { TextSave } from '../components/TextSave'
 import { useWordHelp } from '../help/useWordHelp'
 import { useSaveTurns } from '../hooks/save-turns'
@@ -27,13 +33,29 @@ export interface PhasesDialogProps {
   onClose(): void
 }
 
+type PhaseText = 'name' | 'startDate' | 'targetDate' | 'note'
+const TEXT_KEYS = { name: 'specs.views.phases.name', startDate: 'specs.views.phases.start', targetDate: 'specs.views.phases.target', note: 'specs.views.phases.note' } as const
+/** One field of a change; only a name is never empty. */
+const one = (field: PhaseText, words: string) => ({ [field]: words || null }) as { name?: string } & Partial<Record<Exclude<PhaseText, 'name'>, string | null>>
+/** What stands in the field by now, when the server says that somebody else was faster; else null. */
+const nowIn = (error: unknown, field: PhaseText): string | null => {
+  if (codeOf(error) !== 'version_conflict') return null
+  const now = ((error as { details?: Partial<Record<PhaseText, unknown>> }).details ?? {})[field]
+  return typeof now === 'string' ? now : now === null ? '' : null
+}
+const wordsOf = ({ field, now }: { field: PhaseText; now: string }) => (now && field !== 'name' && field !== 'note' ? formatDate(`${now}T00:00:00Z`, { timeZone: 'UTC' }) : now)
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** What was said about the time of a phase, a line for each thing: a meeting puts "not before February" there (KNW-4). Saved when it is left. */
-function PhaseNote({ id, phase, onSave }: { id: string; phase: WorkItemPhase; onSave(note: string | null): void }) {
+function PhaseNote({ id, phase, onType, onSave }: { id: string; phase: WorkItemPhase; /** What stands in the field and is not sent, or null. */ onType(words: string | null): void; onSave(note: string, was: string): Promise<boolean> }) {
   const { t } = useTranslation()
   const note = phase.note ?? ''
   const field = useFieldDraft(note)
+  const back = () => {
+    onType(null)
+    field.back()
+  }
   return (
     <div className="flex flex-col gap-1 text-caption">
       <label htmlFor={id}>{t('specs.views.phases.note')}</label>
@@ -44,17 +66,20 @@ function PhaseNote({ id, phase, onSave }: { id: string; phase: WorkItemPhase; on
         className="min-w-0 rounded-md border border-border bg-background px-2 py-1 text-label-sm"
         value={field.draft}
         data-is-stored={field.isStored ? '' : undefined}
-        onChange={(event) => field.type(event.target.value)}
+        onChange={(event) => {
+          field.type(event.target.value)
+          onType(event.target.value)
+        }}
         onFocus={field.mayResend}
         onBlur={() => {
           const next = field.draft.trim()
-          if (field.isAsBefore() || next === note.trim()) return field.back()
+          if (field.isAsBefore() || next === note.trim()) return back()
           if (field.isSent(next)) return
           field.send(next)
-          onSave(next || null)
+          void onSave(next, field.from).then((isStored) => isStored && onType(null))
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') field.back()
+          if (event.key === 'Escape') back()
         }}
         data-phase-note={phase.id}
       />
@@ -86,7 +111,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
         await props.onChanged()
         return true
       } catch (error) {
-        setProblem(specsProblem(error))
+        setProblem(codeOf(error) === 'version_conflict' ? CHANGED_MEANWHILE : specsProblem(error))
         return false
       }
     })
@@ -96,14 +121,52 @@ export function PhasesDialog(props: PhasesDialogProps) {
     }
     return isStored
   }
-  const update = (phaseId: string, body: { name?: string; position?: number; startDate?: string | null; targetDate?: string | null; note?: string | null }) =>
-    run(() => client.call('specs.phases.update', { params: { orgId, phaseId }, body }), body.position === undefined ? setIsSaving : setBusy)
+  const move = (phaseId: string, position: number) => void run(() => client.call('specs.phases.update', { params: { orgId, phaseId }, body: { position } }))
+
+  /** What this dialog stored of a field, and what its person had begun with: their own save is no change of somebody else. */
+  const stored = useRef(new Map<string, { from: string; to: string }>())
+  /** What stands in a field that somebody else changed first: its person was told, so their next save replaces it. */
+  const [faster, setFaster] = useState<{ phaseId: string; field: PhaseText; now: string } | null>(null)
+  const save = (phaseId: string, field: PhaseText, mine: string, from: string): Promise<boolean> =>
+    run(async () => {
+      const key = `${phaseId}.${field}`
+      const own = stored.current.get(key)
+      const began = own?.from === from ? own.to : from
+      const send = async (text: string, was: string): Promise<void> => {
+        try {
+          const body: UpdateWorkItemPhaseBody = { ...one(field, text), was: one(field, was) }
+          const phase = await client.call('specs.phases.update', { params: { orgId, phaseId }, body })
+          stored.current.set(key, { from, to: phase[field] ?? '' })
+          setFaster(null)
+        } catch (error) {
+          const now = nowIn(error, field)
+          if (now === null || now === was) throw error
+          if (field === 'note') return send(linesWithTheirs(began, now, mine), now)
+          setFaster({ phaseId, field, now })
+          throw error
+        }
+      }
+      await send(mine, faster?.phaseId === phaseId && faster.field === field ? faster.now : began)
+    }, setIsSaving)
   // a start after the target is not sent: the field keeps the day that was typed, and the words say what is wrong
-  const setDay = (p: WorkItemPhase, change: { startDate?: string | null; targetDate?: string | null }) => {
-    const { startDate, targetDate } = { ...p, ...change }
-    if (startDate && targetDate && startDate > targetDate) return setProblem({ key: 'specs.views.phases.datesOrder' })
-    void update(p.id, change)
+  const saveDay = async (p: WorkItemPhase, field: 'startDate' | 'targetDate', day: string, from: string): Promise<boolean> => {
+    const { startDate, targetDate } = { ...p, ...one(field, day) }
+    if (!startDate || !targetDate || startDate <= targetDate) return save(p.id, field, day, from)
+    setProblem({ key: 'specs.views.phases.datesOrder' })
+    return false
   }
+
+  /** The words of a note that are not stored yet, for the moment when somebody else deletes the phase under them. */
+  const typed = useRef(new Map<string, { name: string; words: string }>())
+  const [lost, setLost] = useState<readonly { phaseId: string; name: string; words: string }[]>([])
+  useEffect(() => {
+    const here = new Set(props.phases.map((p) => p.id))
+    for (const [phaseId, note] of typed.current) {
+      if (here.has(phaseId)) continue
+      typed.current.delete(phaseId)
+      if (note.words.trim()) setLost((before) => [...before, { phaseId, ...note }])
+    }
+  }, [props.phases])
   const field = 'rounded-md border border-border bg-background px-2 py-1 text-label-sm'
   const newDatesOk = (draft.startDate === '' || DATE.test(draft.startDate)) && (draft.targetDate === '' || DATE.test(draft.targetDate)) && (draft.startDate === '' || draft.targetDate === '' || draft.startDate <= draft.targetDate)
 
@@ -130,29 +193,37 @@ export function PhasesDialog(props: PhasesDialogProps) {
       <div className="flex flex-col gap-4">
         {help.card}
         <SpecsProblemNotice problem={problem} />
+        {lost.map((one) => (
+          <div key={one.phaseId} data-phase-lost={one.phaseId}>
+            <Notice tone="info">
+              <p className="mb-2">{t('specs.views.phases.gone', { name: one.name })}</p>
+              <ul><WordsToCopy field={{ dialog: '', label: t('specs.views.phases.note'), text: one.words }} /></ul>
+            </Notice>
+          </div>
+        ))}
         {phases.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.views.phases.none')}</p>}
         <ol className="flex flex-col gap-3">
           {phases.map((p, i) => (
             <li key={p.id} className="flex flex-col gap-2 rounded-md border border-border p-2" data-phase-row={p.id}>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor={`${id}-${p.id}-name`}>{t('specs.views.phases.name')}</label>
-                <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} required onSave={(name) => void update(p.id, { name })} data-phase-name={p.id} />
+                <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} required onSave={(name, _version, from) => save(p.id, 'name', name, from)} data-phase-name={p.id} />
                 <span className="text-caption text-foreground/70" data-phase-counts={p.id}>{t('specs.views.phases.items', { count: p.itemCount })}{p.doneCount + p.openCount > 0 && `, ${t('specs.views.phases.doneOf', { done: p.doneCount, count: p.doneCount + p.openCount })}`}</span>
               </div>
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1 text-caption">
                   <label htmlFor={`${id}-${p.id}-start`}>{t('specs.views.phases.start')}</label>
-                  <TextSave id={`${id}-${p.id}-start`} type="date" className={field} value={p.startDate ?? ''} onSave={(day) => setDay(p, { startDate: day || null })} data-phase-start={p.id} />
+                  <TextSave id={`${id}-${p.id}-start`} type="date" className={field} value={p.startDate ?? ''} onSave={(day, _version, from) => saveDay(p, 'startDate', day, from)} data-phase-start={p.id} />
                 </div>
                 <div className="flex flex-col gap-1 text-caption">
                   <label htmlFor={`${id}-${p.id}-target`}>{t('specs.views.phases.target')}</label>
-                  <TextSave id={`${id}-${p.id}-target`} type="date" className={field} value={p.targetDate ?? ''} onSave={(day) => setDay(p, { targetDate: day || null })} data-phase-target={p.id} />
+                  <TextSave id={`${id}-${p.id}-target`} type="date" className={field} value={p.targetDate ?? ''} onSave={(day, _version, from) => saveDay(p, 'targetDate', day, from)} data-phase-target={p.id} />
                 </div>
                 <div className="ml-auto flex items-center gap-1">
-                  <SecondaryButton onClick={() => void update(p.id, { position: i - 1 })} disabled={busy || i === 0} aria-label={t('specs.views.phases.upLabel', { name: p.name })} data-phase-up={p.id}>
+                  <SecondaryButton onClick={() => move(p.id, i - 1)} disabled={busy || i === 0} aria-label={t('specs.views.phases.upLabel', { name: p.name })} data-phase-up={p.id}>
                     {t('specs.views.phases.up')}
                   </SecondaryButton>
-                  <SecondaryButton onClick={() => void update(p.id, { position: i + 1 })} disabled={busy || i === phases.length - 1} aria-label={t('specs.views.phases.downLabel', { name: p.name })} data-phase-down={p.id}>
+                  <SecondaryButton onClick={() => move(p.id, i + 1)} disabled={busy || i === phases.length - 1} aria-label={t('specs.views.phases.downLabel', { name: p.name })} data-phase-down={p.id}>
                     {t('specs.views.phases.down')}
                   </SecondaryButton>
                   {deleting === p.id ? (
@@ -173,7 +244,13 @@ export function PhasesDialog(props: PhasesDialogProps) {
                   )}
                 </div>
               </div>
-              <PhaseNote id={`${id}-${p.id}-note`} phase={p} onSave={(note) => void update(p.id, { note })} />
+              <PhaseNote
+                id={`${id}-${p.id}-note`}
+                phase={p}
+                onType={(words) => void (words === null ? typed.current.delete(p.id) : typed.current.set(p.id, { name: p.name, words }))}
+                onSave={(note, from) => save(p.id, 'note', note, from)}
+              />
+              {faster?.phaseId === p.id && <BothChanged fields={[[t(TEXT_KEYS[faster.field]), wordsOf(faster)]]} how={t('specs.views.phases.replace')} />}
             </li>
           ))}
         </ol>

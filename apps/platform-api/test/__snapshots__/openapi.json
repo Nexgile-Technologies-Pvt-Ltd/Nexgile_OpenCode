@@ -54423,6 +54423,10 @@
                             "type": "string",
                             "maxLength": 64
                           },
+                          "specTitle": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
                           "title": {
                             "type": "string",
                             "maxLength": 300
@@ -65295,6 +65299,371 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/studio/packages": {
+      "get": {
+        "operationId": "studio.packages.list",
+        "summary": "The packages that have a release, and which flows and agents each of them lets another package use.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "caller",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "example": "refund"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "packages": {
+                      "maxItems": 1000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "unit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "offers": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "workflow",
+                                    "agent"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "expects": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "title",
+                                "expects"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "title",
+                          "projectId",
+                          "unit",
+                          "version",
+                          "offers"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "packages",
+                    "more"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "packages": [
+                    {
+                      "name": "refund",
+                      "title": "Refunds",
+                      "projectId": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600",
+                      "unit": "refund",
+                      "version": "1.4.0",
+                      "offers": [
+                        {
+                          "kind": "workflow",
+                          "id": "refund-allowed",
+                          "title": "Refunds",
+                          "expects": {
+                            "amount": "1200.00"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "more": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/packages/{name}": {
+      "get": {
+        "operationId": "studio.packages.get",
+        "summary": "The releases of one package, with what a flow or an agent takes and gives that another package may use.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "example": "refund"
+          },
+          {
+            "name": "caller",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "example": "refund"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "releases": {
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "string"
+                          },
+                          "publishedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "offers": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "workflow",
+                                    "agent"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "expects": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "title",
+                                "expects"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "version",
+                          "publishedAt",
+                          "offers"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "title",
+                    "projectId",
+                    "releases"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "name": "refund",
+                  "title": "Refunds",
+                  "projectId": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600",
+                  "releases": [
+                    {
+                      "version": "1.4.0",
+                      "publishedAt": "2026-12-28T09:30:00.000Z",
+                      "offers": [
+                        {
+                          "kind": "workflow",
+                          "id": "refund-allowed",
+                          "title": "Refunds",
+                          "expects": {
+                            "amount": "1200.00"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/studio/progress": {
       "get": {
         "operationId": "studio.progress.list",
@@ -68434,6 +68803,20 @@
                     "steps"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "steps": [
+                    {
+                      "workflow": "refund",
+                      "step": "read-letter",
+                      "cases": 12,
+                      "marked": 1,
+                      "measured": {
+                        "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                        "at": "2026-12-28T09:30:00.000Z"
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -68992,6 +69375,74 @@
                     "places"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "cases": [
+                    {
+                      "id": "01a2b3c4-7a10-705a-80eb-4305a0eb4300",
+                      "characters": 1,
+                      "excerpt": "Thank you for your letter.",
+                      "class": "complaint",
+                      "markedBy": {
+                        "id": "01a2b3c4-7a10-70eb-8844-720eb8447200",
+                        "name": "Eddie Editor"
+                      },
+                      "markedAt": "2026-12-28T09:30:00.000Z",
+                      "said": {
+                        "class": "complaint",
+                        "score": "0.92"
+                      }
+                    }
+                  ],
+                  "limit": 50,
+                  "measurement": {
+                    "id": "01a2b3c4-7a10-7953-8a0c-74953a0c7400",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "results": {
+                    "id": "01a2b3c4-7a10-7416-8b3c-0e416b3c0e00",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "places": [
+                    {
+                      "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                      "name": "refund",
+                      "area": "finance",
+                      "isThere": true,
+                      "isTooOld": false,
+                      "roles": [
+                        "refund"
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -69241,6 +69692,25 @@
                     "reason"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "case": {
+                    "id": "01a2b3c4-7a10-7002-8e7b-30002e7b3000",
+                    "characters": 1,
+                    "excerpt": "Thank you for your letter.",
+                    "class": "complaint",
+                    "markedBy": {
+                      "id": "01a2b3c4-7a10-70eb-8844-720eb8447200",
+                      "name": "Eddie Editor"
+                    },
+                    "markedAt": "2026-12-28T09:30:00.000Z",
+                    "said": {
+                      "class": "complaint",
+                      "score": "0.92"
+                    }
+                  },
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "reason": "The auditors read it until Friday."
                 }
               }
             }
@@ -69799,6 +70269,74 @@
                     "places"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "cases": [
+                    {
+                      "id": "01a2b3c4-7a10-705a-80eb-4305a0eb4300",
+                      "characters": 1,
+                      "excerpt": "Thank you for your letter.",
+                      "class": "complaint",
+                      "markedBy": {
+                        "id": "01a2b3c4-7a10-70eb-8844-720eb8447200",
+                        "name": "Eddie Editor"
+                      },
+                      "markedAt": "2026-12-28T09:30:00.000Z",
+                      "said": {
+                        "class": "complaint",
+                        "score": "0.92"
+                      }
+                    }
+                  ],
+                  "limit": 50,
+                  "measurement": {
+                    "id": "01a2b3c4-7a10-7953-8a0c-74953a0c7400",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "results": {
+                    "id": "01a2b3c4-7a10-7416-8b3c-0e416b3c0e00",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "places": [
+                    {
+                      "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                      "name": "refund",
+                      "area": "finance",
+                      "isThere": true,
+                      "isTooOld": false,
+                      "roles": [
+                        "refund"
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -70049,6 +70587,24 @@
                     "costUsd"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "id": "01a2b3c4-7a10-7000-8000-000000000000",
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "runtime": "Finance",
+                  "area": "finance",
+                  "model": "careful-1",
+                  "startedBy": {
+                    "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                    "name": "Eddie Editor"
+                  },
+                  "startedAt": "2026-12-28T09:30:00.000Z",
+                  "state": "waiting",
+                  "endedAt": null,
+                  "message": "Build 4711: a lower limit",
+                  "cases": 12,
+                  "none": 1,
+                  "costUsd": "0.0142"
                 }
               }
             }
@@ -70102,6 +70658,11 @@
                   "area"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                "area": "finance"
               }
             }
           }
@@ -70312,6 +70873,24 @@
                     "costUsd"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "id": "01a2b3c4-7a10-7000-8000-000000000000",
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "runtime": "Finance",
+                  "area": "finance",
+                  "model": "careful-1",
+                  "startedBy": {
+                    "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                    "name": "Eddie Editor"
+                  },
+                  "startedAt": "2026-12-28T09:30:00.000Z",
+                  "state": "waiting",
+                  "endedAt": null,
+                  "message": "Build 4711: a lower limit",
+                  "cases": 12,
+                  "none": 1,
+                  "costUsd": "0.0142"
                 }
               }
             }
@@ -70870,6 +71449,74 @@
                     "places"
                   ],
                   "additionalProperties": false
+                },
+                "example": {
+                  "cases": [
+                    {
+                      "id": "01a2b3c4-7a10-705a-80eb-4305a0eb4300",
+                      "characters": 1,
+                      "excerpt": "Thank you for your letter.",
+                      "class": "complaint",
+                      "markedBy": {
+                        "id": "01a2b3c4-7a10-70eb-8844-720eb8447200",
+                        "name": "Eddie Editor"
+                      },
+                      "markedAt": "2026-12-28T09:30:00.000Z",
+                      "said": {
+                        "class": "complaint",
+                        "score": "0.92"
+                      }
+                    }
+                  ],
+                  "limit": 50,
+                  "measurement": {
+                    "id": "01a2b3c4-7a10-7953-8a0c-74953a0c7400",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "results": {
+                    "id": "01a2b3c4-7a10-7416-8b3c-0e416b3c0e00",
+                    "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                    "runtime": "Finance",
+                    "area": "finance",
+                    "model": "careful-1",
+                    "startedBy": {
+                      "id": "01a2b3c4-7a10-7811-8d88-e8811d88e800",
+                      "name": "Eddie Editor"
+                    },
+                    "startedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "endedAt": null,
+                    "message": "Build 4711: a lower limit",
+                    "cases": 12,
+                    "none": 1,
+                    "costUsd": "0.0142"
+                  },
+                  "places": [
+                    {
+                      "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                      "name": "refund",
+                      "area": "finance",
+                      "isThere": true,
+                      "isTooOld": false,
+                      "roles": [
+                        "refund"
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -78650,6 +79297,7 @@
                 "action",
                 "rule",
                 "number",
+                "example",
                 "link",
                 "read",
                 "object"
@@ -78746,6 +79394,7 @@
                               "action",
                               "rule",
                               "number",
+                              "example",
                               "link",
                               "read",
                               "object"
@@ -78897,6 +79546,7 @@
                                   "action",
                                   "rule",
                                   "number",
+                                  "example",
                                   "link",
                                   "read",
                                   "object"
@@ -79196,6 +79846,7 @@
                               "action",
                               "rule",
                               "number",
+                              "example",
                               "link",
                               "read",
                               "object"
@@ -79299,6 +79950,7 @@
                             "action",
                             "rule",
                             "number",
+                            "example",
                             "link",
                             "read",
                             "object"
@@ -79900,6 +80552,7 @@
                                       "action",
                                       "rule",
                                       "number",
+                                      "example",
                                       "link",
                                       "read",
                                       "object"
@@ -80169,6 +80822,7 @@
                                 "action",
                                 "rule",
                                 "number",
+                                "example",
                                 "link",
                                 "read",
                                 "object"
@@ -80415,6 +81069,7 @@
                                       "action",
                                       "rule",
                                       "number",
+                                      "example",
                                       "link",
                                       "read",
                                       "object"
@@ -80745,6 +81400,7 @@
                                       "action",
                                       "rule",
                                       "number",
+                                      "example",
                                       "link",
                                       "read",
                                       "object"
@@ -80963,6 +81619,7 @@
                               "action",
                               "rule",
                               "number",
+                              "example",
                               "link",
                               "read",
                               "object"
@@ -81098,6 +81755,7 @@
                             "action",
                             "rule",
                             "number",
+                            "example",
                             "link",
                             "read",
                             "object"
@@ -81269,6 +81927,7 @@
                               "action",
                               "rule",
                               "number",
+                              "example",
                               "link",
                               "read",
                               "object"
@@ -81433,6 +82092,7 @@
                             "action",
                             "rule",
                             "number",
+                            "example",
                             "link",
                             "read",
                             "object"
@@ -81582,6 +82242,7 @@
                 "action",
                 "rule",
                 "number",
+                "example",
                 "link",
                 "read",
                 "object"
@@ -81615,6 +82276,7 @@
                         "action",
                         "rule",
                         "number",
+                        "example",
                         "link",
                         "read",
                         "object"
@@ -81815,6 +82477,7 @@
                               "action",
                               "rule",
                               "number",
+                              "example",
                               "link",
                               "read",
                               "object"
@@ -82722,6 +83385,7 @@
                 "action",
                 "rule",
                 "number",
+                "example",
                 "link",
                 "read",
                 "object"
@@ -83702,6 +84366,7 @@
                               "action",
                               "rule",
                               "number",
+                              "example",
                               "link",
                               "read",
                               "object"
@@ -130100,6 +130765,7 @@
     "/api/v1/orgs/{orgId}/studio/tours": {
       "get": {
         "operationId": "studio.tours.list",
+        "summary": "The short tours of Studio that you have seen, and where you left one.",
         "security": [
           {
             "bearerAuth": [
@@ -130220,6 +130886,7 @@
     "/api/v1/orgs/{orgId}/studio/tours/{tour}": {
       "put": {
         "operationId": "studio.tours.keep",
+        "summary": "Keep where you left a tour, or that no tour comes by itself any more.",
         "security": [
           {
             "bearerAuth": [
@@ -138489,7 +139156,7 @@
           }
         },
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {

@@ -7,7 +7,7 @@ import { seesNewChange } from '../../permissions'
 import { ALLOWED, en } from '../../__tests__/fixtures'
 import { agreedOf, cardSentence, valuesOf, type ChangeProposal } from '../change-card'
 import { handOverChange, takeHandedOver } from '../hand-over'
-import { asQuestion, CHANGE_TEXT_MAX, changeViewOf, keepWords, ownPage, pageThere, readKept, saidLast, stateKey } from '../new-change'
+import { asQuestion, CHANGE_TEXT_MAX, changeViewOf, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from '../new-change'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const card = (change: Partial<ChangeProposal> = {}): ChangeProposal => ({
@@ -137,6 +137,12 @@ describe('Write it myself', () => {
       expect([words.slice(0, 40), made.success]).toEqual([words.slice(0, 40), true])
     }
   })
+  test('the form with all choices begins with the same name, kind and words', () => {
+    expect(startOfForm('Customers find their basket again. On every device.')).toEqual({ name: 'Customers find their basket again', type: 'feature', flow: 'requirements-first', description: 'Customers find their basket again. On every device.' })
+    expect(startOfForm('The total is wrong when two coupons are used')).toMatchObject({ type: 'bugfix' })
+    expect(startOfForm('The total is wrong when two coupons are used')).not.toHaveProperty('flow')
+    expect(startOfForm('???')).toMatchObject({ name: '', description: '???' })
+  })
   test('asks first when a page is about it already', () => {
     for (const { text, page: there } of CHANGE_SENTENCES) expect([text, pageThere(text, PAGES_OF_THE_SHOP)?.title ?? null]).toEqual([text, there ?? null])
     expect(pageThere('Gift card', PAGES_OF_THE_SHOP)?.title).toBe('Gift cards')
@@ -149,12 +155,12 @@ describe('the words of the last visit', () => {
     const kept = new Map<string, string>()
     return { kept, getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }
   }
-  const words = { text: 'Baskets', files: [{ id: ID(5), name: 'notes.md' }] }
+  const words = { text: 'Baskets', files: [{ id: ID(5), name: 'notes.md' }], chatId: ID(6) }
   test('are there again, for this person and this project only', () => {
     const store = storage()
     keepWords('u1', 'p1', words, store)
     expect(readKept('u1', 'p1', store)).toEqual(words)
-    for (const [user, project] of [['u2', 'p1'], ['u1', 'p2']] as const) expect(readKept(user, project, store)).toEqual({ text: '', files: [] })
+    for (const [user, project] of [['u2', 'p1'], ['u1', 'p2']] as const) expect(readKept(user, project, store)).toEqual({ text: '', files: [], chatId: null })
   })
   test('go when there is nothing left, and after 60 days', () => {
     const store = storage()
@@ -162,16 +168,19 @@ describe('the words of the last visit', () => {
     keepWords('u1', 'p1', words, store, 0)
     expect(readKept('u1', 'p1', store, 60 * day).text).toBe('Baskets')
     expect(readKept('u1', 'p1', store, 61 * day).text).toBe('')
-    keepWords('u1', 'p1', { text: '  ', files: [] }, store)
+    keepWords('u1', 'p1', { text: '  ', files: [], chatId: null }, store)
     expect(store.kept.size).toBe(0)
+    // files alone were asked about: the chat is what there is to come back to
+    keepWords('u1', 'p1', { text: '', files: [], chatId: ID(6) }, store)
+    expect(readKept('u1', 'p1', store).chatId).toBe(ID(6))
   })
   test('what is broken, or a browser that keeps nothing, leaves an empty field', () => {
-    for (const value of ['', '{', 'null', '[]', '{"text":3,"at":1}', '{"text":"a"}']) expect(readKept('u1', 'p1', { ...storage(), getItem: () => value })).toEqual({ text: '', files: [] })
-    expect(readKept('u1', 'p1', { ...storage(), getItem: () => JSON.stringify({ text: 'a', at: Date.now(), files: [{ id: 1 }, null, { id: 'x', name: 'y', more: 1 }] }) })).toEqual({ text: 'a', files: [{ id: 'x', name: 'y' }] })
+    for (const value of ['', '{', 'null', '[]', '{"text":3,"at":1}', '{"text":"a"}']) expect(readKept('u1', 'p1', { ...storage(), getItem: () => value })).toEqual({ text: '', files: [], chatId: null })
+    expect(readKept('u1', 'p1', { ...storage(), getItem: () => JSON.stringify({ text: 'a', at: Date.now(), files: [{ id: 1 }, null, { id: 'x', name: 'y', more: 1 }], chatId: '../x' }) })).toEqual({ text: 'a', files: [{ id: 'x', name: 'y' }], chatId: null })
     const refuses = { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') }, removeItem: () => { throw new Error('no') } }
     expect(() => keepWords('u1', 'p1', words, refuses)).not.toThrow()
-    expect(readKept('u1', 'p1', refuses)).toEqual({ text: '', files: [] })
-    expect(readKept('u1', 'p1', null)).toEqual({ text: '', files: [] })
+    expect(readKept('u1', 'p1', refuses)).toEqual({ text: '', files: [], chatId: null })
+    expect(readKept('u1', 'p1', null)).toEqual({ text: '', files: [], chatId: null })
   })
 })
 

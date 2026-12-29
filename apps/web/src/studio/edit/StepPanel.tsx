@@ -5,13 +5,14 @@ import { ArrowDown, ArrowUp, CopyPlus, MoveRight, Trash2 } from 'lucide-react'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import type { Picture, PictureStep } from '@nexgile/agent-picture'
-import { iconOf } from '@nexgile/agent-picture/page'
-import { kindAbout, kindWord, type Context } from '../canvas/facts'
+import { iconOfStep } from '@nexgile/agent-picture/page'
+import { isOfOther, kindAbout, kindWord, type Context } from '../canvas/facts'
 import { ShowInCode } from '../canvas/in-code'
 import { StepFindings, StepInWords } from '../canvas/StepDetails'
 import { SUMMARY } from '../layout'
 import { ResultsForm } from '../reshape/ResultsForm'
 import type { TriesOf } from '../reshape/use-values'
+import { ASKED_HERE, OtherFlow } from '../others/OtherFlow'
 import { ScriptForm } from '../script/ScriptForm'
 import { AllowIt } from './AllowIt'
 import { ASKED_OF_STEP, FourQuestions } from './FourQuestions'
@@ -48,13 +49,14 @@ const RESULTS = ['results'] as const
 export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed, tries = null, more }, heading) {
   const { t } = useTranslation()
   const title = step.title || t('studio.canvas.noTitle')
-  const Icon = iconOf(step.known)
+  const Icon = iconOfStep(step)
   const { isLocked, files } = editing
   const line = useMemo(() => lookAt(files, path)?.linesOf(step.path)?.from, [files, path, step.path])
   const [up, down] = [oneUpOrDown(picture, step, -1), oneUpOrDown(picture, step, 1)]
   const used = step.known === 'action' ? step.value.action : step.known === 'read' ? step.value.read : null
   const tool = typeof used === 'string' ? used : null
   const reshapes = step.known === 'data' && tries !== null
+  const starts = step.known === 'workflow' && (editing.hasOthers || isOfOther(step))
   /** A finger and the keyboard see no title, so the page says it when somebody presses. */
   const [asked, setAsked] = useState<{ id: unknown; name: 'up' | 'down' } | null>(null)
   const why = asked && asked.id === step.id && !(asked.name === 'up' ? up : down) ? t(`studio.edit.step.${asked.name}Not`) : null
@@ -83,7 +85,8 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
       {step.known === 'action' && <FourQuestions editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} onOpenThing={onOpenThing} onNewThing={onNewThing} />}
       {reshapes && <ResultsForm editing={editing} context={context} step={step} at={stepAt(picture, step)} file={path} tries={tries!} onOpen={onOpenThing} onNew={onNewThing} />}
       {step.known === 'script' && <ScriptForm editing={editing} step={step} path={path} title={title} tries={tries} />}
-      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action' ? ASKED_OF_STEP : reshapes ? RESULTS : [])} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
+      {starts && <OtherFlow editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} />}
+      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action' ? ASKED_OF_STEP : reshapes ? RESULTS : starts ? ASKED_HERE : [])} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
       {line !== undefined && <div className="border-t border-border pt-3"><ShowInCode file={path} line={line} /></div>}
       <details className="min-w-0" data-in-words="">
         <summary className={SUMMARY}>{t('studio.edit.step.inWords')}</summary>

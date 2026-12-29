@@ -3,6 +3,7 @@
  * The company sign-in, the Git host and the limits can be handed over to colleagues, who get an email with a link that opens
  * that step and nothing else for 7 days: the panel shows what the email will say before it is sent, and the link after. Under
  * the step are those who have it, and, until it is done, those whose days are over: whoever is done says so with a note.
+ * With the name of a step after `#` the panel is about that one: a page that needs somebody else for it leads here.
  */
 import { Check, CircleCheck, Clock, HandHelping, Mail } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
@@ -11,7 +12,7 @@ import { SETUP_HANDOVER_COLLEAGUES, SETUP_HANDOVER_DAYS, type OrgSetup, type Set
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { formatDate } from '../../format'
 import { SETUP_ICONS } from '../../home/SetupList'
-import { handedWords, handoverState, hasRoom, setupSteps, type SetupStep } from '../../home/setup-steps'
+import { handedWords, handoverState, hasRoom, SETUP_STEPS, setupSteps, type SetupStep } from '../../home/setup-steps'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { ASK_KEYS } from '../../setup-step/words'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -76,7 +77,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
   const org = useCurrentOrg()
   const steps = setupSteps(setup, org)
   const done = steps.filter(step => step.done).length
-  const [chosen, setChosen] = useState<SetupStep['id'] | null>(null)
+  const [chosen, setChosen] = useState<SetupStep['id'] | null>(() => SETUP_STEPS.find(id => window.location.hash === `#${id}`) ?? null)
   const [sent, setSent] = useState<Sent | null>(null)
   const [asked, setAsked] = useState<Asked | null>(null)
   const handable = steps.filter(isHandable)
@@ -84,6 +85,10 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
   const step = handable.find(one => one.id === chosen) ?? handable.find(one => one.handovers.length === 0)
   const panelId = useId()
   const emailRef = useRef<HTMLInputElement>(null)
+  const isSentHere = useRef(chosen !== null && step?.id === chosen)
+  useEffect(() => {
+    if (isSentHere.current) emailRef.current?.focus()
+  }, [])
 
   async function takeBack(handover: SetupHandover) {
     try {

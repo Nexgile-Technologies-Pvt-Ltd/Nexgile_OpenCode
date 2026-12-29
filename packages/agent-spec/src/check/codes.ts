@@ -432,6 +432,16 @@ export const CODES = codes({
     says: 'A number has no known answer.',
     why: 'With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.',
   },
+  EXAMPLE_NOT_USED: {
+    group: 'questions', severity: 'warning',
+    says: 'The query of an example names something that agents may not ask about, or that is not there any more.',
+    why: 'An example is a pattern for later questions. One that cannot be asked is told to no agent, so the questions that it answered well can go wrong again, and nobody sees why.',
+  },
+  SAME_EXAMPLE: {
+    group: 'questions', severity: 'warning',
+    says: 'Two examples have the same question.',
+    why: 'An agent gets the queries of both. When they differ, it is a matter of luck which answer a person gets.',
+  },
   LINK_NOT_JOINED: {
     group: 'questions', severity: 'warning',
     says: 'A link joins two tables that agents are asked about, and one of its columns may not be used for that.',

@@ -20,4 +20,4 @@ export { askOne, everyModel, modelsInOrder, type ModelFound, ModelTests, type Mo
 export { callsTheTool, MODEL_QUESTIONS, type ModelLine, type ModelLines, type ModelQuestion, type ModelTried, PICTURE_QUESTION, SHAPE_QUESTION, TEST_QUESTION } from './questions.ts'
 export { callsTools, toolsIn, type ToolVerdict } from './calls-tools.ts'
 export { knownLeftOut, valuesOf } from './values.ts'
-export { type ModelStates, statesInMemory, statesInStore } from './states.ts'
+export { ASKED_WITHIN_MS, type ModelStates, statesInMemory, statesInStore } from './states.ts'

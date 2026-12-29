@@ -1,0 +1,12 @@
+id: one-day
+title: One day late, and nobody else waits
+workflow: late-delivery
+input: { delivery: D-1002, days_late: 1, orders: 0, key_account: false }
+expect:
+  state: done
+  output:
+    - ${output.points} == 0
+    - ${output.level} == "later"
+    - join(pick(${output.reasons}, "reason"), " ") == "It is late."
+    - ${output.currency} == "EUR" and decimal(${output.credit}) == 0.00
+    - ${output.signs} == 0

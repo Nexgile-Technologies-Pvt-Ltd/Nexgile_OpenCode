@@ -593,9 +593,49 @@
           "type": "string",
           "enum": [
             "one",
-            "first"
+            "any",
+            "first",
+            "priority",
+            "list",
+            "list_by_row",
+            "list_by_priority",
+            "sum",
+            "count",
+            "smallest",
+            "largest"
           ],
-          "description": "\"one\": exactly one row fits, and two are an error. \"first\": the first row that fits. \"one\" when nothing is written."
+          "description": "What happens when several rows fit. \"one\": exactly one row fits, and two are an error. \"any\": all of them give the same. \"first\": the first row that fits. \"priority\": the one with the most important output, as \"order\" says. \"list\": a list of what they give, \"list_by_row\" in the order of the rows, \"list_by_priority\" the most important first. \"sum\", \"smallest\" and \"largest\": one number out of theirs. \"count\": how many they are. \"one\" when nothing is written."
+        },
+        "order": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              ]
+            }
+          },
+          "description": "For \"priority\" and \"list_by_priority\": the values of a result, the most important first. With several results, the one further left counts first."
         },
         "rows": {
           "minItems": 1,
@@ -630,7 +670,7 @@
                   "maxLength": 64
                 },
                 "additionalProperties": {},
-                "description": "The output of the rule when this row fits."
+                "description": "The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted."
               },
               "note": {
                 "type": "string",
@@ -656,7 +696,7 @@
             "maxLength": 64
           },
           "additionalProperties": {},
-          "description": "The output when no row fits. Without it, that is an error."
+          "description": "What a row would give when no row fits. Without it, that is an error, an empty list, or 0."
         }
       },
       "required": [

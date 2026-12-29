@@ -558,7 +558,7 @@ const NOT_OUTSIDE = new Set(['spec_project_area_members', 'spec_project_area_fea
 /** Columns that say what a row is about. */
 const TELLING = ['id', 'title', 'name', 'slug', 'body', 'markdown', 'quote', 'question', 'reason', 'instruction']
 
-/** What the projects of A hold of which `supplierId` sees a part (null: all of them), beside `own` (that part): ids, and the first words of what each row says. */
+/** What the projects of A hold of which `supplierId` sees a part (null: all of them; what is the organisation's is everybody's), beside `own` (that part): ids, and the first words of what each row says. */
 export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | null, own: ReadonlySet<string>): Promise<string[]> {
   const { admin } = ctx.world.t
   const columns = (await admin`
@@ -568,7 +568,7 @@ export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | 
       and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
   const parts = columns
     .filter((c) => !NOT_OUTSIDE.has(c.table))
-    .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id ${supplierId === null ? 'is not null' : `in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`}`)
+    .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id ${supplierId === null ? "in (select p.id from spec_projects p where p.kind <> 'org_knowledge')" : `in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`}`)
   const rows = (await admin.unsafe(`select distinct lower(v) as v from (${parts.join(' union all ')}) x where v is not null and length(v) >= 8`)) as Array<{ v: string }>
   // "Requirements" is what most such documents are called, and a kind of document besides
   return rows.map((r) => r.v).filter((v) => !own.has(v) && !(SpecDocumentKindSchema.options as readonly string[]).includes(v))
@@ -628,8 +628,12 @@ const NOT_OF_A_PROJECT = new Set(['workspace', 'knowledge_org', 'knowledge_conne
  *
  * SGN-10: a guest with a role on whole projects walks the same way, with two differences (`guest`): the routes that are no project's
  * are closed to them too, and what an answer must not say is what `guest` returns.
+ *
+ * A colleague of another team (`colleague`) is a member with a role on projects of their own and none on these: the routes that are no
+ * project's answer them as they answer everybody, and none of them may say what `colleague` returns. It gets what the route's fixture
+ * just made and may return that with what it knows from before: what an answer tells of is looked up again, with null for all of now.
  */
-export async function areaPass(input: PassInput, supplier: Person, give: () => Promise<ReadonlySet<string>>, open: ReadonlySet<string>, guest?: () => Promise<string[]>): Promise<PassResult & { closed: number; answered: string[] }> {
+export async function areaPass(input: PassInput, supplier: Person, give: () => Promise<ReadonlySet<string>>, open: ReadonlySet<string>, guest?: () => Promise<string[]>, colleague?: (made: readonly string[] | null) => Promise<string[]>): Promise<PassResult & { closed: number; answered: string[] }> {
   const problems: string[] = []
   const answered: string[] = []
   let calls = 0
@@ -639,7 +643,7 @@ export async function areaPass(input: PassInput, supplier: Person, give: () => P
     const s = await setupOf(input.fixtures[id], input.ctx)
     if (!s) continue
     const own = await give()
-    const outside = guest ? await guest() : await outsideValuesOfA(input.ctx, supplier.userId, own)
+    const outside = colleague ? await colleague(s.ids) : guest ? await guest() : await outsideValuesOfA(input.ctx, supplier.userId, own)
     const before = await snapshotA(input.ctx)
     const { method, path, body } = requestFor(route, s.input)
     const answer = await input.app.call(supplier, method, path, body)
@@ -647,7 +651,8 @@ export async function areaPass(input: PassInput, supplier: Person, give: () => P
     const type = resourceTypeOf(input.handlers[id], s.input)
     // what the request itself said is no news to them
     const said = `${path}\n${JSON.stringify(body ?? null)}`.toLowerCase()
-    const found = leaked(answer, outside).filter((v) => !said.includes(v))
+    let found = leaked(answer, outside).filter((v) => !said.includes(v))
+    if (colleague && found.length > 0) found = leaked(answer, await colleague(null)).filter((v) => !said.includes(v))
     const at = `${id}: ${method} ${path}`
     if (answer.status >= 500 && answer.body?.error?.code === 'internal') problems.push(`${at} answered ${answer.status} (${answer.text.slice(0, 160)})`)
     if (found.length > 0) problems.push(`${at} tells of ${found.slice(0, 3).join(', ')}`)

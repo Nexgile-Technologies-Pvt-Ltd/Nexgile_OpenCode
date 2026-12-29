@@ -172,6 +172,7 @@ Limits: 1,000 units, four levels, 1,000 people and groups in one unit, and in th
 
 Audit: `studio.unit.created`, `.renamed`, `.moved`, `.closed`, `.given`, `.taken_away`, `.rules_written`, `studio.company.rules_written`, and `studio.project.placed`, `studio.runtime.placed`, `studio.text.placed`, `studio.store.placed`
 ([audit log](../cloud/audit-log.md)).
+Whoever gives or takes a place in a unit can say why as well ([project members](project-members.md#the-routes)).
 
 ## For developers
 

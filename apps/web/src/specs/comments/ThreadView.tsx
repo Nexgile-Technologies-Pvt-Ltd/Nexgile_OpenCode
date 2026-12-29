@@ -67,7 +67,8 @@ export interface ThreadViewProps {
   errorFiles?: readonly { name: string; key: string }[] | undefined
   /** Trying again can help (true when absent): a file of a kind that a comment does not take is refused each time. */
   errorRetry?: boolean | undefined
-  copied: boolean
+  /** `byHand`: the browser keeps the clipboard to itself, and the address bar has the link. */
+  copied: boolean | 'byHand'
   mac?: boolean
   /** Files may be attached to a reply (SPC-17); not on a document shared with the person (EDT-7). True when absent. */
   canAttach?: boolean
@@ -577,10 +578,13 @@ export function ThreadView(props: ThreadViewProps) {
             </SecondaryButton>
           ))}
         <SecondaryButton className={COMMENT_BUTTON} onClick={props.onCopyLink} data-comment-copy-link="">
-          {props.copied ? t('specs.comments.thread.linkCopied') : t('specs.comments.thread.copyLink')}
+          {props.copied === true ? t('specs.comments.thread.linkCopied') : t('specs.comments.thread.copyLink')}
         </SecondaryButton>
         {props.onAudience && canStatus && <AudienceButton key={thread.id} membersOnly={thread.membersOnly === true} busy={props.busy} onAudience={props.onAudience} />}
       </div>
+      <p role="status" className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-comment-link-copied={props.copied ? String(props.copied) : undefined}>
+        {props.copied === 'byHand' ? t('cloud.common.copyFailed') : props.copied ? t('specs.comments.thread.linkCopied') : ''}
+      </p>
     </section>
   )
 }

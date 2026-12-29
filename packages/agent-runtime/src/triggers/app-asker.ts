@@ -187,8 +187,9 @@ export class AppAsker {
         longest = Math.ceil(length / 2)
         continue
       }
-      // a system may leave out the parts of a second
-      const entries = asked.entries.filter(({ at }) => at >= taken.since || (at.getMilliseconds() === 0 && at.getTime() >= Math.floor(taken.since.getTime() / 1000) * 1000))
+      // a system may leave out the parts of a second, or the seconds too
+      const cut = asked.wholeMinutes ? 60_000 : 1000
+      const entries = asked.entries.filter(({ at }) => at >= taken.since || (at.getTime() % cut === 0 && at.getTime() >= Math.floor(taken.since.getTime() / cut) * cut))
       const stands = await this.startAll(areaId, trigger.id, await starts.newOf(areaId, trigger.id, entries), lease, signal)
       if (stands) return { ...known, nextMs: Math.min(every, 60_000 * 2 ** Math.min(taken.failed, 5)), problem: stands }
       if (asked.toldByItself !== undefined) await this.tellOfEvents(areaId, trigger.id, asked.system, asked.toldByItself, clock.now())

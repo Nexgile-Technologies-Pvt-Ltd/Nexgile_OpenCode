@@ -1,0 +1,62 @@
+id: late-delivery
+title: A delivery is late
+time_zone: Europe/Berlin
+case:
+  key: ${input.delivery}
+  keep: 90d
+triggers:
+  - id: by-hand
+    kind: manual
+input:
+  type: object
+  properties:
+    delivery: { type: string, title: Number of the delivery, minLength: 1, maxLength: 40 }
+    days_late: { type: integer, title: Days late, minimum: 0 }
+    orders: { type: integer, title: Orders that wait, minimum: 0 }
+    key_account: { type: boolean, title: Key account }
+  required: [delivery, days_late, orders, key_account]
+steps:
+  - id: points
+    title: How bad is it?
+    kind: rule
+    rule: delay-points
+    with: { days_late: "${input.days_late}", orders: "${input.orders}", key_account: "${input.key_account}" }
+
+  - id: level
+    title: How fast does somebody look at it?
+    kind: rule
+    rule: delay-level
+    with: { points: "${steps.points.output.points}", key_account: "${input.key_account}" }
+
+  - id: reasons
+    title: Why does it matter?
+    kind: rule
+    rule: delay-reasons
+    with: { days_late: "${input.days_late}", orders: "${input.orders}", key_account: "${input.key_account}" }
+
+  - id: people
+    title: Who hears of it?
+    kind: rule
+    rule: delay-people
+    with: { days_late: "${input.days_late}", orders: "${input.orders}", key_account: "${input.key_account}" }
+
+  - id: credit
+    title: How much does the customer get back?
+    kind: rule
+    rule: delay-credit
+    with: { days_late: "${input.days_late}", orders: "${input.orders}", key_account: "${input.key_account}" }
+
+  - id: signs
+    title: How many signs are there?
+    kind: rule
+    rule: delay-signs
+    with: { days_late: "${input.days_late}", orders: "${input.orders}", key_account: "${input.key_account}" }
+output:
+  points: ${steps.points.output.points}
+  level: ${steps.level.output.level}
+  reasons: ${steps.reasons.output.reasons}
+  people: ${steps.people.output.people}
+  credit: ${steps.credit.output.credit}
+  currency: ${steps.credit.output.currency}
+  signs: ${steps.signs.output.signs}
+deadline: 1d

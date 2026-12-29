@@ -17,7 +17,7 @@ const VALUES: Readonly<Record<string, readonly unknown[]>> = {
   words: ['A lower limit for refunds.'], reason: ['The auditors read it until Friday.'], note: ['Asked by the finance team.'], text: ['Only a paid invoice can be refunded.'], token: ['build-server'],
   path: ['ontology/rules/refund-allowed.yaml'], file: ['ontology/rules/refund-allowed.yaml'], version: ['1.4.0', 13], package: ['refund'], area: ['finance'], workflow: ['refund'], agent: ['letter-reader'],
   step: ['read-letter'], judge: ['friendly-answer'], model: ['careful-1'], role: ['role:finance-head'], owner: ['role:finance-head'], ownerId: ['finance-head'], person: ['person:eddie.editor@acme.test'],
-  digest: [HEX, `sha256:${HEX}`], sha256: [HEX], commit: [HEX.slice(0, 40)], keyId: [HEX], costUsd: ['0.0142'], currency: ['EUR'], address: ['https://agents.example.test/refund'],
+  digest: [HEX, `sha256:${HEX}`], of: [`sha256:${HEX}`], class: ['complaint'], score: ['0.92'], sha256: [HEX], commit: [HEX.slice(0, 40)], keyId: [HEX], costUsd: ['0.0142'], currency: ['EUR'], address: ['https://agents.example.test/refund'],
   cardAddress: ['https://agents.example.test/.well-known/agent-card.json'], url: ['https://git.example.test/acme/refund'], fullName: ['acme/refund'], branch: ['main'], provider: ['github'],
   content: ['id: refund-allowed\ntitle: When a refund is allowed\n', 'aWQ6IHJlZnVuZC1hbGxvd2VkCg=='], search: ['refund'], tag: ['finance'], tags: ['finance'], key: ['refund-allowed'], code: ['missing'],
   fix: ['Add the field "owner" to ontology/rules/refund-allowed.yaml.'], platform: ['A platform of our partner'], purpose: ['Answers questions about invoices.'], sees: ['Invoices of the last two years.'],

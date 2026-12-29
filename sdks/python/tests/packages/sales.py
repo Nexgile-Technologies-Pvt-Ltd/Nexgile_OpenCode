@@ -1,4 +1,4 @@
-"""packages/agent-spec/fixtures/v1/sales in Python: what three tables mean, and three numbers that have one meaning."""
+"""packages/agent-spec/fixtures/v1/sales in Python: what three tables mean, three numbers that have one meaning, and a question that was answered right."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from nexgile_adk import (
     business_object,
     connection,
     data,
+    example,
     found_by,
     known,
     link,
@@ -21,6 +22,7 @@ from nexgile_adk import (
 )
 
 HEAD, SINCE = role("sales-head"), "2027-01-01"
+APPROVED = approved(person("mia@acme.test"), "2027-01-04T09:00:00Z", f"sha256:{'0123456789abcdef' * 4}", tested=True)
 EVERYBODY = [all_rows(role("sales-de")), all_rows(role("sales-person")), all_rows(role("finance-lead"))]
 YEAR = {"from_": "2025-01-01", "to": "2025-12-31"}
 
@@ -182,7 +184,7 @@ turnover = number(
     source=source("person", "The head of finance", quote="Cancelled orders are no turnover."),
     owner=role("finance-head"),
     valid_from=SINCE,
-    approved=approved(person("mia@acme.test"), "2027-01-04T09:00:00Z", f"sha256:{'0123456789abcdef' * 4}", tested=True),
+    approved=APPROVED,
 )
 on_time = number(
     "orders-on-time",
@@ -238,11 +240,25 @@ order_for = link(
     valid_from=SINCE,
 )
 
+by_region = example(
+    "turnover-by-region",
+    title="Turnover by region",
+    description="The regions with the most turnover come first.",
+    question="Which countries brought us the most turnover last quarter?",
+    also=["Where did we sell the most in the last three months?"],
+    query="SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC",
+    state="approved",
+    source=source("person", "Olivia Owner", quote="This answer was right."),
+    owner=role("finance-head"),
+    valid_from=SINCE,
+    approved=APPROVED,
+)
+
 package = agent_package(
     "sales",
     version="1.0.0",
     title="Questions about sales",
     description="Which tables agents may be asked about, what their columns mean, and which rows each role sees.",
     owner=HEAD,
-    parts=[turnover, on_time, new_customers, ordered_by, order_for],
+    parts=[turnover, on_time, new_customers, by_region, ordered_by, order_for],
 )

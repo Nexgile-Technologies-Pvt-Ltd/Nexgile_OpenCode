@@ -1,4 +1,4 @@
-/** The business map in code: objects, links, numbers, reads, rules and actions (`ontology/` of a package). */
+/** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
@@ -19,10 +19,11 @@ export const MAP_FIELDS = {
   linkWhen: ['field', 'equals'],
   number: ['object', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
   known: ['from', 'to', 'where', 'is'],
+  example: ['question', 'also', 'query', ...ENTRY_FIELDS],
   read: ['object', 'connection', 'call', 'use', 'input', 'output', ...ENTRY_FIELDS],
   askTables: ['connection', 'about', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
-  table: ['fits', 'rows', 'otherwise'],
+  table: ['fits', 'order', 'rows', 'otherwise'],
   row: ['id', 'when', 'then', 'note'],
   cell: ['expr'],
   range: ['more', 'atLeast', 'less', 'atMost'],
@@ -313,6 +314,35 @@ export function number<const F extends Shape>(id: string, spec: NumberSpec<F>): 
       ...said({ where: where(spec.where, 'where'), unit: spec.unit, day: spec.day, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
       ...fieldsOf(spec),
     }
+  })
+}
+
+// --- Examples -----------------------------------------------------------------------------------------------------------------------------
+
+export interface ExampleSpec extends EntryFields {
+  /** What a person asked. */
+  question: string
+  /** The same question in other words. Each of them helps to find the example. */
+  also?: readonly string[]
+  /** The query that gave the right answer, over the names of the business map. */
+  query: string
+}
+
+/**
+ * A question whose answer was right, with its query. An agent that is asked something like it gets the query as a pattern.
+ *
+ * @example
+ * export const byRegion = example('turnover-by-region', {
+ *   question: 'Which countries brought us the most turnover last quarter?', also: ['Where did we sell the most in the last three months?'],
+ *   query: "SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC",
+ *   state: 'approved', source: { kind: 'person', ref: 'Olivia Owner' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function example(id: string, spec: ExampleSpec): Entry<'examples'> {
+  return makeEntry('examples', id, {}, () => {
+    needs(spec, 'question', 'query')
+    only(spec, 'An example', MAP_FIELDS.example)
+    return { ...headOf(id, spec), question: spec.question, ...said({ also: spec.also && [...spec.also] }), query: spec.query, ...fieldsOf(spec) }
   })
 }
 
@@ -802,6 +832,72 @@ export type Cell<I extends Shape, Spec = FieldSpec> =
 /** What a row answers for a field of the output: a value of its kind, or a value of the case as "${input.country}". */
 export type Answer<Spec> = FixedOf<HoldsOf<Spec>> | ReferenceText | null
 
+/** What a row gives: for each field its value. */
+type Results<O extends Shape> = { readonly [Name in keyof O]?: Answer<O[Name]> }
+/** What a row gives of a list: the fields of one item, or for a list of plain values the item under the name of the list. */
+type ItemOf<O extends Shape> = {
+  [Name in keyof O]: HoldsOf<O[Name]> extends { kind: 'list'; of: infer Item extends FieldSpec }
+    ? HoldsOf<Item> extends { kind: 'object'; of: infer Inside extends Shape }
+      ? Results<Inside>
+      : { readonly [Same in Name]?: Answer<Item> }
+    : never
+}[keyof O]
+/** The values of a result, the most important first. */
+type OrderOf<O extends Shape> = { readonly [Name in keyof O]?: readonly CellValue<HoldsOf<O[Name]>>[] }
+type OrderOfItem<O extends Shape> = {
+  [Name in keyof O]: HoldsOf<O[Name]> extends { kind: 'list'; of: infer Item extends FieldSpec }
+    ? HoldsOf<Item> extends { kind: 'object'; of: infer Inside extends Shape }
+      ? OrderOf<Inside>
+      : { readonly [Same in Name]?: readonly CellValue<HoldsOf<Item>>[] }
+    : never
+}[keyof O]
+interface TableOf<I extends Shape, Then> {
+  rows: readonly {
+    /** The name of the row, so that a run can say which one decided. */
+    id: string
+    /** For each input that matters its condition. All of them have to be true. */
+    when: { readonly [Name in keyof I]?: Cell<I, I[Name]> }
+    /** What the rule gives when this row fits: its output, or one item of its list. */
+    then: Then
+    /** A sentence about this row for people. */
+    note?: string
+  }[]
+  /** What a row would give when no row fits. Without it, that is an error, an empty list, or 0. */
+  otherwise?: Then
+}
+/** A decision table, by what happens when several of its rows fit. */
+export type DecisionTable<I extends Shape, O extends Shape> =
+  | (TableOf<I, Results<O>> & {
+      /**
+       * "one": exactly one row fits, and two are an error. "any": all rows that fit give the same. "first": the first row that fits. "sum",
+       * "smallest" and "largest": one number out of those of all rows that fit. "one" when nothing is written.
+       */
+      fits?: 'one' | 'any' | 'first' | 'sum' | 'smallest' | 'largest'
+      order?: never
+    })
+  | (TableOf<I, Results<O>> & {
+      /** The row with the most important result. */
+      fits: 'priority'
+      /** What is more important: the values of a result, the most important first. */
+      order: OrderOf<O>
+    })
+  | (TableOf<I, ItemOf<O>> & {
+      /** A list of what all rows give that fit. "list_by_row": in the order of the rows. */
+      fits: 'list' | 'list_by_row'
+      order?: never
+    })
+  | (TableOf<I, ItemOf<O>> & {
+      /** A list of what all rows give that fit, the most important first. */
+      fits: 'list_by_priority'
+      /** What is more important: the values of a result, the most important first. */
+      order: OrderOfItem<O>
+    })
+  | (TableOf<I, Readonly<Record<string, never>>> & {
+      /** How many rows fit. A row gives nothing: `then: {}`. */
+      fits: 'count'
+      order?: never
+      otherwise?: never
+    })
 
 export interface RuleSpec<I extends Shape, O extends Shape> extends EntryFields {
   /** What the rule has to know. */
@@ -810,23 +906,8 @@ export interface RuleSpec<I extends Shape, O extends Shape> extends EntryFields 
   output: Described<O>
   /** For each field of the output its expression. */
   expressions?: { readonly [Name in keyof O]?: string | ((values: { input: ObjectExpr<I> }) => ExprOf<O[Name]> | string) }
-  /** A decision table. */
-  table?: {
-    /** "one": exactly one row fits, and two are an error. "first": the first row that fits. "one" when nothing is written. */
-    fits?: 'one' | 'first'
-    rows: readonly {
-      /** The name of the row, so that a run can say which one decided. */
-      id: string
-      /** For each input that matters its condition. All of them have to be true. */
-      when: { readonly [Name in keyof I]?: Cell<I, I[Name]> }
-      /** The output of the rule when this row fits. */
-      then: { readonly [Name in keyof O]?: Answer<O[Name]> }
-      /** A sentence about this row for people. */
-      note?: string
-    }[]
-    /** The output when no row fits. Without it, that is an error. */
-    otherwise?: { readonly [Name in keyof O]?: Answer<O[Name]> }
-  }
+  /** A decision table. What a row gives goes by `fits`: the output, one item of a list, or nothing when the rows are counted. */
+  table?: DecisionTable<I, O>
   /** A person decides, because the rule cannot be written down exactly. The description holds its words. */
   decidedBy?: Role
 }
@@ -870,6 +951,7 @@ export function rule<const I extends Shape, const O extends Shape>(id: string, s
     }
     const table = spec.table && said({
       fits: spec.table.fits,
+      order: spec.table.order,
       rows: spec.table.rows.map((row, index) => {
         only(row, 'A row', MAP_FIELDS.row)
         needs(row, 'id', 'when', 'then')

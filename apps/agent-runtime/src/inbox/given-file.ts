@@ -8,7 +8,7 @@
  */
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
 import { mayDecide } from '@nexgile/agent-runtime/people'
-import { type FileRow, getFile, getFiles, getPersonInArea, getQuestionFile, getQuestionFiles, isMadeForTalkOf, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, placesOfMadeFile } from '@nexgile/agent-runtime/store'
+import { type FileRow, getFile, getFiles, getPersonInArea, getQuestionFile, getQuestionFiles, isMadeForTalkOf, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Id, Time } from '../http/fields.ts'
@@ -19,6 +19,7 @@ import { giversOf, Holds, MadeBy, makerOf } from './begun-with.ts'
 import { questionView } from './question-view.ts'
 import { seenInList, SeenInList } from './recognised.ts'
 import { sightOfApproval } from './sight.ts'
+import { madeOfOthers, placesOf } from './files-of-others.ts'
 
 export const GivenFile = z.object({
   id: Id,
@@ -129,9 +130,7 @@ async function mayOpen(runtime: Runtime, area: string, caller: Caller, found: Fo
   // it belongs to its case now, and not to who gave it
   if (found.file.step !== null) {
     if (personId !== null && (await once(`talk ${runId}`, () => runtime.store.inArea(area, (tx) => isMadeForTalkOf(tx, { runId, personId }), 'inbox.file')))) return true
-    // until the record says that it was made, it counts as one that rests on all that the run has seen
-    const places = await runtime.store.inArea(area, (tx) => placesOfMadeFile(tx, { id, caseId: caseId! }), 'inbox.file')
-    if (!places.some((place) => place.runId === runId)) places.push({ runId, number: Number.MAX_SAFE_INTEGER })
+    const places = await runtime.store.inArea(area, (tx) => placesOf(tx, found.file), 'inbox.file')
     // another run that has written the same shows it to whoever sees the values of that one
     for (const place of places) if (await maySeeValuesOf(runtime, area, place.runId, { event: eventOfFile(found.file), number: place.number }, caller)) return true
   } else if (await once(`run ${runId}`, () => maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number: 1 }, caller))) return true
@@ -139,7 +138,7 @@ async function mayOpen(runtime: Runtime, area: string, caller: Caller, found: Fo
 }
 
 const isAskedWith = async (runtime: Runtime, area: string, personId: string, { id, runId, caseId }: { id: string; runId: string; caseId: string }): Promise<boolean> =>
-  (await decidesWith(runtime, area, personId, { id, runId })) || (await isNamedFor(runtime, area, personId, { id, caseId, questionId: '' }))
+  ((await decidesWith(runtime, area, personId, { id, runId })) && !(await madeOfOthers(runtime, area, { person: personId, isAuditor: false }, [id])).has(id)) || (await isNamedFor(runtime, area, personId, { id, caseId, questionId: '' }))
 
 /** Whether this person is asked something that shows the file, or has given it with their answer. Whoever only sees every case of the area is not. */
 export async function askedAboutFile(runtime: Runtime, area: string, personId: string, { kind, file }: Found): Promise<boolean> {

@@ -97,6 +97,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
 | `ontology/numbers/<id>.yaml` | [One number with one meaning](#numbers), such as turnover: how it is worked out |
+| `ontology/examples/<id>.yaml` | [One question that was answered right](#examples), with its query: the pattern for later questions like it |
 | `policies/<id>.cedar` | [Who may do what](policies.md), in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, a read or an action is refused |
 | `scripts/<id>.py` | [One script in Python](#scripts): a short program for a step, in a sealed box |
 | `scripts/<id>.js` | [One script in JavaScript](#scripts) |
@@ -1035,7 +1036,7 @@ Every field of a form has `kind` and these fields:
 
 ### What every entry says
 
-Objects, links, reads, rules, actions and numbers are entries of the map. Each of them says where it comes from, who stands for it and
+Objects, links, reads, rules, actions, numbers and examples are entries of the map. Each of them says where it comes from, who stands for it and
 from when it holds. A machine may write a `draft`. Only an entry that a named person approved leads to an action.
 
 <!-- fields: entry -->
@@ -1313,13 +1314,14 @@ valid: { from: 2027-01-01, until: 2027-12-31 }
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | What the rule decides. |
 | `expressions` |  | by name: text | For each field of the output its expression: { allowed: "decimal(${input.amount}) &lt;= 500" }. |
 | `table` |  | fields | A decision table. |
-| `table.fits` |  | `one`, `first` | "one": exactly one row fits, and two are an error. "first": the first row that fits. "one" when nothing is written. |
+| `table.fits` |  | `one`, `any`, `first`, `priority`, `list`, `list_by_row`, `list_by_priority`, `sum`, `count`, `smallest`, `largest` | What happens when several rows fit. "one": exactly one row fits, and two are an error. "any": all of them give the same. "first": the first row that fits. "priority": the one with the most important output, as "order" says. "list": a list of what they give, "list_by_row" in the order of the rows, "list_by_priority" the most important first. "sum", "smallest" and "largest": one number out of theirs. "count": how many they are. "one" when nothing is written. |
+| `table.order` |  | by name: list: text or `true`, `false` or whole number | For "priority" and "list_by_priority": the values of a result, the most important first. With several results, the one further left counts first. |
 | `table.rows` | yes | list: fields | The rows, from top to bottom. |
 | `table.rows[].id` | yes | text | The name of the row, so that a run can say which one decided. |
 | `table.rows[].when` | yes | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | For each input that matters its condition. All of them have to be true. |
-| `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. |
+| `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
 | `table.rows[].note` |  | text | A sentence about this row for people. |
-| `table.otherwise` |  | by name: any value | The output when no row fits. Without it, that is an error. |
+| `table.otherwise` |  | by name: any value | What a row would give when no row fits. Without it, that is an error, an empty list, or 0. |
 | `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
 
 <!-- end -->
@@ -1755,6 +1757,39 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 A formula has the functions `sum`, `average`, `min`, `max`, `count` and `count_different`, joined by `+ - * /`. What stands inside one is
 worked out for each row, and a second value is a condition: `count(shipped_day <= promised_day) / count()`. More in
 [Questions about data](questions.md#a-number-with-one-meaning).
+
+### Examples
+
+A question whose answer was right, with the query that gave it. An agent that is asked something like it gets the query as a pattern. An example whose query cannot be asked
+any more is told to no agent, and the check of the package says so. More in [Questions about data](questions.md#examples-of-right-answers).
+
+<!-- example: sales/ontology/examples/turnover-by-region.yaml -->
+
+```yaml
+id: turnover-by-region
+title: Turnover by region
+description: The regions with the most turnover come first.
+question: Which countries brought us the most turnover last quarter?
+also: [Where did we sell the most in the last three months?]
+query: SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC
+state: approved
+source: { kind: person, ref: Olivia Owner, quote: This answer was right. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: examples -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `question` | yes | text | What a person asked: "How did turnover in DACH change by month this year?" |
+| `also` |  | list: text | The same question in other words. Each of them helps to find the example. |
+| `query` | yes | text | The query that gave the right answer, over the names of the business map: SELECT turnover FROM order WHERE … |
+
+<!-- end -->
 
 ## Connections and models
 
@@ -2578,7 +2613,7 @@ note whose step or workflow is gone stays, and says so.
 | Bytes of all files | 20,971,520 |
 | Agents | 50 |
 | Workflows | 100 |
-| Objects, links, reads, rules, actions and numbers, each | 1,000 |
+| Objects, links, reads, rules, actions, numbers and examples, each | 1,000 |
 | Steps of a workflow, with those inside others | 200 |
 | Branches of a step | 60 |
 | Rounds of `repeat` | 50 |

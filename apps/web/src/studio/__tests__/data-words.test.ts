@@ -33,7 +33,7 @@ function once<Value extends object>(words: (value: Value) => string): (value: Va
   }
 }
 
-const KINDS = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', numbers: 'number' } as const satisfies Record<string, StudioMapKind>
+const KINDS = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', numbers: 'number', examples: 'example' } as const satisfies Record<string, StudioMapKind>
 type MapPart = keyof typeof KINDS
 
 /** "true" is another way to write "always". */

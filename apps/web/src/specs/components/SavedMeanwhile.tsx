@@ -6,9 +6,13 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
+import type { SpecsProblem } from '../specs-errors'
 
 /** What such a form says, before the page has read what is there now. */
 export const CHANGED_MEANWHILE = { key: 'specs.meanwhile.changed', stale: true } as const
+
+/** What a list of people says when somebody else gave or took the access that was to be changed. The list reads again. */
+export const changedAccess = (name: string): SpecsProblem => ({ key: 'specs.meanwhile.access', values: { name } })
 
 /**
  * What a form says it was opened with, so that the server can tell that somebody was faster. `live` is what the page shows now:
@@ -45,5 +49,52 @@ export function SavedMeanwhile({ by, children }: { by?: string | null; children?
         )}
       </Notice>
     </div>
+  )
+}
+
+/** The fields that somebody else changed while this person changed them too, as they are now. Nothing to show: nothing is there. */
+export function BothChanged({ fields, how }: { fields: readonly (readonly [label: string, words: ReactNode] | false)[]; /** How this person puts their own words in its place, where nothing is called Save. */ how?: string }) {
+  const { t } = useTranslation()
+  const shown = fields.filter((one) => one !== false)
+  if (shown.length === 0) return null
+  return (
+    <div data-saved-meanwhile="">
+      <Notice tone="info">
+        <p>{t('specs.meanwhile.now')}</p>
+        <Named fields={shown} />
+        <p>{how ?? t('specs.meanwhile.replace')}</p>
+      </Notice>
+    </div>
+  )
+}
+
+/** For a decision about something: what somebody else changed in it while the dialog was open, so that nobody decides about old words. */
+export function ChangedSince<Row>({ row, fields }: { row: Row; fields(row: Row): readonly (readonly [label: string, words: string])[] }) {
+  const { t } = useTranslation()
+  const [opened] = useState(row)
+  const was = new Map(fields(opened))
+  const now = fields(row).filter(([label, words]) => was.get(label) !== words)
+  if (now.length === 0) return null
+  return (
+    <div data-changed-since="">
+      <Notice tone="info">
+        <p>{t('specs.meanwhile.decide')}</p>
+        <Named fields={now} />
+      </Notice>
+    </div>
+  )
+}
+
+function Named({ fields }: { fields: readonly (readonly [label: string, words: ReactNode])[] }) {
+  const { t } = useTranslation()
+  return (
+    <dl className="my-1 flex max-h-40 flex-col gap-1.5 overflow-y-auto">
+      {fields.map(([label, words]) => (
+        <div key={label}>
+          <dt className="text-foreground/75">{label}</dt>
+          <dd dir="auto" className="font-medium whitespace-pre-wrap wrap-anywhere">{words || t('specs.meanwhile.empty')}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }

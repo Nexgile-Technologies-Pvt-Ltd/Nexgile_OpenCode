@@ -518,6 +518,8 @@ const AttachmentDetails = z.strictObject({
 const IsoTime = z.iso.datetime({ offset: false })
 /** US dollars for a month, as a person wrote them. */
 const MonthUsd = z.string().max(20).nullable().optional()
+/** Why somebody got a right, or lost it: only when whoever did it said so. */
+const WhyRight = z.string().max(STUDIO_ACCESS_LIMITS.reason).optional()
 /** What somebody wrote about a unit or the whole organisation (ORG-3). */
 const WrittenRules = {
   changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length), budgetWas: MonthUsd, budget: MonthUsd, reason: z.string().max(STUDIO_UNIT_RULE_LIMITS.reason).optional(),
@@ -572,7 +574,7 @@ const AI_CONNECTION_FIELDS = ['name', 'preset_id', 'provider_type', 'base_url', 
 const AI_POLICY_FIELDS = ['allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug'] as const
 
 /** ONT-6: an entry of a business map as a file of a package names it. */
-const MapEntryName = z.string().max(80).regex(/^(object|link|number|read|rule|action)\/.{1,64}$/)
+const MapEntryName = z.string().max(80).regex(/^(object|link|number|example|read|rule|action)\/.{1,64}$/)
 /** EVL-4: what settled cases test. */
 const TestedName = z.string().max(80).regex(/^(rule|agent|workflow)\/.{1,64}$/)
 const MapDigest = z.string().max(71).regex(/^sha256:[0-9a-f]{64}$/)
@@ -6729,20 +6731,20 @@ export const AUDIT_ACTIONS = {
   // ORG-1: who sees a project and what they may do in it (ids and rights; never a title or a name).
   'studio.access.set': {
     targetType: 'studio_project',
-    details: z.strictObject({ access: z.enum(STUDIO_PROJECT_ACCESS), was: z.enum(STUDIO_PROJECT_ACCESS) }),
-    description: 'A person who manages a project said who sees it: everybody in the organisation (`everyone`), or only the people and groups that it names (`people`).',
+    details: z.strictObject({ access: z.enum(STUDIO_PROJECT_ACCESS), was: z.enum(STUDIO_PROJECT_ACCESS), reason: WhyRight }),
+    description: 'A person who manages a project said who sees it: everybody in the organisation (`everyone`), or only the people and groups that it names (`people`). `reason` is there when somebody wrote one.',
     sample: { access: 'people', was: 'everyone' },
   },
   'studio.access.given': {
     targetType: 'studio_project',
-    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, may: z.enum(STUDIO_PROJECT_RIGHTS), was: z.enum(STUDIO_PROJECT_RIGHTS).nullable() }),
-    description: "A person, a group of the organisation or a group of the company's directory got a right on a project, or another one than before (`was`). It never gives more than the role in the organisation does.",
+    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, may: z.enum(STUDIO_PROJECT_RIGHTS), was: z.enum(STUDIO_PROJECT_RIGHTS).nullable(), reason: WhyRight }),
+    description: "A person, a group of the organisation or a group of the company's directory got a right on a project, or another one than before (`was`). It never gives more than the role in the organisation does. `reason` is there when somebody wrote one.",
     sample: { kind: 'group', whoId: '0192f0c1-1111-7000-8000-000000000003', may: 'change', was: null },
   },
   'studio.access.taken_away': {
     targetType: 'studio_project',
-    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, was: z.enum(STUDIO_PROJECT_RIGHTS) }),
-    description: 'A person took the right on a project away from a person or a group.',
+    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, was: z.enum(STUDIO_PROJECT_RIGHTS), reason: WhyRight }),
+    description: 'A person took the right on a project away from a person or a group. `reason` is there when somebody wrote one.',
     sample: { kind: 'person', whoId: '0192f0c1-1111-7000-8000-000000000004', was: 'look' },
   },
   'studio.access.let_in': {
@@ -6826,14 +6828,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.unit.given': {
     targetType: 'org_unit',
-    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, may: z.enum(STUDIO_UNIT_RIGHTS), was: z.enum(STUDIO_UNIT_RIGHTS).nullable() }),
-    description: 'A person or a group got a right in a unit and in all units below it, or another one than before (`was`).',
+    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, may: z.enum(STUDIO_UNIT_RIGHTS), was: z.enum(STUDIO_UNIT_RIGHTS).nullable(), reason: WhyRight }),
+    description: 'A person or a group got a right in a unit and in all units below it, or another one than before (`was`). `reason` is there when somebody wrote one.',
     sample: { kind: 'person', whoId: '0192f0c1-1111-7000-8000-000000000007', may: 'people', was: null },
   },
   'studio.unit.taken_away': {
     targetType: 'org_unit',
-    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, was: z.enum(STUDIO_UNIT_RIGHTS) }),
-    description: 'A person or a group was taken out of a unit.',
+    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, was: z.enum(STUDIO_UNIT_RIGHTS), reason: WhyRight }),
+    description: 'A person or a group was taken out of a unit. `reason` is there when somebody wrote one.',
     sample: { kind: 'group', whoId: '0192f0c1-1111-7000-8000-000000000008', was: 'change' },
   },
   'studio.unit.rules_written': {
@@ -6862,20 +6864,20 @@ export const AUDIT_ACTIONS = {
   },
   'studio.group.deleted': {
     targetType: 'org_group',
-    details: z.strictObject({ people: Count, projects: Count }),
-    description: 'An owner or admin deleted a group. Its people lost the right that they had through it on `projects` projects.',
+    details: z.strictObject({ people: Count, projects: Count, reason: WhyRight }),
+    description: 'An owner or admin deleted a group. Its people lost the right that they had through it on `projects` projects. `reason` is there when somebody wrote one.',
     sample: { people: 14, projects: 2 },
   },
   'studio.group.person_added': {
     targetType: 'org_group',
-    details: z.strictObject({ userId: Uuid }),
-    description: 'An owner or admin put a person into a group.',
+    details: z.strictObject({ userId: Uuid, reason: WhyRight }),
+    description: 'An owner or admin put a person into a group. `reason` is there when somebody wrote one.',
     sample: { userId: '0192f0c1-1111-7000-8000-000000000004' },
   },
   'studio.group.person_removed': {
     targetType: 'org_group',
-    details: z.strictObject({ userId: Uuid }),
-    description: 'An owner or admin took a person out of a group.',
+    details: z.strictObject({ userId: Uuid, reason: WhyRight }),
+    description: 'An owner or admin took a person out of a group. `reason` is there when somebody wrote one.',
     sample: { userId: '0192f0c1-1111-7000-8000-000000000004' },
   },
 

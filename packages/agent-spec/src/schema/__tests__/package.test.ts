@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'contract-changes', 'credit', 'credit-check', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'signed-contract', 'smallest', 'supplier-claims', 'talks', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'contract-changes', 'credit', 'credit-check', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'signed-contract', 'smallest', 'supplier-claims', 'talks', 'tasks'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -92,7 +92,7 @@ test('every text and every list has a maximum', () => {
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    for (const value of ['everything', 'credit', 'judges', 'talks', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries', 'claims', 'supplier-claims', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
+    for (const value of ['everything', 'credit', 'judges', 'talks', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries', 'claims', 'supplier-claims', 'signed-contract', 'contract-changes', 'credit-check', 'new-offer', 'delays'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>
@@ -156,6 +156,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, templates: true, documents: true, facts: true, tests: true, judges: true, personas: true, wishes: true, notes: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, examples: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, templates: true, documents: true, facts: true, tests: true, judges: true, personas: true, wishes: true, notes: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

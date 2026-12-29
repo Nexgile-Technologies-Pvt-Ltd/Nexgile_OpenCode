@@ -55,6 +55,22 @@ describe('since when a part of a value is as it is', () => {
     expect(await marks()).toEqual({ 'b=1': true })
   })
 
+  test('with `keeps`, what went stays before what is there now, the last one that went nearest to it, also after the file holds again', async () => {
+    const changes = new Changes()
+    const one = new PartsSince({ changes, startsWith: 'models.', partsOf: (value) => (value as string[]).map(String), keeps: true })
+    const parts = async () => [...((await one.of('finance')).get('models.main') ?? []).keys()]
+    changes.add('models.main', ['a=1', 'b=1'])
+    changes.add('models.main', ['a=2', 'b=1'])
+    expect(await parts()).toEqual(['a=1', 'a=2', 'b=1'])
+    changes.add('models.main', ['a=1'])
+    expect(await parts()).toEqual(['a=2', 'b=1', 'a=1'])
+    changes.add('models.main', null)
+    changes.add('models.judge', null)
+    expect(await parts()).toEqual(['a=2', 'b=1', 'a=1'])
+    changes.add('models.main', ['c=1'])
+    expect(await parts()).toEqual(['a=2', 'b=1', 'a=1', 'c=1'])
+  })
+
   test('what was read once is not read again, also when two ask at the same moment', async () => {
     const changes = new Changes()
     const one = since(changes)

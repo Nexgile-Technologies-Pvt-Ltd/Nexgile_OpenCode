@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import type { FeedbackSender } from '@nexgile/platform-client'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { useOnlyReadWords } from '../../components/only-read'
 import { ShellLink } from '../../components/parts'
 import { SPECS_LINK } from '../../components/specs-styles'
 import type { FeedbackProblem } from '../model'
@@ -37,6 +38,7 @@ export interface CoworkCardProps {
 
 export function CoworkCard(props: CoworkCardProps) {
   const { t } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const { workItem, hasRepository, busy, started, prompt } = props
   return (
     <Card title={t('specs.feedback.connect.cowork.title')} aside={<Chip tone="accent">{t('specs.feedback.connect.cowork.easiest')}</Chip>} data-connect-card="cowork">
@@ -69,7 +71,7 @@ export function CoworkCard(props: CoworkCardProps) {
         </p>
       )}
       {props.problem && !props.problem.silent && <FeedbackProblemNotice problem={props.problem} onRetry={props.problem.of === 'item' ? props.onAdd : props.onPrompt} />}
-      {!props.mayChange && <Notice tone="info">{t('specs.feedback.connect.whoCan')}</Notice>}
+      {!props.mayChange && <Notice tone="info">{onlyRead ?? t('specs.feedback.connect.whoCan')}</Notice>}
     </Card>
   )
 }

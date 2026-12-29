@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { BusinessObject, PackageNumber } from '../../schema/index.ts'
 import { askableOf, checkQuestion, MOST_TOLD, QUERY_RULES, tellNamed, tellTables, type Askable } from '../index.ts'
-import { isWordFor } from '../tell.ts'
+import { isWordFor } from '../words.ts'
 import { ASKABLE, FIGURES, TABLES, TODAY } from './world.ts'
 
 const COLUMNS = Array.from({ length: 40 }, (_, at) => `column_${at}`)

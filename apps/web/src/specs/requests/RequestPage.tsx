@@ -14,6 +14,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -102,8 +103,8 @@ function RequestController({ org, project, requestId, client }: { org: CurrentOr
   const read = useCallback(() => client.call('specs.projectRequests.get', { params: { orgId: org.orgId, projectId: project.id, requestId } }), [client, org.orgId, project.id, requestId])
   const { state, reload } = useQuietRead<ProjectRequest>(read, org.orgId, project.id)
   const [said, setSaid] = useState('')
-  /** The dialog that is open, and the request as it was then: what somebody changes meanwhile is refused, never overwritten. */
-  const [open, setOpen] = useState<{ act: ProjectRequestAct; request: ProjectRequest } | null>(null)
+  /** The dialog that is open. It shows what somebody changes meanwhile (`useLiveForm`, `ChangedSince`), so what it sends is about what its person sees. */
+  const [open, setOpen] = useState<ProjectRequestAct | null>(null)
 
   /** A change made in a dialog, which shows its own refusal and closes once it went through. */
   const inDialog = async (change: () => Promise<unknown>, words: string) => {
@@ -120,10 +121,11 @@ function RequestController({ org, project, requestId, client }: { org: CurrentOr
 
   const found = state.status === 'error' ? requestProblem(state.error) : null
   const request = state.status === 'ready' ? state.value : null
+  useShownAs(request?.id === requestId ? request.title : null)
   if (found?.gone) return <NotFoundPage />
   const today = todayOf(serverNow())
   const close = () => setOpen(null)
-  const version = open?.request.version ?? 0
+  const version = request?.version ?? 0
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" title={request ? <span {...nameProps(`${request.key} ${request.title}`, 320)} /> : t('specs.projectRequests.title')}>
       <nav aria-label={t('specs.projectRequests.backLabel')}>
@@ -139,16 +141,16 @@ function RequestController({ org, project, requestId, client }: { org: CurrentOr
           now={serverNow()}
           onAct={act => {
             setSaid('')
-            setOpen({ act, request })
+            setOpen(act)
           }}
         />
       )}
       <p className="sr-only" role="status" data-request-said="">{said}</p>
-      {open?.act === 'accept' && <AcceptDialog request={open.request} projectKey={project.key} today={today} onClose={close} onAccept={body => inDialog(() => client.call('specs.projectRequests.accept', { params, body: { version, ...body } }), t('specs.projectRequests.said.accepted'))} />}
-      {open?.act === 'refuse' && <RefuseDialog request={open.request} onClose={close} onRefuse={reason => inDialog(() => client.call('specs.projectRequests.refuse', { params, body: { version, reason } }), t('specs.projectRequests.said.refused'))} />}
-      {open?.act === 'move' && <MoveDialog request={open.request} today={today} onClose={close} onMove={date => inDialog(() => client.call('specs.projectRequests.move', { params, body: { version, date } }), t('specs.projectRequests.said.moved'))} />}
-      {open?.act === 'edit' && <EditRequestDialog request={open.request} today={today} onClose={close} onSave={change => inDialog(() => client.call('specs.projectRequests.update', { params, body: { version, ...change } }), t('specs.projectRequests.said.changed'))} />}
-      {open?.act === 'withdraw' && <WithdrawDialog request={open.request} onClose={close} onWithdraw={() => inDialog(() => client.call('specs.projectRequests.withdraw', { params, body: { version } }), t('specs.projectRequests.said.withdrawn'))} />}
+      {request && open === 'accept' && <AcceptDialog request={request} projectKey={project.key} today={today} onClose={close} onAccept={body => inDialog(() => client.call('specs.projectRequests.accept', { params, body: { version, ...body } }), t('specs.projectRequests.said.accepted'))} />}
+      {request && open === 'refuse' && <RefuseDialog request={request} onClose={close} onRefuse={reason => inDialog(() => client.call('specs.projectRequests.refuse', { params, body: { version, reason } }), t('specs.projectRequests.said.refused'))} />}
+      {request && open === 'move' && <MoveDialog request={request} today={today} onClose={close} onMove={date => inDialog(() => client.call('specs.projectRequests.move', { params, body: { version, date } }), t('specs.projectRequests.said.moved'))} />}
+      {request && open === 'edit' && <EditRequestDialog request={request} today={today} onClose={close} onSave={change => inDialog(() => client.call('specs.projectRequests.update', { params, body: { version, ...change } }), t('specs.projectRequests.said.changed'))} />}
+      {request && open === 'withdraw' && <WithdrawDialog request={request} onClose={close} onWithdraw={() => inDialog(() => client.call('specs.projectRequests.withdraw', { params, body: { version } }), t('specs.projectRequests.said.withdrawn'))} />}
     </ProjectFrame>
   )
 }

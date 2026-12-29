@@ -29,6 +29,8 @@ export const OLD_SYSTEM_LIMITS = {
   languages: 8,
   /** Runs in which rules wait for a person that an answer names. */
   runsNamed: 20,
+  /** Rules of a number that are named one by one. */
+  rulesNamed: 5,
   /** What the steps that start by themselves may cost, in US dollars. */
   autoMinUsd: 1,
   autoMaxUsd: 10_000,
@@ -156,6 +158,8 @@ export const OldSystemWrite = step('write', {
   /** Documents that somebody created and whose text, as the agent wrote it, still waits to be accepted: its rules do not count yet. And the first one. */
   toAccept: Count,
   firstToAccept: z.strictObject({ kind: z.enum(['feature', 'system_design']), name: z.string().max(200) }).nullable(),
+  /** The rules of all those documents that nobody accepted yet, none of them in `rules`. 0 as well where nobody counts them: the check of rules (OLD-3) is switched off. */
+  rulesWaiting: Count,
 })
 export const OldSystemCheck = step('check', {
   /** OLD-3: its rules with lines of code, by what came of reading them beside these; null while that is off. */
@@ -173,6 +177,10 @@ export const OldSystemCheck = step('check', {
       left: Count,
       /** Rules without lines of code, which nobody can check; in no other number here. */
       noCode: Count,
+      /** Rules whose lines of code are named for words they have no longer: nobody checks them until a person says that the lines still fit. In no other number here. */
+      reworded: Count.default(0),
+      /** The first of them. */
+      rewordedFirst: z.array(z.strictObject({ name: z.string().max(64), title: z.string().max(200), anchor: z.string().max(200) })).max(L.rulesNamed).default([]),
       /** The runs in which rules wait for a person, the one with the last check first. */
       personIn: z.array(z.strictObject({ runId: Id, rules: Count })).max(L.runsNamed),
     })

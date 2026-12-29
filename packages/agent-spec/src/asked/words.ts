@@ -1,0 +1,57 @@
+/** The words of a question, and what they fit: a table, a column, or an example of a right answer. No language of its own, only letters and endings. */
+import type { ObjectField } from '../schema/objects.ts'
+
+export const fold = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss').trim()
+export const wordsOf = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]+/gu) ?? []
+/** The same word in another form: "orders" and "order", "Umsätze" and "Umsatz", and "Quartalsumsatz" with "Umsatz" at its end. */
+export function isWordFor(a: string, b: string): boolean {
+  if (a === b) return true
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+  return isFormOf(a, b) || (short.length >= 5 && (long.startsWith(short) || (long.endsWith(short) && long.length - short.length > 2)))
+}
+/** With no more than another ending. */
+function isFormOf(a: string, b: string): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+  return a === b || (short.length >= 3 && long.length - short.length <= 2 && long.startsWith(short))
+}
+
+export interface Term {
+  words: string[]
+  weight: number
+}
+export class Question {
+  private readonly words: ReadonlySet<string>
+  private readonly text: string
+
+  constructor(said: readonly string[]) {
+    // "DE" is a value and "in" is none
+    this.words = new Set(said.flatMap((text) => text.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => word.length > 2 || /^[\p{Lu}\p{N}]{2}$/u.test(word)).map(fold))
+    this.text = ` ${said.flatMap(wordsOf).join(' ')} `
+  }
+
+  /** The word itself, and not one that is only made with it. */
+  has(word: string): boolean {
+    const parts = wordsOf(word)
+    return parts.length === 1 ? [...this.words].some((one) => isFormOf(one, parts[0]!)) : this.text.includes(` ${parts.join(' ')} `)
+  }
+
+  /** How well each of them fits. A word that all of them have tells them not apart. `isEnough`: it says all the same that they are about the same thing as the question. */
+  fits(all: ReadonlyArray<readonly Term[]>, isEnough = all.length === 1): number[] {
+    const sums = all.map(() => 0)
+    for (const word of this.words) {
+      const weights = all.map((terms) => weightOf(word, terms))
+      const having = weights.filter((weight) => weight > 0).length
+      if (having === 0) continue
+      const says = Math.log(1 + all.length / having) - (having === all.length && !isEnough ? Math.log(2) : 0)
+      weights.forEach((weight, index) => { sums[index]! += weight * says })
+    }
+    return sums
+  }
+
+  fitsColumn(name: string, field: ObjectField): boolean {
+    const texts = [name.replaceAll('_', ' '), field.title ?? '', ...(field.also ?? []), ...(field.value_words ?? []).map(({ word }) => word), ...(field.type === 'string' ? [...(field.enum ?? []), ...(field.examples ?? [])].map(String) : [])]
+    return texts.some((text) => wordsOf(text).some((own) => own.length > 1 && [...this.words].some((word) => isWordFor(word, own))))
+  }
+}
+const weightOf = (word: string, terms: readonly Term[]): number =>
+  Math.max(0, ...terms.map(({ words, weight }) => (words.some((own) => isWordFor(word, own)) ? weight / Math.sqrt(weight === 1 ? 1 : words.length) : 0)))

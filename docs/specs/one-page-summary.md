@@ -16,8 +16,12 @@ Choose **One-page summary** in the menu of
 - a folder of the specification, for what is in it;
 - a spec, for this one change.
 
-The chat of the agent opens with the request filled in. Read it, add what you want, such as "for the board", and send it. The agent answers
-with a card: press **Create**, and the page is there, beside what it is about. While there is a summary already, the entry opens it.
+**Share** in the bar of a spec and of the product overview offers it too, because whoever has to show a page to somebody who decides looks
+there first.
+
+The press is the question: the agent begins at once, in a new chat beside the page. It answers with a card: press **Create**, and the page
+is there, beside what it is about. While there is a summary already, the entry opens it. To say more, such as "for the board", write your
+words in the agent's box first: then the request waits there with them until you send it.
 
 | Part | What it says |
 | --- | --- |
@@ -56,6 +60,8 @@ whoever looks after it. A source that the text does not name any more does not m
 While a summary is open, the tab **Agent** offers **Shorter** and **For the board** too: both suggest a text in the same way.
 
 ## Send it
+
+Once it is right, **Share** stands in the bar beside **PDF** for whoever may share it: the person you choose gets a message with the link.
 
 **PDF** makes a file of exactly one page: Letter where your browser says that you print on it, as in the United States, else A4. **Download
 as Word or PDF** in the menu asks for the paper, and **Copy as text** is for an email. While the page is a draft

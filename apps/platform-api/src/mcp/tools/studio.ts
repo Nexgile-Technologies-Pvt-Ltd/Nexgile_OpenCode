@@ -36,7 +36,7 @@ const withPlace =
   (env, turn, input) =>
     env.packagePlaces.hold({ orgId: turn.orgId, userId: turn.userId }, () => work(env, turn, input))
 
-export const readPackageTool = defineSpecsTool('read_package', inAnswer(withPlace<'read_package'>(readPackage)), { timeoutMs: CHECK_TIMEOUT_MS })
+export const readPackageTool = defineSpecsTool('read_package', inAnswer(withPlace<'read_package'>((env, turn, input) => readPackage(env, turn, input, { hasOthers: env.flags.isEnabled('studio.gaps.flw', turn) }))), { timeoutMs: CHECK_TIMEOUT_MS })
 export const readPackageFormatTool = defineSpecsTool('read_package_format', inAnswer(async (_env, _turn, input) => readFormat(input)))
 export const readBusinessMapTool = defineSpecsTool('read_business_map', inAnswer(withPlace<'read_business_map'>(readMap)), { timeoutMs: CHECK_TIMEOUT_MS })
 export const readDocumentsTool = defineSpecsTool('read_documents', inAnswer(readDocuments), { timeoutMs: CHECK_TIMEOUT_MS })

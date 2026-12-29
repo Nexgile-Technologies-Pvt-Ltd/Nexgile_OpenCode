@@ -16,11 +16,14 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
 import { useInDocumentMenu } from '../editor/document-menu'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectRequestPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { Submitter } from '../submission'
+import { dayWords } from '../urgent/model'
 import { FIELD, Labelled, TEXT_AREA } from '../urgent/parts'
 import { askBodyOf, editBodyOf, missingOf, requestProblem, todayOf, type AskValues, type RequestProblem } from './model'
 import { useRun } from './parts'
@@ -225,8 +228,8 @@ export function AskProjectButton({ org, project, client, subject, className = ''
 }
 
 export function EditRequestDialog({ request, today, onSave, onClose }: { request: ProjectRequest; today: string; onSave(change: Omit<UpdateProjectRequestBody, 'version'>): Promise<void>; onClose(): void }) {
-  const { t } = useTranslation()
-  const [values, setValues] = useState<Texts>({ title: request.title, need: request.need, neededBy: request.neededBy })
+  const { t, i18n } = useTranslation()
+  const { values, set, theirs } = useLiveForm<ProjectRequest, Texts>(request, ({ title, need, neededBy }) => ({ title, need, neededBy }))
   const { busy, problem, run } = useRun()
   const change = editBodyOf(request, values)
   return (
@@ -245,7 +248,14 @@ export function EditRequestDialog({ request, today, onSave, onClose }: { request
         </>
       }
     >
-      <RequestFields values={values} today={today < request.neededBy ? today : request.neededBy} disabled={busy} onChange={c => setValues(v => ({ ...v, ...c }))} />
+      <RequestFields values={values} today={today < request.neededBy ? today : request.neededBy} disabled={busy} onChange={set} />
+      <BothChanged
+        fields={[
+          theirs.title !== undefined && [t('specs.projectRequests.field.title'), theirs.title],
+          theirs.need !== undefined && [t('specs.projectRequests.field.need'), theirs.need],
+          theirs.neededBy !== undefined && [t('specs.projectRequests.field.neededBy'), dayWords(theirs.neededBy, i18n.language)],
+        ]}
+      />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

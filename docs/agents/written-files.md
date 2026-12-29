@@ -78,7 +78,7 @@ So a yes to a file holds for exactly this file. The input of an action names it 
 
 ### Who can open it
 
-Whoever sees all that went into it: who may read the values of the run up to this step. Whoever decides about an action with the file opens it too, and whoever is asked a question that names it. The record has `file.written` with the name, the size, the SHA-256, the version and the template, so it can be shown later which file it was. What the area [hides](content-checks.md) from models and people stands in the file as it is, because a letter without the account number is of no use. The name of the file keeps the signs in its place.
+Whoever sees all that went into it: who may read the values of the run up to this step. Whoever decides about an action with the file opens it too, and whoever is asked a question that names it. One that was made of what was read with the [own access of a person](person-access.md) opens for this person and auditors, and for whoever decides only when the action gets it. The record has `file.written` with the name, the size, the SHA-256, the version and the template, so it can be shown later which file it was. What the area [hides](content-checks.md) from models and people stands in the file as it is, because a letter without the account number is of no use. The name of the file keeps the signs in its place.
 
 A file is deleted with the case.
 

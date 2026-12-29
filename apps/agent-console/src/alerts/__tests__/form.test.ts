@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAYS, newName, newSecret, newWay, type Problems, valueOf, waysOn, withKind } from '../form.ts'
 import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
 
-const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'connection_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown']
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'connection_away', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown']
 /** What a settings file has to say of an alert, and what it may leave out. */
 interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
 /** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */

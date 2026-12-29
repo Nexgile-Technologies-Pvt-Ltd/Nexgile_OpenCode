@@ -64,8 +64,8 @@ const RoleModel = z.object({
   /** Null: it has not been tested with these values yet. */
   test: Test.nullable(),
   isTesting: z.boolean(),
-  /** It does not answer now. */
-  away: z.object({ reason: z.enum(STEP_IN_REASONS), since: Time, nextTryAt: Time, message: z.string() }).nullable(),
+  /** It does not answer now, or an administrator has to repair something: it does not take the key, or its vendor does not have it any more. `nextTryAt` null: whoever needs it asks. */
+  away: z.object({ reason: z.enum([...STEP_IN_REASONS, 'refused', 'gone']), since: Time, nextTryAt: Time.nullable(), message: z.string() }).nullable(),
   /** A person has stopped it, or its connection. */
   stopped: z.object({ by: z.string().nullable(), reason: z.string(), allowsReserve: z.boolean() }).nullable(),
   /** Why it steps in for nobody. Null: nothing speaks against it. Of the first one only `no_price`: then no agent works with it, because each one has a limit for its money. */
@@ -181,7 +181,7 @@ const UsedBy = z.object({
       /** When the tests of its report ran. Null: it has none that can be read. */
       at: Time.nullable(),
       /** Why they have to run again. Null: they say what they said. `was`: the model with which they ran. */
-      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
+      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'levels', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
       /** The last ones that somebody started from here. */
       last: LastTests.nullable(),
     })
@@ -257,6 +257,7 @@ const ModelToShow = z.object({
   ends: z.object({ day: z.string(), isFixed: z.boolean(), instead: z.string().nullable(), from: z.enum(['settings', 'list']), state: z.enum(['over', 'soon', 'later']) }).nullable(),
   /** The roles that can reach it now. `next`: it steps in. */
   usedIn: z.array(z.object({ role: z.string(), as: z.enum(['first', 'next', 'easy', 'hard', 'decides']), price: Price })),
+  before: z.object({ roles: z.array(z.string()), said: z.unknown() }).nullable(),
   /** The rules of the whole organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
   notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
   /** The labels that the area asks of every model and that the connection does not have. */
@@ -407,7 +408,7 @@ export const modelRoutes = [
       canChange: z.boolean(),
       connections: z.array(z.object({ name: z.string(), kind: z.string(), labels: z.array(z.string()), /** The host, or the region at a cloud. Null: it runs on this machine. */ at: z.string().nullable() })),
       /** The agents of the active releases, and what the model of each one has to have. */
-      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), id: z.string(), title: z.string(), role: z.string(), labels: z.array(z.string()), tools: z.boolean() })),
+      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), id: z.string(), title: z.string(), role: z.string(), labels: z.array(z.string()), tools: z.boolean(), talks: z.boolean() })),
       /** How many releases of the area have a test report that was read for this. */
       reports: z.number(),
       models: z.array(ModelToShow),

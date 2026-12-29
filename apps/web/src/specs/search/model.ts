@@ -3,7 +3,7 @@
  *
  * - A snippet is plain text with the `[start, end)` ranges of the matched words (`marks`, from the server).
  *   `snippetParts` cuts it into text and marked parts, which the components draw as React text and `<mark>`: a
- *   document's words are never read as HTML. Ranges that overlap, run backwards or past the text are dropped.
+ *   document's words are never read as HTML, and the signs that Markdown writes for bold and for code are left out. Ranges that overlap, run backwards or past the text are dropped.
  * - `fromFirstMark` is the snippet for the box's two lines: it begins shortly before the first marked word.
  * - `markedWords` are the words a result's snippet marks, which the editor highlights when the result opens.
  * - The query in the box is also where the filters are (`in:comments`, `project:NEX`, ...): the page's filter chips
@@ -13,6 +13,7 @@
  *   included (`specs.project.errors.unavailable`).
  */
 import { parseSpecsSearchQuery, type SpecsSearchFilters, type SpecsSearchObjectType, type SpecsSearchResult, type SpecsSearchSnippet } from '@nexgile/platform-client'
+import type { TFunction } from 'i18next'
 import { reasonOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -30,19 +31,22 @@ export interface SnippetPart {
   marked: boolean
 }
 
-/** The snippet as text and marked parts, in order; the parts joined are the snippet's text. */
+/** Bold and code of Markdown: a document shows the words without them, and so does a line of its text. */
+const withoutSigns = (text: string): string => text.replace(/\*\*|`/g, '')
+
+/** The snippet as text and marked parts, in order; the parts joined are the snippet's text without the signs of Markdown. */
 export function snippetParts(snippet: SpecsSearchSnippet): SnippetPart[] {
   const { text } = snippet
   const parts: SnippetPart[] = []
   let at = 0
   for (const [start, end] of snippet.marks) {
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < at || end <= start || end > text.length) continue
-    if (start > at) parts.push({ text: text.slice(at, start), marked: false })
-    parts.push({ text: text.slice(start, end), marked: true })
+    if (start > at) parts.push({ text: withoutSigns(text.slice(at, start)), marked: false })
+    parts.push({ text: withoutSigns(text.slice(start, end)), marked: true })
     at = end
   }
-  if (at < text.length) parts.push({ text: text.slice(at), marked: false })
-  return parts
+  if (at < text.length) parts.push({ text: withoutSigns(text.slice(at)), marked: false })
+  return parts.filter((part) => part.text !== '')
 }
 
 /** In the box's two lines, at most this many characters stand before the first marked word. */
@@ -206,11 +210,14 @@ export function toggleFilter(q: string, token: string): string {
   return [...words, token].join(' ')
 }
 
-/**
- * Where a result is, below its title: the key of an item, a test case or an open point, else the spec of the document
- * (most specs have a "Requirements", so the title alone does not tell them apart) and a section's heading path.
- */
+/** What a result is called: a document of a spec with the spec's name in front, since most specs have a "Requirements". */
+export function resultTitle(t: TFunction, result: SpecsSearchResult): string {
+  const title = result.specTitle ? t('specs.agent.drawer.specDocument', { spec: result.specTitle, document: result.title }) : result.title
+  return result.objectType === 'comment' ? t('specs.search.result.commentOn', { title }) : title
+}
+
+/** Where a result is, below its title: the key of an item, a test case or an open point, else a section's heading path. */
 export function resultPlace(result: SpecsSearchResult): string {
   if (result.objectType !== 'document' && result.objectType !== 'comment') return result.anchor.key ?? ''
-  return [result.specSlug, result.objectType === 'document' ? result.headingPath : undefined].filter(Boolean).join(' · ')
+  return (result.objectType === 'document' && result.headingPath) || ''
 }

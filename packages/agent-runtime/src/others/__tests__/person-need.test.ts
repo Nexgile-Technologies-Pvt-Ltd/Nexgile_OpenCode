@@ -11,13 +11,13 @@ import { StoredOthers } from '../index.ts'
 const OF_EACH = { 'connections.yaml': (text: string) => text.replace('access: itself', 'access: person') }
 const LIMITED = { 'ontology/actions/write-note.yaml': (text: string) => text.replace(/^limit: .*$/m, 'limit: { sum_of: "1.00", currency: EUR, max: "3.00", per: day, for: person }') }
 const offered = (change: object, id = 'check-customer'): AgentPackage => fixtureWith('credit-check', { ...change, [`workflows/${id}.yaml`]: (text: string) => text.replace('open_to: [new-offer]', 'open_to: [refund]') })
-const EXPECTS = 'expects: { input: { type: object, properties: { customerId: { type: string, maxLength: 40 }, amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" } }, required: [customerId, amount] }, output: { type: object, properties: { onAccount: { type: boolean } }, required: [onAccount] }, changes: true }'
+const EXPECTS = 'expects: { input: { type: object, properties: { customerId: { type: string, minLength: 1, maxLength: 40 }, amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" } }, required: [customerId, amount] }, output: { type: object, properties: { onAccount: { type: boolean } }, required: [onAccount] }, changes: true }'
 const calls = (id: string) => `- { id: ${id}, title: Check, kind: workflow, package: credit-check, release: ^3.2, workflow: check-customer, ${EXPECTS}, with: { customerId: "\${input.invoiceId}", amount: "1.00" } }`
 
-function needOf(pkg: AgentPackage, other: AgentPackage | null) {
-  const there = other && { package: other.manifest.name, version: other.manifest.version, id: 'r1', digest: 'd1', isActive: true }
-  const store = { inArea: async () => (there ? [there] : []) } as unknown as Store
-  const open = async () => other!
+function needOf(pkg: AgentPackage, ...others: Array<AgentPackage | null>) {
+  const there = others.flatMap((other) => (other ? [{ package: other.manifest.name, version: other.manifest.version, id: other.manifest.name, digest: other.manifest.name, isActive: true }] : []))
+  const store = { inArea: async () => there } as unknown as Store
+  const open = async (_area: string, digest: string) => others.find((other) => other?.manifest.name === digest)!
   return new StoredOthers({ store, releases: { open, load: open } }).personNeed('finance', pkg, 'flow')
 }
 
@@ -39,5 +39,19 @@ describe('a run that calls another package', () => {
     const withPerson = withAsked({ ...experts(), connections: offered(OF_EACH).connections })
     expect(await needOf(asksExpert(), withPerson)).toMatchObject({ connections: [{ id: 'ledgerly' }] })
     expect(await needOf(asksExpert(), withAsked(experts()))).toBeNull()
+  })
+  test('needs somebody for what a third one does, which the other one calls', async () => {
+    const bank = (change: object) => fixtureWith('credit-check', { ...change, 'agent-package.yaml': (text: string) => text.replace(/^name: .*$/m, 'name: bank'), 'workflows/check-customer.yaml': (text: string) => text.replace('open_to: [new-offer]', 'open_to: [credit-check]') })
+    const asksBank = offered({ 'workflows/more.yaml': `id: more\ntitle: More\ntime_zone: Europe/Berlin\ncase: { key: "\${input.invoiceId}" }\nopen_to: [refund]\ntriggers: []\ninput: { type: object, properties: { invoiceId: { type: string, maxLength: 40 } }, required: [invoiceId] }\nsteps:\n  ${calls('ask').replace('package: credit-check', 'package: bank')}\ndeadline: 5d\n` })
+    const start = flow('- { id: check, title: Check, kind: workflow, package: credit-check, release: ^3.2, workflow: more, expects: { input: { type: object, properties: { invoiceId: { type: string, maxLength: 40 } }, required: [invoiceId] }, changes: true }, with: { invoiceId: "${input.invoiceId}" } }')
+    expect(await needOf(start, asksBank, bank({}))).toBeNull()
+    expect(await needOf(start, asksBank, bank(OF_EACH))).toMatchObject({ connections: [{ id: 'ledgerly' }] })
+  })
+
+  test('two that call each other in a circle: it comes to an end, and the run says what is wrong when it begins', async () => {
+    const back = '  - { id: back, title: Back, kind: workflow, package: refund, release: ^1, workflow: flow, expects: { input: { type: object, properties: { invoiceId: { type: string, maxLength: 40 } }, required: [invoiceId] }, changes: true }, with: { invoiceId: "${input.customerId}" } }\n'
+    const other = fixtureWith('credit-check', { ...OF_EACH, 'workflows/check-customer.yaml': (text: string) => text.replace('open_to: [new-offer]', 'open_to: [refund]').replace('steps:\n', `steps:\n${back}`) })
+    const pkg = flow(calls('check'), 'open_to: [credit-check]')
+    expect(await needOf(pkg, other, pkg)).toMatchObject({ connections: [{ id: 'ledgerly' }] })
   })
 })

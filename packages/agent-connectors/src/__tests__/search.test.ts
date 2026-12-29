@@ -60,6 +60,19 @@ test('of two systems that do the same, the one that is connected comes first, un
   expect(search.find('make a task', { most: 1_000, connected: new Set(['zendesk']) }).length).toBe(search.find('make a task', { most: 1_000 }).length)
 })
 
+test('the form of a sentence says whether somebody waits for something, asks, or wants something done', () => {
+  const first = (text: string, app = 'trello') => search.find(text, { connected: new Set([app]) })[0]
+  for (const [text, app, id] of [
+    ['When somebody comments on a card, tell me', 'trello', 'comment-written'], ['Sobald eine neue Karte da ist, sag Bescheid', 'trello', 'card-made'], ['Starte, wenn ein neuer Kontakt da ist', 'hubspot', 'contact-made'],
+    ['Write a comment on the card', 'trello', 'write-comment'], ['Which cards are open?', 'trello', 'find-cards'], ['Welche Karten sind offen', 'trello', 'find-cards'],
+    // the verb stands in two parts
+    ['Lege eine neue Aufgabe für Mia an.', 'asana', 'make-task'], ['Leg einen neuen Kontakt an', 'hubspot', 'make-contact'],
+  ] as const) expect([text, `${first(text, app)?.app}/${first(text, app)?.id}`]).toEqual([text, `${app}/${id}`])
+  // a condition in the middle is no start, and a word alone can be either
+  expect(first('finish the task when the parts are here', 'todoist')).toMatchObject({ app: 'todoist', kind: 'action' })
+  expect(search.find('new comment', { most: 40 }).some(({ kind }) => kind === 'start')).toBeTrue()
+})
+
 test('finds a system by its name, also with a slip of the finger', () => {
   for (const text of ['Todoist', 'todoist', 'Todosit', 'todois', 'Aufgabenliste']) expect(search.find(text, { kinds: ['app'] })[0]).toMatchObject({ app: 'todoist', id: null, kind: 'app' })
 })

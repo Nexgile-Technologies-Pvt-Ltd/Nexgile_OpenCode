@@ -157,7 +157,8 @@ describe('what is next', () => {
 })
 
 describe('the step Check', () => {
-  const rules = (over: Parameters<typeof checked>[0], shownRun: string | null = uid(71)) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} runHref={(id) => `/recovery?run=${id}`} />)
+  const ways = { runHref: (id: string) => `/recovery?run=${id}`, ruleHref: (feature: string, anchor: string) => `/features/${feature}?place=${anchor}`, mayEdit: true }
+  const rules = (over: Parameters<typeof checked>[0], shownRun: string | null = uid(71), mayEdit = true) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} {...ways} mayEdit={mayEdit} />)
   const facts = (html: string) => [...html.matchAll(/data-old-fact="(\w+)"/g)].map((m) => m[1])
   test('has a number only for what there is', () => {
     expect(facts(rules({}))).toEqual(['agree', 'again'])
@@ -168,6 +169,22 @@ describe('the step Check', () => {
     expect(facts(rules({ agree: 0, again: 0, left: 8_420 }))).toEqual([])
     expect(textOf(rules({ agree: 0, again: 0, left: 8_420 }))).toStartWith('An agent that did not write a rule reads it')
   })
+  test('leads to the rules in new words, which are not compared with their code before somebody says that it still fits', () => {
+    const rewordedFirst = [{ name: 'late', title: 'Late <premiums>', anchor: 'REQ-LAT-001' }, { name: 'late', title: 'Late <premiums>', anchor: 'REQ-LAT-002~2' }]
+    const html = rules({ reworded: 1_202, rewordedFirst })
+    expect(facts(html)).toEqual(['agree', 'again', 'reworded'])
+    expect(textOf(html)).toContain('Words changed since their code was named 1,202')
+    expect(textOf(html)).toContain('press Still right at its lines if they do what it says now. Then it is checked. REQ-LAT-001 in Late <premiums> REQ-LAT-002 in Late <premiums> And 1,200 more')
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/features/late?place=REQ-LAT-001', '/features/late?place=REQ-LAT-002~2'])
+    // also when it is the only rule: nothing is checked, and the page says why
+    const alone = { withCode: 0, agree: 0, again: 0, reworded: 1, rewordedFirst: rewordedFirst.slice(0, 1) }
+    expect(facts(rules(alone))).toEqual(['reworded'])
+    expect(textOf(rules(alone))).not.toContain('more')
+    // who may not write is not told to press
+    expect(textOf(rules(alone, null, false))).toContain('until somebody says that the lines still fit. REQ-LAT-001 in')
+    expect(textOf(rules(alone, null, false))).not.toContain('press')
+    expect(rules({})).not.toContain('data-old-check-reworded')
+  })
   test('leads to the rules that wait in runs that it does not show itself', () => {
     const personIn = [{ runId: uid(71), rules: 2 }, { runId: uid(72), rules: 1 }, { runId: uid(73), rules: 1_200 }]
     const html = rules({ person: 1_203, personIn })
@@ -176,7 +193,7 @@ describe('the step Check', () => {
     expect(rules({ person: 2, personIn: personIn.slice(0, 1) })).not.toContain('href')
   })
   test('leads to the list of the rules where no run shows it here', () => {
-    const at = (over: Parameters<typeof checked>[0], shownRun: string | null, list = { href: '/old-system?step=write&rules=all', onOpen: () => {} }) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} runHref={(id) => `/recovery?run=${id}`} list={list} />)
+    const at = (over: Parameters<typeof checked>[0], shownRun: string | null, list = { href: '/old-system?step=write&rules=all', onOpen: () => {} }) => render(<CheckedRules rules={checked(over).rules!} shownRun={shownRun} {...ways} list={list} />)
     expect(at({}, null)).toContain('href="/old-system?step=write&amp;rules=all"')
     expect(textOf(at({}, null))).toEndWith('Read the rules beside their code')
     expect(at({}, uid(71))).not.toContain('data-old-check-list')

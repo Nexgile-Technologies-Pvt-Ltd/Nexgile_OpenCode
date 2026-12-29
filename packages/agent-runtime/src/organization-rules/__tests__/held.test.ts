@@ -168,6 +168,8 @@ describe('servers of the company', () => {
 test('models: by name, by the labels of their connection, and one on this machine needs no label', () => {
   const models = { names: ['made-up-*'], labels: ['eu', 'no-training'] }
   const vendor = (...labels: string[]) => ({ kind: 'anthropic' as const, labels })
+  // as a version says them, and a version that says nothing allows all
+  expect([held({ models }).models, held({ content: {} }).models]).toEqual([models, null])
   expect(whyNotThisModel(models, { model: 'made-up-large' }, vendor('eu', 'no-training', 'fast'))).toBeNull()
   expect(whyNotThisModel(models, { model: 'another' }, vendor('eu', 'no-training'))).toBe('The rules of the organization do not allow the model "another".')
   expect(whyNotThisModel(models, { model: 'made-up-large' }, vendor('eu'))).toBe('The rules of the organization ask for a connection with the label "no-training", which this one does not have in the settings file.')

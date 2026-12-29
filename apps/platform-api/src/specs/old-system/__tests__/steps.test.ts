@@ -122,7 +122,7 @@ describe('sort', () => {
 
 const STARTER = { id: ID, name: 'Olivia Owner' }
 const run = (state: RecoveryRunState, more: Partial<NonNullable<WriteFacts['run']>> = {}): NonNullable<WriteFacts['run']> => ({ id: ID, state, pause: null, areas: { all: 40, done: 0, failed: 0 }, toReview: 0, startedBy: STARTER, ...more })
-const NONE = { toAccept: 0, firstToAccept: null }
+const NONE = { toAccept: 0, firstToAccept: null, rulesWaiting: 0 }
 const write = (r: WriteFacts['run'], more: Partial<Omit<WriteFacts, 'run'>> = {}) => writeStep({ isOn: true, rules: 0, features: 0, toAccept: NONE, ...more, run: r })
 
 describe('write', () => {
@@ -158,7 +158,7 @@ describe('write', () => {
   })
 
   test('a created document whose text nobody accepted waits for somebody: before the areas that failed, after what nobody created yet', () => {
-    const toAccept = { toAccept: 2, firstToAccept: { kind: 'feature' as const, name: 'reminders' } }
+    const toAccept = { toAccept: 2, firstToAccept: { kind: 'feature' as const, name: 'reminders' }, rulesWaiting: 7 }
     const step = write(run('done'), { toAccept })
     expect(says(step)).toBe('needs_you: texts_to_accept')
     expect(step.numbers).toMatchObject({ rules: 0, ...toAccept })
@@ -174,7 +174,7 @@ describe('write', () => {
 type Rules = NonNullable<CheckFacts['rules']>
 const NO_LOOKS: CheckFacts['looks'] = { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }
 const checkOf = (rules: Partial<Rules>, more: Partial<CheckFacts> = {}) =>
-  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
+  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, reworded: 0, rewordedFirst: [], ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
 
 describe('check, compare, experts, publish', () => {
   const none = NO_LOOKS
@@ -316,7 +316,7 @@ describe('what is next', () => {
     // the documents are created by people
     expect(next({ write: write(run('done', { toReview: 4 }), { rules: 5 }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
     // and their text is accepted by people: until then its rules are not there to compare
-    expect(next({ write: write(run('done'), { rules: 5, toAccept: { toAccept: 1, firstToAccept: { kind: 'feature', name: 'one' } } }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
+    expect(next({ write: write(run('done'), { rules: 5, toAccept: { toAccept: 1, firstToAccept: { kind: 'feature', name: 'one' }, rulesWaiting: 1 } }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
     expect(next()).toBeNull()
     expect(next({ compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBe('compare start by itself')
     // nothing to compare without a rule
@@ -409,7 +409,7 @@ describe('the step that waits on the home of the project (SHL-3)', () => {
   })
 
   test('what waits for a person, before what nobody published', () => {
-    expect(waits({ write: write(run('done'), { rules: 5, toAccept: { toAccept: 2, firstToAccept: { kind: 'feature', name: 'reminders' } } }) })).toBe('write')
+    expect(waits({ write: write(run('done'), { rules: 5, toAccept: { toAccept: 2, firstToAccept: { kind: 'feature', name: 'reminders' }, rulesWaiting: 1 } }) })).toBe('write')
     expect(waits({ check: checkOf({ withCode: 5, agree: 4, person: 1 }) })).toBe('check')
     expect(waits({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done', kinds: kinds(2) } }), publish: published })).toBe('compare')
   })

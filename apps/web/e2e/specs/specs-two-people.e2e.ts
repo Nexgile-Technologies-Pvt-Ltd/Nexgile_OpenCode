@@ -4,29 +4,20 @@
  *
  * - who has access to a part: what Adam gave or took comes into the form, and Olivia saves again;
  * - a design category: each changed another field, so both stay without a word; the same field: Olivia sees Adam's words first;
- * - whether open work of a retired feature goes on: Olivia sees Adam's answer, and replaces it or not.
+ * - whether open work of a retired feature goes on: Olivia sees Adam's answer, and replaces it or not;
+ * - what somebody may do in the project or in a document: a role chosen on an old page lets nobody in again;
+ * - a page that Adam deletes says so by its name, and what Olivia typed on it is there to copy.
  *
- * The settings that are saved with both changes in them: `specs-settings-together.e2e.ts`.
+ * The settings that are saved with both changes in them: `specs-settings-together.e2e.ts`. The forms that stay open while the page
+ * goes on: `specs-open-forms.e2e.ts`.
  */
-import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { itemTitle } from './support/item-screen.ts'
 import { showTab } from './support/side-panel.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-
-const KEY = 'BOTH'
-const ADAM = 'adam@e2e-two.test'
-const SUE = 'sue@e2e-two.test'
-
-/** Olivia's page, Adam's API, and a project of theirs. */
-async function both(team: SpecsTeam) {
-  const project = await createProject(team, { name: 'Shop', key: KEY })
-  // the browser's own note about the answer that says somebody was faster
-  team.owner.consoleGuard.allow('the server responded with a status of 409')
-  return { page: team.owner.page, adam: clientOf(team, team.people[ADAM]), at: { orgId: team.orgId, projectId: project.id }, base: specsPaths.project(team.orgSlug, KEY) }
-}
-const dialog = (page: Page) => page.locator('dialog[open]')
-const told = (page: Page) => page.locator('[data-saved-meanwhile]')
+import { runDocumentAction } from './support/document-actions.ts'
+import { addProjectMember, clientOf, createSpec, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { ADAM, both, dialog, KEY, SUE, told } from './support/two-people.ts'
 
 test('access to a part: what somebody else gave or took meanwhile is in the form before it is saved', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
@@ -143,4 +134,90 @@ test('open work of a feature that is retired: the answer of somebody else is sho
   await save()
   await expect(dialog(page)).toHaveCount(0)
   expect(await answer()).toMatchObject({ decision: 'stops', note: 'The drawer is not bought any more.' })
+})
+
+test('a role chosen on an old page lets nobody in again', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: ADAM, orgRole: 'admin' }, { email: SUE, orgRole: 'editor' }])
+  const { page, adam, at, base } = await both(team)
+  await addProjectMember(team, at.projectId, SUE, 'editor')
+  const sue = team.people[SUE]!.userId
+  const members = async () => (await adam.call('specs.members.list', { params: at, query: {} })).items.filter((one) => one.userId === sue).map((one) => one.role)
+  const row = page.locator('tr').filter({ has: page.locator('[data-member-name]', { hasText: /sue/i }) })
+  const choose = (role: string) => row.locator('select').selectOption(role)
+
+  await openShown(page, team, `${base}/settings/members`, row)
+  await adam.call('specs.members.put', { params: { ...at, userId: sue }, body: { role: 'commenter' } })
+  await choose('viewer')
+  const said = page.getByText(/^Somebody else changed what .*sue.* may do here/i)
+  await expect(said).toBeVisible()
+  await expect(row.locator('select')).toHaveValue('commenter')
+  expect(await members()).toEqual(['commenter'])
+  await choose('viewer')
+  await expect(said).toHaveCount(0)
+  await expect.poll(members).toEqual(['viewer'])
+
+  await adam.call('specs.members.remove', { params: { ...at, userId: sue } })
+  await choose('editor')
+  await expect(said).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  expect(await members()).toEqual([])
+
+  // the same in Share of a document
+  const doc = await adam.call('specs.projectDocs.create', { params: at, body: { kind: 'feature', name: 'till', title: 'Till' } })
+  const share = { params: { orgId: at.orgId, documentId: doc.id, userId: sue } }
+  await adam.call('specs.shares.put', { ...share, body: { role: 'commenter' } })
+  await openShown(page, team, `${base}/features/till`, page.locator('[data-editor-ready="true"]'))
+  await runDocumentAction(page, 'shares.share')
+  const shared = dialog(page).locator(`[data-share-row="${sue}"]`)
+  await expect(shared).toBeVisible()
+  await adam.call('specs.shares.remove', share)
+  await shared.locator('select').selectOption('viewer')
+  await expect(dialog(page).getByText(/^Somebody else changed what .*sue.* may do here/i)).toBeVisible()
+  await expect(shared).toHaveCount(0)
+  expect((await adam.call('specs.shares.list', { params: { orgId: at.orgId, documentId: doc.id } })).items).toEqual([])
+})
+
+test('a page that somebody else deletes says so by its name, and gives back what was typed on it', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: ADAM, orgRole: 'admin' }])
+  const { page, adam, at, base } = await both(team)
+  team.owner.consoleGuard.allow('the server responded with a status of 404')
+  const gone = page.locator('[data-page-gone]')
+  const words = 'The bank answers on Monday, so nothing goes out before.'
+
+  const item = await adam.call('specs.workItems.create', { params: at, body: { title: 'Wire the till' } })
+  const address = specsPaths.item(team.orgSlug, KEY, item.key)
+  await openShown(page, team, address, itemTitle(page))
+  await page.locator('[data-item-comment-input]').fill(words)
+  await adam.call('specs.workItems.delete', { params: { orgId: at.orgId, key: item.key } })
+  await expect(gone).toContainText('“Wire the till” was here when you opened it.')
+  await expect(gone.locator('[data-kept-words]')).toHaveText([words])
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 360, height: 640 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await gone.locator('[data-page-home]').click()
+  await expect(page).toHaveURL(base)
+  // back on it: the name is known, there is nothing typed any more
+  await page.goBack()
+  await expect(gone).toContainText('“Wire the till” was here when you opened it.')
+  await expect(gone.locator('[data-kept-words]')).toHaveCount(0)
+  // loaded anew, the page is like any that is not there
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
+  await expect(page.getByText(en('web.shell.notFound.description'))).toBeVisible()
+  await expect(gone).toHaveCount(0)
+  await expect(page.locator('[data-page-home]')).toHaveText('Go to Shop')
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const spec = await createSpec(team, at.projectId, { name: 'Saved basket', type: 'feature' })
+  await openShown(page, team, specsPaths.spec(team.orgSlug, KEY, spec.slug), page.locator('[data-editor-ready="true"]'))
+  await adam.call('specs.specs.delete', { params: { orgId: at.orgId, specId: spec.id } })
+  await expect(gone).toContainText('“Saved basket” was here when you opened it.')
+  // Adam brings it back: the page is there again by itself
+  await adam.call('specs.specs.restore', { params: { orgId: at.orgId, specId: spec.id } })
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible()
+  await expect(gone).toHaveCount(0)
 })

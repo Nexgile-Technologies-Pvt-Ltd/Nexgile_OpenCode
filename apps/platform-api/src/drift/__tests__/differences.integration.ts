@@ -877,6 +877,7 @@ describe('readers', () => {
     await decide(s, P.editor, { answer: 'code_wrong' })
     const fixed = await push(s, { [s.file]: CODE(90) })
     const setting = (is: boolean) => app.call(P.owner, 'PUT', `${org()}/git/settings`, { agentReadsPersonAccess: is })
+    const found = async (words: string) => (await app.call(P.owner, 'GET', path(s, `/overview?show=all&q=${encodeURIComponent(words)}`))).body.matching
     expect((await setting(true)).status).toBe(200)
     try {
       for (const d of [await one(s), (await list(s))[0]!]) {
@@ -892,9 +893,12 @@ describe('readers', () => {
       expect(short.body.checked).toEqual({ at: expect.any(String), commit: null, commitUrl: null, repository: null, pullRequest: null })
       const words = JSON.stringify(short.body)
       for (const hidden of ['KEEP_DAYS', '60 days', s.file, fixed, s.commit, 'octo-org', 'Smaller basket table']) expect([hidden, words.includes(hidden)]).toEqual([hidden, false])
+      // and a search does not tell them what it says
+      expect([await found('KEEP_DAYS'), await found(s.file), await found('saved basket for 90')]).toEqual([0, 0, 1])
     } finally {
       await setting(false)
     }
+    expect([await found('KEEP_DAYS'), await found(s.file)]).toEqual([1, 1])
     expect((await one(s)).places[2]).toMatchObject({ readable: true, says: 'const KEEP_DAYS = 90' })
     expect((await app.call(P.owner, 'GET', path(s, '/overview?show=all'))).body.checked).toMatchObject({ commit: expect.any(String), repository: 'octo-org/shop' })
   })

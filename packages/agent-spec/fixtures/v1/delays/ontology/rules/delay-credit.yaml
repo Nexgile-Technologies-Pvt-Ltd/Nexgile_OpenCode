@@ -1,0 +1,33 @@
+id: delay-credit
+title: How much the customer gets back
+input:
+  type: object
+  properties:
+    days_late: { type: integer, title: Days late, minimum: 0 }
+    orders: { type: integer, title: Orders that wait, minimum: 0 }
+    key_account: { type: boolean, title: Key account }
+  required: [days_late, orders, key_account]
+output:
+  type: object
+  properties:
+    credit: { type: string, title: Credit, format: decimal, currency_field: currency }
+    currency: { type: string, title: Currency }
+  required: [credit, currency]
+table:
+  # One of these amounts, and never two of them.
+  fits: largest
+  rows:
+    - id: late
+      when: { days_late: { at_least: 3 } }
+      then: { credit: "20.00", currency: EUR }
+    - id: very-late
+      when: { days_late: { at_least: 10 } }
+      then: { credit: "50.00", currency: EUR }
+    - id: key-account
+      when: { days_late: { at_least: 3 }, key_account: true }
+      then: { credit: "75.00", currency: EUR }
+  otherwise: { credit: "0.00", currency: EUR }
+state: approved
+source: { kind: document, ref: delays.xlsx, place: "sheet 5" }
+owner: role:dispatch-lead
+valid: { from: 2028-01-01, until: null }

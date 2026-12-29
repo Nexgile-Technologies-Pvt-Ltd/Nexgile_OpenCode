@@ -27,6 +27,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { ShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
@@ -425,7 +426,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         conflict={conflict}
         linkBusy={linkBusy}
         addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
-        files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
+        files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={!project.switchedOff && mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}
@@ -502,7 +503,7 @@ export default function FeedbackItemPage({ projectKey, itemKey, client = platfor
           itemKey={itemKey}
           client={client}
           missing={<NotFoundPage />}
-          frame={(title, children) => <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={title ?? itemKey}>{children}</ProjectFrame>}
+          frame={(title, children) => <ProjectFrame orgSlug={org.slug} project={project} current="feedback" title={title ?? itemKey}><ShownAs name={title} />{children}</ProjectFrame>}
         />
       )}
     />

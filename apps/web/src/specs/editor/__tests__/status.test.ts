@@ -34,6 +34,7 @@ describe('the status line', () => {
     expect(say('synced', null, 2)).toBe('Saving…')
     expect(statusLine('synced', null, 2).status).toBe('saving')
     expect(say('offline')).toBe('Offline. Your changes are kept on this device and sent when you are back.')
+    expect(messages[statusLine('offline', null, 1, 'design', false).key]).toBe('Offline. This browser cannot keep your changes, so leave this page open until you are back.')
     expect(say('read-only')).toBe('Read only')
     expect(say('denied')).toBe('You no longer have access')
     expect(say('too-large')).toBe('This document reached its size limit (512 KB)')

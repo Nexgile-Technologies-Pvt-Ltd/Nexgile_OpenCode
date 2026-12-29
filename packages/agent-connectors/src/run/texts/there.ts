@@ -17,8 +17,9 @@ export class There<Raw> {
   /** What a text cannot say and cannot name either, in the words of people: "colours". It is gone when somebody writes the whole text anew. */
   readonly lost = new Set<string>()
 
-  part(what: string, raw: Raw, isLine: boolean): Inline & Block {
-    const part = partOf(what, typeof raw === 'string' ? raw : JSON.stringify(raw))
+  /** `known`: by what it is known again, where the system writes the same thing in another way each time, such as with a new link for an hour. */
+  part(what: string, raw: Raw, isLine: boolean, known?: string): Inline & Block {
+    const part = partOf(what, known ?? (typeof raw === 'string' ? raw : JSON.stringify(raw)))
     this.parts.set(part.id, { raw, isLine, what: part.what })
     return part
   }

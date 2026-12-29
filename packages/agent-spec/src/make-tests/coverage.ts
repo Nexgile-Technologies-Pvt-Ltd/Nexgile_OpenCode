@@ -36,8 +36,8 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
   for (const test of tests) {
     if (test.rule !== undefined) {
       touched.rule.add(test.rule)
-      const { row } = run(test)
-      if (row !== null) rows.add(`${test.rule}\n${row}`)
+      const { row, rows: all } = run(test)
+      for (const id of all ?? (row === null ? [] : [row])) rows.add(`${test.rule}\n${id}`)
     }
     if (test.action !== undefined) touched.action.add(test.action)
     if (test.agent !== undefined) touched.agent.add(test.agent)

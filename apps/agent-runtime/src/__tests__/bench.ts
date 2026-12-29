@@ -356,6 +356,8 @@ Object.assign(MODEL_AREAS, {
   emporium: { is: factsOf(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`number-${i + 1}`, inHouse(`number-${String(i + 1).padStart(4, '0')}`, [`${(i % 40) / 4}`, `${i % 40}`], 1000 * (1 + (i % 200)), { sees: i % 2 === 0 })]))), roles: `{ ${MAIN_LIST} }` },
   trellis: { is: factsOf(KNOWN_MODELS), roles: `{ ${MAIN_LIST} }` },
   pergola: { is: `    twoPeople: [modelFacts]\n${factsOf(KNOWN_MODELS)}`, roles: `{ ${MAIN_LIST} }` },
+  // the price of the first one stands only in its role
+  gazebo: { roles: `{ main: { connection: in-our-network, model: by-contract, prices: { input: "2.20", output: "9.90" }, contextTokens: 64000 }, small: { connection: in-our-network, model: medium, ${CHEAP} } }` },
   portcullis: { is: `    locked: [modelFacts, models]\n${factsOf(KNOWN_MODELS)}`, roles: `{ ${MAIN_LIST} }` },
 })
 /** Where the settings file alone says the models, or what is judged. */
@@ -390,7 +392,7 @@ const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
 channels.madeUp = chatPrograms.url
 // an administrator of the made-up company gave the program these rights
-await apps.do('microsoft', 'app', { application_permissions: ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Place.Read.All', 'Sites.Selected', 'User.Read.All'], agreed_for_everybody: ['Place.Read.All'] })
+await apps.do('microsoft', 'app', { application_permissions: ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Place.Read.All', 'Sites.Selected', 'Tasks.ReadWrite.All', 'User.Read.All'], agreed_for_everybody: ['Place.Read.All'] })
 const INVOICES = 'invoices@fabrikam.test'
 const microsoftLine = (name: string, way: string, mailboxes: string[]): string =>
   `      ${name}: { kind: app, settings: { app: microsoft-365, sign_in: { ${way}: { client_id: ${DEV_ENTRA.connections.clientId}, acts_for: [${mailboxes.join(', ')}] } }, fields: { tenant: ${DEV_ENTRA.domain} }, made_up: '${apps.url}' }, secret: { env: MICROSOFT_CLIENT }, test: true }\n`
@@ -1506,8 +1508,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { releaseId }
   },
   /** The same package in an area with other models: its tests ran with the first of them, and once more with each of the others, as if it stepped in. */
-  async testedBookings({ area, models: [first, ...others], levels, cases = 0, wrong = 0, costUsd = '0.01' }) {
-    const files = bookingFiles({ readers: 5 })
+  async testedBookings({ area, models: [first, ...others], levels, cases = 0, wrong = 0, costUsd = '0.01', talks = false }) {
+    const files = bookingFiles({ readers: 5, talks })
     const read = readPackage(files)
     if (!read.ok) throw new Error('The package is broken')
     const pkg = read.package.model

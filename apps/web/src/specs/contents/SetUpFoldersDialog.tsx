@@ -3,7 +3,7 @@
  * and those of one that exists, with a preview of the folders and of what goes into each. Nothing changes before **Create**; the team
  * renames, moves and deletes afterwards as it likes. Somebody who would rather say it in words asks the agent for a proposal.
  */
-import { useId, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, FilePlus2, FileText, Folder, FolderPlus } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, type SpecFolder } from '@nexgile/platform-client'
@@ -56,6 +56,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
   const [start, setStart] = useState(false)
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
   const key = useRef(crypto.randomUUID())
+  const radio = useRef<HTMLInputElement>(null)
   const { busy, problem, run } = useSending()
 
   const loose = useMemo(() => items.filter((i) => i.folderId === null), [items])
@@ -67,6 +68,12 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
   const groups = specs >= MANY_SPECS ? [{ heading: 'specs.contents.setUp.forExisting', of: EXISTING }, { heading: 'specs.contents.setUp.forNew', of: NEW }] : [{ heading: 'specs.contents.setUp.forNew', of: NEW }, { heading: 'specs.contents.setUp.forExisting', of: EXISTING }]
   // what the project has decides, else the one that fits most products
   const structure = chosen ?? (['features', 'repositories'] as const).find((s) => specs >= MANY_SPECS && offered(s)) ?? 'parts'
+
+  // The keyboard goes with the choice: Enter makes what is chosen, not what the focus was left on
+  useEffect(() => {
+    const held = document.activeElement
+    if (held instanceof HTMLInputElement && held !== radio.current && held.name === radio.current?.name) radio.current.focus()
+  }, [structure])
 
   const full = planOf(structure)
   const pathOf = (i: number): string => (full[i]!.parent === null ? '' : `${pathOf(full[i]!.parent!)}\n`) + full[i]!.name.toLowerCase()
@@ -84,9 +91,13 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
   const names = WORDS[structure].names
   const leftOut = names ? linesLeftOut(namesOf(structure), full).length : 0
 
+  /** What the project has may be read only now: from the first thing somebody does here, it no longer changes the choice under their hands. */
+  const keep = () => setChosen((before) => before ?? structure)
+
   function submit(event: FormEvent) {
     event.preventDefault()
     if (nothing) return
+    keep()
     void run(async () => {
       for (const [i, body] of bodies.entries()) await actions.arrange(body, `${key.current}-${i}`)
     }, onDone)
@@ -94,6 +105,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
   /** Another request than the one that was refused is a request of its own. */
   const change = (what: () => void) => {
     key.current = crypto.randomUUID()
+    keep()
     what()
   }
 
@@ -135,7 +147,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
                     className={`flex min-w-0 items-start gap-2.5 rounded-lg border px-3 py-2 ${structure === s ? 'border-accent bg-accent/5' : 'border-border'} ${may ? 'cursor-pointer hover:bg-fill-hover' : 'opacity-60'} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent`}
                     data-structure-choice={s}
                   >
-                    <input type="radio" name={`${id}-structure`} value={s} checked={structure === s} disabled={!may} onChange={() => change(() => setChosen(s))} className="mt-0.5 size-4 shrink-0 accent-accent" />
+                    <input ref={structure === s ? radio : undefined} type="radio" name={`${id}-structure`} value={s} checked={structure === s} disabled={!may} onChange={() => change(() => setChosen(s))} className="mt-0.5 size-4 shrink-0 accent-accent" />
                     <span className="flex min-w-0 flex-col">
                       <span className="break-words text-label-sm font-medium">{t(WORDS[s].title)}</span>
                       <span className="break-words text-label-sm text-foreground/70">{t(may ? WORDS[s].text : s === 'features' ? 'specs.contents.setUp.features.none' : 'specs.contents.setUp.repositories.none')}</span>
@@ -150,7 +162,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
           {names && (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-names`} className={SPECS_LABEL}>{t(names)}</label>
-              <textarea id={`${id}-names`} rows={4} maxLength={6_000} value={namesOf(structure)} disabled={busy} aria-describedby={`${id}-names-hint`} onChange={(event) => change(() => setTyped({ ...typed, [structure]: event.target.value }))} className={SPECS_AREA} data-set-up-names="" />
+              <textarea id={`${id}-names`} rows={4} maxLength={6_000} value={namesOf(structure)} disabled={busy} aria-describedby={`${id}-names-hint`} onFocus={keep} onChange={(event) => change(() => setTyped({ ...typed, [structure]: event.target.value }))} className={SPECS_AREA} data-set-up-names="" />
               <p id={`${id}-names-hint`} className="text-label-sm text-foreground/70">{t('specs.contents.setUp.namesHint', { count: linesOf(namesOf(structure)).length })}</p>
             </div>
           )}

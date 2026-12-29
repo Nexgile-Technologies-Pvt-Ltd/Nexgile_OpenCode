@@ -34,6 +34,7 @@ import { useDrawings } from '../drawings/use-drawing'
 import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
 import { TABS_WITHOUT_DOCUMENT } from '../editor/document-frame'
 import { uncoverText } from '../editor/document-frame'
+import { useUnsentHold } from '../editor/unsent-hold'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
@@ -127,7 +128,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // ── the files ───────────────────────────────────────────────────────────────
   const scope = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   const { data, store } = useKnowledgeTree(client, orgId, projectId, !isPart)
-  const file = useOpenFile(client, orgId, projectId, fileId)
+  const hold = useUnsentHold()
+  const file = useOpenFile(client, orgId, projectId, fileId, hold)
   const detail = file.open?.state === 'ready' ? file.open.detail : null
   const asked = address.is === 'search' ? address.text : null
   const passages = useKnowledgeSearch(client, orgId, projectId, asked)
@@ -552,13 +554,14 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           folders={foldersOf(isMine)}
           connections={connections}
           headingRef={where.headingRef}
+          hold={hold}
           onRename={() => setOpen({ is: 'renameFile', file: shown })}
           onMove={() => setOpen({ is: 'move', item, from })}
           onCopy={() => void copy(item, from)}
           onDelete={() => askDelete(item, from)}
           onNewBelow={canHold ? (onMade) => newBelow(item, from, onMade) : null}
           onPublish={isMine && canManage ? () => setOpen({ is: 'publish', file: shown, hasBelow: folderOfPage !== undefined }) : null}
-          onKeep={file.open.detail.mayKeepPrivate && !org.personal ? () => void privately.keep(shown) : null}
+          onKeep={file.open.detail.mayKeepPrivate && canManage && !org.personal ? () => void privately.keep(shown) : null}
           onPrivateCopy={mayKeep ? () => void privately.copy(shown) : null}
           below={
             <PagesBelow

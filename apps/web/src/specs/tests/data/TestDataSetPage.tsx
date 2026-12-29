@@ -17,6 +17,7 @@ import { isMac } from '@/lib/platform'
 import { formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import NotFoundPage from '../../../shell/NotFoundPage'
+import { useShownAs } from '../../../shell/was-here'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
@@ -267,6 +268,7 @@ function TestDataSetController({ org, project, setId, client }: { org: CurrentOr
   }, [isWaiting, looks, reload])
   const again = useCallback(() => void reload(true), [reload])
   const problem = state.status === 'error' ? dataProblem(state.error) : null
+  useShownAs(set?.projectId === project.id ? set.name : null)
   // a set of another project, or one that is deleted or not for this person: one answer
   if (problem?.gone || (set && set.projectId !== project.id)) return <NotFoundPage />
   const title = set?.name ?? t('specs.tests.data.title')

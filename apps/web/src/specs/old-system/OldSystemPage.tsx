@@ -116,7 +116,9 @@ function WriteStep({ org, project, client, systemId, numbers, seq, starting, onS
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <Facts>
-        <Fact name="rules" label={t('specs.oldSystem.write.rules')}>{formatNumber(numbers.rules)}</Fact>
+        {numbers.rulesWaiting > 0
+          ? <Fact name="rules" label={t('specs.oldSystem.write.rulesAccepted')}>{t('specs.oldSystem.of', { part: formatNumber(numbers.rules), all: formatNumber(numbers.rules + numbers.rulesWaiting) })}</Fact>
+          : <Fact name="rules" label={t('specs.oldSystem.write.rules')}>{formatNumber(numbers.rules)}</Fact>}
         <Fact name="features" label={t('specs.oldSystem.write.features')}>{formatNumber(numbers.features)}</Fact>
         {numbers.areas.all > 0 && <Fact name="areas" label={t('specs.oldSystem.write.areas')}>{t('specs.oldSystem.of', { part: formatNumber(numbers.areas.done), all: formatNumber(numbers.areas.all) })}</Fact>}
         {numbers.toReview > 0 && <Fact name="toReview" label={t('specs.oldSystem.write.toReview')}>{formatNumber(numbers.toReview)}</Fact>}

@@ -25,6 +25,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { driftSuggestionsPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { AfterMerges } from './AfterMerges'
 import { NewCodeNotices } from './NewCodeNotices'
 import { NobodyAnswers } from './NobodyAnswers'
 import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, RETRY_LABEL_KEYS, safeGitHubUrl, shortSha, stateTone, stateWords, SUGGESTIONS_TO_REVIEW } from './model'
@@ -55,7 +56,7 @@ export interface DriftSettingsViewProps {
   onChange(change: Partial<DriftSettingValues>): void
   onRetry(driftCheckId: string): void
   onMore(): void
-  /** Between the settings and the list of checks: when nobody answers a difference (DFT-5), and the notices about new code (RPO-8). */
+  /** Between the settings and the list of checks: the check after a merge (DFT-6), when nobody answers a difference (DFT-5), and the notices about new code (RPO-8). */
   children?: ReactNode
 }
 
@@ -188,7 +189,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
           name="checks"
           on={settings.checks === 'linked_prs'}
           label={t('specs.drift.settings.checks')}
-          hint={t('specs.drift.settings.checksHint')}
+          hint={t(settings.checks === 'linked_prs' ? 'specs.drift.settings.checksOn' : 'specs.drift.settings.checksOff')}
           disabled={disabled}
           onChange={on => onChange({ checks: on ? 'linked_prs' : 'off' })}
         />
@@ -225,7 +226,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
           name="forkPullRequests"
           on={settings.forkPullRequests}
           label={t('specs.drift.settings.forks')}
-          hint={t('specs.drift.settings.forksHint')}
+          hint={t(settings.forkPullRequests ? 'specs.drift.settings.forksOn' : 'specs.drift.settings.forksOff')}
           disabled={disabled}
           onChange={on => onChange({ forkPullRequests: on })}
         />
@@ -343,6 +344,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
         setState(s => (s.status === 'ready' ? { ...s, checks: [...s.checks, ...page.items.filter(c => !s.checks.some(o => o.id === c.id))], nextCursor: page.nextCursor } : s))
       })}
     >
+      <AfterMerges client={client} org={org} project={project} />
       {hasOthers && (
         <NobodyAnswers
           settings={ready.settings}

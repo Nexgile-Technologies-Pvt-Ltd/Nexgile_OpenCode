@@ -28,6 +28,7 @@ export function documentResult(overrides: Partial<SpecsSearchResult> = {}): Spec
     documentId: DOC_ID,
     documentKind: 'requirements',
     specSlug: 'sign-in',
+    specTitle: 'Sign in',
     title: 'Requirements',
     headingPath: 'Requirement 2 > Acceptance Criteria',
     snippet: marked('1. WHEN five sign-ins fail THEN THE SYSTEM SHALL start a [[lockout]] of 15 minutes.'),

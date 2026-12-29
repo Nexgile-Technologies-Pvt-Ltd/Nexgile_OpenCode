@@ -963,6 +963,9 @@ Over the text of the answer you see:
 The list is changed in place and does not move what you read: the panel follows the answer only when you were at its end, and
 while you write the next question the question box stays where it is. When the answer is finished, the list and the steps are folded into one
 line ("9 steps, 17 s"), which opens both again. What you open or fold stays so, also after a reload, on this device.
+When the agent tried to write something, such as a suggestion or a new page, and it never worked, "Nothing was written" stands under
+the answer with how often it tried, whatever the answer itself says. **See what it did** opens the steps, **Ask again** puts your
+question back into the box.
 
 - **The connection breaks**: "Connecting again…" in place of "The agent is answering…"; the agent goes on meanwhile. What happened is
   fetched when the connection is back.

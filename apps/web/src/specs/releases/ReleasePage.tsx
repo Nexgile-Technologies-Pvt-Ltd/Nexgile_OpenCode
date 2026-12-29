@@ -20,6 +20,7 @@ import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
@@ -76,6 +77,7 @@ function Loader({ org, project, releaseId, documentId, client }: PageProps & { d
   const release = contents.status === 'ready' ? contents.value.release : null
   const download = useReleaseDownload(org.orgId, release, client)
   const own = useReleaseInBar(org, project, release, download)
+  useShownAs(release?.id === releaseId && release.projectId === project.id ? release.name : null)
   if (contents.status === 'error' && releaseProblem(contents.error).gone) return <NotFoundPage />
   // a release of another project has its own address
   if (contents.status === 'ready' && contents.value.release.projectId !== project.id) return <NotFoundPage />

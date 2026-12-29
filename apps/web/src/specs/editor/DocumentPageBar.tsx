@@ -39,8 +39,8 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
   const { running, said, clear, say, run } = useActionRuns()
   const menu = useContext(DocumentMenuContext)
   useEffect(() => {
-    if (menu) menu.say = say
-  }, [menu, say])
+    if (menu) Object.assign(menu, { say, run })
+  })
   useEffect(() => {
     if (!said || said.isFailure) return
     const timer = setTimeout(clear, SAID_MS)
@@ -65,7 +65,7 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
   const once = <E extends { id: string; label: string; busy?: boolean; onSelect(from: HTMLElement | null): void }>(one: E): E => ({ ...one, busy: one.busy || running.has(one.id), onSelect: (from: HTMLElement | null) => void run(one.id, one.label, () => one.onSelect(from)) })
   // what the page itself has there (Connections) comes first
   const usual = [...(bar.actions ?? []), ...at('bar').sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).map((action) => press(action))].filter((one): one is PageBarAction => Boolean(one))
-  const buttons = [...(own?.buttons.map((button) => once(button)) ?? []), ...usual]
+  const buttons = [...(own?.buttons.map((button) => once(button)) ?? []), ...usual.filter((one) => one.id === own?.ahead), ...usual.filter((one) => one.id !== own?.ahead)]
   const entries: DocumentMenuEntry[] = [
     // the bar has room for two
     ...buttons.slice(2).map((button): DocumentMenuEntry => ({ ...button, group: 'see' })),

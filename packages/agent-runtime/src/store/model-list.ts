@@ -15,16 +15,24 @@ export interface ModelStateRow {
   nextTryAt: Date
   message: string
 }
+/** It answers, and an administrator has to repair something: it does not take our key, or its vendor does not have it any more. */
+export type ModelRefusal = 'refused' | 'gone'
+export type KnownModelRow = Omit<ModelStateRow, 'reason'> & { reason: ModelStateRow['reason'] | ModelRefusal }
 
 type Place = Pick<ModelStateRow, 'connection' | 'model'>
 
 const columns = (tx: AreaTx) => partOf(tx)`connection, model, reason, since, failures, tried_at as "triedAt", next_try_at as "nextTryAt", message`
 
-/** Those that do not answer now, and the digests of the tests that were good. Asked before every call of a role that has more than one model. */
+/** Those that do not answer now and that another one may step in for, and the digests of the tests that were good. Asked before every call of a role that has more than one model. */
 export async function modelFacts(tx: AreaTx): Promise<{ states: ModelStateRow[]; good: ReadonlySet<string> }> {
-  const states = await sqlOf(tx)<ModelStateRow>`select ${columns(tx)} from model_states where area_id = ${tx.area}`
+  const states = await sqlOf(tx)<ModelStateRow>`select ${columns(tx)} from model_states where area_id = ${tx.area} and reason in ('away', 'slow', 'limit')`
   const good = await sqlOf(tx)<{ what: string }>`select what from model_tests where area_id = ${tx.area} and problem_code is null and at is not null`
   return { states: all(states), good: new Set(good.map(({ what }) => what)) }
+}
+
+/** All that keeps a model of the area from its work, for those that somebody has asked since `after`. */
+export async function listModelTroubles(tx: AreaTx, after: Date): Promise<KnownModelRow[]> {
+  return all(await sqlOf(tx)<KnownModelRow>`select ${columns(tx)} from model_states where area_id = ${tx.area} and tried_at > ${after} order by since, connection, model`)
 }
 
 /** True for the one who tries it after a pause: for all others, the pause goes on until `until`. */
@@ -36,7 +44,7 @@ export async function claimModelTry(tx: AreaTx, { connection, model }: Place, at
 }
 
 /** Once more no answer. `next` says what is known then, from what was known before. */
-export async function failedAgain(tx: AreaTx, { connection, model }: Place, next: (before: ModelStateRow | null) => ModelStateRow): Promise<{ state: ModelStateRow; isNew: boolean }> {
+export async function failedAgain(tx: AreaTx, { connection, model }: Place, next: (before: KnownModelRow | null) => ModelStateRow): Promise<{ state: ModelStateRow; isNew: boolean }> {
   const sql = sqlOf(tx)
   const first = next(null)
   const added = await sql`
@@ -44,7 +52,7 @@ export async function failedAgain(tx: AreaTx, { connection, model }: Place, next
     values (${tx.area}, ${connection}, ${model}, ${first.reason}, ${first.since}, ${first.failures}, ${first.triedAt}, ${first.nextTryAt}, ${madeSaveable(first.message)})
     on conflict (area_id, connection, model) do nothing returning model`
   if (added.length > 0) return { state: first, isNew: true }
-  const before = one(await sql<ModelStateRow>`select ${columns(tx)} from model_states where area_id = ${tx.area} and connection = ${connection} and model = ${model} for update`)
+  const before = one(await sql<KnownModelRow>`select ${columns(tx)} from model_states where area_id = ${tx.area} and connection = ${connection} and model = ${model} for update`)
   // somebody has got an answer between the two questions
   if (!before) return { state: first, isNew: false }
   const state = next(before)
@@ -56,8 +64,24 @@ export async function failedAgain(tx: AreaTx, { connection, model }: Place, next
   return { state, isNew: false }
 }
 
-export async function answeredAgain(tx: AreaTx, { connection, model }: Place): Promise<void> {
-  await sqlOf(tx)`delete from model_states where area_id = ${tx.area} and connection = ${connection} and model = ${model}`
+/** It has said no. Since when it does not do its work stays, as long as it was asked again within `knownMs`. */
+export async function refusedNow(tx: AreaTx, { connection, model }: Place, { reason, message, begun, at }: { reason: ModelRefusal; message: string; begun: Date; at: Date }, knownMs: number): Promise<void> {
+  const known = new Date(begun.getTime() - knownMs)
+  await sqlOf(tx)`
+    insert into model_states (area_id, connection, model, reason, since, failures, tried_at, next_try_at, message)
+    values (${tx.area}, ${connection}, ${model}, ${reason}, ${begun}, 1, ${at}, ${at}, ${madeSaveable(message)})
+    on conflict (area_id, connection, model) do update set
+      reason = excluded.reason, tried_at = excluded.tried_at, next_try_at = excluded.next_try_at, message = excluded.message,
+      since = case when model_states.tried_at > ${known} then model_states.since else excluded.since end,
+      failures = case when model_states.tried_at > ${known} then model_states.failures + 1 else 1 end`
+}
+
+/** `begun`: of a call that nobody made to try it again. It says nothing against one that failed later, and one that takes too long stays slow. */
+export async function answeredAgain(tx: AreaTx, { connection, model }: Place, begun?: Date): Promise<void> {
+  const later = begun ?? null
+  await sqlOf(tx)`
+    delete from model_states where area_id = ${tx.area} and connection = ${connection} and model = ${model}
+      and (${later}::timestamptz is null or (tried_at <= ${later}::timestamptz and reason <> 'slow'))`
 }
 
 export interface ModelTestRow {

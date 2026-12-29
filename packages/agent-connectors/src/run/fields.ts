@@ -44,6 +44,8 @@ export interface RecordKind extends KindName {
   called?: string
   /** What the pages of the system call this kind, when it is another name. */
   page?: string
+  /** What a call has to name, when the kind was asked for by its address. */
+  at?: string
   /** Those that the account may see, and no others. */
   fields: RecordField[]
 }

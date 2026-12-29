@@ -227,6 +227,17 @@ describe('stop', () => {
     expect((await call('stop', 'area', ...WHY)).error).not.toContain('every name')
   })
 
+  test('a Runtime that knows its names says whether the stop covers something, and what was meant', async () => {
+    double.contents.aboutName = { covered: false, message: 'No tool of this area is called "book-refnd" now. Did you mean the tool "book-refund"?', didYouMean: { covers: 'tool', id: 'book-refund' } }
+    const { exit, error } = await call('stop', 'tool', 'book-refnd', ...WHY)
+    expect({ exit, lines: error.split('\n').slice(1, 2) }).toEqual({ exit: 0, lines: ['No tool of this area is called "book-refnd" now. Did you mean the tool "book-refund"?'] })
+    expect(JSON.parse((await call('stop', 'tool', 'book-refnd', ...WHY, '--json')).out)).toMatchObject({ stop: { id: 'book-refnd' }, ...double.contents.aboutName })
+    double.contents.aboutName = { covered: true, message: null, didYouMean: null }
+    const right = (await call('stop', 'tool', 'book-refund', ...WHY)).error
+    expect(right.split('\n')).toHaveLength(3)
+    expect(right).not.toContain('every name')
+  })
+
   test('the stop holds, and what comes after it fails: it is still a stop, with its id', async () => {
     double.contents.isAwayAfterChange = true
     const { exit, out, error } = await call('stop', 'workflow', 'refund', ...WHY)

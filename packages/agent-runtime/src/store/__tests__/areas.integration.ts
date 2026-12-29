@@ -280,6 +280,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   modelFacts: { call: (tx) => store.modelFacts(tx).then(({ states, good }) => [states, [...good]]), answer: [[], []] },
   claimModelTry: { call: (tx) => store.claimModelTry(tx, AWAY_MODEL, at, new Date('2027-01-01')), answer: false },
   failedAgain: { call: (tx) => store.failedAgain(tx, AWAY_MODEL, () => ({ ...AWAY_MODEL, failures: 2 })).then(({ state, isNew }) => [state.failures, isNew]), answer: [2, true] },
+  listModelTroubles: { call: (tx) => store.listModelTroubles(tx, new Date('2000-01-01')), answer: [] },
+  refusedNow: { call: (tx) => store.refusedNow(tx, { connection: 'main', model: 'n' }, { reason: 'refused', message: 'x', begun: at, at }, 1), answer: undefined },
   answeredAgain: { call: (tx) => store.answeredAgain(tx, AWAY_MODEL), answer: undefined },
   putModelTest: { call: (tx) => store.putModelTest(tx, { ...MODEL_TEST, ms: 2, lines: {} }), answer: { ...MODEL_TEST, ms: 2, lines: {} } },
   listModelTests: { call: (tx) => store.listModelTests(tx), answer: [] },

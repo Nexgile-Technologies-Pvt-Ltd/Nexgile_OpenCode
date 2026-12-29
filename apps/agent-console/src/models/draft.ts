@@ -142,10 +142,8 @@ export function asksForTests(draft: Draft, value: unknown): boolean {
   return !isSame(said(draft), said(before))
 }
 
-/** `200000`, `200,000`, `200.000` and `200 000`. Null: nothing stands there. NaN: that is no number of tokens. */
-export function tokensIn(text: string, least = 1): number | null {
-  const said = text.trim()
-  if (said === '') return null
-  const count = /^(?:\d+|\d{1,3}(?:[.,\s’']\d{3})+)$/.test(said) ? Number(said.replaceAll(/\D/g, '')) : NaN
-  return count >= least && count <= 100_000_000 ? count : NaN
+/** The tests of every active release ran with the model that stands first here, and with other ones than the role has now: whoever takes it back needs no new tests. */
+export function wereTestedWith(draft: Draft, { usedBy }: Pick<Role, 'usedBy'>): boolean {
+  const all = usedBy.flatMap(({ tests }) => tests ?? [])
+  return all.length > 0 && all.every(({ again }) => again?.why === 'other_model' && again.was === draft.models[0]?.model)
 }

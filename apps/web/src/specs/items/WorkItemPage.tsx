@@ -5,6 +5,7 @@ import { PanelRight } from 'lucide-react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
+import { ShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -87,6 +88,7 @@ function ItemPage({ org, project, itemKey, client }: { org: CurrentOrg; project:
               />
             }
           >
+            <ShownAs name={item?.title} />
             <div className="mx-auto w-full max-w-5xl min-w-0">
               {body}
               {is === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
@@ -107,6 +109,7 @@ function ItemPage({ org, project, itemKey, client }: { org: CurrentOrg; project:
               </nav>
               {buttons}
             </div>
+            <ShownAs name={item?.title} />
             {body}
             {is === 'loading' && <SkeletonRows rows={6} label={t('specs.workItems.page.loading')} />}
             {typeof is === 'object' && <SpecsProblemNotice problem={is.problem} onRetry={is.onRetry} comesBack={is.comesBack} />}

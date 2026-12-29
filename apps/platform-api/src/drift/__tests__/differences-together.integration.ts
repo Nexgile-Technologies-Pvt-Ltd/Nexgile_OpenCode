@@ -162,6 +162,46 @@ describe('the list', () => {
     for (const wrong of ['2026-13', '26-01', 'x']) expect(failure(await app.call(P.owner, 'GET', path(s, `/overview?foundIn=${wrong}`)))).toEqual([400, 'validation_failed'])
   })
 
+  test('is searched by the words of the question, of each side, its document and its file, and by the number; the numbers stay those of the project', async () => {
+    const s = await outOfStep(3)
+    const [basket, order, coupon] = NAMES as [string, string, string]
+    const found = async (words: string, more = '') => {
+      const all = await overview(s, `q=${encodeURIComponent(words)}${more}`)
+      expect([words, all.matching, all.counts.waiting]).toEqual([words, all.items.length, 3])
+      return numbers(all)
+    }
+    expect((await overview(s)).matching).toBeUndefined()
+    // the question, what the design says, its document and its heading, what the code says and its file
+    expect(await found(`each ${order} kept`)).toEqual([2])
+    expect(await found('NIGHTLY 32')).toEqual([3])
+    expect(await found(`clean-up ${basket}`)).toEqual([1])
+    expect(await found(`KEEP_${coupon.toUpperCase()}`)).toEqual([3])
+    expect(await found('keep.ts')).toEqual([1, 2, 3])
+    // one word of the design and one of the code, in any order
+    expect(await found(`keep.ts  deletes\t${order}`)).toEqual([2])
+    expect([await found('#2'), await found(`#2 ${basket}`)]).toEqual([[2], []])
+    // a sign of a pattern is a sign
+    for (const sign of ['%', '_%', '\\', "'", '"', '*']) expect([sign, await found(sign)]).toEqual([sign, []])
+    expect(await found('_DAYS')).toEqual([1, 2, 3])
+    expect(await found('zebra')).toEqual([])
+    // with the other filters, and in pages: the number is the one of all pages
+    const first = await overview(s, 'q=nightly&limit=2')
+    expect([numbers(first), first.matching]).toEqual([[2, 3], 3])
+    const second = await overview(s, `q=nightly&limit=2&cursor=${encodeURIComponent(first.nextCursor!)}`)
+    expect([numbers(second), second.matching, second.nextCursor]).toEqual([[1], 3, null])
+    await decide(s, P.owner, { answer: 'not_a_difference', reason: 'Only an example.' }, 2)
+    expect([numbers(await overview(s, 'q=nightly')), numbers(await overview(s, 'q=nightly&show=decided')), numbers(await overview(s, 'q=nightly&show=all')), numbers(await overview(s, 'q=nightly&show=mine', P.viewer))]).toEqual([[1, 3], [2], [1, 2, 3], []])
+    // a document that was deleted is not named any more, so its name finds nothing
+    const named = async () => numbers(await overview(s, `show=all&q=${encodeURIComponent(`the ${basket}`)}`))
+    expect(await named()).toEqual([1])
+    await w.t.admin`update spec_documents set title = 'Zebra' where id = ${s.designs[0]!}`
+    expect(numbers(await overview(s, 'show=all&q=zebra'))).toEqual([1])
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${s.designs[0]!}`
+    expect(numbers(await overview(s, 'show=all&q=zebra'))).toEqual([])
+    for (const query of ['q=', 'q=%20%20', `q=${'x'.repeat(101)}`]) expect(failure(await app.call(P.owner, 'GET', path(s, `/overview?${query}`)))).toEqual([400, 'validation_failed'])
+    expect(failure(await app.call(P.outsider, 'GET', path(s, '/overview?q=nightly')))).toEqual([404, 'not_found'])
+  })
+
   test('says when a check looked at the code last, and at which commit', async () => {
     expect((await overview(await scene())).checked).toBeNull()
     // what a check found says that it looked, whether or not its run is there

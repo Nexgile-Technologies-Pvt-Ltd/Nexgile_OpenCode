@@ -23697,6 +23697,7 @@
                           "budget",
                           "score",
                           "connection_away",
+                          "model_away",
                           "approval_waits",
                           "schedule_late",
                           "queue_long",
@@ -38489,7 +38490,7 @@
       },
       "post": {
         "operationId": "stops.set",
-        "summary": "Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. \"pause\" lets nothing new begin; \"end\" cancels the runs too.",
+        "summary": "Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. \"pause\" lets nothing new begin; \"end\" cancels the runs too. A name that nothing in the area has now is taken all the same, and the answer says so.",
         "description": "Needs the role operator in the area.",
         "parameters": [
           {
@@ -38630,10 +38631,58 @@
                         "at"
                       ],
                       "additionalProperties": false
+                    },
+                    "covered": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "didYouMean": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "covers": {
+                              "type": "string",
+                              "enum": [
+                                "run",
+                                "agent",
+                                "workflow",
+                                "release",
+                                "tool",
+                                "connection",
+                                "model",
+                                "area"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "covers",
+                            "id"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "stop"
+                    "stop",
+                    "covered",
+                    "message",
+                    "didYouMean"
                   ],
                   "additionalProperties": false
                 }
@@ -41829,6 +41878,7 @@
                                   "object",
                                   "link",
                                   "number",
+                                  "example",
                                   "rule",
                                   "read",
                                   "action"
@@ -42069,6 +42119,7 @@
                 "object",
                 "link",
                 "number",
+                "example",
                 "rule",
                 "read",
                 "action"
@@ -42107,6 +42158,7 @@
                             "object",
                             "link",
                             "number",
+                            "example",
                             "rule",
                             "read",
                             "action"
@@ -42397,6 +42449,7 @@
                 "object",
                 "link",
                 "number",
+                "example",
                 "rule",
                 "read",
                 "action"
@@ -80484,6 +80537,7 @@
                                                     "no_report",
                                                     "other_model",
                                                     "other_values",
+                                                    "levels",
                                                     "other"
                                                   ]
                                                 },
@@ -81119,7 +81173,9 @@
                                           "enum": [
                                             "away",
                                             "slow",
-                                            "limit"
+                                            "limit",
+                                            "refused",
+                                            "gone"
                                           ]
                                         },
                                         "since": {
@@ -81128,9 +81184,16 @@
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                         },
                                         "nextTryAt": {
-                                          "type": "string",
-                                          "format": "date-time",
-                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "message": {
                                           "type": "string"
@@ -83179,6 +83242,9 @@
                           },
                           "tools": {
                             "type": "boolean"
+                          },
+                          "talks": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -83188,7 +83254,8 @@
                           "title",
                           "role",
                           "labels",
-                          "tools"
+                          "tools",
+                          "talks"
                         ],
                         "additionalProperties": false
                       }
@@ -83572,6 +83639,30 @@
                               "additionalProperties": false
                             }
                           },
+                          "before": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "roles": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "said": {}
+                                },
+                                "required": [
+                                  "roles",
+                                  "said"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "notAllowed": {
                             "anyOf": [
                               {
@@ -83883,6 +83974,7 @@
                           "profile",
                           "ends",
                           "usedIn",
+                          "before",
                           "notAllowed",
                           "lacks",
                           "facts",
@@ -103364,6 +103456,22 @@
                                 "additionalProperties": false
                               }
                             },
+                            "example": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            },
                             "person": {
                               "type": "object",
                               "properties": {
@@ -122584,6 +122692,13 @@
                               "null"
                             ]
                           },
+                          "values": {
+                            "type": "string",
+                            "enum": [
+                              "shown",
+                              "other_person"
+                            ]
+                          },
                           "read": {
                             "anyOf": [
                               {
@@ -122704,6 +122819,7 @@
                           "newer",
                           "holds",
                           "lookedBy",
+                          "values",
                           "read",
                           "recognised",
                           "hasPictures"
@@ -125018,6 +125134,13 @@
                                   "null"
                                 ]
                               },
+                              "values": {
+                                "type": "string",
+                                "enum": [
+                                  "shown",
+                                  "other_person"
+                                ]
+                              },
                               "read": {
                                 "anyOf": [
                                   {
@@ -125138,6 +125261,7 @@
                               "newer",
                               "holds",
                               "lookedBy",
+                              "values",
                               "read",
                               "recognised",
                               "hasPictures"
@@ -127251,6 +127375,13 @@
                                   "null"
                                 ]
                               },
+                              "values": {
+                                "type": "string",
+                                "enum": [
+                                  "shown",
+                                  "other_person"
+                                ]
+                              },
                               "read": {
                                 "anyOf": [
                                   {
@@ -127371,6 +127502,7 @@
                               "newer",
                               "holds",
                               "lookedBy",
+                              "values",
                               "read",
                               "recognised",
                               "hasPictures"
@@ -129465,6 +129597,13 @@
                                   "null"
                                 ]
                               },
+                              "values": {
+                                "type": "string",
+                                "enum": [
+                                  "shown",
+                                  "other_person"
+                                ]
+                              },
                               "read": {
                                 "anyOf": [
                                   {
@@ -129585,6 +129724,7 @@
                               "newer",
                               "holds",
                               "lookedBy",
+                              "values",
                               "read",
                               "recognised",
                               "hasPictures"
@@ -131254,6 +131394,13 @@
                                     "null"
                                   ]
                                 },
+                                "values": {
+                                  "type": "string",
+                                  "enum": [
+                                    "shown",
+                                    "other_person"
+                                  ]
+                                },
                                 "read": {
                                   "anyOf": [
                                     {
@@ -131374,6 +131521,7 @@
                                 "newer",
                                 "holds",
                                 "lookedBy",
+                                "values",
                                 "read",
                                 "recognised",
                                 "hasPictures"
