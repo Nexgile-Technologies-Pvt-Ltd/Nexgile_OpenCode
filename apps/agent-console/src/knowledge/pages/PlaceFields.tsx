@@ -5,7 +5,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
-import { type ChosenPlace, pathText, type Rights, type SystemConnection, type WrittenPlace, type WrongPlace } from '../document-systems.ts'
+import { type ChosenPlace, movedTo, pathText, type Rights, type SystemConnection, type WrittenPlace, type WrongPlace } from '../document-systems.ts'
 import { LIMITS } from '../sources.ts'
 import { systemCalled } from '../systems.ts'
 import type { OfBase } from './BasePage.tsx'
@@ -44,11 +44,12 @@ export function RightsField({ system, written: { rights }, onChange, isOff = fal
   )
 }
 
-export function PlaceField({ area, base, system, written: { connection, place }, wrong, onChange, isNew = false }: PlaceFieldsProps & { isNew?: boolean }) {
+export function PlaceField({ area, base, system, written, wrong, onChange, isNew = false }: PlaceFieldsProps & { isNew?: boolean }) {
+  const { connection, place } = written
   const { voice, texts: { t } } = useConsole()
   const [isOpen, setOpen] = useState(isNew)
   const choose = (chosen: ChosenPlace): void => {
-    onChange({ place: chosen })
+    onChange(movedTo(written, chosen))
     voice.say(`${t('bases.sources.place.chosen')} ${pathText(chosen.names)}`)
   }
   return (

@@ -17,7 +17,7 @@ import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import { seesAllRuns } from '../runs/may-see.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { ConnectionToSave } from '../saved-connections.ts'
 import { settingRefusal } from './area-settings.ts'
@@ -294,7 +294,7 @@ export const connectionRoutes = [
           test: z.boolean().optional(),
           /** Of a database, a document system or an index of the company, what people call it: `Oracle`. */
           system: z.string().nullable().optional(),
-          /** The titles of the packages that new runs take and that work with it. Of an index of the company, the title of its knowledge base. */
+          /** The titles of the packages that new runs take and that work with it, and of the knowledge bases that read something with it. Of an index of the company, the title of its knowledge base. */
           usedBy: z.array(z.string()).optional(),
         }),
       ),
@@ -304,9 +304,9 @@ export const connectionRoutes = [
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
       const isOn = hasFeature(runtime.settings, area, 'connections')
-      const [standing, states, indexes, packages, identities] = isOn
-        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list')])
-        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], []]
+      const [standing, states, indexes, packages, identities, bases] = isOn
+        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>()])
+        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>()]
       const [users, all] = [usersOfConnections(packages, identities), runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
@@ -320,7 +320,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : (users.get(one.name) ?? []) }) })), unused: unused.map(kept) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept) }
     },
   }),
   route({
@@ -463,7 +463,7 @@ export const connectionRoutes = [
       ),
       /** Those that wait longest, for whoever sees all runs. `connections.list` says how many there are. */
       runs: z.array(z.object({ id: Id, workflow: z.string(), workflowTitle: z.string().nullable(), since: Time })),
-      /** The knowledge bases that read a website with it, for an administrator, who alone may choose the connection of a source. */
+      /** The knowledge bases that read something with it. */
       bases: z.array(Named),
       /** The knowledge base that is searched in this index of the company, or keeps its vectors there. Null: it is no such connection. */
       index: Named.nullable(),
@@ -481,7 +481,7 @@ export const connectionRoutes = [
       return {
         packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
-        bases: hasFeature(settings, area, 'knowledge') && rolesOf(caller, area).has('administrator') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
+        bases: hasFeature(settings, area, 'knowledge') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
         index: (await runtime.indexDesk.bases(area)).get(connection) ?? null,
       }
     },

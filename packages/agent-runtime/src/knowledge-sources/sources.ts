@@ -93,9 +93,16 @@ export class KnowledgeSources {
     this.choosing = parts.documents ? new Choosing(parts.documents.systems) : null
   }
 
-  /** The bases that read a website with this connection, for whoever wants to take it away. */
-  basesOf(areaId: string, connection: string): Promise<Array<{ id: string; title: string }>> {
-    return this.parts.store.inArea(areaId, (tx) => basesOfConnection(tx, connection), 'sources.of_connection')
+  /** The bases that read something with this connection, for whoever wants to take it away. */
+  async basesOf(areaId: string, connection: string): Promise<Array<{ id: string; title: string }>> {
+    const bases = await this.parts.store.inArea(areaId, (tx) => basesOfConnection(tx, connection), 'sources.of_connection')
+    return bases.map(({ id, title }) => ({ id, title }))
+  }
+
+  /** The titles of these bases, by the names of the connections. */
+  async basesByConnection(areaId: string): Promise<Map<string, string[]>> {
+    const bases = await this.parts.store.inArea(areaId, (tx) => basesOfConnection(tx, null), 'sources.of_connections')
+    return new Map(Map.groupBy(bases, ({ connection }) => connection).entries().map(([name, some]) => [name, some.map(({ title }) => title)]))
   }
 
   /** The oldest first. */

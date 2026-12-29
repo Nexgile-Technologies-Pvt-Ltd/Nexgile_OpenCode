@@ -176,6 +176,8 @@ test('a keyboard alone chooses a place and changes it, and nobody else writes ov
   await page.goto(settings)
   await button(page, 'Choose another place').click()
   await choose(page, 'IT Service', library.name, 'Board')
+  // nobody gave the source a name, so it is called like the new place
+  await expect(field(page, 'Name of the source')).toHaveValue('IT Service / Board')
   await expect(main(page)).toContainText('The new place is read at once. Documents that are not in it go with that reading.')
   await button(page, 'Save').click()
   await expect(page.getByRole('status').filter({ hasText: 'The source is saved, and it is being read now.' })).toHaveCount(1)
@@ -306,6 +308,8 @@ test('long and strange names stay whole, also on a phone, in German and in the d
     for (const width of [320, 390, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 })
       expect([path, width, await fits(page)]).toEqual([path, width, true])
+      // a German word is longer, and a button does not break it
+      if (path === 'sources') expect([width, (await main(page).getByRole('link', { name: /^Einstellungen/ }).boundingBox())!.height]).toEqual([width, 36])
     }
     await page.emulateMedia({ colorScheme: 'dark' })
     await expectAccessible(page)

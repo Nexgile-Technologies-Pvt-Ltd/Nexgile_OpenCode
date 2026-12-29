@@ -3120,6 +3120,7 @@
   "bases.sources.rights.there": "Wie in {{system}}",
   "bases.sources.rights.there.more": "Wer ein Dokument dort nicht öffnen darf, findet hier nichts davon. Außerdem braucht es das Recht, in dieser Wissensbasis zu suchen.",
   "bases.sources.rightsCome": "Die Rechte kommen mit dem Dokument",
+  "bases.sources.rightsCome.agents": "Ein Agent findet ein solches Dokument nur, wenn er für jemanden arbeitet, der es dort öffnen darf. In seinem Paket steht dann „access: person“ bei der Verbindung zu dieser Wissensbasis.",
   "bases.sources.rightsCome.more": "Wer ein Dokument in {{systems}} nicht öffnen darf, bekommt hier keine Antwort daraus und erfährt nicht, dass es das gibt. Ein Recht, das dort jemand verliert, gilt hier nach dem nächsten Lesen nicht mehr, spätestens nach einer Stunde.",
   "bases.sources.see": "Ansehen, was sich geändert hat",
   "bases.sources.seeWhy": "Warum?",

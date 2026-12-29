@@ -1165,7 +1165,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listOtherTimeZones: { call: (tx) => store.listOtherTimeZones(tx, 'UTC'), answer: [] },
   noteSourceTold: { call: (tx) => store.noteSourceTold(tx, WEBSITE, BASE_MESSAGE), answer: undefined },
   getSourceOfMessage: { call: (tx) => store.getSourceOfMessage(tx, SITE_MESSAGE), answer: null },
-  basesOfConnection: { call: (tx) => store.basesOfConnection(tx, 'members'), answer: [] },
+  basesOfConnection: { call: (tx) => Promise.all([store.basesOfConnection(tx, 'members'), store.basesOfConnection(tx, null)]), answer: [[], []] },
   openReading: { call: (tx) => store.openReading(tx, { id: WEBSITE, kind: 'website', fromNew: false }, { askedBy: BY_PERSON, hosts: [] }, at), answer: null },
   getOpenReading: { call: (tx) => store.getOpenReading(tx, WEBSITE), answer: null },
   listReadings: { call: (tx) => store.listReadings(tx, WEBSITE), answer: [] },

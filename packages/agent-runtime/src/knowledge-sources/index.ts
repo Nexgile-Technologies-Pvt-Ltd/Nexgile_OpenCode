@@ -1,6 +1,6 @@
 /** Sources that keep the documents of a knowledge base up to date by themselves (KBS-6). docs/agents/knowledge-bases.md */
 export { isPattern, pageAddress } from './addresses.ts'
-export { type GivenSystem, type PlacesThere, usualRepeat } from './choosing.ts'
+export { type GivenSystem, type PlacesThere, titleOfPlace, usualRepeat } from './choosing.ts'
 export { aboutSystem, type NodesOfSource, type OpensSystems, type OpenSystem, SYSTEM_NAMES, type SystemName, SystemProblem, type SystemProblemCode, SYSTEMS } from './document-system.ts'
 export { madeBySource, sourceIn } from './finish.ts'
 export { FreshRights, FreshSearch } from './fresh.ts'

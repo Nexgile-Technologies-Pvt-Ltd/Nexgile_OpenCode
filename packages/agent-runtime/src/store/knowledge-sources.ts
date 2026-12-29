@@ -133,11 +133,16 @@ export async function getSourceOfMessage(tx: AreaTx, messageId: string): Promise
   return row && toSource(row)
 }
 
-/** The bases with a source that is read with this connection: nobody takes it away without a word about them. */
-export async function basesOfConnection(tx: AreaTx, connection: string): Promise<Array<{ id: string; title: string }>> {
-  return all(await sqlOf(tx)<{ id: string; title: string }>`
-    select b.id, b.title from knowledge_bases b
-    where b.area_id = ${tx.area} and exists (select 1 from knowledge_sources s where s.area_id = b.area_id and s.base_id = b.id and s.settings->>'connection' = ${connection}) order by b.title, b.id`)
+export interface BaseOfConnection {
+  connection: string
+  id: string
+  title: string
+}
+/** The bases with a source that is read with this connection, or with any: nobody takes one away without a word about them. */
+export async function basesOfConnection(tx: AreaTx, connection: string | null): Promise<BaseOfConnection[]> {
+  return all(await sqlOf(tx)<BaseOfConnection>`
+    select distinct s.settings->>'connection' as connection, b.id, b.title from knowledge_sources s join knowledge_bases b on b.area_id = s.area_id and b.id = s.base_id
+    where s.area_id = ${tx.area} and s.settings->>'connection' is not null and (${connection}::text is null or s.settings->>'connection' = ${connection}) order by b.title, b.id`)
 }
 
 // --- Readings ---------------------------------------------------------------------------------------------------------------

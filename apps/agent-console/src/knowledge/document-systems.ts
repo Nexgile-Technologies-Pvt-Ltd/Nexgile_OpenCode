@@ -3,7 +3,7 @@ import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import type { PillTone } from '../ui/Pill.tsx'
 import { visible } from '../ui/outside.ts'
-import { stateOfSource, type SystemSource } from './sources.ts'
+import { LIMITS, stateOfSource, type SystemSource } from './sources.ts'
 import { oneOf, systemCalled } from './systems.ts'
 
 type T = Pick<Texts, 't' | 'language'>
@@ -99,6 +99,16 @@ export const newPlace = ({ connection, system }: Pick<SystemConnection, 'connect
   return { connection, place: null, rights: hasRights ? 'there' : 'base', title: '', repeats }
 }
 export const writtenPlace = ({ title, repeats, system: { connection, place, names, rights } }: SystemSource): WrittenPlace => ({ connection, place: { id: place, names }, rights, title, repeats })
+
+/** What the Runtime calls a source that nobody gave a name. */
+export function nameOfPlace(names: readonly string[]): string {
+  const letters = [...(names.length > 1 ? `${names[0]} / ${names.at(-1)}` : (names[0] ?? '-')).trim()]
+  return letters.length <= LIMITS.title ? letters.join('') : `${letters.slice(0, LIMITS.title - 1).join('')}…`
+}
+/** Another place is chosen. A name that said only which place it was says the new one, and a name that somebody gave stays. */
+export const movedTo = ({ place, title }: Pick<WrittenPlace, 'place' | 'title'>, chosen: ChosenPlace): Partial<WrittenPlace> => ({
+  place: chosen, ...(place !== null && title === nameOfPlace(place.names) && { title: nameOfPlace(chosen.names) }),
+})
 
 /** `isNew`: the name of a new one can be left out. */
 export function wrongPlace({ place, title, repeats }: WrittenPlace, { isNew }: { isNew: boolean }): WrongPlace {

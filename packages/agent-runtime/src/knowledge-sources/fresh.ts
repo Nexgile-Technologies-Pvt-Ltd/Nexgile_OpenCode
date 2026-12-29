@@ -6,12 +6,15 @@ import { documentsIn, type LookedAt, type LookOptions, readAsThere, type RightsT
 import type { DocumentSearch, SearchAnswer, SearchQuestion } from '../search/index.ts'
 import { type AreaTx, type BaseRow, getSource, listSources, type RightsToLookAt, type Store } from '../store/index.ts'
 import type { RightsParts, SourceRights } from './rights.ts'
-import { isNameThere } from './there.ts'
+import { isNameThere, isSystem, systemOf } from './there.ts'
 
 /** Documents that a question waits for. The next question asks for the others. */
 const MOST_ASKED = 30
 const WITHIN_MS = 2_000
 type Asked = RightsToLookAt & { id: string }
+
+/** For whoever reads the answer, and for the developer who looks into the run and sees that a person finds more. It names no document, and no source. */
+const FOR_NO_PERSON = 'This search is for no person, so documents that have the rights of another system, such as SharePoint, are not in the answer. With "access: person" at its connection, a package searches for the person who asks.'
 
 const NOTHING: LookedAt = { closed: new Set(), gone: new Set(), sources: [], isNew: false }
 
@@ -85,6 +88,11 @@ export class FreshSearch implements Pick<DocumentSearch, 'ask'> {
       const names = await this.store.inArea(areaId, (tx) => this.fresh.namesOf(tx, { id: shelf.owner }, reader), 'sources.reader')
       return this.inner.ask({ ...question, reader: names })
     }, (answer) => (answer ? documentsIn(answer) : []), { most: MOST_ASKED, withinMs: WITHIN_MS, signal })
-    return found && { ...withoutDocuments(found, closed.union(gone)), ms: performance.now() - begun, ...(sources.length > 0 && { notAsked: sources }) }
+    const isForNobody = found !== null && reader.length === 0 && (await this.hasRightsThere(areaId, shelf.owner))
+    return found && { ...withoutDocuments(found, closed.union(gone)), ms: performance.now() - begun, ...(sources.length > 0 && { notAsked: sources }), ...(isForNobody && { said: [...(found.said ?? []), FOR_NO_PERSON] }) }
+  }
+
+  private hasRightsThere(areaId: string, base: string): Promise<boolean> {
+    return this.store.inArea(areaId, async (tx) => (await listSources(tx, base)).some(({ kind, settings }) => isSystem(kind) && systemOf(settings).rights === 'there'), 'sources.have_rights')
   }
 }

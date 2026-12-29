@@ -77,8 +77,8 @@ async function read(base: string, id: string): Promise<any> {
 }
 const finds = async (who: keyof typeof people, base: string, question: string) => [...new Set((await good(as(who, 'POST', `${BASES}/${base}/search`, { question, by: 'words' }))).parts.map(({ document }: any) => document.title))].toSorted()
 let count = 0
-async function ask(who: keyof typeof people, question: string): Promise<{ run: string; texts: string }> {
-  const { runId } = await good(as(who, 'POST', `${AREA}/workflows/ask/runs`, { input: { number: `q-${++count}`, question } }), 201)
+async function ask(who: keyof typeof people, workflow: string, question: string): Promise<{ run: string; texts: string }> {
+  const { runId } = await good(as(who, 'POST', `${AREA}/workflows/${workflow}/runs`, { input: { number: `q-${++count}`, question }, inMyName: workflow === 'ask-for-people' }), 201)
   await until('the case is over', async () => ((run) => run.endedAt !== null && run.isSettled)((await as(who, 'GET', `${AREA}/runs/${runId}`)).body))
   return { run: runId, texts: JSON.stringify((await good(as(who, 'GET', `${AREA}/runs/${runId}/events`))).events) }
 }
@@ -161,15 +161,25 @@ test.skipIf(!isPossible)('an administrator connects SharePoint, chooses a folder
   expect(await read('help', source.id)).toMatchObject({ documents: 2, closed: [], last: { state: 'done', pages: { new: 2 } } })
 
   expect([await finds('olga', 'help', 'laptop'), await finds('sven', 'help', 'laptop')]).toEqual([['Codes', 'VPN'], ['VPN']])
-  // the same for a workflow that works for one of them
-  await good(as('olga', 'POST', `${AREA}/releases`, await newRelease({ files: handbookFiles({}) })), 201).then(({ release }) => good(as('olga', 'POST', `${AREA}/releases/${release.id}/activate`, { reason: 'It is tested' })))
-  expect((await ask('sven', 'the laptop of the board')).texts).not.toContain('4711')
+  // whoever looks after the connections sees what reads with this one
+  const usedBy = (await good(as('olga', 'GET', `${AREA}/connections`))).connections.find(({ name }: any) => name === 'sharepoint').usedBy
+  expect([usedBy, (await good(as('olga', 'GET', `${AREA}/connections/sharepoint/uses`))).bases]).toEqual([['Help'], [{ id: 'help', title: 'Help' }]])
+  // the same for a workflow that works for one of them. One that works for nobody finds neither, and says why
+  for (const [name, access] of [['for-people', 'person'], ['for-nobody', 'itself']] as const) {
+    const { release } = await good(as('olga', 'POST', `${AREA}/releases`, await newRelease({ files: handbookFiles({ base: 'help', name, access }) })), 201)
+    await good(as('olga', 'POST', `${AREA}/releases/${release.id}/activate`, { reason: 'It is tested' }))
+  }
+  const hears = async (who: keyof typeof people, workflow: string) => ((said) => ['opens with 4711', 'the way into the office', 'This search is for no person'].filter((one) => said.includes(one)))((await ask(who, workflow, 'the laptop')).texts)
+  expect([await hears('olga', 'ask-for-people'), await hears('sven', 'ask-for-people'), await hears('olga', 'ask-for-nobody')]).toEqual([
+    ['opens with 4711', 'the way into the office'], ['the way into the office'], ['This search is for no person'],
+  ])
 
   // the right is taken away there, and the next reading knows it
   library.permissions('Guides/Board', [{ person: there.sven, role: 'read' }])
   await good(as('olga', 'POST', `${BASES}/help/sources/${source.id}/read`))
   await read('help', source.id)
   expect([await finds('olga', 'help', 'laptop'), await finds('sven', 'help', 'laptop')]).toEqual([['VPN'], ['Codes', 'VPN']])
+  expect([await hears('olga', 'ask-for-people'), await hears('sven', 'ask-for-people')]).toEqual([['the way into the office'], ['opens with 4711', 'the way into the office']])
   const [pages, list] = [await good(as('olga', 'GET', `${BASES}/help/sources/${source.id}/pages`)), await good(as('olga', 'GET', `${BASES}/help/documents`))]
   expect(JSON.stringify([pages, list])).not.toMatch(/Zanzibar|Codes|Board/)
   expect(pages.pages.map(({ title, folder, url }: any) => [title, folder, url])).toEqual([['VPN', null, 'https://fabrikam.sharepoint.com/sites/it-service/Documents/Guides/VPN.md']])

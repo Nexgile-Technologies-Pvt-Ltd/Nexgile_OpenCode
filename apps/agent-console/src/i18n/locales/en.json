@@ -3120,6 +3120,7 @@
   "bases.sources.rights.there": "As in {{system}}",
   "bases.sources.rights.there.more": "Whoever may not open a document there finds nothing of it here. It also takes the right to search in this knowledge base.",
   "bases.sources.rightsCome": "Rights come with the document",
+  "bases.sources.rightsCome.agents": "An agent finds such a document only when it works for a person who may open it there. Its package then has “access: person” at the connection to this knowledge base.",
   "bases.sources.rightsCome.more": "Somebody who may not open a document in {{systems}} gets no answer from it here, and is not told that it exists. A right that is taken away there holds here after the next reading, at the latest after one hour.",
   "bases.sources.see": "See what changed",
   "bases.sources.seeWhy": "See why",

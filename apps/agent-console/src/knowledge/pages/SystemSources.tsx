@@ -4,7 +4,7 @@ import { Link, LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { sourcePath } from '../address.ts'
-import { standsText, whatText, whoText } from '../document-systems.ts'
+import { nameOfPlace, standsText, whatText, whoText } from '../document-systems.ts'
 import { repeatText, type SystemSource } from '../sources.ts'
 import { systemCalled } from '../systems.ts'
 import type { OfBase } from './BasePage.tsx'
@@ -25,14 +25,13 @@ export function SystemSources({ area, base, sources }: Pick<OfBase, 'area' | 'ba
         { id: 'who', name: t('bases.sources.column.who') },
         { id: 'repeats', name: t('bases.sources.repeats') },
         { id: 'state', name: t('bases.sources.column.state'), className: '@4xl:w-[17%]' },
-        { id: 'go', name: t('bases.sources.settings'), isUnseen: true, className: '@4xl:w-32' },
+        { id: 'go', name: t('bases.sources.settings'), isUnseen: true, className: '@4xl:w-40' },
       ]}
     >
       {sources.map((source) => {
         const { tone, text, isWrong } = standsText(texts, source, now, base.timeZone)
         const [name, title] = [systemCalled(source.kind).title, visible(source.title)]
-        const { names } = source.system
-        const isNamed = title !== [names[0], ...(names.length > 1 ? [names.at(-1)] : [])].map((one) => visible(one ?? '')).join(' / ')
+        const isNamed = source.title !== nameOfPlace(source.system.names)
         const to = sourcePath(area.id, base.id, source.id, isWrong && source.last?.state !== 'failed' && source.last?.pages && (source.last.pages.broken ?? 0) + (source.last.pages.unreadable ?? 0) > 0 ? { show: 'broken,unreadable' } : {})
         return (
           <Row key={source.id} data-source={source.id}>
@@ -86,6 +85,7 @@ export function RightsCome({ systems }: { systems: string }) {
     <div className="max-w-3xl rounded-lg border bg-fill-hover px-4 py-4">
       <h3 className="mb-1 text-label-lg font-semibold">{t('bases.sources.rightsCome')}</h3>
       <p className="max-w-prose text-label text-secondary">{t('bases.sources.rightsCome.more', { systems })}</p>
+      <p className="mt-2 max-w-prose text-label text-secondary">{t('bases.sources.rightsCome.agents')}</p>
     </div>
   )
 }
