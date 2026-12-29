@@ -23,6 +23,11 @@ export const CERTAINTY_WORDS: Readonly<Record<RuleCertainty, CertaintyWords>> = 
   without_evidence: { symbol: '○', word: 'specs.rules.certainty.without', sentence: 'specs.rules.certainty.withoutSentence' },
 }
 
+/** A rule that was given other words after its code was read has evidence, but not for these words: "no evidence" would hide that somebody looked. */
+const REWORDED: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.reworded', sentence: 'specs.rules.certainty.rewordedSentence' }
+
+export const certaintyWordsOf = ({ state, evidence }: Pick<FeatureRuleCertainty, 'state' | 'evidence'>): CertaintyWords => (state === 'without_evidence' && evidence.earlierWording > 0 ? REWORDED : CERTAINTY_WORDS[state])
+
 /** "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen (DBR-10) or have nothing to show, when there are any. */
 export const countsWords = (c: RuleCertaintyCounts): Words => ({
   key:

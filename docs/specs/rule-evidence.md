@@ -218,7 +218,7 @@ left out, as in the [code coverage](design-documents.md).
 | ≈ | **concluded** | an agent followed it from several places or from names, and says in one sentence from what |
 | ◉ | **seen** | somebody saw it on a screen of a program whose source is lost ([lost-programs.md](lost-programs.md)); `observed` in the API |
 | ✓ | **confirmed** | a person said that it is right, in the words it has now |
-| ○ | **no evidence** | none of these |
+| ○ | **no evidence** | none of these. **words changed** stands in its place when lines of code were named for an earlier wording of the rule: somebody looked, and nobody has said yet whether the code does what the new words say |
 
 A confirmed rule is confirmed whatever the code says. A rule the agent calls concluded stays so also when it names lines
 beside it, for they are what it concluded the rule from and do not say it. There is no percentage of confidence: models are not good at giving one, and
@@ -329,8 +329,10 @@ gets neither the answer nor the words of a source that was kept from it.
 A rule that was read in the code can still be a mistake of the code. **It looks wrong** in the Rules tab, for everyone who
 may comment, asks about it: somebody who may edit the project's documents then keeps the rule, has the code fixed or says that
 nobody knows yet ([open-points.md](open-points.md#a-rule-that-looks-wrong)). A mark after the rule says where that is:
-"In question: OP-4", "Stays so: customers rely on it", "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
-its state stay what they are: the document says what the product does today.
+"In question: OP-4", "Stays so: customers rely on it" ("Changed since OP-4 was decided" once the rule or its code is another one), "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
+its state stay what they are: the document says what the product does today. A rule that was given other words before its code was
+changed is the exception, and nothing on these pages calls it what the product does
+([open-points.md](open-points.md#a-rule-whose-words-are-ahead-of-the-code)).
 
 ## Seen in the running system
 

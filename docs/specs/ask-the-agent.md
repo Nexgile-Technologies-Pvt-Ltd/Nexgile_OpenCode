@@ -238,6 +238,11 @@ the question box's **Model**, beside **Ask**:
   document is in that document's language, and a new document or work item in the project's.
 - **Code that stands in a file need not run.** Before the agent says that a job, a listener or a check does something, it looks at
   what switches it on (an annotation, a registration, a setting, a caller), and says so when nothing does.
+- **It hands over no file.** What it writes on its own machine stays there. Asked for one, it says where the project makes files:
+  **Download** ([repository.md](repository.md#download-as-one-file)), or **Publish** of a system that was read from its code
+  ([publish-old-system.md](publish-old-system.md)). A short list stands in the answer as a table.
+- **What did this cost so far?** The question goes to the agent with what the answers of the chat did cost, so it does not repeat the
+  estimate from before. Work of agents outside the chat is not in it.
 - **The agent remembers the chat**, up to a point: each question is sent with the conversation before it, its newest 50,000 characters
   (about 8,000 words, or 20 pages). A long chat shows how much of it the agent still knows, and you can
   [go on in a new chat](#going-on-in-a-new-chat) with a summary. Files of the chat stay with it: the agent opens them again when it

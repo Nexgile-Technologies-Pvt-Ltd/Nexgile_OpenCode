@@ -336,8 +336,8 @@ documents as one Markdown file (EDT-6):
 
 | Page | Button | The file (`<project key>-<module>.md`) |
 |---|---|---|
-| Specs | **Complete specification** | The product, steering and system design documents and each spec's documents, in the order of [the folders](spec-folders.md); without folders the documents come first. The file is `<project key>-specification.md`, and of one folder `<project key>-specification-2-1-checkout.md` |
-| Specs | **Requirements** | Each spec's requirements (or bugfix) document, under the spec's name |
+| Specs | **Complete specification** | The product, steering and system design documents and each spec's documents, in the order of [the folders](spec-folders.md); without folders the documents come first. The file is `<project key>-specification.md`, and of one folder `<project key>-specification-2-1-checkout.md`. The file of the whole project ends with **Features**: each feature document, what the product does today, in the order of the feature tree |
+| Specs | **Requirements** | Each spec's requirements (or bugfix) document, under the spec's name, and at the end the project's **Features** in the same way: of a system that was read from its code they hold all its rules |
 | Specs | **All spec documents** | Each spec's requirements or bugfix, design and tasks documents, under the spec's name |
 | Product | **Download as one file** | The product documents, then the steering documents, each by name |
 | Design | **Download as one file** | The system design documents: overview, service, then module, each by name |
@@ -357,7 +357,8 @@ a folder, and **Download** on the page of its index, make the file of that folde
 
 On the Specs page, while a type or phase filter is on, the buttons say "Download the 3 specs shown as one file" and
 the file holds only those specs, and **Complete specification** is not offered; they are off while the filter shows none.
-Without folders specs come most recently changed first, as the list shows them. The Features page has no such file: its documents are in **Download project**.
+Without folders specs come most recently changed first, as the list shows them. The Features page has no file of its own: its documents
+stand at the end of **Requirements** and **Complete specification**, and in **Download project**. A file of chosen specs or of one folder has none of them.
 
 Anyone who can read the project can download it (every role), also while exports are turned off; an archived
 project or one of another organisation answers 404. One file holds at most 200 specs, 2,000 documents and 50 MB

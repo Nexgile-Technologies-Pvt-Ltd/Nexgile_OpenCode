@@ -350,6 +350,12 @@ describe('around the text', () => {
 describe('tables and pictures', () => {
   const wide = (columns: number, cell: (i: number) => string) => `Before\n\n| ${Array.from({ length: columns }, (_, i) => `Column ${i + 1}`).join(' | ')} |\n|${' --- |'.repeat(columns)}\n| ${Array.from({ length: columns }, (_, i) => cell(i)).join(' | ')} |\n\nAfter`
 
+  test('QAL-2: a reference to a file of the code is the name of the file, in text, bold, a table and beside words; a code span keeps what it says', async () => {
+    const text = (await pdf('Error log: #[[file:cobol/ERRLOG01.cbl]]. Takes the area.\n\n**#[[folder:acme/api//src/orders#L10-L20]]** and #[[file:app/[slug]/page.tsx]]#[[file:b.ts]]\n\n| File |\n| --- |\n| #[[file:jcl/NIGHTPOL.jcl]] |\n\nWritten as `#[[file:x.ts]]`, and #[[file:]] is none.')).pages.map((page) => plainText(page.text)).join('\n').replace(/\s+/g, ' ')
+    for (const words of ['Error log: cobol/ERRLOG01.cbl. Takes the area.', 'acme/api/src/orders#L10-L20', 'app/[slug]/page.tsx', 'jcl/NIGHTPOL.jcl', 'Written as #[[file:x.ts]], and #[[file:]] is none.']) expect(text).toContain(words)
+    expect(text.match(/#\[\[/g)).toHaveLength(2)
+  })
+
   test('a key in the font of code that fits its line is one piece when it is copied; a longer one is broken, not cut off', async () => {
     const key = (length: number) => 'a1b2c3d4e5'.repeat(20).slice(0, length)
     // as it is copied, with what nobody sees

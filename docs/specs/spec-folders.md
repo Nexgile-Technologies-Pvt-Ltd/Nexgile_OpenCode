@@ -86,7 +86,7 @@ shows that part alone, with the numbers it has in the whole.
 ## Take it with you
 
 **Complete specification**, under the filters, saves everything as one file in the order of the index: a heading for each folder with its number
-and its line, the project's documents, and every spec with its documents. It is Markdown, or [Word or PDF](word-and-pdf.md) through **Download as
+and its line, the project's documents, every spec with its documents, and at the end the project's features. It is Markdown, or [Word or PDF](word-and-pdf.md) through **Download as
 Word or PDF** beside it. The menu (⋯) of a folder, and **Download** on the page of the index, do the same for one folder, such as the part that a
 supplier or a review gets. What each file holds is in [Download as one file](repository.md#download-as-one-file).
 

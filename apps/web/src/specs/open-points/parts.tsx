@@ -94,9 +94,11 @@ export interface SideCardProps {
   chosen?: boolean
   /** In the list: fewer lines of the words, and no way to the file. */
   short?: boolean
+  /** The only side: a number would make people look for the others. */
+  isOnly?: boolean
 }
 
-export function SideCard({ side, n, at, chosen = false, short = false }: SideCardProps) {
+export function SideCard({ side, n, at, chosen = false, short = false, isOnly = false }: SideCardProps) {
   const { t } = useTranslation()
   const { day } = useVersionTimes()
   const name = sideName(side, t)
@@ -105,7 +107,7 @@ export function SideCard({ side, n, at, chosen = false, short = false }: SideCar
   return (
     <li className={`flex min-w-0 flex-col gap-1 rounded-lg border p-3 text-label-sm ${chosen ? 'border-accent' : 'border-border'}`} data-point-side={n} data-side-kind={side.kind} data-side-readable={side.readable}>
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-foreground/70">
-        <span className="font-medium">{t('specs.openPoints.side.nth', { n })}</span>
+        {!isOnly && <span className="font-medium">{t('specs.openPoints.side.nth', { n })}</span>}
         <span>{t(side.kind === 'code' && side.name && isTestPath(side.name.replace(/:[\d-]+$/, '')) ? 'specs.sources.kind.test' : TARGET_KIND_KEYS[side.kind])}</span>
         {chosen && <span className="rounded bg-accent-tint px-1.5 py-0.5 text-accent" data-side-chosen="">{t('specs.openPoints.side.chosen')}</span>}
       </p>
@@ -147,7 +149,7 @@ export function SideCards({ point, at, short = false, column = false }: { point:
   const { t } = useTranslation()
   return (
     <ul className={`grid min-w-0 gap-3 ${column ? '' : 'md:grid-cols-2'}`} aria-label={t('specs.openPoints.side.label')} data-point-sides={point.sides.length}>
-      {point.sides.map((side, i) => <SideCard key={side.id} side={side} n={i + 1} at={at} short={short} chosen={point.decision?.sideId === side.id} />)}
+      {point.sides.map((side, i) => <SideCard key={side.id} side={side} n={i + 1} at={at} short={short} chosen={point.decision?.sideId === side.id} isOnly={point.sides.length === 1} />)}
     </ul>
   )
 }

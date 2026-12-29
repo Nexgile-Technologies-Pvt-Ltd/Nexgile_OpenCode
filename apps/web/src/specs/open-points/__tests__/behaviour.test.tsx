@@ -126,6 +126,20 @@ describe('what a fix waits for', () => {
     for (const s of said) expect(s).not.toContain('specs.openPoints')
   })
 
+  test('a rule with other words than its lines of code were named for: nothing calls it what the product does today, and right already it needs no new ones', () => {
+    const ahead = rule({ text: RIGHT, now: RIGHT, evidence: [{ ...CODE, earlier: true }] })
+    const text = textOf(show(point({ rule: ahead })))
+    expect(text).toContain('What the rule says')
+    expect(text).not.toContain('What the product does today')
+    // one piece that was named for the words of now, and it is what the product does
+    expect(textOf(show(point({ rule: rule({ evidence: [CODE, { ...CODE, earlier: true }] }) })))).toContain('What the product does today')
+    const says = (stage: RuleFixStage) => textOf(fix({ ...fixed(stage), rule: ahead }))
+    expect(says('bug')).toContain('The rule says already what is right, so it needs no new words.')
+    expect(says('code')).toContain('It is done once a push changes them.')
+    expect(says('done')).toContain('The rule says what is right.')
+    expect(says('declined')).toContain('The bug was declined')
+  })
+
   test('the bug leads to its page, a planned one to its work items; the new words lead to the document', () => {
     const planned = fix(fixed('bug', bug({ status: 'planned', workItems: [{ id: id(80), key: 'NEX-7' }] })))
     expect(planned).toContain('href="/o/acme-dev/specs/NEX/tests/bugs/31"')

@@ -32,7 +32,7 @@ import type { TestsEnv } from '../../testing/service.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { checkableRules, rulesOfNow, wordingKey, type RuleOfNow } from '../rule-certainty.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { bugsOf, evidenceKeys, evidenceOf, pointOfRule } from './behaviour-rows.ts'
+import { bugsOf, evidenceKeys, evidenceOf, isAheadOfCode, pointOfRule } from './behaviour-rows.ts'
 import { insertEvent, pointDocuments, type NewEvent, type OpenPointRow } from './store.ts'
 
 export const RULE_DECISIONS_FLAG = 'specs.rule_decisions'
@@ -123,7 +123,7 @@ export async function decideRule(tx: OrgTx, env: RuleDecisionsEnv, actor: SpecsC
   if (body.outcome === 'fix') {
     decision = cut(rightRule(await enforceText(tx, body.right, L.decisionChars), rule), L.decisionChars)
     if (!/[\p{L}\p{N}]/u.test(decision)) throw invalid('body.right', 'must say what is right')
-    if (wordingKey(decision) === rule.textKey) throw invalid('body.right', 'says what the rule says already')
+    if (wordingKey(decision) === rule.textKey && !isAheadOfCode(rule.evidence)) throw invalid('body.right', 'says what the rule says already')
     lines.push({ event: 'fix', body: decision, reason })
     const fix = { ...point, decision, reason }
     const bug = await bugOfFix(tx, env, actor, fix, () => bugText(tx, fix, rule))
@@ -191,10 +191,9 @@ export async function bugText(tx: OrgTx, point: DecidedFix & Pick<OpenPointRow, 
     `Decided in ${link}: a rule of the feature ${feature} is not as it should be.`,
     ...reliedLines(point.reliedOnBy, link),
     '',
-    '## What the product does today',
-    '',
-    `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`,
-    '',
+    ...(isAheadOfCode(rule.evidence)
+      ? ['## Which rule', '', `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`, '', 'The rule was given these words after its lines of code were read: nothing shows that the code does what they say.', '']
+      : ['## What the product does today', '', `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`, '']),
     ...(rule.evidence.length > 0 ? ['In the code:', '', ...rule.evidence.slice(0, L.ruleEvidence).map(whereOf), ''] : ['No lines of code are named for this rule.', '']),
     '## What is right',
     '',

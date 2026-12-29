@@ -8,7 +8,7 @@
  * - The model reads the history that the agent machine found, and nobody's name.
  * - **Keep as source**, pressed twice, is one source; it stands under **Sources** with the words and the address.
  * - The same question again, after a reload, is the stored answer. A Viewer reads it and can neither ask nor keep.
- * - Another rule, whose change nobody explained: "No reason is given.", with the day and the commit.
+ * - Another rule, whose change nobody explained: "The history of its code gives no reason.", with the day and the commit.
  * - A reason whose words stand nowhere is not shown. A rule without lines of code has no button.
  * - Axe; 320 px; the switch off.
  */

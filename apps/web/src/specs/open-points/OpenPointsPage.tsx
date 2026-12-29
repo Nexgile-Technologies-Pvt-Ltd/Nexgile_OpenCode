@@ -38,7 +38,7 @@ import { AddPointDialog } from './AddPointDialog'
 import { AddOddityDialog } from './OddityDialogs'
 import { askAboutPoints, FIND_CONTRADICTIONS, FIND_ODDITIES, usePointsAgent } from './agent'
 import { countOf, hasPointFilters, hasVerdict, isOverdue, kindsOf, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters, type PointView } from './model'
-import { BugLink, RuleWords } from './RuleOfPoint'
+import { BugLink, ruleHeading, RuleWords } from './RuleOfPoint'
 import { OddityCode, PointsNav, ReliedOnBy, untilKey, UntilText } from './oddity-parts'
 import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 
@@ -47,7 +47,9 @@ export type PointsList = { status: 'loading' } | { status: 'error'; error: unkno
 export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now: number }) {
   const { t } = useTranslation()
   const words = useLinkWords()
-  const about = point.links.slice(0, 3).map((l) => words(l, at).name)
+  // a document that a place in it names already is not said twice
+  const links = point.links.filter((l) => l.kind !== 'document' || !point.links.some((other) => other.kind === 'place' && other.document?.id === l.document?.id))
+  const about = links.slice(0, 3).map((l) => words(l, at).name)
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-5" data-point-row={point.key} data-point-state={point.state} data-point-overdue={isOverdue(point, now) || undefined}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -60,7 +62,7 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
       </div>
       {point.rule && (
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-label-sm font-medium">{t('specs.openPoints.rule.today')}</span>
+          <span className="text-label-sm font-medium">{t(ruleHeading(point.rule))}</span>
           <RuleWords rule={{ ref: point.rule.ref, text: point.rule.now ?? point.rule.text }} short />
         </div>
       )}
@@ -78,7 +80,7 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
       <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm text-foreground/70">
         <span data-point-owner="">{point.ownerId ? t('specs.openPoints.list.owner', { name: point.ownerName ?? t('specs.members.unnamed') }) : t('specs.openPoints.list.noOwner')}</span>
         {untilKey(point, now) ? <UntilText point={point} now={now} /> : <DueText point={point} now={now} />}
-        {about.length > 0 && <span className="min-w-0 wrap-anywhere" data-point-about="">{t('specs.openPoints.list.about', { names: about.join(', ') })}{point.links.length > about.length && ` ${t('specs.openPoints.list.aboutMore', { count: point.links.length - about.length })}`}</span>}
+        {about.length > 0 && <span className="min-w-0 wrap-anywhere" data-point-about="">{t('specs.openPoints.list.about', { names: about.join(', ') })}{links.length > about.length && ` ${t('specs.openPoints.list.aboutMore', { count: links.length - about.length })}`}</span>}
       </p>
     </li>
   )
@@ -183,12 +185,12 @@ export function PointFiltersBar({ at, filters, counts, members, specs, me, view 
 
 /** What each of the two pages says. */
 const WORDS = {
-  points: { title: 'specs.openPoints.title', fact: 'specs.openPoints.fact', intro: 'specs.openPoints.intro', empty: 'specs.openPoints.empty', emptyWriter: 'specs.openPoints.emptyWriter', emptyFilter: 'specs.openPoints.emptyFilter', add: 'specs.openPoints.add.open', find: 'specs.openPoints.agent.find', request: 'specs.openPoints.agent.findRequest' },
-  oddities: { title: 'specs.oddities.title', fact: 'specs.oddities.fact', intro: 'specs.oddities.intro', empty: 'specs.oddities.empty', emptyWriter: 'specs.oddities.emptyWriter', emptyFilter: 'specs.oddities.emptyFilter', add: 'specs.oddities.add.open', find: 'specs.oddities.find', request: 'specs.oddities.findRequest' },
+  points: { title: 'specs.openPoints.title', fact: 'specs.openPoints.fact', intro: 'specs.openPoints.intro', empty: 'specs.openPoints.empty', emptyWriter: 'specs.openPoints.emptyWriter', emptyFilter: 'specs.openPoints.emptyFilter', emptyProposed: 'specs.openPoints.emptyProposed', add: 'specs.openPoints.add.open', find: 'specs.openPoints.agent.find', request: 'specs.openPoints.agent.findRequest' },
+  oddities: { title: 'specs.oddities.title', fact: 'specs.oddities.fact', intro: 'specs.oddities.intro', empty: 'specs.oddities.empty', emptyWriter: 'specs.oddities.emptyWriter', emptyFilter: 'specs.oddities.emptyFilter', emptyProposed: 'specs.openPoints.emptyProposed', add: 'specs.oddities.add.open', find: 'specs.oddities.find', request: 'specs.oddities.findRequest' },
 } as const
 
 /** The rows, or why there are none. */
-export function PointsSection({ list, filters, at, now, mayAdd, view = null, onMore, onRetry }: { list: PointsList; filters: PointFilters; at: Place; now: number; mayAdd: boolean; view?: PointView; onMore(): void; onRetry(): void }) {
+export function PointsSection({ list, filters, at, now, mayAdd, view = null, onMore, onRetry, onState }: { list: PointsList; filters: PointFilters; at: Place; now: number; mayAdd: boolean; view?: PointView; onMore(): void; onRetry(): void; onState?(state: PointFilters['state']): void }) {
   const { t } = useTranslation()
   const words = WORDS[view ?? 'points']
   // the answer to the filters from before says nothing about these: "none" would be wrong until theirs is here
@@ -196,9 +198,12 @@ export function PointsSection({ list, filters, at, now, mayAdd, view = null, onM
   if (list.status === 'error') return <SpecsProblemNotice problem={pointProblem(list.error)} onRetry={onRetry} />
   if (list.items.length === 0) {
     const none = countOf(list.counts, 'all') === 0 && !hasPointFilters(filters)
+    // what the agent found is not open yet: "none" alone would hide that it waits for a person
+    const proposed = filters.state === 'open' ? countOf(list.counts, 'proposed') : 0
     return (
-      <ProjectEmpty icon={view ? Anchor : CircleHelp} data-points-empty={none ? 'none' : 'filter'}>
-        <p className="max-w-xl text-label-sm text-muted-foreground">{t(none ? (mayAdd ? words.emptyWriter : words.empty) : words.emptyFilter)}</p>
+      <ProjectEmpty icon={view ? Anchor : CircleHelp} data-points-empty={none ? 'none' : proposed > 0 ? 'proposed' : 'filter'}>
+        <p className="max-w-xl text-label-sm text-muted-foreground">{proposed > 0 ? t(words.emptyProposed, { count: proposed }) : t(none ? (mayAdd ? words.emptyWriter : words.empty) : words.emptyFilter)}</p>
+        {proposed > 0 && onState && <SecondaryButton onClick={() => onState('proposed')} data-points-proposed="">{t('specs.openPoints.showProposed', { count: proposed })}</SecondaryButton>}
       </ProjectEmpty>
     )
   }
@@ -312,7 +317,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
           </div>
         )}
         <PointFiltersBar at={at} filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
-        <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void more()} onRetry={() => void read(false)} />
+        <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void more()} onRetry={() => void read(false)} onState={(state) => setFilters({ ...filters, state })} />
       </section>
       {adding && view === 'oddities' && (
         <AddOddityDialog client={client} at={at} projectId={project.id} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))} />

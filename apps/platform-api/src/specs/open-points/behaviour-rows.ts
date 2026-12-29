@@ -68,6 +68,12 @@ export function isUnchanged(point: Pick<RuleOfPoint, 'ruleKey' | 'evidenceKeys'>
   return then.length > 0 ? then.every((k) => now.includes(k)) : point.ruleKey === rule.textKey
 }
 
+/** Whether a rule that was to stay is another one by now: its code (`isUnchanged`), or its words. An exchanged word that means the same is none: the point gets the new words with the rule. */
+export const isOtherSinceKept = (point: Pick<RuleOfPoint, 'ruleKey' | 'evidenceKeys'>, rule: Pick<RuleOfNow, 'textKey'>, now: readonly string[]): boolean => !isUnchanged(point, rule, now) || point.ruleKey !== rule.textKey
+
+/** Whether the rule was given other words since its lines of code were named: nothing shows that the code does what it says now. */
+export const isAheadOfCode = (code: readonly Pick<RequirementSourceCode, 'earlier'>[]): boolean => code.length > 0 && code.every((c) => c.earlier === true)
+
 // ── the bug of a fix ────────────────────────────────────────────────────────
 
 /** The bugs that are there still, by their id. */
@@ -89,13 +95,18 @@ export async function bugsOf(tx: OrgTx, bugIds: readonly string[]): Promise<Map<
 /** What a rule that is to be fixed waits for. `rule`: null once its row is gone. */
 export function stageOf(point: RuleOfPoint, rule: Pick<RuleOfNow, 'textKey' | 'gone'> | null, evidence: readonly string[], bug: Pick<OpenPointBug, 'status'> | null): RuleFixStage {
   const there = rule !== null && !rule.gone
-  if (there && point.decision !== null && rule.textKey === wordingKey(point.decision)) return 'done'
+  // the text can say what is right before the code does it: that alone ends nothing while the bug is open or was declined
   if (bug?.status === 'declined') return 'declined'
   if (bug && bug.status !== 'resolved') return 'bug'
   // resolved, or without a bug: what counts is whether the code is another one
   const then = point.evidenceKeys ?? []
   const changed = there && then.length > 0 && !isUnchanged(point, rule, evidence)
   if (!there) return 'done'
+  if (point.decision !== null && rule.textKey === wordingKey(point.decision)) {
+    // the rule said it already when this was decided: only other code tells that it is done
+    const waits = rule.textKey === point.ruleKey && then.length > 0 && !changed
+    return waits ? (bug ? 'code' : 'no_bug') : 'done'
+  }
   if (rule.textKey !== point.ruleKey && (bug !== null || changed || then.length === 0)) return 'done'
   if (!bug && !changed) return 'no_bug'
   if (bug && then.length > 0 && !changed) return 'code'
@@ -144,7 +155,7 @@ export async function ruleDecisions(tx: OrgTx, documentId: string): Promise<Map<
       reason: p.reason,
       byName: p.byName,
       at: p.at ? new Date(p.at).toISOString() : null,
-      changed: p.verdict === 'keep' && !isUnchanged(p, rule, now),
+      changed: p.verdict === 'keep' && isOtherSinceKept(p, rule, now),
       right: p.verdict === 'fix' ? p.decision : null,
       stage,
       bug: p.verdict === 'fix' ? (bug?.number ?? null) : null,

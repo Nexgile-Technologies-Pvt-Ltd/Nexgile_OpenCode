@@ -1356,6 +1356,29 @@ export const AGENT_CHAT_PROPOSALS_SHAPE =
 export const AGENT_CHAT_TODO_LINE =
   'When an answer takes three or more steps, first write them down as a to-do list with your to-do tool (TodoWrite, or TaskCreate and TaskUpdate), and keep it true while you work: one line in progress at a time, each one done as soon as it is. The person sees the list: write each line short, in their language and in words of the project, without names of tools. A question that one look answers needs no list.';
 
+/**
+ * QAL-2: asked for all rules as Excel, an answer named a workbook on its own machine, and then a block "with a menu to
+ * download it". Neither was there for the person.
+ */
+export const AGENT_CHAT_FILES_LINE =
+  'You cannot hand the person a file: what you write on your machine stays there, they cannot open it, and no block of your answer can be downloaded. Never say that you made a file for them, and never name a path of your machine. Asked for a file, say where the project makes one: "Download" on the list of the project\'s requirements and on each document gives Markdown, Word or PDF, and "Complete specification" there holds the whole project; of a system that was read from its code, the step "Publish" of the page "What the old system does" makes pages, Excel, PDF and JSON of all its rules. What is short enough can also stand in your answer as a table.';
+
+/** QAL-2: an estimate from before is no answer to what something has cost; the amount comes with the question (`agentChatCostLine`), and else nobody told the agent. */
+export const AGENT_CHAT_COST_KNOWN_LINE =
+  'What your answers cost stands under each of them, where the person reads it. Never give an estimate as what something has cost: when nobody told you the amount, say that you do not see it, and that it stands under each answer.';
+
+/** Words with which people ask what something costs, in the languages of the app; a question about the prices of a shop has them too, which does no harm. */
+const COST_WORDS = /[$€£¥₹]|(?<!\p{L})(?:cost(?:s|ing|o|a|ó|ò|ado|ato|ará|erà)?(?!\p{L})|spent|spend|spending|prices?|budget|dollars?|euros?|cents?|kost|preis|gekostet|ausgegeben|ausgaben|coût|cout|dépens|prix|cuest|cuánto|gast[aoó]|precio|presupuesto|cust(?:a|o|ou|ar|aram|ará)(?!\p{L})|preço|orçamento|quanto|spes[oa]|prezz|kosz|wydan|cen[ayę](?!\p{L})|ile (?:to|ta)|стои|потрач|цен[аы](?!\p{L})|maliyet|harca|fiyat)|費用|料金|コスト|花费|花了|费用|成本|비용|얼마|تكلف|كم كلف|लागत|खर्च/iu;
+
+/** Whether a question may ask what something has cost. */
+export const agentChatAsksCost = (question: string): boolean => COST_WORDS.test(question);
+
+/** QAL-2: what the chat has cost, before a question that may ask it. Asked for it, an answer had repeated the estimate it began with. */
+export function agentChatCostLine(usd: number): string {
+  const amount = usd < 0.01 ? 'less than US$0.01' : `US$${usd.toFixed(2)}`;
+  return `The answers of this chat have cost ${amount} so far, without this one. Asked what it has cost, say this amount, never an estimate from before; work of agents outside this chat is not in it.`;
+}
+
 /** GRN-2: what a turn that may ask (`questionsAvailable`) is told about `ask_questions`. */
 export const AGENT_CHAT_QUESTIONS_INSTRUCTIONS: readonly string[] = [
   '## When you need a decision',
@@ -1585,6 +1608,8 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     'Be brief and exact. Say when the project does not say something; never guess an answer and present it as the project\'s.',
     AGENT_CHAT_ANSWER_LANGUAGE_LINE,
     AGENT_CHAT_TODO_LINE,
+    AGENT_CHAT_FILES_LINE,
+    AGENT_CHAT_COST_KNOWN_LINE,
     ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (${input.timeZone ? oneLine(input.timeZone) : 'UTC'}).`] : []),
     '',
     '## What you can read',

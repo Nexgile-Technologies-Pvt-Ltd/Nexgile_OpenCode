@@ -6,7 +6,9 @@ import {
   AGENT_CHAT_DESCRIPTION_HEADING,
   AGENT_CHAT_EMPTY_FOLDER_LINE,
   AGENT_CHAT_MADE_NAMED,
+  agentChatAsksCost,
   agentChatCodeNotWholeNote,
+  agentChatCostLine,
   agentChatProposalStateLines,
   type AgentChatPastProposal,
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
@@ -237,6 +239,20 @@ describe('parseAgentChatCitations', () => {
   });
 });
 
+describe('what the person can rely on (QAL-2)', () => {
+  it('what the chat has cost is an amount in cents', () => {
+    expect(agentChatCostLine(0.4149)).toStartWith('The answers of this chat have cost US$0.41 so far, without this one.');
+    expect(agentChatCostLine(12)).toContain('US$12.00');
+    expect(agentChatCostLine(0.0004)).toContain('less than US$0.01');
+  });
+
+  it('a question about money is known in the languages of the app, and most questions are none', () => {
+    for (const question of ['And tell me what this has cost so far, in dollars.', 'How much did we spend?', 'Was hat das bisher gekostet?', 'Combien ça a coûté ?', '¿Cuánto ha costado?', 'Quanto custou até agora?', 'これまでの費用は？', '到现在花了多少钱？', '지금까지 비용이 얼마야?', 'Сколько это стоило?', '$?'])
+      expect([question, agentChatAsksCost(question)]).toEqual([question, true]);
+    for (const question of ['Which requirement covers sign-in?', 'Thanks.', 'Continue', 'Accost the customer politely', 'A costume for the custodian', 'Wer prüft die Regel?']) expect([question, agentChatAsksCost(question)]).toEqual([question, false]);
+  });
+});
+
 describe('agentChatCodeNotWholeNote (HLP-4)', () => {
   const at = (state: 'waiting' | 'reading' | 'partly' | 'failed', files: number | null = null, total: number | null = null) => agentChatCodeNotWholeNote([{ fullName: 'acme-dev/shop', state, files, total }]);
 
@@ -455,6 +471,15 @@ describe('buildAgentChatInstructions', () => {
     toolsAvailable: true,
     knowledgeAvailable: false,
     ...over,
+  });
+
+  it('an answer hands over no file, with and without its tools, and says where the project makes one', () => {
+    for (const toolsAvailable of [true, false]) {
+      const text = buildAgentChatInstructions(input({ toolsAvailable }));
+      expect(text).toContain('You cannot hand the person a file');
+      expect(text).toContain('the step "Publish" of the page "What the old system does"');
+      expect(text).toContain('Never give an estimate as what something has cost');
+    }
   });
 
   it('DOC-7: carries the index of the specification as data, and says how to write in an organised way to a turn that may', () => {

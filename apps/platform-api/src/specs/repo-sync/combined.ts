@@ -4,11 +4,14 @@
  *
  * | `module`       | The page     | Documents, in the page's order                                                     |
  * |----------------|--------------|------------------------------------------------------------------------------------|
- * | `requirements` | Specs        | Each spec's requirements or bugfix document, under the spec's name                 |
+ * | `requirements` | Specs        | Each spec's requirements or bugfix document, under the spec's name; then the features |
  * | `specs`        | Specs        | Each spec's requirements or bugfix, design and tasks documents, under its name     |
  * | `product`      | Product      | The product documents, then the steering documents, by name                        |
  * | `design`       | Design       | The system design documents: overview, service, module, each by name               |
- * | `complete`     | Specs        | DOC-7: the complete specification: the project's documents and each spec's          |
+ * | `complete`     | Specs        | DOC-7: the complete specification: the project's documents and each spec's; then the features |
+ *
+ * QAL-2: what the product does today stands in the project's features, and in a system that others built nowhere else. So the requirements and
+ * the complete specification end with them, under the heading Features, in the order of their tree. A filter of the Specs page and one folder hold none.
  *
  * DOC-7: in a project with folders, the specs (and in `complete` the documents too) come in the order of its index: a heading for each
  * folder, with the line that says what belongs in it, and the numbers of the index before the titles; what is in no folder comes last.
@@ -34,6 +37,7 @@ import { ApiError } from '../../http/errors.ts'
 import { arrangeContents, contentsKey, folderPath } from '@nexgile/spec-model/spec-contents'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { recordSpecsEvent } from '../activity.ts'
+import { arrangeFeatures, liveFeatures } from '../feature-tree.ts'
 import { readFolders, readItems } from '../folders/store.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { translator } from '../doc-files/words.ts'
@@ -151,15 +155,31 @@ async function projectParts(tx: OrgTx, projectId: string, module: 'product' | 'd
   return docs.map((d) => ({ spec: null, documents: [d] }))
 }
 
+/** QAL-2: the features under a heading of their own, as the last chapter. */
+const FEATURES: CombinedPlace = { number: '', folders: [{ id: 'features', number: '', name: 'Features', description: null }] }
+
+async function featureParts(tx: OrgTx, projectId: string): Promise<CombinedPart[]> {
+  const order = arrangeFeatures(await liveFeatures(tx, projectId)).map((f) => f.id)
+  if (order.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooMany('documents_per_download', REPO_SYNC_LIMITS.filesPerTransfer, `One file holds at most ${REPO_SYNC_LIMITS.filesPerTransfer} documents.`)
+  const docs = await tx.named('specs.downloads.combined.features')<CombinedEntry>`
+    select ${ENTRY(tx)} from spec_documents where org_id = ${tx.orgId} and id = any(${arrayLiteral(order)}::uuid[])`
+  const byId = new Map(docs.map((d) => [d.id, d]))
+  return order.flatMap((id): CombinedPart[] => {
+    const d = byId.get(id)
+    return d ? [{ spec: null, documents: [d], place: FEATURES }] : []
+  })
+}
+
 /** What the file of `module` holds, in its order, without the texts (SGN-3 makes Word files of the same list). */
 export const combinedParts = async (tx: OrgTx, projectId: string, module: CombinedDownloadModule, choice: CombinedChoice = {}): Promise<CombinedPart[]> => (await combinedContents(tx, projectId, module, choice)).parts
 
 /** The same, with the folder that was chosen. */
 export async function combinedContents(tx: OrgTx, projectId: string, module: CombinedDownloadModule, choice: CombinedChoice): Promise<{ parts: CombinedPart[]; folder: ChosenFolder | null }> {
   if (module === 'product' || module === 'design') return { parts: await projectParts(tx, projectId, module), folder: null }
+  const features = (module === 'requirements' || module === 'complete') && !choice.specIds && choice.folderId === undefined ? await featureParts(tx, projectId) : []
   const folders = await readFolders(tx, projectId)
   if (choice.folderId !== undefined && !folders.some((f) => f.id === choice.folderId)) throw new ApiError('not_found')
-  if (folders.length === 0) return { folder: null, parts: [...(module === 'complete' ? await documentParts(tx, projectId) : []), ...(await specParts(tx, projectId, module, choice.specIds))] }
+  if (folders.length === 0) return { folder: null, parts: [...(module === 'complete' ? await documentParts(tx, projectId) : []), ...(await specParts(tx, projectId, module, choice.specIds)), ...features] }
 
   const index = arrangeContents(folders, (await readItems(tx, projectId)).filter((i) => i.live))
   const numbers = new Map(index.flatMap((row) => (row.folder ? [[row.folder.id, row.number]] : [])))
@@ -177,10 +197,13 @@ export async function combinedContents(tx: OrgTx, projectId: string, module: Com
   const chosen = folders.find((f) => f.id === choice.folderId)
   return {
     folder: chosen ? { number: numbers.get(chosen.id) ?? '', name: chosen.name } : null,
-    parts: parts.flatMap((part): CombinedPart[] => {
-      const place = places.get(keyOf(part))
-      return place ? [{ ...part, place }] : []
-    }).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!),
+    parts: [
+      ...parts.flatMap((part): CombinedPart[] => {
+        const place = places.get(keyOf(part))
+        return place ? [{ ...part, place }] : []
+      }).sort((a, b) => order.get(keyOf(a))! - order.get(keyOf(b))!),
+      ...features,
+    ],
   }
 }
 

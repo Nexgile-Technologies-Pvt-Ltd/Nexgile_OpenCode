@@ -74,6 +74,10 @@ describe('what was found', () => {
     const quiet = recheck({ state: 'done', endedAt: T0, items: [item({ settled: true }), item({ verdict: 'moved', settled: true, files: { moved: 3, changed: 0, gone: 0 } })] })
     const html = view({ recheck: quiet })
     expect(textOf(html)).toContain('nothing to read, and this cost nothing.')
+    // QAL-2: it compared code with code, so it does not say that the rules are right, and leads to where they are not
+    expect(textOf(html)).not.toContain('does what the rules say')
+    expect(textOf(html)).toContain('not with the rules')
+    expect(html).toMatch(/href="[^"]*\/differences"/)
     expect(html).not.toContain('data-recheck-start')
     expect(html).not.toContain('data-recheck-estimate')
     // a repository that was not compared, or code that is gone, is not quiet
@@ -86,6 +90,7 @@ describe('what was found', () => {
     const text = textOf(html)
     for (const words of ['Eddie Editor looked on Dec 20, 2026.', '2 features may do something else now', 'no longer right: 5 changed files, each counted once for every feature', 'This costs about $0.20 to $1.00.', 'all 40 features again would cost about $8.00 to $40.00.', 'Let the agent read them', 'May do something else now (2)']) expect(text).toContain(words)
     expect(text).toContain('acme/shop from aaaaaaa to bbbbbbb')
+    expect(text).not.toContain('not with the rules')
   })
   test('the groups: what needs a person first and open, the rest closed; a commit that is gone needs one', () => {
     const items = [item(), item({ verdict: 'moved' }), item({ verdict: 'gone', files: { moved: 0, changed: 0, gone: 1 } }), item({ verdict: 'unknown', reason: 'first_look' }), item({ verdict: 'unknown', reason: 'commit_gone' }), item({ verdict: 'unknown', reason: 'no_code', commits: [] }), changed()]

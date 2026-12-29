@@ -161,6 +161,20 @@ A bug that was **declined** is said beside the rule: open the point again to dec
 that is decided again adds a comment to that bug and files no second one. When the bug was deleted, when bugs are turned
 off, or when the person may not file one, the decision stands without it and **File the bug** makes it later.
 
+### A rule whose words are ahead of the code
+
+A meeting changes a rule, and somebody writes the new words into the feature before the code is changed (QAL-2). All the lines
+of code named for the rule were then named for its earlier words, and nothing shows that the product does what it says now. So:
+
+- the page of the point, the list and the dialogs head it with **What the rule says**, not with "What the product does today";
+- **Fix the code** takes the rule's own words as what is right: they need no change, and the bug says that the code is to follow;
+- the mark "Will change: BUG-31" stays until the bug is resolved **and** a push changed the lines. The same holds when the right
+  words are written into the text by hand while the bug is open. A declined bug is still said beside the rule: the text says
+  what is right, and the code does something else.
+
+A rule that was to stay (**Keep the rule**) and has other words since did not stay: the mark says "Changed since OP-4 was decided", and
+the reason for the earlier words stands on the point's page only. An exchanged word that means the same is no such change.
+
 **Not twice.** A rule has one point that waits. After it was decided or dismissed, nobody is asked about the rule again
 while its lines of code are as they were (without any: its words): a person who tries is told which point there is (409
 `open_point_exists`; here also a person can add it all the same), and an agent gets the point as its answer. Once a push

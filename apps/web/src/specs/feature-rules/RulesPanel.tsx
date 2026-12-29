@@ -142,7 +142,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
       {rule.certainty && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
-      {rule.decision && <RuleDecisionState decision={rule.decision} place={place} date={date} />}
+      {rule.decision && <RuleDecisionState decision={rule.decision} text={rule.text} place={place} date={date} />}
       {rule.inText && rule.tests && <RuleTestsState ruleId={rule.id} tests={rule.tests} marked={tested} place={place} date={date} />}
       {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || hasDecisionAction(rule, decisions) || mayAsk) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">

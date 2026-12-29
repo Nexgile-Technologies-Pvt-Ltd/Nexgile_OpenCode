@@ -64,6 +64,8 @@ once you may no longer read what is in it.
 - Prototypes and videos cannot be shown in either: the file has their name.
 - A comment of the Markdown (`<!-- … -->`), such as a template's guidance, is left out.
 - Links to another document of the file lead to it, and links to other documents of the project lead to the web app.
+- A reference to a file of the code (`#[[file:src/a.ts]]`) is the name of the file in a PDF. A Word file keeps it as the document has it,
+  because the file can [come back](#comments-back-from-word).
 - Text in Arabic or Hebrew runs from right to left. The language of the file is found from its text, so Word's spelling
   check fits.
 

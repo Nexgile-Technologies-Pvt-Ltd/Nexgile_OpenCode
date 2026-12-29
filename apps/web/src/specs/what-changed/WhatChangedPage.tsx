@@ -26,7 +26,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featurePath, featuresPath } from '../paths'
+import { differencesPath, featurePath, featuresPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { CLOSED, codeWords, GROUP_WORDS, groupsOf, isAtWork, isQuiet, recheckProblem, saidByPerson, type Words } from './model'
 import { RecheckRow, type RowActions } from './RecheckRow'
@@ -66,7 +66,7 @@ export function WhatChangedView({ data, place, busy, onLook, onStart, onStop, ..
             {recheck.createdBy?.name ? t('specs.whatChanged.lookedBy', { date: formatDate(recheck.lookedAt, { locale }), name: recheck.createdBy.name }) : t('specs.whatChanged.lookedOn', { date: formatDate(recheck.lookedAt, { locale }) })}
           </p>
         )}
-        <RunWords recheck={recheck} locale={locale} />
+        <RunWords recheck={recheck} locale={locale} differences={differencesPath(place.orgSlug, place.projectKey)} />
         {(look || recheck.allowed.length > 0) && (
           <div className="flex min-w-0 flex-wrap gap-2">
             {recheck.allowed.includes('start') && <PrimaryButton disabled={busy} onClick={onStart} data-recheck-start="">{t(recheck.state === 'ready' ? 'specs.whatChanged.start.button' : 'specs.whatChanged.start.rest')}</PrimaryButton>}
@@ -103,7 +103,7 @@ function Features({ title, count, help, closed, name, children }: { title: strin
 }
 
 /** Where the comparison and the reading stand, in a sentence or two. */
-function RunWords({ recheck, locale }: { recheck: FeatureRecheck; locale: string }) {
+function RunWords({ recheck, locale, differences }: { recheck: FeatureRecheck; locale: string; /** The page of what code and documents say differently. */ differences: string }) {
   const { t } = useTranslation()
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const { state, estimate, items, spentUsd } = recheck
@@ -130,6 +130,12 @@ function RunWords({ recheck, locale }: { recheck: FeatureRecheck; locale: string
   return (
     <div className="flex min-w-0 flex-col gap-1.5" role="status">
       {lines.map((l) => <p key={l.key} className="min-w-0 text-label wrap-anywhere">{t(l.key, l.values)}{code && <> {t(code.key, code.values)}</>}</p>)}
+      {isQuiet(recheck) && (
+        <p className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere" data-recheck-not-the-rules="">
+          {t('specs.whatChanged.run.notTheRules')}{' '}
+          <ShellLink href={differences} className="underline underline-offset-2">{t('specs.whatChanged.run.differences')}</ShellLink>
+        </p>
+      )}
       {state === 'stopped' && begun > 0 && <p className="min-w-0 text-label wrap-anywhere" data-recheck-finishing={begun}>{t('specs.whatChanged.run.finishing', n(begun))}</p>}
       {estimate && state !== 'reading' && (
         <>
