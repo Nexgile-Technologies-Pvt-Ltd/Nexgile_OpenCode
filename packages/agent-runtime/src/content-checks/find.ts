@@ -16,10 +16,11 @@ import type { ContentKind, ContentShape } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import { findMore, MORE_SHAPES } from './find-more.ts'
 import type { ContentHit } from './kinds.ts'
+import { NUMBER_SHAPES } from './numbers.ts'
 import { besideIn, wordsInField } from './beside.ts'
 import { PHONE_AND, PHONE_FIELD, PHONE_LETTER, PHONE_WORDS, PHONE_WORDS_SURE } from './phone-words.ts'
 import { atOnce } from '../clock/index.ts'
-import { eachMatch, isLong, readingOf, type Reading, type Rest } from '@nexgile/agent-spec/orders'
+import { closer, eachMatch, isLong, readingOf, type Reading, type Rest } from '@nexgile/agent-spec/orders'
 
 /** Characters before a value in which a word may say what it is. */
 const CONTEXT_CHARS = 60
@@ -405,6 +406,27 @@ export const findInReading = (text: string, reading: Reading, asked?: ReadonlySe
  * In a long text it rests between two kinds, and after many places of one.
  */
 export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: ReadonlySet<ContentShape> = NOTHING_MORE): Generator<void, ContentHit[]> {
+  let all = yield* findIn(read, asked)
+  // `born  on  4   May` in a text of the width of a page. With its wide spaces it was a line of a table above. Once, and not again in what came
+  // out of it: in a long column of numbers each look would join one line more
+  const near = yield* closer(read)
+  if (near) all = withMore(read, all, inText(near, (yield* findIn(near.read, asked)).filter((hit) => !isRowOfFigures(read, near, hit))), asked)
+  return read === text ? all : inText({ startOf, endOf }, all)
+}
+
+/** `4120  4350  4410  4530`: one in ten such rows has the check digit of a card by chance. Like a card in four cells it needs its word before it. */
+function isRowOfFigures(read: string, near: Reading, { kind, start, end }: ContentHit): boolean {
+  if (!/^\d+(?:(?: {2,}| *\r?\n[> ]*)\d+)+$/.test(read.slice(near.startOf(start), near.endOf(end)))) return false
+  const before = near.read.slice(Math.max(0, start - 300), start)
+  if (kind === 'card') return !CARD_WORDS.test(before)
+  const shapes = NUMBER_SHAPES.filter((shape) => shape.kind === kind)
+  return shapes.length > 0 && shapes.every(({ words }) => before.search(words) === -1)
+}
+
+const inText = ({ startOf, endOf }: Pick<Reading, 'startOf' | 'endOf'>, hits: readonly ContentHit[]): ContentHit[] =>
+  hits.map((hit) => ({ ...hit, start: startOf(hit.start), end: endOf(hit.end) }))
+
+function* findIn(read: string, asked: ReadonlySet<ContentShape>): Generator<void, ContentHit[]> {
   const out: ContentHit[] = []
   for (const hit of yield* findFirst(read)) {
     const last = out.at(-1)
@@ -413,8 +435,7 @@ export function* findAll(text: string, { read, startOf, endOf }: Reading, asked:
   }
   const more: ContentHit[] = []
   if (asksForMore(asked)) yield* findMore(read, asked, (kind, start, end, value) => more.push({ kind, start, end, value }))
-  const all = more.length === 0 ? out : withMore(read, out, more, asked)
-  return read === text ? all : all.map((hit) => ({ ...hit, start: startOf(hit.start), end: endOf(hit.end) }))
+  return more.length === 0 ? out : withMore(read, out, more, asked)
 }
 
 /** Whether one of the kinds that `findAll` looks for only on request is asked for. */

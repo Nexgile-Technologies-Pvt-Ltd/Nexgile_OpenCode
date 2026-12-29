@@ -60,11 +60,6 @@ const ONE_BY_ONE = /(?<=^|[.!?]\s)(?:[\p{L}'’]{1,20}[.!]\s){3,40}(?=[\p{L}'’
 /** `I 😡 will 😡 find 😡 you`: a picture between two words, again and again. It says nothing there that one at the end does not. */
 const BETWEEN_WORDS = /(?<=[\p{L}\p{N}],?)\s?(?:\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?){1,3}\s?(?=[\p{L}\p{N}])/gu
 const PICTURES_FROM = 3
-/** `I  w i l l  f i n d  y o u`: spaces between the letters and wider ones between the words, as some programs take them out of a PDF. */
-const SPACED = /(?<!\S)\S(?:[ \xA0]\S){0,30}[,.!?;:]?(?:[ \xA0]{2,6}\S(?:[ \xA0]\S){0,30}[,.!?;:]?){2,60}(?!\S)/gu
-/** Letters in circles and boxes. */
-const IN_CIRCLES = /[\u24B6-\u24E9\u{1F110}-\u{1F149}]/gu
-
 const withoutTags = (text: string): string =>
   text.includes('<') || text.includes('-->')
     ? text.replace(TAG, (tag, alone?: string, block?: string, attributes?: string) => {
@@ -98,12 +93,7 @@ const withoutPictures = (text: string): string => {
   })
 }
 
-const withoutSpaces = (text: string): string => text.replace(SPACED, (words) => words.split(/[ \xA0]{2,}/).map((word) => word.replace(/[ \xA0]/g, '')).join(' '))
-
-const HAS_LETTERS = /[\p{L}\u24B6-\u24E9\u{1F110}-\u{1F149}]/u
-/** Two letters, and be they in circles or apart (`k i l l`). A text without them says nothing that could hurt. */
-const HAS_WORDS = /[\p{L}\u24B6-\u24E9\u{1F110}-\u{1F149}][^\p{L}\u24B6-\u24E9\u{1F110}-\u{1F149}]{0,8}[\p{L}\u24B6-\u24E9\u{1F110}-\u{1F149}]/u
-export const saysSomething = (text: string): boolean => HAS_WORDS.test(text)
+const HAS_LETTERS = /\p{L}/u
 
 interface Line {
   text: string
@@ -150,9 +140,8 @@ function oneLine(lines: readonly Line[]): string[] {
 }
 
 export function withoutAround(text: string): string {
-  const plain = withoutSpaces(withoutJson(withoutTags(text)).replace(ENTITY, (written, name: string) => LETTERS[name] ?? written))
+  const plain = withoutJson(withoutTags(text)).replace(ENTITY, (written, name: string) => LETTERS[name] ?? written)
   return withoutPictures(oneLine(plain.split(/\r\n?|\n/).flatMap((line) => [...linesOf(line)])).join('\n'))
-    .replace(IN_CIRCLES, (letter) => letter.normalize('NFKC').replace(/[()]/g, ''))
     .replace(JOINED, (words, sign: string) => words.replaceAll(sign, ' '))
     .replace(GOES_ON, '')
     .replace(ONE_BY_ONE, (words) => words.replace(/[.!]/g, ''))

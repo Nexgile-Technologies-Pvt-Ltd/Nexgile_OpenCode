@@ -44,7 +44,6 @@ import { besideWords } from './find-more.ts'
 import { asksForMore, cardInNumber, findAll, keptValue, sameValueKey, withMore } from './find.ts'
 import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
-import { saysSomething } from './harm/around.ts'
 import { countOf, type HarmCounts } from './harm/find-harms.ts'
 import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
 import { wholeSentences } from './harm/sentences.ts'
@@ -149,7 +148,8 @@ const KEPT_MOST = 10_000
 function* look(written: string, words: string, isFromOutside: boolean, find: Find): Generator<void, Looked> {
   const found = function* (text: string, reading: Reading): Generator<void, Pick<Looked, 'hits' | 'own' | 'tooLong' | 'toRead' | 'toWeigh'>> {
     const { hits: own, tooLong } = yield* findOwn(find.own, reading, find.work)
-    const toRead = { ...(find.byMeaning && /\p{L}{2}/u.test(reading.read) && { toRead: { reading, words } }), ...(find.byHarm && saysSomething(reading.read) && { toWeigh: reading.read }) }
+    const hasWords = /\p{L}{2}/u.test(reading.read)
+    const toRead = { ...(find.byMeaning && hasWords && { toRead: { reading, words } }), ...(find.byHarm && hasWords && { toWeigh: reading.read }) }
     return { hits: find.shapes ? yield* shapesIn(text, reading, words, find.asked) : [], own, tooLong, ...toRead }
   }
   if (!isFromOutside) return { text: written, marks: [], pictures: 0, ...(yield* found(written, yield* read(written))) }

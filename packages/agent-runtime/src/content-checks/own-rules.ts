@@ -8,7 +8,7 @@ import { LONGEST_OWN, whyNoPattern } from '@nexgile/agent-spec/content-rules'
 import { Pattern } from '@nexgile/agent-spec/expr'
 import type { ContentPlace, ContentRule } from '../contracts/index.ts'
 import { atOnce } from '../clock/index.ts'
-import { type Reading, withLatinLetters } from '@nexgile/agent-spec/orders'
+import { closer, type Reading, withLatinLetters } from '@nexgile/agent-spec/orders'
 import { OwnWords } from './own-words.ts'
 
 export interface OwnRule {
@@ -86,7 +86,19 @@ export function openOwn(rules: readonly OwnRule[], read: string, from: number, w
 }
 
 /** Where the rules fit in a text, one after the other. `work` ends a pattern that takes too long; the other rules go on. */
-export function* findOwn(rules: readonly OwnRule[], { read, startOf, endOf }: Reading, work: OwnWork): Generator<void, FoundOwn> {
+export function* findOwn(rules: readonly OwnRule[], reading: Reading, work: OwnWork): Generator<void, FoundOwn> {
+  const { hits, tooLong } = yield* ownIn(rules, reading, work)
+  const patterns = rules.filter((rule) => rule.pattern && !tooLong.includes(rule.name))
+  // a pattern with a space in it, in a text of the width of a page
+  const near = patterns.length === 0 ? null : yield* closer(reading.read)
+  if (!near) return { hits, tooLong }
+  const more = yield* ownIn(patterns, { read: near.read, startOf: (index) => reading.startOf(near.startOf(index)), endOf: (index) => reading.endOf(near.endOf(index)) }, work)
+  const place = ({ rule, start, end }: OwnHit) => `${start} ${end} ${rule.name}`
+  const known = new Set(hits.map(place))
+  return { hits: [...hits, ...more.hits.filter((hit) => !known.has(place(hit)))], tooLong: [...tooLong, ...more.tooLong] }
+}
+
+function* ownIn(rules: readonly OwnRule[], { read, startOf, endOf }: Reading, work: OwnWork): Generator<void, FoundOwn> {
   if (rules.length === 0 || read === '') return { hits: [], tooLong: [] }
   const text = yield* withLatinLetters(read)
   const hits: OwnHit[] = []

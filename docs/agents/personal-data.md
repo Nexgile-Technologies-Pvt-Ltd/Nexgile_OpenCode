@@ -76,6 +76,19 @@ page [Try the rules](content-rules.md#try-the-rules). Behind `created_by`, `auth
 
 The names of fields stay as they are: `MailingPostalCode` is nobody. Where the names are those of people (`{"Petra Klein": 3}`), they are hidden.
 
+## In a text out of a PDF or a mail
+
+Such a text often has other spaces than the ones somebody typed. A value is found all the same, and is hidden with the spaces that it has:
+
+| What the text has | Such as |
+| --- | --- |
+| Two to six spaces between words, as in a text that was set to the width of a page | `born  on  4   May  1980` |
+| Letters that stand apart | `D E 8 9  3 7 0 4`, `P e t r a  K l e i n` |
+| Letters in circles, wide letters, fixed spaces | `Ⓟⓔⓣⓡⓐ`, `Ｐｅｔｒａ` |
+| A number that a mail program broke at the end of a line, also in a mail that is quoted | `… my tax number is 12 345`, and in the next line `> 678 901` |
+
+`bun test ./packages/agent-runtime/src/content-checks/__tests__/spaces.test.ts` writes 664 made-up values in eight such ways, and prints how many stay readable.
+
 ## The small model
 
 Names, addresses and user names have no shape. A small model of our own finds them. It is part of the Runtime, 2 MB large, and needs no graphics card.
@@ -200,6 +213,7 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 
 - Some names, as the numbers above say. More often one that stands alone in a short sentence, is a word too, or is written small.
 - Names in Arabic, Chinese, Japanese and other scripts.
+- Some names, user names and addresses whose parts stand in two lines of a quoted mail with short lines (18 of 664 values stay readable at 40 signs a line, 4 in the plain text).
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
 - A number of a country that the table does not name, and one without its word: "0431 1234567" alone is not known as a phone number, nor "the year 1980" as a year of birth.

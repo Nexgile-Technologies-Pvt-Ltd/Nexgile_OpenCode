@@ -115,10 +115,19 @@ describe('cut at every place', () => {
     for (const { text } of numberSamples(new Maker(randomFrom(1984)), 1)) await everyCut(`${text} Thank you, and goodbye.`, POLICIES[2]!)
   }, 60_000)
 
+  test('one value of every kind and country with wide spaces, and with letters that stand apart', async () => {
+    const samples = numberSamples(new Maker(randomFrom(84)), 1)
+    for (const [i, { text }] of samples.entries()) {
+      const written = `${text} Thank you.`.split(' ')
+      await everyCut(i % 2 ? written.join('  ') : written.map((word) => [...word].join(' ')).join('  '), POLICIES[2]!)
+    }
+    for (const text of ['D E 8 9  3 7 0 4  0 0 4 4  0 5 3 2  0 1 3 0  0 0  i s  t h e  a c c o u n t .', 'P a y  4 1 1 1  1 1 1 1  1 1 1 1  1 1 1 1  n o w .', 'I  a m  a  b  c .  a n a @ e x a m p l e . o r g  h a s  i t .']) for (const policy of POLICIES) await everyCut(text, policy)
+  }, 60_000)
+
   test(`${STREAMS} made-up answers, with values beside each other and in each other`, async () => {
     const make = new Maker(randomFrom(Number(process.env.SEED ?? 1984)))
     const texts = testSet().map(({ text }) => text)
-    const between = ['Pay to', 'and', 'the', '\n', ' ', ' ', ', ', '. ', '|', ';', '\t', '\r\n> ', 'in 2024', 'is 20', '4 1 1 1', '12', '3.5', '-', '/', '+49', '(', ')', 'born', 'geboren am', 'May', '出生', '1990年5月1日', '在北京', '😀', '\u200b', '\u00a0', '&nbsp;', '&#160;', '\\n', '\\u00a0', '\\textcolor{red}', 'Project', 'Falcon', 'Falkenhorst', 'Cafe\u0301', 'Noir', 'K-1234', '56', 'Order 1234', 'AB', '北京 项目', '秘密', '项', 'thanks', '[source 1]', '[', ']', 'Bearer', 'sk-ant-', '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', 'Passport;Name', 'IP', '192.168.', '10.0.0.1', 'IBAN', 'DE', 'tel', '手机']
+    const between = ['Pay to', 'and', 'the', '\n', ' ', ' ', '  ', '   ', 'P a y  t o  A n a  ', 'D E 8 9  3 7 ', ', ', '. ', '|', ';', '\t', '\r\n> ', 'in 2024', 'is 20', '4 1 1 1', '12', '3.5', '-', '/', '+49', '(', ')', 'born', 'geboren am', 'May', '出生', '1990年5月1日', '在北京', '😀', '\u200b', '\u00a0', '&nbsp;', '&#160;', '\\n', '\\u00a0', '\\textcolor{red}', 'Project', 'Falcon', 'Falkenhorst', 'Cafe\u0301', 'Noir', 'K-1234', '56', 'Order 1234', 'AB', '北京 项目', '秘密', '项', 'thanks', '[source 1]', '[', ']', 'Bearer', 'sk-ant-', '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', 'Passport;Name', 'IP', '192.168.', '10.0.0.1', 'IBAN', 'DE', 'tel', '手机']
     const value = () => make.pick([
       () => make.cardWritten(), () => make.card().replace(/(.)/g, '$1 ').trim(), () => make.iban(), () => make.iban().replace(/(.{4})/g, '$1 ').trim(), () => `K-${make.digits(6)}`,
       () => `${make.int(100, 899)}-${make.int(10, 99)}-${make.int(1000, 9999)}`, () => `+49 30 ${make.digits(7)}`, () => `0${make.digits(3)} ${make.digits(6)}`, () => `ana.${make.digits(2)}@example.org`,

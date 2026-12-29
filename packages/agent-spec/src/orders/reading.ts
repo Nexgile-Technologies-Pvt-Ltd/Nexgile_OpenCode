@@ -58,10 +58,28 @@ const PERCENT = String.raw`%(?<=[\p{L}\p{N}_=/&?.:;,+~%-]%)(?:0[aAdD]|2[0-9a-fA-
  */
 const PLUS = String.raw`\+(?<=(?:[?&]|(?<![^\s"'])(?=[^\s=]{1,40}=[^\s=]{1,400}&[\w.%[\]-]{1,40}=))[\w.%[\]-]{1,40}=[^\s&#=]{1,200}\+)(?![\w.+-]{0,64}(?:@|%40))`
 
-const SPECIAL = new RegExp(`[${INVISIBLE}${TAGS}${SPACES}${DASHES}${LINE_ENDS}${SHAPES}]|(?![0-9])\\p{Nd}|${WRITTEN}|${ESCAPE}|${ENTITY}|${PERCENT}|${PLUS}`, 'gu')
+/** Letters in circles and boxes, but for those of flags. */
+const ROUND = String.raw`\u24B6-\u24E9\u{1F110}-\u{1F129}\u{1F130}-\u{1F149}\u{1F150}-\u{1F169}\u{1F170}-\u{1F189}`
+
+const SPECIAL = new RegExp(`[${INVISIBLE}${TAGS}${SPACES}${DASHES}${LINE_ENDS}${SHAPES}${ROUND}]|(?![0-9])\\p{Nd}|${WRITTEN}|${ESCAPE}|${ENTITY}|${PERCENT}|${PLUS}`, 'gu')
 const MAYBE_SPECIAL = /[^\x00-\x7F]|\\|[&%+]/
 const ONLY_INVISIBLE = new RegExp(`^[${INVISIBLE}]$`, 'u')
 const ONLY_SPACE = new RegExp(`^[${SPACES}]$`, 'u')
+/** `J o n a s  W e b e r`, with one space between the letters and more between the words, as some programs take a text out of a PDF: a person reads two words. */
+const ALONE = String.raw`["„“«(]?\S[,.;:!?)"”“»]?`
+const APART = new RegExp(String.raw`(?<!\S)${ALONE}(?: {1,6}${ALONE})+(?!\S)`, 'gu')
+const MAYBE_APART = /\S \S (?: *)\S/
+/** A word whose letters stand apart. Without one, `1 2  3 4` are the columns of a table. */
+const WORD_APART = /(?<!\S)\p{L} \p{L} \p{L}/u
+/** One word alone on its line: `R E C H N U N G`. */
+const JUST_LETTERS = /^\p{L}(?: \p{L}){3,}$/u
+const ENDS_APART = new RegExp(String.raw`(?<!\S)${ALONE}(?: {1,6}${ALONE})* {0,6}$`, 'u')
+/** Where letters begin that stand apart at the end of a text that is still being written: nobody can say yet whether they are one word. Null: there are none. */
+export function apartFrom(read: string): number | null {
+  const from = Math.max(0, read.length - 1_000)
+  const found = ENDS_APART.exec(read.slice(from))
+  return found && from + found.index
+}
 const ONLY_DASH = new RegExp(`^[${DASHES}]$`, 'u')
 
 /** The digit that a character of another script stands for. Unicode keeps the ten together, from `…0` or from `…6`. */
@@ -81,6 +99,8 @@ function readCharacter(char: string): string {
   if (ONLY_DASH.test(char)) return '-'
   if (code === 0x85 || code === 0x2028 || code === 0x2029) return '\n'
   if (code >= 0x1d400 && code <= 0x1d7ff) return char.normalize('NFKC')
+  if (code >= 0x24b6 && code <= 0x24e9) return String.fromCharCode(code < 0x24d0 ? code - 0x24b6 + 65 : code - 0x24d0 + 97)
+  if (code >= 0x1f110 && code <= 0x1f189) return String.fromCharCode(((code - 0x1f110) % 32) + 65)
   return /\p{Nd}/u.test(char) && code > 0x7f ? digitOf(code) : char
 }
 
@@ -157,28 +177,80 @@ export const readingOf = (text: string): Reading => atOnce(read(text))
 
 /** The same for a text that can be long. */
 export function* read(text: string): Generator<void, Reading> {
-  if (!MAYBE_SPECIAL.test(text)) return { read: text, startOf: same, endOf: same }
+  const signs = MAYBE_SPECIAL.test(text) ? yield* readAs(text, SPECIAL, (match, put) => put(match.index, match.index + match[0].length, readSpecial(match[0]))) : null
+  const plain = signs?.read ?? text
+  const words = MAYBE_APART.test(plain) ? yield* readAs(plain, APART, wordsApart(plain)) : null
+  if (!words) return signs ?? { read: text, startOf: same, endOf: same }
+  if (!signs) return words
+  return { read: words.read, startOf: (index) => signs.startOf(words.startOf(index)), endOf: (index) => signs.endOf(words.endOf(index)) }
+}
+
+/** Wide spaces, and the end of a line beside a number. `> `: the mail is quoted. */
+const WIDE = String.raw`(?<=\S) {2,6}(?=\S|$)`
+const BREAK = String.raw` {0,2}\r?\n(?:> {0,2}){0,4}`
+const CLOSER = new RegExp(String.raw`${WIDE}|(?<=\p{N}[^\s\p{L}\p{N}]{0,2})${BREAK}(?=[\p{L}\p{N}]|$)|(?<=\S)${BREAK}(?=\p{N})`, 'gu')
+const MAYBE_CLOSER = / {2}|\d[^\n]{0,4}\n|\n[> ]{0,12}\d/
+/** A shorter line ends where whoever wrote it wanted it: an address, a list. */
+const LINES_FROM = 30
+
+/**
+ * `born  on  4   May`: what was read, with one space where there are some, as in a text that was set to the width of a page, or where a mail program
+ * broke a line in the middle of a number, because the next part had no room. Null: there is no such place. It is a second way to read a text and
+ * not the only one: such spaces also stand between the columns of a table.
+ */
+export function* closer(read: string): Generator<void, Reading | null> {
+  if (!MAYBE_CLOSER.test(read)) return null
+  // only what stands before a line says how wide lines are: an answer is read while it is written
+  let [lineAt, widest] = [0, 0]
+  return yield* readAs(read, CLOSER, ({ 0: written, index }, put) => {
+    const to = index + written.length
+    if (written.includes('\n')) {
+      for (let end = read.indexOf('\n', lineAt); end !== -1 && end < index; end = read.indexOf('\n', lineAt)) [lineAt, widest] = [end + 1, Math.max(widest, end - lineAt)]
+      const length = index - lineAt
+      const next = read.slice(to, to + 80).search(/\s|$/)
+      if (length < LINES_FROM || (next > 0 && length + 1 + next <= widest)) return
+    }
+    put(index, to, ' ')
+  })
+}
+
+type Put = (from: number, to: number, as: string) => void
+
+/** Behind the first word whose letters stand apart, digits do, too. What comes later changes nothing before it: an answer is read while it is written. */
+function wordsApart(text: string): (match: RegExpExecArray, put: Put) => void {
+  let isApart = false
+  const isLine = (from: number, to: number) => (text[from - 1] ?? '\n') === '\n' && (text[to] ?? '\n') === '\n'
+  return ({ 0: written, index }, put) => {
+    isApart ||= written.includes('  ') ? WORD_APART.test(written) : JUST_LETTERS.test(written) && isLine(index, index + written.length)
+    if (!isApart) return
+    for (const { 0: spaces, index: at } of written.matchAll(/ +/g)) put(index + at, index + at + spaces.length, spaces.length > 1 ? ' ' : '')
+    // the next letter of this word is still to come
+    const end = index + written.length
+    if (end === text.length - 1 && text[end] === ' ') put(end, end + 1, '')
+  }
+}
+
+/** The text with other characters in some places. Null: there is no such place. */
+function* readAs(text: string, pattern: RegExp, look: (match: RegExpExecArray, put: Put) => void): Generator<void, Reading | null> {
   const parts: string[] = []
-  // for each special place: where it begins and ends in the text, and where it ends in `read`
-  const from: number[] = []
+  // for each special place: where it ends in the text, and where in `read`
   const to: number[] = []
   const readTo: number[] = []
   const gone: boolean[] = []
   let at = 0
   let length = 0
-  const rest = eachMatch(text, SPECIAL, (match) => {
-    const as = readSpecial(match[0])
-    if (as === match[0]) return
-    parts.push(text.slice(at, match.index), as)
-    length += match.index - at + as.length
-    at = match.index + match[0].length
-    from.push(match.index)
+  const put: Put = (from, end, as) => {
+    if (as === text.slice(from, end)) return
+    parts.push(text.slice(at, from), as)
+    length += from - at + as.length
+    at = end
     to.push(at)
     readTo.push(length)
     gone.push(as === '')
-  })
+  }
+  const rest = eachMatch(text, pattern, (match) => look(match, put))
   if (rest) yield* rest
-  if (from.length === 0) return { read: text, startOf: same, endOf: same }
+  if (to.length === 0) return null
   parts.push(text.slice(at))
   /** How many special places end in `read` before `index`, or at it too. */
   const placesUntil = (index: number, including: boolean): number => {
