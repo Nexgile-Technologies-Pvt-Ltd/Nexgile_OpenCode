@@ -40,6 +40,7 @@ import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { answerJsonBlocks, connectedSystemLines, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LATER_RULE_WINS, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentSystem, type SpecAgentTrustLevel } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
+import { FEATURE_SECTIONS, featureSectionsIn } from '@nexgile/spec-model/features';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
 export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file', 'web'] as const;
@@ -1267,7 +1268,7 @@ export function agentChatLanguageLines(input: { project: SpecLanguage; document?
   );
   for (const language of new Set([input.project, ...(document ? [document] : [])])) {
     if (language === 'en') continue;
-    lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language));
+    lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language), `- A feature document has the sections ${featureSectionsIn(language).map((heading) => `"## ${heading}"`).join(', ')} (${FEATURE_SECTIONS.join(', ')}).`);
   }
   return [...lines, ''];
 }

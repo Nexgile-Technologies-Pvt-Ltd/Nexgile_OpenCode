@@ -31,6 +31,7 @@ const answer = (value: unknown) => `Here it is.\n\n\`\`\`feature-recheck\n${JSON
 describe('the prompt', () => {
   test('lists the rules with what their evidence was and is, and only what is different', () => {
     const { prompt, cut } = buildRecheckPrompt(input)
+    expect(prompt).toContain('in the words and the language the feature uses')
     expect(cut).toBe(false)
     expect(prompt).toContain('whether it is still right: REQ-BIL-001, REQ-BIL-002, #3.')
     expect(prompt).toContain('\nREQ-BIL-001: A refund above 500 EUR waits for a second person.\n   read from these lines of lib/refund.ts:\n     |   const limit = 500\n   in their place, line 4 of src/pay/refund.ts:\n     |   const limit = 700')

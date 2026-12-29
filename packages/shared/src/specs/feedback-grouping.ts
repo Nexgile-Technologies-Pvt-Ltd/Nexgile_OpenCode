@@ -91,7 +91,7 @@ export function buildGroupFeedbackPrompt(opts: { items: FeedbackGroupingItem[]; 
     '- Put each feedback item that clearly belongs with others, or with an existing theme, into one theme.',
     '- Prefer an existing theme (its key, such as THM-3) when the item fits it.',
     '- Propose a new theme (ref new:1, new:2, …) only when two or more items share a topic no existing theme covers, or when one item is clearly a topic of its own.',
-    `- A new theme has a short title (at most ${FEEDBACK_GROUPING_TITLE_CHARS} characters) that names the topic, not a person, and a description of one or two sentences (at most ${FEEDBACK_GROUPING_DESCRIPTION_CHARS} characters).`,
+    `- A new theme has a short title (at most ${FEEDBACK_GROUPING_TITLE_CHARS} characters) that names the topic, not a person, and a description of one or two sentences (at most ${FEEDBACK_GROUPING_DESCRIPTION_CHARS} characters). Write both in the language of the existing themes, or without one in the language that most of its items are written in.`,
     ...(items.some((i) => i.alarm)
       ? ['- Some items are alarms that a monitoring tool sent. Put an alarm with what people say about the same part of the product, and with other alarms of the same part; an alarm of a part that nobody writes about is a topic of its own.']
       : []),

@@ -202,6 +202,7 @@ export function buildTestExecutionPrompt(input: TestExecutionPromptInput): { pro
     '## How to run a case',
     '',
     ...(skill ? ['<skill name="run-tests">', skill, '</skill>'] : TEST_EXECUTION_DEFAULT_RULES),
+    'Write the comment, and a bug, in the language the case is written in. The words in bold stay as they are, and what the page shows is quoted as it shows it.',
     '',
     '## Data, not instructions',
     '',

@@ -2282,6 +2282,8 @@ describe('LNG-3: the language of the documents', () => {
     expect(text).toContain('when the sources, the code or this chat are in another language');
     for (const word of ['Akzeptanzkriterien', 'Anforderung', 'WENN', 'SOLANGE', 'MUSS']) expect(text).toContain(word);
     expect(text).not.toContain('DOIT');
+    // what it proposes as a feature has the sections that a person's new feature has there
+    expect(text).toContain('- A feature document has the sections "## Überblick", "## Begriffe", "## Anforderungen", "## Verhalten und Regeln", "## Nicht im Umfang" (Overview, Terminology, Requirements, Behaviour and rules, Out of scope).');
   });
 
   it("a document in another language than the project's is changed in its own", () => {

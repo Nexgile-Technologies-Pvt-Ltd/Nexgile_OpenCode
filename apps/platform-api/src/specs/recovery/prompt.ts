@@ -192,7 +192,7 @@ export function mergePromptLines(features: readonly MergeCandidate[]): string[] 
     '',
     '- Find the pairs that describe the same capability of the product under two names, such as "Invoices" and "Billing documents". Two features that only work together, a feature and its part (one stands under the other), and the same word for two things are no such pair.',
     '- Judge by names, titles and places. Read or change nothing, call no tool, and propose nothing with a tool: a person decides about each pair later.',
-    `- End your answer with one fenced JSON block and nothing after it, at most ${RECOVERY_LIMITS.merges} pairs, the clearest first. \`keep\` and \`drop\` are names exactly as listed, \`reason\` is one short sentence. With no such pair the list is empty:`,
+    `- End your answer with one fenced JSON block and nothing after it, at most ${RECOVERY_LIMITS.merges} pairs, the clearest first. \`keep\` and \`drop\` are names exactly as listed, \`reason\` is one short sentence in the language of the titles. With no such pair the list is empty:`,
     '',
     '```json',
     '{ "merges": [{ "keep": "<name>", "drop": "<name>", "reason": "<why they are the same>" }] }',
