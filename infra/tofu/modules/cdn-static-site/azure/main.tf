@@ -11,8 +11,8 @@
 # on AWS is written into a rule set here, the way web:serve answers
 # (scripts/__tests__/cdn-frontdoor.test.ts replays the rules against it):
 # - which file a path gets: / is the default document; on web-static a path
-#   with no file extension, outside /assets/ and with no dot segment is a
-#   shell route and gets index.html. Build files, source maps, dot paths
+#   with no file extension, outside /assets/ and /button/ and with no dot
+#   segment is a shell route and gets index.html. Build files, source maps, dot paths
 #   (except /.well-known/security.txt), paths with a backslash or NUL, and
 #   paths that do not decode are rewritten to a name no deploy writes, so the
 #   site answers 404 even if a deploy left one of them there;
@@ -102,19 +102,19 @@ locals {
 
   # web:serve's shell route, on the decoded path (no leading slash): no
   # segment starts with a dot (an empty one may come between), the last has
-  # no extension (letters and digits behind its last dot); a path under /assets/ never is one (a second condition,
+  # no extension (letters and digits behind its last dot); a path under /assets/ or /button/ never is one (a second condition,
   # since Front Door's regular expressions are not documented to look ahead).
   shell_regex = "^(([^/.][^/]*)?/)*([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$"
   shell = local.fallback_document == null ? [] : [
     { match = "path", operator = "RegEx", values = [local.shell_regex], transforms = ["UrlDecode"] },
-    { match = "path", operator = "NotBeginsWith", values = ["assets/"], transforms = ["UrlDecode"] },
+    { match = "path", operator = "NotBeginsWith", values = ["assets/", "button/"], transforms = ["UrlDecode"] },
     merge(local.malformed, { operator = "NotRegEx" }),
   ]
   # The ways a path is not a shell route, one per rule (a rule's conditions
   # must all hold). A path that does not decode has its own rule.
   not_shell = local.fallback_document == null ? [[]] : [
     [{ match = "path", operator = "NotRegEx", values = [local.shell_regex], transforms = ["UrlDecode"] }],
-    [{ match = "path", operator = "BeginsWith", values = ["assets/"], transforms = ["UrlDecode"] }],
+    [{ match = "path", operator = "BeginsWith", values = ["assets/", "button/"], transforms = ["UrlDecode"] }],
   ]
   # / alone, with or without a query.
   root_regex = "^https?://[^/?#]+/?(\\?.*)?$"

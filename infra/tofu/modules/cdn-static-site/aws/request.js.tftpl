@@ -2,8 +2,8 @@
 // OpenTofu. It answers the bucket's paths the way apps/web/scripts/serve-dist.ts
 // serves the build (web:serve):
 // - / is the default document;
-// - on web-static, a path with no file extension, outside /assets/ and with no
-//   dot segment is a shell route of the app (/o/<orgSlug>/...) and gets
+// - on web-static, a path with no file extension, outside /assets/ and
+//   /button/ and with no dot segment is a shell route of the app (/o/<orgSlug>/...) and gets
 //   index.html, the fallback document. The frames origin has none, so anything
 //   not in its bucket is a 404;
 // - build files (_headers.json, the bundle report), source maps, dot files and
@@ -41,8 +41,8 @@ function handler(event) {
     return request;
   }
   var dotPath = path.split('/').some(function (s) { return s.charAt(0) === '.'; });
-  // A shell route (web:serve: no extension, not under /assets/, no dot segment).
-  if (FALLBACK !== null && !hasExtension(path) && path.indexOf('/assets/') !== 0 && !dotPath) {
+  // A shell route (web:serve: no extension, not under /assets/ or /button/, no dot segment).
+  if (FALLBACK !== null && !hasExtension(path) && path.indexOf('/assets/') !== 0 && path.indexOf('/button/') !== 0 && !dotPath) {
     request.uri = FALLBACK;
     return request;
   }

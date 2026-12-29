@@ -144,7 +144,9 @@ describe('_headers.json and how a path reads it', () => {
   const table = webHeadersTable(base)
 
   test('/* has the document headers, /assets/* replaces Cache-Control', () => {
-    expect(Object.keys(table)).toEqual(['/*', '/assets/*', '/button/*.js'])
+    expect(Object.keys(table)).toEqual(['/*', '/assets/*', '/button/*'])
+    // all that the CDNs of Azure and Google Cloud can match, which refuse to be set up with anything else
+    for (const pattern of Object.keys(table)) expect(pattern.replace(/\*$/, ''), pattern).not.toContain('*')
     expect(table['/assets/*']).toEqual({ 'Cache-Control': ASSET_CACHE_CONTROL })
     expect(ASSET_CACHE_CONTROL).toBe('public, max-age=31536000, immutable')
   })
@@ -166,7 +168,7 @@ describe('_headers.json and how a path reads it', () => {
     expect(button).toMatchObject({ 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': ASSET_CACHE_CONTROL, 'X-Content-Type-Options': 'nosniff' })
     // no credentials with it: `*` and this one never go together
     expect(button['Access-Control-Allow-Credentials']).toBeUndefined()
-    for (const path of ['/button/', '/button', '/button/feedback-1.0.0', '/assets/button/x.js', '/index.html']) {
+    for (const path of ['/button', '/buttons/feedback-1.0.0.js', '/assets/button/x.js', '/index.html', '/o/acme/button/feedback-1.0.0.js']) {
       expect(headersForPath(table, path)['Access-Control-Allow-Origin'], path).toBeUndefined()
       expect(headersForPath(table, path)['Cross-Origin-Resource-Policy'], path).toBe('same-origin')
     }

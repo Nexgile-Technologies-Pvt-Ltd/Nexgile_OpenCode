@@ -97,8 +97,8 @@ function hasExtension(pathname: string): boolean {
 export function fileFor(site: Site, pathname: string): string | null {
   if (pathname === '/') return site.root
   const dotPath = pathname.split('/').some((s) => s.charAt(0) === '.')
-  // A shell route (web:serve: no extension, not under /assets/, no dot segment).
-  if (site.fallback !== null && !hasExtension(pathname) && !pathname.startsWith('/assets/') && !dotPath) return site.fallback
+  // A shell route (web:serve: no extension, not under /assets/ or /button/, no dot segment).
+  if (site.fallback !== null && !hasExtension(pathname) && !pathname.startsWith('/assets/') && !pathname.startsWith('/button/') && !dotPath) return site.fallback
   if (NEVER_SERVED.includes(pathname) || pathname.startsWith(PARTS_PREFIX) || pathname.endsWith('.map') || /[\\\0]/.test(pathname)) return null
   if (dotPath && !DOT_PATHS_SERVED.includes(pathname)) return null
   return pathname

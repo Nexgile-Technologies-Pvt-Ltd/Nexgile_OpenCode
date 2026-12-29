@@ -136,6 +136,8 @@ describe('the app files', () => {
     expect(response.headers.get('content-type')).toContain('javascript')
     // a version that never was
     expect((await get('/button/feedback-0.0.1.js')).status).toBe(404)
+    // and never a page of the app with the button's headers
+    for (const path of ['/button/', '/button/feedback-1.0.0', '/button/feedback-1.0.0.']) expect((await get(path)).status, path).toBe(404)
   })
 
   test('HEAD has the headers and no body', async () => {

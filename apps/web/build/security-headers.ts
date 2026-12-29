@@ -162,7 +162,8 @@ export function webHeadersTable(o: WebSecurityOptions): HeadersTable {
   return {
     '/*': webSecurityHeaders(o),
     '/assets/*': { 'Cache-Control': ASSET_CACHE_CONTROL },
-    [`${FEEDBACK_BUTTON_PATH}*.js`]: FEEDBACK_BUTTON_HEADERS,
+    // an exact path or one `*` at the end: the CDNs of Azure and Google Cloud match nothing else (infra/tofu/modules/cdn-static-site)
+    [`${FEEDBACK_BUTTON_PATH}*`]: FEEDBACK_BUTTON_HEADERS,
   }
 }
 
