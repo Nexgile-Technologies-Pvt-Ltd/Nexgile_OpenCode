@@ -175,7 +175,8 @@ export async function answerFilms(page: Page, answers: RunAnswers): Promise<Film
     if (what === 'picture') return route.fulfill({ contentType: 'image/jpeg', body: PICTURES[Number(rest.split('/')[1]) % PICTURES.length]! })
     const [, from = '0', to = ''] = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '') ?? []
     const [start, end] = [Number(from), to ? Math.min(Number(to), VIDEO.length - 1) : VIDEO.length - 1]
-    await route.fulfill({ status: 206, headers: { 'content-type': 'video/webm', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${VIDEO.length}` }, body: VIDEO.subarray(start, end + 1) })
+    // As the server sends it: without it Firefox plays what it kept, and asks for no other link
+    await route.fulfill({ status: 206, headers: { 'cache-control': 'private, no-store', 'content-type': 'video/webm', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${VIDEO.length}` }, body: VIDEO.subarray(start, end + 1) })
   })
   return state
 }
