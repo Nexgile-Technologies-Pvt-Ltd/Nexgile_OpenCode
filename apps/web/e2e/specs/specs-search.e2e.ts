@@ -16,6 +16,11 @@
  *   again); a 503 without the reason shows `specs.project.errors.unavailable`. The 503 itself is
  *   `search.integration.ts`'s, with the `pg_sleep` hook only an in-process service has.
  *
+ * - By name: in a filled project (`bigProject`) a release, a note of Knowledge, feedback, a theme, a change request, questions, an
+ *   automation, a run of tests and a phase are found by a word of their name, half typed, or by their key, in the box and on the
+ *   page, and each opens; a viewer finds the same and a member without a role nothing. A mistyped word leads to the search it was
+ *   meant to be, and a search without a result to those of Knowledge and Feedback.
+ *
  * Search allows 30 requests a minute per person, so the polls below wait at least 500 ms between reads. A seeded
  * document is written by a script, not through the running API, so the tests that need it indexed run SPC-14's
  * reindex script for the project. Screenshots of the box, the page and the timeout go to the test's output folder.
@@ -26,10 +31,11 @@ import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { documentText, editorContent, editorSpec, openDocument, seedDocument, caretAtEndOf } from './support/spec-editor.ts'
 
 const OUTSIDER = 'member@acme.test'
+const VIEWER = 'viewer@acme.test'
 /** Paragraphs before the requirement, so it starts below the fold. */
 const FILLER = 24
 /** The top-level block "### Acceptance Criteria" is (from 0): the title, Introduction, the filler, Requirement 2, the story. */
@@ -310,6 +316,90 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
   await outsider.page.goto(searchAddress(team.orgSlug, 'lockout'))
   await expect(outsider.page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
   await expect(outsider.page.getByRole('status').filter({ hasText: en('specs.search.page.none', { query: 'lockout' }) })).toBeVisible()
+})
+
+test('what a project holds beside its documents is found by its name or its key, in the box and on the page, and opens', async ({ page, browser, bigProject }) => {
+  test.setTimeout(240_000)
+  const shop = await bigProject({ isAlone: true, members: [{ email: VIEWER, orgRole: 'viewer', role: 'viewer' }], colleagues: [{ email: OUTSIDER, orgRole: 'editor' }] })
+  const { team } = shop
+  const home = specsPaths.home(team.orgSlug)
+  const field = page.locator('[data-search-input]')
+  const option = (kind: string) => page.locator(`[data-search-option="${kind}"]`)
+  const named = page.locator('[data-search-named]')
+
+  // the box: half typed, the release stands below what else is found; Down and Enter open it
+  await openShown(page, team, home, field)
+  await field.fill('winter rel')
+  await expect(option('release')).toHaveText(new RegExp(`${en('specs.search.named.kind.release')}.*Winter release`))
+  await expectNoSeriousViolations(page)
+  await shot(page, 'named-box')
+  await field.press('ArrowUp')
+  await field.press('ArrowUp')
+  await expect(option('release')).toHaveAttribute('aria-selected', 'true')
+  await field.press('Enter')
+  // planned, not frozen: its line in the list
+  await expect(page).toHaveURL(/\/specs\/SHOP\/releases#release-[0-9a-f-]{36}$/)
+  await expect(page.locator('main li:focus')).toContainText('Winter release')
+
+  // mistyped: the line below "No results" puts the word right, and the list goes on with it
+  await openShown(page, team, home, field)
+  await field.fill('Prices chnage on')
+  await expect(option('instead')).toHaveText(en('specs.search.instead', { query: 'Prices change on' }))
+  await field.press('ArrowDown')
+  await field.press('Enter')
+  await expect(field).toHaveValue('Prices change on')
+  await expect(option('theme')).toContainText('THM-3')
+  await option('theme').click()
+  await expect(page).toHaveURL(/\/specs\/SHOP\/feedback\/themes\/THM-3$/)
+  await expect(page.getByText('Prices change on the last page').first()).toBeVisible()
+
+  // the page: three of them until somebody asks for all, above the documents; each leads to its own page
+  await openShown(page, team, searchAddress(team.orgSlug, 'basket'), page.locator('[data-search-group="named"]'))
+  await expect(named).toHaveCount(3)
+  await page.locator('[data-search-named-more]').click()
+  await expect(page.locator('[data-search-named-more]')).toHaveCount(0)
+  expect(await named.count()).toBeGreaterThan(3)
+  await expectNoSeriousViolations(page)
+  await shot(page, 'named-page')
+  for (const [q, kind, address, shown] of [
+    ['Holidays and closed', 'knowledge', /\/specs\/SHOP\/knowledge\/[0-9a-f-]{36}$/, 'Holidays and closed days'],
+    ['FB-8', 'feedback', /\/specs\/SHOP\/feedback\/FB-8$/, 'Jacket was 79, then 89'],
+    ['cr 1', 'change_request', /\/specs\/SHOP\/changes\/CR-1$/, 'Keep a basket for 120 days'],
+    ['tell the warehouse', 'automation', /\/specs\/SHOP\/automations\/[0-9a-f-]{36}$/, 'Tell the warehouse on Mondays'],
+    ['before the rel', 'test_run', /\/specs\/SHOP\/tests\/runs\/[0-9a-f-]{36}$/, 'Before the release'],
+    ['foundation', 'phase', /\/specs\/SHOP\/items\/roadmap#phase-[0-9a-f-]{36}$/, 'Foundation'],
+    ['storefront', 'project', /\/specs\/SHOP$/, 'Storefront checkout'],
+  ] as const) {
+    await openShown(page, team, searchAddress(team.orgSlug, q), page.locator(`[data-search-named="${kind}"]`))
+    await page.locator(`[data-search-named="${kind}"]`).getByRole('link').click()
+    await expect(page, q).toHaveURL(address)
+    await expect(page.locator('main').getByText(shown).filter({ visible: true }).first(), q).toBeVisible()
+  }
+  // its title stands in a field there, since nobody was asked yet
+  await openShown(page, team, searchAddress(team.orgSlug, 'returns, for'), page.locator('[data-search-named="question_set"]'))
+  await page.locator('[data-search-named="question_set"]').getByRole('link').click()
+  await expect(page).toHaveURL(/\/question-sets\/[0-9a-f-]{36}$/)
+  await expect.poll(() => page.locator('main input').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toContain('Returns, for the warehouse')
+
+  // nothing with these words: what is not read here, and the way to where it is
+  await openShown(page, team, searchAddress(team.orgSlug, 'project:SHOP parent of three'), page.locator('[data-search-named="knowledge"]'))
+  await openShown(page, team, searchAddress(team.orgSlug, 'project:SHOP "second device expects"'), page.locator('[data-search-elsewhere]'))
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
+  await shot(page, 'named-elsewhere')
+  await page.locator('[data-search-elsewhere]').getByRole('link', { name: en('specs.search.elsewhere.knowledge', { project: 'SHOP' }) }).click()
+  await expect(page).toHaveURL(/\/specs\/SHOP\/knowledge\?q=%22second/)
+  await expect(page.locator('main').getByRole('link', { name: /Interview|Rules|Workshop|Holidays|Survey|Weekly/ }).first()).toBeVisible()
+
+  // on a phone
+  await page.setViewportSize({ width: 360, height: 780 })
+  await openShown(page, team, searchAddress(team.orgSlug, 'basket'), named.first())
+  await expectNoHorizontalScroll(page, 'the things found by name')
+  await shot(page, 'named-phone')
+
+  // who sees the project finds the same; who does not finds nothing, not even its name
+  const kinds = async (as: Parameters<typeof clientOf>[1], q: string) => ((await clientOf(team, as).call('specs.search.query', { params: { orgId: team.orgId }, query: { q } })).named ?? []).map(thing => thing.kind)
+  expect(await kinds(team.people[VIEWER]!, 'winter release')).toEqual(['release'])
+  for (const q of ['winter release', 'storefront', 'SHOP', 'FB-8']) expect(await kinds(team.people[OUTSIDER]!, q)).toEqual([])
 })
 
 test('AC13: a search stopped at 3 s says so after one request, in the box and on the page; another 503 says the service is unavailable', async ({ page, browser, specsTeam, consoleGuard }) => {

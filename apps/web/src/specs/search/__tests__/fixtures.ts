@@ -1,5 +1,5 @@
 /** SPC-14: search results for the web app's unit tests. */
-import type { SpecsSearchResult } from '@nexgile/platform-client'
+import type { SpecsSearchNamed, SpecsSearchResult } from '@nexgile/platform-client'
 import { IDLE_SEARCH, type SpecsSearchState } from '../useSpecsSearch'
 
 export const DOC_ID = '00000000-0000-4000-8000-0000000000d1'
@@ -85,4 +85,20 @@ export function testCaseResult(overrides: Partial<SpecsSearchResult> = {}): Spec
 
 export function searched(items: SpecsSearchResult[], overrides: Partial<SpecsSearchState> = {}): SpecsSearchState {
   return { ...IDLE_SEARCH, query: 'lockout', status: 'done', items, ...overrides }
+}
+
+/** A thing found by its name or its key. */
+export function namedThing(overrides: Partial<SpecsSearchNamed> = {}): SpecsSearchNamed {
+  return {
+    kind: 'release',
+    objectId: '00000000-0000-4000-8000-0000000000b1',
+    projectId: '00000000-0000-4000-8000-000000000501',
+    projectKey: 'NEX',
+    key: null,
+    title: 'Winter release',
+    exact: false,
+    url: '/o/acme-dev/specs/NEX/releases/00000000-0000-4000-8000-0000000000b1',
+    updatedAt: '2026-12-04T05:00:00.000Z',
+    ...overrides,
+  }
 }

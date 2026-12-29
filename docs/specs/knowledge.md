@@ -98,7 +98,8 @@ document ([editing.md](editing.md), [comments.md](comments.md), [versions.md](ve
   the editor saves it (about 5 seconds; **Processing** while it is checked). `search_knowledge` finds the note and
   `read_knowledge_file` reads it whole, as it is now, in chats, drafts and coding agents ([What agents can
   see](#what-agents-can-see)). A secret typed into a note makes it **Refused**: it leaves the search until the secret is
-  taken out of the text. Notes are not part of the Specs search (`Ctrl K`), which searches the specs of projects.
+  taken out of the text. The Specs search ([search.md](search.md#what-is-searched)) finds a note by its name and opens it; what stands in the
+  note is searched here, in Knowledge.
 - **Changes on the row.** **Rename** beside the name changes the note's title in the editor. A note in the editor does not move
   between a project and the organisation (its comments and versions stay where they are): copy its text into a new
   note there. **New note** with the name of a note in the editor is refused: open that note instead. **Delete** deletes

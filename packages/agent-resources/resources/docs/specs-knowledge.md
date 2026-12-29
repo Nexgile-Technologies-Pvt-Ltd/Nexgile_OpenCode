@@ -39,7 +39,7 @@ the words of the meeting as its source. Nothing changes before somebody accepts 
 ## Where something was decided
 
 - **Search** the words: Ctrl+Shift+F (Cmd+Shift+F on a Mac). It finds documents, comments (**Resolved threads** too), work items and
-  open points.
+  open points, and by its name or key also a page of Knowledge, feedback, a theme, a release or a change request.
 - **Beside a requirement:** the tab **Connections**, **Sources**, says on which file, meeting or decision it rests.
 - **Questions that were settled:** **All tools** > **Open points**, state **Decided**.
 - **Wishes after a version was frozen:** **All tools** > **Change requests**.

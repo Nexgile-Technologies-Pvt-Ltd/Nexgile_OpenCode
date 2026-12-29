@@ -18,11 +18,16 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { routeGates } from '../../flags/registry.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { traceProject } from '../http.ts'
+import { thingsOff } from './named.ts'
 import { hiddenSearchTypes, searchSpecs, SpecsSearchNotFound, type SpecsSearchViewer } from './query.ts'
 
 type R = typeof SPECS_SEARCH_ROUTES
+
+/** The kill switches of each route: a place that is switched off is not named either. */
+const GATES = routeGates()
 
 /** Searches a minute per person (a session). */
 export const SEARCHES_PER_PERSON: RateLimitRule = { key: 'user', limit: SPECS_SEARCH_LIMITS.perPersonPerMinute, windowSeconds: 60 }
@@ -77,6 +82,9 @@ export function searchHandlers(deps: AppDeps): Handlers<R> {
         else await countSearch(deps, SEARCHES_PER_PERSON, `user:${searchViewerOf(ctx).userId}`)
         if (query.projectId) traceProject(ctx, query.projectId)
         const cursor = query.cursor ? decodeSpecsSearchCursor(query.cursor) : null
+        const caller = { orgId: params.orgId, userId: memberIdOf(ctx.principal) }
+        // most places of the things found by name take no token
+        const named = p.kind === 'user' ? { named: { without: thingsOff((route) => deps.flags.firstDisabled(GATES.get(route) ?? [], caller) !== null) } } : {}
         const sleepSeconds = deps.config.env === 'test' ? searchTestHooks.sleepSeconds : 0
         try {
           const answer = await searchSpecs(
@@ -90,12 +98,12 @@ export function searchHandlers(deps: AppDeps): Handlers<R> {
               cursor,
               limit: query.limit,
               // no test case and no open point while its kill switch is off for the caller
-              without: hiddenSearchTypes((flag) => deps.flags.isEnabled(flag, { orgId: params.orgId, userId: memberIdOf(ctx.principal) })),
+              without: hiddenSearchTypes((flag) => deps.flags.isEnabled(flag, caller)),
             },
-            { sleepSeconds, languages: deps.flags.isEnabled('specs.search_languages', { orgId: params.orgId }) },
+            { sleepSeconds, languages: deps.flags.isEnabled('specs.search_languages', { orgId: params.orgId }), ...named },
           )
-          if (answer.items.length === 0 && cursor === null) deps.metrics.specsSearchResultsEmpty.inc({ route: 'rest' })
-          return { items: answer.items, nextCursor: answer.nextCursor }
+          if (answer.items.length === 0 && !answer.named?.length && cursor === null) deps.metrics.specsSearchResultsEmpty.inc({ route: 'rest' })
+          return { items: answer.items, nextCursor: answer.nextCursor, ...(answer.named ? { named: answer.named } : {}), ...(answer.instead ? { instead: answer.instead } : {}) }
         } catch (err) {
           if (err instanceof SpecsSearchNotFound) throw new ApiError('not_found')
           if (isSearchTimeout(err)) {

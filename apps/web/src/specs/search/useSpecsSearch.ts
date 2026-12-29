@@ -5,7 +5,7 @@
  * at once, and the next key press searches again.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { SpecsSearchResult } from '@nexgile/platform-client'
+import type { SpecsSearchNamed, SpecsSearchResult } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { SEARCH_DEBOUNCE_MS, searchProblem } from './model'
@@ -15,13 +15,17 @@ export interface SpecsSearchState {
   query: string
   status: 'idle' | 'loading' | 'done' | 'error'
   items: SpecsSearchResult[]
+  /** What has the words as its name (the first page says it). */
+  named: SpecsSearchNamed[]
+  /** Nothing was found: the search that a mistyped one was probably meant to be. */
+  instead: string | null
   nextCursor: string | null
   problem: SpecsProblem | null
   /** `more()` is reading the next page. */
   loadingMore: boolean
 }
 
-export const IDLE_SEARCH: SpecsSearchState = { query: '', status: 'idle', items: [], nextCursor: null, problem: null, loadingMore: false }
+export const IDLE_SEARCH: SpecsSearchState = { query: '', status: 'idle', items: [], named: [], instead: null, nextCursor: null, problem: null, loadingMore: false }
 
 const aborted = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
 
@@ -43,10 +47,10 @@ export function useSpecsSearch(orgId: string, query: string, options: { limit: n
     const timer = setTimeout(() => {
       client.call('specs.search.query', { params: { orgId }, query: { q: query, limit, ...(place ? { place } : {}) } }, { signal: ac.signal, retry: false }).then(
         page => {
-          if (!ac.signal.aborted) setState({ query, status: 'done', items: page.items, nextCursor: page.nextCursor, problem: null, loadingMore: false })
+          if (!ac.signal.aborted) setState({ query, status: 'done', items: page.items, named: page.named ?? [], instead: page.instead ?? null, nextCursor: page.nextCursor, problem: null, loadingMore: false })
         },
         error => {
-          if (!ac.signal.aborted && !aborted(error)) setState({ query, status: 'error', items: [], nextCursor: null, problem: searchProblem(error), loadingMore: false })
+          if (!ac.signal.aborted && !aborted(error)) setState({ query, status: 'error', items: [], named: [], instead: null, nextCursor: null, problem: searchProblem(error), loadingMore: false })
         },
       )
     }, debounceMs)

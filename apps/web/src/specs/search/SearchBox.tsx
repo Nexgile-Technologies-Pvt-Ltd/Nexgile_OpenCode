@@ -2,8 +2,8 @@
  * The search box of the Specs area (SPC-14 step 6), above every Specs page but the search page itself. Ctrl+Shift+F
  * (Cmd+Shift+F on macOS) puts the cursor in it from anywhere in Specs, the editor included.
  *
- * It is a combobox: as the person types it shows the first five results (200 ms after the last key), then "See all
- * results", which opens the search page with the words (so does Enter with no result chosen). Up and Down choose a
+ * It is a combobox: as the person types it shows the first five results (200 ms after the last key), with up to three things
+ * that have the words as their name (`boxEntries`), then "See all results", which opens the search page with the words (so does Enter with no result chosen). Up and Down choose a
  * result, Enter opens it, Escape closes the list. Results are the ones the server answers for this person; snippets
  * are text with `<mark>` (`Snippet.tsx`). A search stopped at 3 s says `specs.search.errors.timeout`; PostgreSQL down
  * says `specs.project.errors.unavailable`.
@@ -11,7 +11,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
-import type { SpecsSearchResult } from '@nexgile/platform-client'
+import type { SpecsSearchNamed, SpecsSearchResult } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -20,7 +20,8 @@ import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
-import { BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, resultPlace, resultTitle, searchableQuery, searchShortcutLabel } from './model'
+import { boxEntries, BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, resultPlace, resultTitle, searchableQuery, searchShortcutLabel } from './model'
+import { NamedLine } from './NamedThings'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
@@ -29,7 +30,7 @@ export interface SearchBoxViewProps {
   shortcutBadge?: boolean
   value: string
   open: boolean
-  /** The chosen option: a result's index, `results.length` for "See all results", -1 for none. */
+  /** The chosen option: a line's index, the number of lines for "See all results", -1 for none. */
   active: number
   state: SpecsSearchState
   mac: boolean
@@ -39,6 +40,7 @@ export interface SearchBoxViewProps {
   onFocus(): void
   onBlur(): void
   onOpen(result: SpecsSearchResult): void
+  onOpenNamed(thing: SpecsSearchNamed): void
   onSeeAll(): void
   onActive(index: number): void
 }
@@ -64,15 +66,16 @@ function BoxResult({ result }: { result: SpecsSearchResult }) {
 }
 
 /** The box without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onSeeAll, onActive }: SearchBoxViewProps) {
+export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onOpenNamed, onSeeAll, onActive }: SearchBoxViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const listId = `${id}-list`
   const optionId = (index: number) => `${id}-option-${index}`
   const query = searchableQuery(value)
-  const results = state.items.slice(0, BOX_RESULTS)
+  const results = boxEntries(state)
+  const found = results.filter(entry => entry.instead === undefined).length
   const shown = open && query !== ''
-  const status = state.status === 'loading' && results.length === 0 ? t('specs.search.box.searching') : state.status === 'done' ? (results.length === 0 ? t('specs.search.box.none') : t('specs.search.box.count', { count: results.length })) : ''
+  const status = state.status === 'loading' && results.length === 0 ? t('specs.search.box.searching') : state.status === 'done' ? (found === 0 ? t('specs.search.box.none') : t('specs.search.box.count', { count: found })) : ''
   return (
     <div className="relative w-full max-w-md" data-search-box="">
       <label htmlFor={`${id}-input`} className="sr-only">
@@ -115,26 +118,26 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
           </p>
         )}
         {shown && state.status === 'loading' && results.length === 0 && <p className="px-2 py-1.5 text-label-sm text-foreground/70">{t('specs.search.box.searching')}</p>}
-        {shown && state.status === 'done' && results.length === 0 && (
+        {shown && state.status === 'done' && found === 0 && (
           <p className="px-2 py-1.5 text-label-sm text-foreground/70" data-search-none="">
             {t(hasOnlyFilters(query) ? 'specs.search.onlyFilters' : 'specs.search.box.none')}
           </p>
         )}
         <ul id={listId} role="listbox" aria-label={t('specs.search.box.results')} className="flex flex-col">
           {shown &&
-            results.map((result, index) => (
+            results.map((entry, index) => (
               <li
-                key={`${result.objectType}:${result.objectId}:${result.anchor.block ?? ''}:${index}`}
+                key={entry.instead !== undefined ? 'instead' : entry.named ? `${entry.named.kind}:${entry.named.objectId}` : `${entry.result.objectType}:${entry.result.objectId}:${entry.result.anchor.block ?? ''}:${index}`}
                 id={optionId(index)}
                 role="option"
                 aria-selected={active === index}
                 className={`cursor-pointer rounded px-2 py-1.5 ${active === index ? 'bg-accent/10' : 'hover:bg-foreground/5'}`}
                 onMouseDown={event => event.preventDefault()}
                 onMouseEnter={() => onActive(index)}
-                onClick={() => onOpen(result)}
-                data-search-option={result.objectType}
+                onClick={() => (entry.instead !== undefined ? onChange(entry.instead) : entry.named ? onOpenNamed(entry.named) : onOpen(entry.result))}
+                data-search-option={entry.instead !== undefined ? 'instead' : entry.named ? entry.named.kind : entry.result.objectType}
               >
-                <BoxResult result={result} />
+                {entry.instead !== undefined ? <span className="text-label-sm font-medium wrap-anywhere">{t('specs.search.instead', { query: entry.instead })}</span> : entry.named ? <NamedLine thing={entry.named} /> : <BoxResult result={entry.result} />}
               </li>
             ))}
           {shown && (
@@ -173,7 +176,7 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
   const query = searchableQuery(value)
   // the words in the box are searched whether the list shows or not, so Escape then Down shows the same results
   const state = useSpecsSearch(org.orgId, query, { limit: BOX_RESULTS, client })
-  const results = state.items.slice(0, BOX_RESULTS)
+  const results = boxEntries(state)
   const options = results.length + 1
 
   const latest = useRef({ value, open })
@@ -223,6 +226,18 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
     input.current?.blur()
     openSearchResult(result, undefined, byKey)
   }
+  // the list stays open, with what the other words find
+  const search = (next: string) => {
+    setValue(next)
+    setOpen(true)
+    // the results of the words before stay until the new ones come: Enter opens none of them
+    setActive(-1)
+  }
+  const openNamed = (thing: SpecsSearchNamed) => {
+    close()
+    input.current?.blur()
+    navigateShell(thing.url)
+  }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
       if (open && query !== '') {
@@ -243,7 +258,9 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
       if (query === '' || event.nativeEvent.isComposing) return
       event.preventDefault()
       const chosen = open && active >= 0 && active < results.length ? results[active] : undefined
-      if (chosen) openResult(chosen, true)
+      if (chosen?.instead !== undefined) search(chosen.instead)
+      else if (chosen?.named) openNamed(chosen.named)
+      else if (chosen) openResult(chosen.result, true)
       else seeAll()
     }
   }
@@ -256,16 +273,12 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
       state={state}
       mac={isMac}
       inputRef={input}
-      onChange={next => {
-        setValue(next)
-        setOpen(true)
-        // the results of the words before stay until the new ones come: Enter opens none of them
-        setActive(-1)
-      }}
+      onChange={search}
       onKeyDown={onKeyDown}
       onFocus={() => setOpen(true)}
       onBlur={close}
       onOpen={openResult}
+      onOpenNamed={openNamed}
       onSeeAll={seeAll}
       onActive={setActive}
     />
