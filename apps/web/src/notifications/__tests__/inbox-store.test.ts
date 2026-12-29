@@ -72,6 +72,35 @@ describe('loading and paging', () => {
     expect(inbox.snapshot().items).toHaveLength(1)
   })
 
+  for (const first of ['the resync', 'Load more'] as const) {
+    test(`Load more and a resync at the same moment, ${first} first: the page is added, and nothing of it goes again`, async () => {
+      const all = Array.from({ length: 120 }, (_, n) => item(1000 - n))
+      const { inbox, center } = store({ orgId: ORG_A }, {
+        // the longer the read, the later its answer: what was asked first does not answer first
+        'me.notifications.list': async ({ query }: { query: { limit: number; cursor?: string } }) => {
+          const start = Number(query.cursor ?? '0')
+          await settle(query.limit > INBOX_PAGE_SIZE ? 6 : 2)
+          return page(all.slice(start, start + query.limit), start + query.limit < all.length ? String(start + query.limit) : null)
+        },
+        'me.notifications.unreadCount': () => ({ count: 120 }),
+      })
+      await inbox.ensureLoaded()
+      await inbox.loadMore()
+      expect(inbox.snapshot().items).toHaveLength(50)
+      if (first === 'the resync') center.send({ kind: 'resync' })
+      const pressed = inbox.loadMore()
+      expect(inbox.snapshot().loadingMore).toBe(true)
+      if (first === 'Load more') center.send({ kind: 'resync' })
+      await pressed
+      expect(inbox.snapshot().items.map(i => i.id)).toEqual(all.slice(0, 75).map(i => i.id))
+      await settle(20)
+      expect(inbox.snapshot()).toMatchObject({ loadingMore: false, hasMore: true })
+      expect(inbox.snapshot().items).toHaveLength(75)
+      await inbox.loadMore()
+      expect(inbox.snapshot().items).toHaveLength(100)
+    })
+  }
+
   test('a failed Load more says so and keeps the list', async () => {
     const { inbox, failures } = store({ orgId: ORG_A }, {
       'me.notifications.list': (_input, n) => {

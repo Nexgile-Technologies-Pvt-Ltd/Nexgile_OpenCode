@@ -205,15 +205,22 @@ export class InboxStore {
 
   async loadMore(): Promise<void> {
     if (!this.cursor || this.snap.loadingMore) return
-    const seq = this.listSeq
     this.set({ loadingMore: true })
     try {
-      const page = await this.deps.client.call('me.notifications.list', { query: this.listQuery(this.cursor) })
-      if (seq !== this.listSeq) return
-      this.cursor = page.nextCursor
-      const have = new Set(this.snap.items.map(item => item.id))
-      const more = page.items.filter(item => !have.has(item.id) && this.matches(item))
-      this.set({ items: [...this.snap.items, ...more].sort(byNewest), hasMore: page.nextCursor !== null })
+      // A resync (the stream opened again, the tab came to the front) reads the list anew at any moment. The page that was asked for
+      // goes after what it read: asked beside it, the one would undo the other, and the press would have done nothing.
+      for (;;) {
+        while (this.loading) await this.loading
+        if (!this.cursor) return
+        const seq = this.listSeq
+        const page = await this.deps.client.call('me.notifications.list', { query: this.listQuery(this.cursor) })
+        if (seq !== this.listSeq) continue
+        this.cursor = page.nextCursor
+        const have = new Set(this.snap.items.map(item => item.id))
+        const more = page.items.filter(item => !have.has(item.id) && this.matches(item))
+        this.set({ items: [...this.snap.items, ...more].sort(byNewest), hasMore: page.nextCursor !== null })
+        return
+      }
     } catch (error) {
       this.deps.failed('loadMore', error)
     } finally {
