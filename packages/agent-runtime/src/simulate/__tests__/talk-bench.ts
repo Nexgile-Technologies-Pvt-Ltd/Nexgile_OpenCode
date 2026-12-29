@@ -97,7 +97,8 @@ class TalkRoom implements Room {
   }
 
   said = async (): Promise<SaidInTalk[]> => this.talk
-  look = async (): Promise<Look> => (this.now?.ask ? { kind: 'waiting', asks: [this.now.ask], next: new Date(this.clock.now().getTime() + 3_600_000), waitsFor: 'an answer' } : { kind: 'over' })
+  bring = () => Promise.reject(new Error('No step waits for an event here.'))
+  look = async (): Promise<Look> => (this.now?.ask ? { kind: 'waiting', asks: [this.now.ask], waits: [], next: new Date(this.clock.now().getTime() + 3_600_000), waitsFor: 'an answer' } : { kind: 'over' })
   question = async (): Promise<AskedForm> => ({ title: 'A question', text: '', options: {}, isOutside: false, ...this.now!.does.form! })
 
   async answer(_: OpenAsk, { answer, value }: { answer: 'yes' | 'no' | null; value: JsonObject | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {

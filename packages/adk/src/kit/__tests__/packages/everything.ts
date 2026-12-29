@@ -451,6 +451,7 @@ export const all = testCase('all', {
     { step: 'close', by: LEAD, answer: 'none', reason: 'On holiday.', after: '2h' },
     { step: 'ask', value: { choice: 'x' } },
   ],
+  events: [{ step: 'news', brings: {}, after: '1h' }],
   faults: [{ connection: 'finance', fault: 'slow', tool: oneOrder, times: 2, delay: '10s' }],
   expect: {
     result: 'closed',

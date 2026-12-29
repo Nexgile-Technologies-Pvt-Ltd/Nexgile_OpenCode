@@ -102,14 +102,38 @@ answers:
 
 **What a business system asks** ([a server that asks back](mcp.md#a-server-that-asks-back)) gets its answer at the step that calls it: `{ step: book, value: { floor: first, people: 4 } }`. `answer: "no"` says that the person does not want to answer.
 
-What can fail, the weightiest first:
+### Events
+
+**When a step waits for an [event](starts.md#for-a-run-that-waits)**, `kind: wait` with `event`, the test says what comes:
+
+```yaml
+events:
+  - { step: parcel, brings: { weight: 3 }, after: 2d }
+  - { step: receipt, brings: { paper: { name: receipt.pdf, text: Paid in full. } } }
+```
+
+| Field | What it means |
+| --- | --- |
+| `step` | The step that waits. Also one in a workflow that this one starts |
+| `brings` | What the event brings, as the `output` of the step says it. For a file, its name and its text. The [check of the package](checks.md) says when it does not fit. Without it, the event brings nothing |
+| `after` | So long after the step began to wait the event comes. Without it, it is there at once |
+
+- **An event that the test does not name does not come.** The step waits until its `deadline` and fails, as when the parcel is lost. So a test of that case needs nothing but `expect`.
+- **When several items wait at the same step**, the events for this step go to them in the order of the list, as the answers do. For an item that waits in vain before another one that gets its event, write a line with an `after` that is longer than the `deadline`: `{ step: parcel, after: 4d }`. It comes too late, and needs no `brings`.
+- **The name and the `key` of the event do not matter here**: the test brings it to the step itself. Which program sends it, and with which key, you see when you try it in an area for tests.
+- An event for which nothing waited is a failure of the kind `answer`: somebody may have taken the step out.
+- A Runtime from before this field refuses a package with `events` in a test and names the field.
+
+### What can fail
+
+The weightiest first:
 
 | Word | What is wrong |
 | --- | --- |
 | `system` | A business system does not show what the test expects |
 | `action` | An action was not done, was done too often, or was done although the test does not name it. Or nobody knows whether it happened |
 | `other_change` | Something else changed in a business system. **You do not have to write this into a test**: every change that belongs to no named action is a failure, also one that came with a read, after the answer of an action or with an attempt that failed, and one that is not to be seen any more at the end. `other_changes` allows one, with a reason |
-| `answer` | Somebody was asked and the test says nothing about it. Or the test has an answer, and nobody was asked: somebody may have taken the approval out |
+| `answer` | Somebody was asked and the test says nothing about it. Or the test has an answer, and nobody was asked: somebody may have taken the approval out. Or it has an [event](#events) for which nothing waited |
 | `state` | The run came to another end |
 | `output` | The output is not as expected |
 | `alike` | One [group of people](fairness-tests.md) was treated differently from another one |
@@ -532,7 +556,7 @@ nexgile-agents sign refund --report refund.report.json --released-by person:mia@
 
 ## What a test does not have
 
-- **What starts a run by itself**: a schedule, an event, a message. The test starts the workflow with its `input`.
+- **What starts a run by itself**: a schedule, an event, a message. The test starts the workflow with its `input`. An event for which a step waits [it can bring](#events).
 - **Emails.** Nobody gets one, because every person in a test is made up.
 
 ## Where to look

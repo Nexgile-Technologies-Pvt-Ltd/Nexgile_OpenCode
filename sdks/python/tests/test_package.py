@@ -835,6 +835,31 @@ def test_what_the_systems_answered_in_a_real_case_stands_in_the_test() -> None:
         testing.recorded(order, None, refused=("not_found", "There is no such order."))
 
 
+def test_an_event_for_which_the_workflow_waits_stands_in_the_test() -> None:
+    made = a_workflow(
+        lambda w: {
+            "weight": w.wait_for_event(
+                "news", "parcel-came", key=w.input.id, deadline="7h", output={"weight": data.integer()}
+            ).output.weight
+        }
+    )
+    built = packed(
+        testing.package_test(
+            "comes",
+            made,
+            input={"id": "1"},
+            events=[testing.event("news", {"weight": 3}, after=timedelta(hours=2)), testing.event("other")],
+            expect=testing.expect(state="done"),
+        ),
+        testing.package_test("nobody", made, input={"id": "1"}, expect=testing.expect(state="failed")),
+    )
+    assert testing.event("news", {"weight": 3}, after=timedelta(hours=2)).value == {"step": "news", "brings": {"weight": 3}, "after": "2h"}
+    assert testing.event("other").value == {"step": "other"}
+    written = text(built, "tests/comes.yaml")
+    assert "step: news" in written and "weight: 3" in written and "after: 2h" in written and "step: other" in written
+    assert "events" not in text(built, "tests/nobody.yaml")
+
+
 def test_what_cannot_be_a_judge_is_said() -> None:
     with pytest.raises(WrongExpression, match="A float loses digits"):
         judging.number(max=0.5)  # type: ignore[arg-type]

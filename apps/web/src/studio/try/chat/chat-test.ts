@@ -6,10 +6,10 @@ import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
-import { byPlace, filePath, HELD_KINDS, inputWithoutPerson, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
+import { filePath, HELD_KINDS, inputWithoutPerson, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
-import { answersOf, idFrom, type KeptAsMadeUp } from '../as-test'
+import { heardIn, idFrom, type KeptAsMadeUp } from '../as-test'
 import { othersOf } from '../other-answers'
 import type { SeenTry } from '../seen'
 import { asksTables } from '../TableOfTool'
@@ -183,8 +183,8 @@ export function chatTestOf({ model, files }: { model: PackageModel; files: Packa
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
   const { recorded, start: documents, expected, tooLong, given: known } = systemsOf(model, turns, new Set(madeUp.keys()))
   const start: Record<string, Json> = { ...documents, ...Object.fromEntries(madeUpStart(madeUp)) }
-  const compare = byPlace(withChats(model as unknown as AgentPackage).workflows, chatWorkflowId(chat.agent))
-  const answers = turns.flatMap(({ seen }) => answersOf(seen.steps, seen, compare, kept).answers)
+  const [inChat, chatFlow] = [{ ...model, workflows: withChats(model as unknown as AgentPackage).workflows }, { kind: 'workflow', id: chatWorkflowId(chat.agent) } as const]
+  const answers = turns.flatMap(({ seen }) => heardIn(inChat, chatFlow, seen.steps, seen, kept).answers)
   const others = othersOf(model, turns[0]!.seen.try.start, turns.flatMap(({ seen }) => seen.steps), known)
   const usual = own(model.agents, chat.agent)?.chat?.open_to[0]
   const { roles, ...called } = chat.as

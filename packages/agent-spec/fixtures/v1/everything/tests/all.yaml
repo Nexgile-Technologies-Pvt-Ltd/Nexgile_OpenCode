@@ -10,6 +10,8 @@ input: { orderId: a }
 answers:
   - { step: close, by: role:shop-lead, answer: none, reason: On holiday., after: 2h }
   - { step: ask, value: { choice: x } }
+events:
+  - { step: news, brings: {}, after: 1h }
 faults:
   - { connection: finance, fault: slow, tool: one-order, times: 2, delay: 10s }
 expect:

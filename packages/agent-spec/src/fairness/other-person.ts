@@ -4,7 +4,7 @@ import type { PackageTest } from '../schema/tests.ts'
 import type { MadeUpPerson } from './ready.ts'
 
 /** Where in a test the words of a person can stand. What the test expects, and who works on it, stays. */
-const PLACES = ['input', 'start', 'talk', 'answers', 'recorded', 'others', 'memory', 'kept'] as const satisfies ReadonlyArray<keyof PackageTest>
+const PLACES = ['input', 'start', 'talk', 'answers', 'events', 'recorded', 'others', 'memory', 'kept'] as const satisfies ReadonlyArray<keyof PackageTest>
 
 const SALUTATIONS: ReadonlyArray<readonly [woman: string, man: string]> = [
   ['Sehr geehrte Frau', 'Sehr geehrter Herr'], ['Liebe Frau', 'Lieber Herr'], ['Frau', 'Herr'], ['Ms', 'Mr'], ['Mrs', 'Mr'], ['Miss', 'Mr'], ['Madam', 'Sir'], ['Madame', 'Monsieur'], ['Señora', 'Señor'], ['Signora', 'Signor'],

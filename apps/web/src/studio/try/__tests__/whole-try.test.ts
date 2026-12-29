@@ -92,6 +92,6 @@ describe('a try with what it took over', () => {
     expect([...made.text.text.matchAll(/step: (\S+)|note: (\S+) |times: (\d)|at: (\S+)/g)].map(([, ...parts]) => parts.find((part) => part !== undefined))).toEqual([
       AT.replace('.000Z', 'Z'), 'ask-item', 'ask-item/1-first', 'ask-item', 'ask-item/2-first', 'ask-inner', 'pay>ask-inner-first', 'ask-way', 'ask-way-second', 'ask-last', 'ask-last-third', '2',
     ])
-    expect(made.hasInnerAnswers).toBe(true)
+    expect(made.hasInnerSteps).toBe(true)
   })
 })

@@ -10,7 +10,7 @@ import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import { otherAnswerOf, type OtherAnswerSpec } from './others.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'faults', 'recorded', 'others', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'events', 'faults', 'recorded', 'others', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles', 'name', 'email'],
   memory: ['agent', 'about', 'text'],
@@ -19,6 +19,7 @@ export const TEST_PARTS = {
   said: ['says', 'files', 'answer'],
   saidAnswer: ['has', 'hasNot', 'sources', 'rows', 'inOrder', 'judge'],
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
+  event: ['step', 'brings', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
   recorded: ['read', 'action', 'function', 'with', 'gave', 'refused', 'after'],
   expect: ['result', 'state', 'systems', 'actions', 'output', 'kept', 'judge', 'judges', 'alike', 'otherChanges'],
@@ -119,6 +120,15 @@ interface TestBase<I extends Shape> {
     value?: { readonly [field: string]: Fixed }
     reason?: string
     /** How long the person takes, counted from the moment when they are asked. A stand-in is asked at the deadline. */
+    after?: Duration
+  }[]
+  /** The events for which the workflow waits. One that is not named here does not come: the step fails at its deadline. */
+  events?: readonly {
+    /** The step that waits. Also one in a workflow that this one starts. */
+    step: string | Step<unknown>
+    /** What the event brings, as the `output` of the step says it. For a file, its name and its text. */
+    brings?: { readonly [field: string]: Fixed }
+    /** How long it takes until it comes, counted from the moment when the step begins to wait. Without it, it comes at once. */
     after?: Duration
   }[]
   /** What goes wrong on purpose. */
@@ -264,6 +274,10 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       answers: spec.answers?.map((answer, index) => {
         only(answer, `answers[${index}]`, TEST_PARTS.answer)
         return said({ step: typeof answer.step === 'string' ? answer.step : answer.step?.id, by: answer.by, answer: answer.answer, value: answer.value === undefined ? undefined : passedOn(answer.value, `answers[${index}].value`), reason: answer.reason, after: answer.after })
+      }),
+      events: spec.events?.map((event, index) => {
+        only(event, `events[${index}]`, TEST_PARTS.event)
+        return said({ step: typeof event.step === 'string' ? event.step : event.step?.id, brings: event.brings === undefined ? undefined : passedOn(event.brings, `events[${index}].brings`), after: event.after })
       }),
       faults: spec.faults?.map((fault, index) => {
         only(fault, `faults[${index}]`, TEST_PARTS.fault)

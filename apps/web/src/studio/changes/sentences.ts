@@ -251,6 +251,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['test.expect.judges', { as: v.judged }],
   ['test.expect.other_changes', { as: v.otherChange, reason: true }],
   ['test.expect.systems', { as: v.system }],
+  ['test.events', { as: v.eventsInTest }],
   ['test.faults', { as: v.fault }],
   ['test.memory', { as: v.remembered }],
   ['test.person', { as: v.testPerson }],

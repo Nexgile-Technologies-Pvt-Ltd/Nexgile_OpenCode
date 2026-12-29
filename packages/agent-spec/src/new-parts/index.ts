@@ -46,7 +46,7 @@ const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   documents: { fields: 'kbs' },
   rules: { version: 'flw', 'table.order': 'flw' },
   skills: { 'allowed-tools': 'lib', compatibility: 'lib', license: 'lib', metadata: 'lib' },
-  tests: { kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', recorded: 'qua', talk: 'cht', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
+  tests: { events: 'qua', kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', recorded: 'qua', talk: 'cht', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
 }
 /** What a value can say of itself wherever one is described: in an input, a result, a field of an object. */
 const OF_VALUES: Readonly<Record<string, NewPartsGroup>> = { types: 'fil', max_bytes: 'fil', database: 'saf', from_person: 'cht' }

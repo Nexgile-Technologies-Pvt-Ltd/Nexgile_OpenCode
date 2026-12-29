@@ -20,6 +20,7 @@ It needs the part `quality` in the [`features`](runtime.md) of the area, a Runti
 - **Amounts stay**, because the decision hangs on them.
 - **A telephone number** counts here also where nothing says that it is one: `0170 5551234`.
 - **What nobody can find by its form**, such as "the man with the red van", a person has to see. Whoever makes the test marks it, and it is replaced everywhere. When it asks for the second look, the Runtime looks through the whole text once more, and what still has the form of data of a person holds it back.
+- **What came from outside** while a step waited for an [event](tests.md#events) stands in `events`, with made-up data as everywhere, and with the time that it took.
 - **A file** comes as its text. One whose text nobody could read has its name alone, and the page says so.
 
 What stood there is never shown and never leaves the Runtime: no answer of its API has it.

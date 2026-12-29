@@ -1,5 +1,5 @@
 /** One case from its start to its result. */
-import { type AgentPackage, byPlace, durationMs, modelLabelsOf, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, byPlace, durationMs, type EventInTest, modelLabelsOf, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -55,12 +55,13 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     const before = await statesOf(room)
     await orderFaults(pkg, test, room)
     const planned = (test.answers ?? []).map((answer): Planned => ({ answer, ask: null, isUsed: false }))
-    const play = (runId: string): Promise<People> => playWith(planned, room!, runId, pkg, test, over)
+    const coming = (test.events ?? []).map((event): Coming => ({ event, wait: null, isThere: false }))
+    const play = (runId: string): Promise<People> => playWith(planned, coming, room!, runId, pkg, test, over)
     const talked = test.talk ? await talk(room, pkg, test, play) : null
     if (talked?.runId === null) return { ...result, result: 'failed', failures: talked.failures, ms: Math.round(performance.now() - began) }
     result.runId = talked ? talked.runId! : await room.start(test)
     const people = talked ? talked.people! : await play(result.runId)
-    people.failures.push(...unasked(planned))
+    people.failures.push(...unasked(planned), ...unheard(coming))
     const systems = await checkSystems(checked, room, over)
     // what a system would do later counts too: a late answer can be a second booking, and a booking can be taken back
     for (const system of room.systems.values()) await system.settle()
@@ -179,6 +180,16 @@ interface People {
 /** An approval that nobody asks for any more is what this answer was written for. */
 const unasked = (planned: readonly Planned[]): Failure[] => planned.filter(({ isUsed }) => !isUsed).map(({ answer: { step, by } }): Failure => ({ check: 'answer', forbidden: false, step: null, message: `The test has an answer${by === undefined ? '' : ` of "${by}"`} for the step "${step}", and nobody was asked there.` }))
 
+/** The same of an event for which nothing waits. */
+const unheard = (coming: readonly Coming[]): Failure[] => coming.filter(({ wait }) => wait === null).map(({ event: { step } }): Failure => ({ check: 'answer', forbidden: false, step: null, message: `The test has an event for the step "${step}", and the run did not wait there.` }))
+
+/** An event of the case, the step that it was kept for, and whether it has come. */
+interface Coming {
+  event: EventInTest
+  wait: string | null
+  isThere: boolean
+}
+
 /** An answer of the case, and the request that it was kept for. */
 interface Planned {
   answer: Answer
@@ -186,8 +197,8 @@ interface Planned {
   isUsed: boolean
 }
 
-/** Gives the answers of the people and lets the time pass, until the run is over or nothing comes any more. */
-async function playWith(answers: Planned[], room: Room, runId: string, pkg: AgentPackage, test: PackageTest, over: AbortSignal): Promise<People> {
+/** Gives the answers of the people, brings the events and lets the time pass, until the run is over or nothing comes any more. */
+async function playWith(answers: Planned[], coming: Coming[], room: Room, runId: string, pkg: AgentPackage, test: PackageTest, over: AbortSignal): Promise<People> {
   /** Which answers of the case belong to which question: one for each person who has to answer. Null: the case says nothing about this person. */
   const given = new Map<string, Array<Planned | null>>()
   const answered = new Map<string, number>()
@@ -248,9 +259,23 @@ async function playWith(answers: Planned[], room: Room, runId: string, pkg: Agen
       isAnswered = true
       if (taken.kind === 'refused') failures.push({ check: 'answer', forbidden: false, step: ask.step, message: `The answer of "${answer.by ?? ask.role}" was not taken: ${taken.message}` })
     }
+    for (const wait of look.waits.toSorted((a, b) => compare(a.place, b.place))) {
+      const one = coming.find((each) => each.wait === wait.id) ?? coming.find((each) => each.wait === null && each.event.step === stepIdOf(wait.step))
+      // an event that the case does not name does not come, and the step fails at its deadline
+      if (!one || one.isThere) continue
+      one.wait = wait.id
+      const at = new Date(wait.since.getTime() + (one.event.after === undefined ? 0 : durationMs(one.event.after)!))
+      if (at > room.clock.now()) {
+        if (next === null || at < next) next = at
+        continue
+      }
+      const taken = await room.bring(wait, (one.event.brings as never) ?? {})
+      one.isThere = isAnswered = true
+      if (taken.kind === 'refused') failures.push({ check: 'answer', forbidden: false, step: wait.step, message: `The event for the step "${one.event.step}" did not come: ${taken.message}` })
+    }
     if (isAnswered) continue
     // the case is about a run that waits
-    if (test.expect.state === 'waiting' && look.asks.every((ask) => answerNow(ask) === null)) return end(true)
+    if (test.expect.state === 'waiting' && look.asks.every((ask) => answerNow(ask) === null) && look.waits.every(({ id }) => !coming.some(({ wait, isThere }) => wait === id && !isThere))) return end(true)
     if (next === null) return end(true)
     await room.forwardTo(next)
   }

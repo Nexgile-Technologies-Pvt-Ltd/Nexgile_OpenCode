@@ -512,6 +512,13 @@ export const answers: Phrase = (value, say) =>
     const said = has(answer) ? word('answer')(answer, say) : fieldList(form, say)
     return say.t(has(by) ? 'studio.changes.value.answerBy' : 'studio.changes.value.answer', { step: raw(step), answer: said, who: who(by, say) })
   }).join('; ')
+/** The events that come in a test, and what they bring. */
+export const eventsInTest: Phrase = (value, say) =>
+  itemsOf(value).map((one) => {
+    const { step, brings, after } = fieldsOf(one)
+    const what = has(brings) && Object.keys(fieldsOf(brings)).length > 0 ? say.t('studio.changes.value.eventBrings', { step: raw(step), what: fieldList(brings, say) }) : raw(step)
+    return has(after) ? say.t('studio.changes.value.eventAfter', { event: what, time: duration(after, say) }) : what
+  }).join('; ')
 /** What a workflow keeps from one run for the next one: "whole number, for 400 days". */
 export const kept: Phrase = (value, say) => {
   const { schema, entries, key, keep } = fieldsOf(value)

@@ -82,7 +82,7 @@ export function wordsMarkedIn(box: Element): string | null {
 /** Drawn anew only when it changes: whoever writes below a long case does not wait for it. */
 const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
   const { t } = useTexts()
-  const { input, files, recorded, others, documents, memory, kept, answers, end } = shown
+  const { input, files, recorded, others, documents, memory, kept, answers, events, end } = shown
   const before = kept.filter(({ when }) => when === 'before')
   const after = kept.filter(({ when }) => when === 'after')
   return (
@@ -123,6 +123,13 @@ const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
           <Entry key={index} title={visible(title)} more={answer !== null && t(`caseTests.answer.${answer}`)}>
             {value !== null && <Marked text={value} />}
             {reason !== null && <Answer><Marked text={reason} /></Answer>}
+          </Entry>
+        ))}
+      </Part>
+      <Part title={t('caseTests.part.events')} isEmpty={events.length === 0}>
+        {events.map(({ title, isLate, brings }, index) => (
+          <Entry key={index} title={visible(title)} more={isLate && t('caseTests.event.late')}>
+            <Fields fields={brings} />
           </Entry>
         ))}
       </Part>

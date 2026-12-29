@@ -63,7 +63,7 @@ export function usesOfSteps(files: PackageFiles, file: string, workflow: Fields,
   return writtenIn(files, file, workflow).flatMap(({ path, text }) => (isInside(path) ? [] : [...usedIn(text)].filter((id) => ids.has(id)).map((id) => placeOf(file, workflow, path, id))))
 }
 
-/** The tests that say what a person answers at one of these steps: those of the workflow, and those of the workflows that start it. */
+/** The tests that say what a person answers at one of these steps, or what an event brings there: those of the workflow, and those of the workflows that start it. */
 export function testsThatAnswer(files: PackageFiles, workflow: string, ids: ReadonlySet<string>): { file: string; value: Fields; places: PlaceOfUse[] }[] {
   const workflows = new Here(files, 'workflows', undefined, undefined).known.workflows!
   const meant = new Map<string, ReadonlySet<string>>([[workflow, ids]])
@@ -81,9 +81,12 @@ export function testsThatAnswer(files: PackageFiles, workflow: string, ids: Read
   return [...files.keys()].flatMap((file) => {
     if (partOfPath(file)?.part !== 'tests') return []
     const value = lookAt(files, file)?.value
-    if (!isFields(value) || !Array.isArray(value.answers) || textOf(value.workflow) === '') return []
+    if (!isFields(value) || textOf(value.workflow) === '') return []
     const asked = meantIn(textOf(value.workflow))
-    const places = value.answers.flatMap((answer, index): PlaceOfUse[] => (isFields(answer) && asked.has(textOf(answer.step)) ? [{ file, path: ['answers', index, 'step'], uses: textOf(answer.step) }] : []))
+    const places = ['answers', 'events'].flatMap((list) => {
+      const entries = value[list]
+      return Array.isArray(entries) ? entries.flatMap((one, index): PlaceOfUse[] => (isFields(one) && asked.has(textOf(one.step)) ? [{ file, path: [list, index, 'step'], uses: textOf(one.step) }] : [])) : []
+    })
     return places.length > 0 ? [{ file, value, places }] : []
   })
 }

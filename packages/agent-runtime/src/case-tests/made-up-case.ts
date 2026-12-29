@@ -44,7 +44,7 @@ export async function makeUp(pkg: AgentPackage, seen: SeenCase, { shape, data }:
   const oldest = dayNumber({ ...near, y: near.y - YEARS_OF_A_CASE })
   const dates = written.flatMap((text) => datesIn(text, { order, near }).map(({ day, isMonth, isYear }) => ({ number: dayNumber(day), isMonth: isMonth ?? isYear ?? false }))).filter(({ number }) => number > oldest)
   const [months, days] = [true, false].map((which) => dates.filter(({ isMonth }) => isMonth === which).map(({ number }) => number)) as [number[], number[]]
-  const moments = seen.runs.flatMap(({ startedAt, asks }) => [startedAt, ...asks.flatMap(({ askedAt, endedAt }) => (endedAt ? [askedAt, endedAt] : [askedAt]))])
+  const moments = seen.runs.flatMap(({ startedAt, asks, steps }) => [startedAt, ...asks.flatMap(({ askedAt, endedAt }) => (endedAt ? [askedAt, endedAt] : [askedAt])), ...steps.flatMap(({ kind, startedAt: from, endedAt }) => (kind !== 'wait' ? [] : endedAt ? [from, endedAt] : [from]))])
   const named = texts.days(order, near)
   // the day on which a document of the package begins to hold matters less than that the dates move
   const all = { days, months, countsInMonths: texts.countsInMonths, moments, timeZone, random }
@@ -135,6 +135,10 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
     answers: list(shape.answers.flatMap((one, at) => {
       const { value, reason } = data.answers[at]!
       return !right.isAsItWas && right.unasked?.includes(at) ? [] : [{ ...one, value: value === undefined ? undefined : files(value), reason }]
+    })),
+    events: list((shape.events ?? []).map(({ step, after }, at) => {
+      const { brings } = data.events![at]!
+      return { step, brings: brings && files(brings), after }
     })),
     recorded: list(shape.recorded.map(({ kind, id: what, code, after }, at) => {
       const { with: asked, gave, message } = data.recorded[at]!

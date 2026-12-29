@@ -632,6 +632,7 @@ package = agent_package(
                 testing.answer("close", "none", by=LEAD, reason="On holiday.", after="2h"),
                 testing.filled("ask", {"choice": "x"}),
             ],
+            events=[testing.event("news", {}, after="1h")],
             faults=[testing.fault(finance, "slow", tool=one_order, times=2, delay="10s")],
             expect=testing.expect(
                 result="closed", state="overdue", systems=[testing.shows(one_order, "true", with_={"orderId": "a"}, within="3s")],

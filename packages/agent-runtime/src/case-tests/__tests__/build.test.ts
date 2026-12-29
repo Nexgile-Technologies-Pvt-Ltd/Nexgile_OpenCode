@@ -16,7 +16,7 @@ const PACKAGE = {
       input: { letter: { type: 'text' } },
       steps: [
         { id: 'look', kind: 'action', action: 'send-letter' },
-        { id: 'paid', kind: 'wait', event: { on: 'paid' } },
+        { id: 'items', kind: 'each', steps: [{ id: 'first', kind: 'ask' }, { id: 'second', kind: 'ask' }, { id: 'paid', kind: 'wait', event: 'paid', deadline: '3d' }] },
         { id: 'decide', kind: 'approval', title: 'Decide', role: 'boss', stand_in: { role: 'deputy' } },
         { id: 'check', kind: 'workflow', package: 'credit', release: '^1.0', workflow: 'check-customer', expects: { output: { type: 'object', properties: {} } } },
         { id: 'tell', kind: 'workflow', package: 'credit', release: '^1.0', workflow: 'told', expects: {} },
@@ -65,9 +65,10 @@ describe('which run can be a test', () => {
 })
 
 describe('what a person has to know of it', () => {
-  test('that it waited for an event', () => {
-    expect(built(seen(run({ steps: [step({ key: 'paid', step: 'paid', kind: 'wait' })] }))).notes).toEqual(['waited_for_event'])
-    expect(built(seen(run({ steps: [step({ key: 'paid', step: 'paid', kind: 'wait', state: 'skipped' as never })] }))).notes).toEqual([])
+  test('that something came from outside which the step could not use', () => {
+    const notes = (own: Partial<SeenStep>) => built(seen(run({ steps: [step({ key: 'paid', step: 'paid', kind: 'wait', ...own })] }))).notes
+    expect(notes({ state: 'failed', problem: { code: 'output', message: 'It brought something else' } })).toEqual(['waited_for_event'])
+    expect([notes({ output: {} }), notes({ state: 'failed', problem: { code: 'no_event', message: 'It did not come' } }), notes({ state: 'skipped' })]).toEqual([[], [], []])
   })
   test('that nobody knows how an action ended', () => {
     const { notes, shape } = built(seen(run({ events: [asked('s1', { to: 'x' }, 1, 'action')] })))
@@ -205,6 +206,46 @@ describe('what people said', () => {
     const other = (endedAt: Date) => ask({ id: 'a-2', requestKey: 'other', askedAt: at(0), endedAt, said: [said({ at: endedAt, answer: 'no' })] })
     expect([1, 7, 9, 10].map((minute) => answers({}, { state: 'failed', asks: [other(at(minute))] }).map(({ step }) => step))).toEqual([['other'], ['other', 'decide'], ['other', 'decide'], ['other']])
     expect(answers({}, { state: 'failed', steps: [step({ key: 'day', step: 'day', kind: 'wait', endedAt: at(8) })] })).toEqual([none])
+  })
+})
+
+describe('what people said of the items of a list', () => {
+  /** Two questions for each item, and somebody who answers one item completely before the next. */
+  const both = (item: number, from: number): SeenAsk[] => ['first', 'second'].map((id, nth) => ask({ id: `${id}-${item}`, kind: 'question', requestKey: `${id}/${item}`, role: 'role:clerk', askedAt: at(from + nth), endedAt: at(from + nth), answer: { of: `${id}-${item}` }, said: [said({ role: 'role:clerk', at: at(from + nth) })] }))
+  test('stands in the order of the list, because a test asks for all items at one time', () => {
+    const asks = [...both(3, 1), ...both(1, 4), ...both(2, 8)]
+    const { shape, data } = built(seen(run({ asks, steps: asks.map(({ requestKey, askedAt }) => step({ key: requestKey, step: requestKey.split('/')[0]!, kind: 'ask', startedAt: requestKey.startsWith('first') ? at(1) : askedAt, endedAt: askedAt })) })))
+    expect(shape.answers.map((one, index) => [one.step, (data.answers[index]!.value as { of: string }).of])).toEqual([['first', 'first-1'], ['second', 'second-1'], ['first', 'first-2'], ['second', 'second-2'], ['first', 'first-3'], ['second', 'second-3']])
+  })
+})
+
+describe('what came from outside', () => {
+  const wait = (key: string, from: number, to: number | null, own: Partial<SeenStep> = {}): SeenStep => step({ key, step: 'paid', kind: 'wait', output: { paid: from }, startedAt: at(from), endedAt: to === null ? null : at(to), ...own })
+  const eventsOf = (...steps: SeenStep[]) => {
+    const { shape, data } = built(seen(run({ steps })))
+    return shape.events!.map((one, index) => ({ ...one, ...data.events![index] }))
+  }
+  test('with what it brought and how long it took, and nothing where it brought nothing or came at once', () => {
+    expect(eventsOf(wait('paid/1', 1, 121))).toEqual([{ step: 'paid', after: '2h', brings: { paid: 1 } }])
+    expect(eventsOf(wait('paid/1', 1, 1, { output: {} }))).toEqual([{ step: 'paid' }])
+  })
+  test('in the order of the items, whichever came first', () => {
+    // both wait when the test comes there, because in a test nothing before it takes time
+    const begun = ['1', '2'].map((item) => step({ key: `first/${item}`, step: 'first', kind: 'ask', state: 'skipped', startedAt: at(1), endedAt: at(1) }))
+    const events = eventsOf(...begun, wait('paid/2', 1, 1, { output: { no: 2 } }), wait('paid/1', 5, 65, { output: { no: 1 } }), wait('paid/3', 70, 71, { output: { no: 3 } }))
+    expect(events).toEqual([{ step: 'paid', after: '1h', brings: { no: 1 } }, { step: 'paid', brings: { no: 2 } }, { step: 'paid', after: '1m', brings: { no: 3 } }])
+    expect(eventsOf(wait('paid/10', 1, 2, { output: { no: 10 } }), wait('paid/9', 1, 2, { output: { no: 9 } })).map(({ brings }) => brings)).toEqual([{ no: 9 }, { no: 10 }])
+  })
+  test('one that never came has an entry only before another one of the same step, which would come in its place: too late for the deadline', () => {
+    const over = { state: 'failed', output: null, problem: { code: 'no_event', message: 'It did not come' } } as const
+    expect(eventsOf(wait('paid/1', 1, 4321, over))).toEqual([])
+    expect(eventsOf(wait('paid/1', 1, 4321, over), wait('paid/2', 1, 3), wait('paid/3', 1, 4321, over))).toEqual([{ step: 'paid', after: '4d' }, { step: 'paid', after: '2m', brings: { paid: 1 } }])
+    // the run was over before it came
+    expect(eventsOf(wait('paid/1', 1, null, { state: 'canceled', output: null }), wait('paid/2', 1, 3))).toHaveLength(2)
+  })
+  test('what it brought is no invention of an agent that asks a system for it', () => {
+    const { data } = built(seen(run({ steps: [wait('paid', 1, 2, { output: { no: 'K-77' } })], events: [asked('a', { no: 'K-77' }, 3), done('a', { open: 0 }, 3)] })))
+    expect(data.recorded).toEqual([{ with: { no: 'K-77' }, gave: { open: 0 } }])
   })
 })
 

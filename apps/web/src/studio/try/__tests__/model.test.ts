@@ -370,7 +370,7 @@ describe('a test case of a try', () => {
       expect: { result: 'booked', state: 'done', actions: [{ action: 'book-refund', times: 1 }] },
     })
     expect(one.text.ok && one.text.text).toStartWith('# Made from a try in Studio. Before it can pass, say in "start"')
-    expect(one.hasInnerAnswers).toBe(false)
+    expect(one.hasInnerSteps).toBe(false)
   })
   test('of a no with its reason, an answer to a question, and nothing of what was not taken or only went on', () => {
     const ask = question({}, {}, { id: 'ask-2', role: 'role:finance-lead', state: 'answered' })
@@ -472,9 +472,53 @@ describe('a test case of a try', () => {
     expect(answers(() => ({ name: 'proof.pdf', text: 'Paid.' }))).toMatch(/proof:\s*\{?\s*name: proof\.pdf,?\s*text: Paid\./)
     expect(answers(() => ({ name: 'proof.pdf' }))).toMatch(/proof:\s*\{?\s*name: proof\.pdf\s*(?!.*text:)/)
   })
+  describe('for whose steps events came', () => {
+    const at = (second: number) => new Date(Date.parse(AT) + second * 1_000).toISOString()
+    const file = { type: 'string', format: 'file' }
+    const wait = { id: 'came', title: 'It came', kind: 'wait', event: 'parcel-came', key: '${item}', deadline: '3d', output: { type: 'object', properties: { weight: { type: 'integer' }, slip: file } } }
+    const steps = [
+      { id: 'parcels', title: 'Each', kind: 'each', items: '${input.parcels}', at_once: 2, max: 5, steps: [{ id: 'note', title: 'Note', kind: 'ask' }, wait] },
+      { id: 'told', title: 'Told', kind: 'wait', event: 'told', key: 'a', deadline: '1d' }, { id: 'rest', title: 'Rest', kind: 'wait', for: '2d' }, { id: 'pay', title: 'Pay', kind: 'workflow', workflow: 'inner' },
+    ]
+    const pack = { ...REFUND.package, model: { ...MODEL, workflows: { refund: { ...MODEL.workflows.refund!, steps }, inner: { ...MODEL.workflows.refund!, id: 'inner', steps: [{ ...wait, id: 'paid' }] } } } } as unknown as typeof REFUND.package
+    const waited = (key: string, id: string, from: number, to: number | null, more: object = {}) => step({ key, id, kind: 'wait', startedAt: at(from), endedAt: to === null ? null : at(to), ...more })
+    const goOn = (number: number, key: string, brings?: Record<string, unknown>, files?: StudioTryFile[], problem: string | null = null) => ({ ...said(number, { do: 'go_on', step: key }, { problem }), what: { do: 'go_on', step: key, ...(brings && { brings }), ...(files && { files }) } as const })
+    const of = (all: ReturnType<typeof waited>[], words: ReturnType<typeof goOn>[], kept: Parameters<typeof testOf>[4] = () => null) => testOf(pack, seen({ try: tried(DONE), steps: all, said: words }), { input: INPUT, files: [] }, 'Parcels', kept)
+    const events = (...asked: Parameters<typeof of>) => testIn(of(...asked)).package.model.tests.parcels!.events
+
+    test('has what the person let them bring, in the order of the list, and nothing of a time', () => {
+      const all = [waited('came/2', 'came', 0, 1), waited('came/1', 'came', 0, 2), waited('told', 'told', 3, 4), waited('rest', 'rest', 4, 5)]
+      const words = [goOn(1, 'came/2', { weight: 'x' }, undefined, 'It does not fit.'), goOn(2, 'came/2', { weight: 2 }), goOn(3, 'came/1', { weight: 1 }), goOn(4, 'told'), goOn(5, 'rest')]
+      expect(events(all, words)).toEqual([{ step: 'came', brings: { weight: 1 } }, { step: 'came', brings: { weight: 2 } }, { step: 'told' }])
+      expect(events([waited('rest', 'rest', 4, 5)], [goOn(1, 'rest')])).toBeUndefined()
+    })
+    test('has a line for one that never came only before another one of the same step', () => {
+      const over = { state: 'failed', problem: { code: 'no_event', message: 'It did not come.' } }
+      expect(events([waited('came/1', 'came', 0, 9, over), waited('came/2', 'came', 0, 1)], [goOn(1, 'came/2', { weight: 2 })])).toEqual([{ step: 'came', after: '4d' }, { step: 'came', brings: { weight: 2 } }])
+      expect(events([waited('came/1', 'came', 0, 1), waited('came/2', 'came', 0, 9, over)], [goOn(1, 'came/1', { weight: 1 })])).toEqual([{ step: 'came', brings: { weight: 1 } }])
+    })
+    test('has the file that came with one, and a handed-in file is asked about', () => {
+      const [all, words] = [[waited('came/1', 'came', 0, 1)], [goOn(1, 'came/1', { weight: 1 }, [{ path: ['slip'], name: 'real.pdf', file: OTHER }])]]
+      expect(handedInOf({ said: words }, [])).toEqual([{ id: OTHER, name: 'real.pdf' }])
+      expect(events(all, words)).toEqual([{ step: 'came', brings: { weight: 1 } }])
+      expect(events(all, words, () => ({ name: 'slip.pdf', text: 'Three boxes.' }))).toEqual([{ step: 'came', brings: { weight: 1, slip: { name: 'slip.pdf', text: 'Three boxes.' } } }])
+    })
+    test('names the step of a workflow inside, and says so', () => {
+      const made = of([waited('pay>paid', 'paid', 0, 1)], [goOn(1, 'pay>paid', { weight: 1 })])
+      expect([made.hasInnerSteps, testIn(made).package.model.tests.parcels!.events]).toEqual([true, [{ step: 'paid', brings: { weight: 1 } }]])
+    })
+    test('gives both answers and events of an item to the same item again, also when somebody went through one item after the other', () => {
+      const asked = (item: number, from: number, to: number) => step({ key: `note/${item}`, id: 'note', kind: 'ask', startedAt: at(from), endedAt: at(to), asks: [question({}, {}, { id: `note-${item}`, role: 'finance-lead', state: 'answered' })] })
+      const answer = (number: number, item: number) => said(number, { do: 'answer', ask: `note-${item}`, answer: { note: `of ${item}` } })
+      const one = testIn(testOf(pack, seen({
+        try: tried(DONE), steps: [asked(1, 0, 5), asked(2, 0, 1), waited('came/2', 'came', 1, 2), waited('came/1', 'came', 5, 6)], said: [answer(1, 2), goOn(2, 'came/2', { weight: 2 }), answer(3, 1), goOn(4, 'came/1', { weight: 1 })],
+      }), { input: INPUT, files: [] }, 'Parcels', () => null)).package.model.tests.parcels!
+      expect([one.answers!.map(({ value }) => value!.note), one.events!.map(({ brings }) => brings!.weight)]).toEqual([['of 1', 'of 2'], [1, 2]])
+    })
+  })
   test('the end and the answers of a workflow inside do not count as its own without a word', () => {
     const inner = made({ steps: [step({ key: 'pay>book', id: 'book', asks: [approval({}, { state: 'given' })] }), step({ key: 'pay>booked', id: 'booked', kind: 'end' })] })
-    expect(inner.hasInnerAnswers).toBe(true)
+    expect(inner.hasInnerSteps).toBe(true)
     expect(testIn(inner).package.model.tests['lamp-arrived-broken']!.expect).toEqual({ state: 'done' })
   })
   test('an answer for a helper names the step of the agent that asked it, also inside of another workflow', () => {
@@ -483,7 +527,7 @@ describe('a test case of a try', () => {
     for (const [key, name, isInner] of [['read-letter/refund-clerk/2', 'read-letter', false], ['pay>read-letter/refund-clerk/1', 'read-letter', true], ['pay/2>read-letter/3/refund-clerk/1/back-1', 'read-letter', true]] as const) {
       const one = helped(key)
       expect(testIn(one).package.model.tests['lamp-arrived-broken']!.answers).toEqual([{ step: name, by: 'role:finance-lead', answer: 'yes' }])
-      expect(one.hasInnerAnswers).toBe(isInner)
+      expect(one.hasInnerSteps).toBe(isInner)
     }
   })
   test('gets a name that is free and that a file can have', () => {

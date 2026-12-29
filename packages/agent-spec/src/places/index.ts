@@ -27,7 +27,7 @@ import { mayFindNothing } from '../schema/reads.ts'
 import type { Read } from '../schema/reads.ts'
 import type { Rule } from '../schema/rules.ts'
 import { withFilesAs } from '../schema/test-files.ts'
-import { saidInTest, testedBy } from '../schema/tests.ts'
+import { comesTooLate, saidInTest, testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
@@ -757,7 +757,24 @@ function answersOfTest(test: PackageTest, known: Known): Filled[] {
 /** The person fills in the output of the rule. */
 const decidedByPerson = (rule: Rule | undefined): ObjectData | undefined => (rule?.decided_by === undefined ? undefined : rule.output)
 
-const filledIn = ({ schema }: { schema: ObjectData | undefined }, test: PackageTest, known: Known): Filled[] => [...(schema ? [{ path: ['input'], value: test.input, into: schema }] : []), ...answersOfTest(test, known)]
+/** What events bring to the steps that wait for them, also in the workflows that this one starts. */
+function eventsOfTest(test: PackageTest, known: Known): Filled[] {
+  if (!test.events) return []
+  const waits = new Map<string, Array<{ into: ObjectData; deadline: string }>>()
+  for (const workflow of workflowsOf(known.workflows ?? {}, test.workflow ?? '').values()) {
+    walkSteps(workflow, (step) => {
+      if (step.kind === 'wait' && step.event !== undefined) waits.set(step.id, [...(waits.get(step.id) ?? []), { into: step.output ?? NOTHING_GIVEN, deadline: step.deadline! }])
+    })
+  }
+  return test.events.flatMap(({ step, brings, after }, index): Filled[] => {
+    // when two workflows wait at a step of this name, nobody knows which of them is meant
+    const [wait, ...others] = waits.get(step) ?? []
+    if (!wait || others.length > 0 || (brings === undefined && comesTooLate({ after }, wait.deadline))) return []
+    return [{ path: ['events', index, 'brings'], value: brings ?? {}, into: wait.into }]
+  })
+}
+
+const filledIn = ({ schema }: { schema: ObjectData | undefined }, test: PackageTest, known: Known): Filled[] => [...(schema ? [{ path: ['input'], value: test.input, into: schema }] : []), ...answersOfTest(test, known), ...eventsOfTest(test, known)]
 
 /** The files that people give in a test: what stands where the one who receives it takes a file. */
 export function filesOfTest(test: PackageTest, known: Known): Array<{ path: PlacePath; file: Json }> {

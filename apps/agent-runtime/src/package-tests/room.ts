@@ -1,6 +1,6 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { answerIn, type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { answerIn, type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type OpenWait, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
@@ -8,11 +8,12 @@ import { bytesTold } from '@nexgile/agent-runtime/files'
 import { operationFor } from '@nexgile/agent-runtime/gateway'
 import { type InboxClockwork, personIn, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
+import { eventSignal, lookAtEvent } from '@nexgile/agent-runtime/interpreter'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, countLevels, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAskedRuns, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, countLevels, type EventWaitRow, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, giveFilesToRun, type Kept, listAskedRuns, listAttempts, listEventWaitsOf, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
-import { type AgentPackage, agentOfStep, CASE_OF_TEST, mediaTypeOf, readPart, type TestFile, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, CASE_OF_TEST, mediaTypeOf, type ObjectData, readPart, type TestFile, TestFileSchema, walkSteps, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
 import type { OpenSystems } from './systems.ts'
@@ -25,6 +26,8 @@ const FINAL = new Set<RunSummary['state']>(FINAL_RUN_STATES)
 /** The most that one question to the store gives. */
 const PAGE = 200
 
+/** What a step takes from an event when it names nothing. */
+const NOTHING_BROUGHT: ObjectData = { type: 'object', properties: {} }
 /** All files together that a judge reads. */
 const MOST_READING_MS = 60_000
 
@@ -80,6 +83,7 @@ export class ProgramRoom implements Room {
   readonly systems: ReadonlyMap<string, TestSystem>
   readonly clock: Room['clock']
   private readonly asked = new Map<string, Asked>()
+  private readonly waited = new Map<string, EventWaitRow>()
   /** What stands before the steps of a run that a step has started: `one-letter/3>`. */
   private readonly before = new Map<string, string>()
   /** The step of the tested package behind a run of another one: who is asked there is asked, for the test, at that step. */
@@ -204,6 +208,7 @@ export class ProgramRoom implements Room {
       return BUSY
     }
     const asks = await this.asks(runs)
+    const events = await this.events(runs)
     waits.length = 0
     // all of it was so at one moment, if nothing moved between the two looks
     if ((await seen()) !== before || tasks.isLooking) return BUSY
@@ -213,7 +218,7 @@ export class ProgramRoom implements Room {
     const now = clock.now()
     if (waits.some((until) => until <= now)) return BUSY
     const next = waits.length === 0 ? null : new Date(Math.min(...waits.map((until) => until.getTime())))
-    return { kind: 'waiting', asks, next, waitsFor: asks.length > 0 ? `an answer of ${asks.map(({ role }) => role).join(', ')}` : next ? `a time: ${next.toISOString()}` : 'a signal that nobody of this test sends' }
+    return { kind: 'waiting', asks, waits: events, next, waitsFor: asks.length > 0 ? `an answer of ${asks.map(({ role }) => role).join(', ')}` : events.length > 0 ? `the event ${events.map(({ event }) => `"${event}"`).join(', ')}` : next ? `a time: ${next.toISOString()}` : 'a signal that nobody of this test sends' }
   }
 
   /** What people were asked and have not answered. */
@@ -242,6 +247,46 @@ export class ProgramRoom implements Room {
       role: roles.get(row.id) ?? (row.role === null ? 'the person who was asked' : `role:${row.role}`), standInRole: row.standIn && `role:${row.standIn}`,
       peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
     }))
+  }
+
+  /** The steps that wait for an event. Those of another package are not here: a test says in `others` what comes back from it. */
+  private async events(runs: readonly RunSummary[]): Promise<OpenWait[]> {
+    const { runtime: { store }, areaId } = this.parts
+    const rows = await store.inArea(areaId, async (tx) => {
+      const found = await listEventWaitsOf(tx, runs.map(({ id }) => id))
+      for (const { runId } of found) await this.placeOf(tx, runId, runs)
+      return found.filter(({ runId }) => !this.callers.has(runId))
+    }, 'tests.events')
+    return rows.map((row) => {
+      const id = `${row.runId}/${row.step}`
+      this.waited.set(id, row)
+      return { id, step: row.step, place: `${this.before.get(row.runId) ?? ''}${row.step}`, event: row.event, since: row.since }
+    })
+  }
+
+  /** The event comes to this step alone: another one that waits for the same event has a line of its own in the test. */
+  async bring({ id }: OpenWait, brings: JsonObject): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {
+    const { runtime: { store, files, engine, content }, areaId, starter } = this.parts
+    const { runId, step, takes } = this.waited.get(id)!
+    const shape = takes ?? NOTHING_BROUGHT
+    const told: Array<{ id: string; field: string; file: TestFile }> = []
+    const value = withFilesAs(shape, brings, (given, path) => {
+      const file = readPart(TestFileSchema, given)
+      if (!file.ok) return given
+      told.push({ id: `file-${Bun.randomUUIDv7()}`, field: path.join('.'), file: file.value })
+      return told.at(-1)!.id
+    })
+    for (const { id: number, file } of told) {
+      const made = await files.tell(areaId, { kind: 'person', id: starter }, file, number)
+      if (made.kind === 'refused') return { kind: 'refused', message: `The file "${file.name}" cannot come with it. ${made.message}` }
+    }
+    const caseId = await store.inArea(areaId, async (tx) => {
+      const { caseId } = (await getRun(tx, runId))!
+      if (told.length > 0) await giveFilesToRun(tx, told, { runId, caseId })
+      return caseId
+    }, 'tests.event')
+    const said = await engine.signal({ runId, name: eventSignal(step), signalId: `test:${step}`, value: await lookAtEvent(content, { areaId, caseId, runId }, shape, value) })
+    return said === 'run_over' ? { kind: 'refused', message: 'The run is over.' } : { kind: 'taken' }
   }
 
   private async placeOf(tx: AreaTx, runId: string, runs: readonly RunSummary[]): Promise<string> {

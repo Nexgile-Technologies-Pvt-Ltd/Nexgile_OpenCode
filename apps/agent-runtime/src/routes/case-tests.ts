@@ -51,6 +51,8 @@ const Shown = z.object({
   memory: z.array(z.object({ agent: z.string(), title: z.string(), about: Text.nullable(), text: Text })),
   kept: z.array(z.object({ name: z.string(), when: z.enum(['before', 'after']), value: Text })),
   answers: z.array(z.object({ step: z.string(), title: z.string(), by: z.string().nullable(), answer: z.enum(['yes', 'no', 'none']).nullable(), after: z.string().nullable(), value: Text.nullable(), reason: Text.nullable() })),
+  /** What came from outside while a step waited for it. `isLate`: after its deadline, so it came in vain. */
+  events: z.array(z.object({ step: z.string(), title: z.string(), after: z.string().nullable(), isLate: z.boolean(), brings: z.array(Field) })),
   end: z.object({ result: z.string().nullable(), state: z.string(), actions: z.array(z.object({ action: z.string(), title: z.string(), times: z.int(), fields: z.array(Field) })) }),
   /** How many different values were replaced, by their kind. */
   replaced: z.array(z.object({ kind: z.enum(REPLACED_KINDS), count: z.int() })),

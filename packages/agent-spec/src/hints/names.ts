@@ -112,6 +112,8 @@ function askingSteps(here: Here, workflow: string): Fields[] {
     return true
   })
 }
+/** The steps that wait for an event, each once, also in the workflows that this one starts. */
+const waitingSteps = (here: Here, workflow: string): Fields[] => [...new Map([...workflowsOf(here.known.workflows!, workflow).values()].flatMap((one) => stepsOf(one as unknown as Fields)).filter(({ kind, event }) => kind === 'wait' && typeof event === 'string').map((step) => [step.id, step])).values()]
 const named = (step: Fields): Name[] => (typeof step.id === 'string' ? [{ name: step.id, ...about(step) }] : [])
 
 /** What a test tests. */
@@ -268,6 +270,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'answers.*.step' && workflow === '') return ['agent', 'action', 'rule'].filter((kind) => textAt(file, [kind]) !== '').map((name) => ({ name }))
       if (workflow === '') return null
       if (where === 'answers.*.step') return askingSteps(here, workflow).flatMap(named)
+      if (where === 'events.*.step') return waitingSteps(here, workflow).flatMap(named)
       return where === 'expect.result' ? [...new Set(stepsOf(here.value('workflows', workflow)).flatMap(({ kind, result }) => (kind === 'end' && typeof result === 'string' ? [result] : [])))].map((name) => ({ name })) : null
     }
     case 'judges':
@@ -344,6 +347,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
         const call = callsOf(here).find((one) => one.package === other && one.id === (one.kind === 'agent' ? agent : workflow))
         return fieldsOf(at(call?.expects, [where === 'others.*.with' ? 'input' : 'output']))
       }
+      if (where === 'events.*.brings') return fieldsOf(waitingSteps(here, textAt(file, ['workflow'])).find(({ id }) => id === textAt(file, [...path.slice(0, -1), 'step']))?.output)
       if (where === 'answers.*.value') {
         const rule = textAt(file, ['rule'])
         if (rule !== '') return fieldsOf(here.value('rules', rule).output)

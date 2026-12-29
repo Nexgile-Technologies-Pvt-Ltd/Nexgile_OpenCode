@@ -262,17 +262,18 @@ export interface RenamedSteps {
 export type StepIds = Map<string, ReadonlyMap<string, string>>
 
 /**
- * A test whose answers name the steps by their new ids, unless `later` still names an old one, or the new one was named before. An answer can
+ * A test whose answers and events name the steps by their new ids, unless `later` still names an old one, or the new one was named before. They can
  * be for a step of a workflow that the one of the test starts.
  */
 export function withStepIds(test: PackageTest, all: StepIds, workflows: Readonly<Record<string, Workflow>>, later?: PackageTest): PackageTest {
-  if (test.workflow === undefined || !test.answers || all.size === 0) return test
+  if (test.workflow === undefined || (!test.answers && !test.events) || all.size === 0) return test
   const ids = new Map([...workflowsOf(workflows, test.workflow).keys()].reverse().flatMap((id) => [...(all.get(id) ?? [])]))
   if (ids.size === 0) return test
-  const names = (answers: PackageTest['answers']) => new Set(answers?.map(({ step }) => step))
-  const [had, has] = [names(test.answers), names(later?.answers)]
+  const names = (one: PackageTest | undefined) => new Set([...(one?.answers ?? []), ...(one?.events ?? [])].map(({ step }) => step))
+  const [had, has] = [names(test), names(later)]
   const newId = (step: string) => (ids.has(step) && !has.has(step) && !had.has(ids.get(step)!) ? ids.get(step)! : step)
-  return { ...test, answers: test.answers.map((answer) => ({ ...answer, step: newId(answer.step) })) }
+  const withNew = <T extends { step: string }>(one: T): T => ({ ...one, step: newId(one.step) })
+  return { ...test, ...(test.answers && { answers: test.answers.map(withNew) }), ...(test.events && { events: test.events.map(withNew) }) }
 }
 
 /** The steps and branches of `before` that only have another id in `after`. */

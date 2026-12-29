@@ -30819,6 +30819,145 @@
                                     "additionalProperties": false
                                   }
                                 },
+                                "events": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "step": {
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "after": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "isLate": {
+                                        "type": "boolean"
+                                      },
+                                      "brings": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "text": {
+                                                    "type": "string"
+                                                  },
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "card",
+                                                      "iban",
+                                                      "us_ssn",
+                                                      "email",
+                                                      "phone",
+                                                      "secret",
+                                                      "name",
+                                                      "address",
+                                                      "birth_date",
+                                                      "user_name",
+                                                      "tax_id",
+                                                      "national_id",
+                                                      "health_id",
+                                                      "passport",
+                                                      "driving_licence",
+                                                      "number_plate",
+                                                      "bank_code",
+                                                      "ip_address",
+                                                      "mac_address",
+                                                      "location",
+                                                      "own",
+                                                      "id",
+                                                      "date",
+                                                      "by_hand"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "value": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "text": {
+                                                    "type": "string"
+                                                  },
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "card",
+                                                      "iban",
+                                                      "us_ssn",
+                                                      "email",
+                                                      "phone",
+                                                      "secret",
+                                                      "name",
+                                                      "address",
+                                                      "birth_date",
+                                                      "user_name",
+                                                      "tax_id",
+                                                      "national_id",
+                                                      "health_id",
+                                                      "passport",
+                                                      "driving_licence",
+                                                      "number_plate",
+                                                      "bank_code",
+                                                      "ip_address",
+                                                      "mac_address",
+                                                      "location",
+                                                      "own",
+                                                      "id",
+                                                      "date",
+                                                      "by_hand"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "text"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "plain": {
+                                              "type": [
+                                                "string",
+                                                "number",
+                                                "boolean"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "step",
+                                      "title",
+                                      "after",
+                                      "isLate",
+                                      "brings"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "end": {
                                   "type": "object",
                                   "properties": {
@@ -31067,6 +31206,7 @@
                                 "memory",
                                 "kept",
                                 "answers",
+                                "events",
                                 "end",
                                 "replaced",
                                 "could"

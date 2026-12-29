@@ -30,7 +30,7 @@ beforeAll(async () => {
   await writeFile(join(t.folder, 'bot-token'), 'made-up')
   // nobody asks the chat program itself
   const { fetch: real } = globalThis
-  program = await t.start({ fetch: (input, init) => (new URL(input instanceof Request ? input.url : input).hostname === '127.0.0.1' ? real(input, init) : Promise.reject(new TypeError('nobody is there'))) })
+  program = await t.start({ fetch: (input, init) => (new URL(input).hostname === '127.0.0.1' ? real(input, init) : Promise.reject(new TypeError('nobody is there'))) })
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
 })
 afterAll(async () => {

@@ -21,12 +21,19 @@ export async function realTry(bench: ProgramBench, { model }: OpenPackage<AgentP
   let seen: OfTry | null = null
   const open: Bench['open'] = async (...asked) => {
     const room = await bench.open(...asked)
-    const [start, close, answer] = [room.start.bind(room), room.close.bind(room), room.answer.bind(room)]
+    const [start, close, answer, bring] = [room.start.bind(room), room.close.bind(room), room.answer.bind(room), room.bring.bind(room)]
     let runId = ''
     room.start = async (...given) => (runId = await start(...given))
     room.answer = async (ask, given) => {
       const taken = await answer(ask, given)
       const what: Said['what'] = ask.kind === 'approval' ? { do: 'decide', ask: ask.id, answer: given.answer === 'yes' ? 'yes' : 'no', reason: given.reason ?? null } : { do: 'answer', ask: ask.id, answer: given.value ?? {} }
+      if (taken.kind === 'taken') said.push({ number: said.length + 1, what, by: null, at: '', heardAt: null, problem: null })
+      return taken
+    }
+    room.bring = async (wait, brings) => {
+      const taken = await bring(wait, brings)
+      const files = Object.entries(brings).flatMap(([field, value]) => (typeof value === 'object' && value !== null && 'name' in value ? [{ path: [field], ...(value as { name: string; text?: string }) }] : []))
+      const what: Said['what'] = { do: 'go_on', step: wait.place, brings: Object.fromEntries(Object.entries(brings).filter(([field]) => !files.some(({ path }) => path[0] === field))), ...(files.length > 0 && { files }) }
       if (taken.kind === 'taken') said.push({ number: said.length + 1, what, by: null, at: '', heardAt: null, problem: null })
       return taken
     }

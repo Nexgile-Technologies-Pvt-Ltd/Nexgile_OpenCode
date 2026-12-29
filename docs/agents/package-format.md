@@ -2359,6 +2359,10 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `answers[].value` |  | by name: any value | For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }. |
 | `answers[].reason` |  | text | Why this was decided. A person reads it at the release. |
 | `answers[].after` |  | text | How long the person takes, counted from the moment when they are asked. A stand-in is asked at the deadline. |
+| `events` |  | list: fields | The events for which the workflow waits. One that is not named here does not come: the test waits until the deadline of the step, which then fails. |
+| `events[].step` | yes | text | The step that waits for the event. Also one in a workflow that this one starts. |
+| `events[].brings` |  | by name: any value | What the event brings, as the "output" of the step says it. For a file, its name and its text, as in an answer. |
+| `events[].after` |  | text | How long it takes until the event comes, counted from the moment when the step begins to wait. Without it, the event comes at once. With more than the deadline of the step, it comes too late, and needs no "brings". |
 | `faults` |  | list: fields | What goes wrong on purpose. |
 | `faults[].connection` | yes | text | The business system that has the fault. |
 | `faults[].fault` | yes | `slow`, `lost_answer`, `late`, `twice`, `error_500`, `limit_429`, `wrong_shape` | What goes wrong: a slow answer, a lost answer, a change that shows late, a call that arrives twice, the error 500, the limit 429, or an answer of another shape. |

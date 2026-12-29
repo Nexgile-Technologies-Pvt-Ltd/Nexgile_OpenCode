@@ -3,7 +3,8 @@
  *
  * A test of a rule is run here, so its row is known. A workflow is not run: what its test surely reaches follows from what the test expects.
  * A test that ends with the result `booked` has gone through every step that stands before that end; whether it went through a branch beside
- * it, nobody knows, and then the step is called untouched. What a person answers in a workflow that this one starts shows that both were there.
+ * it, nobody knows, and then the step is called untouched. What a person answers in a workflow that this one starts, and an event that comes there,
+ * show that both were there.
  */
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
@@ -25,7 +26,7 @@ export interface Untouched {
   all: { rules: number; rows: number; actions: number; agents: number; workflows: number; steps: number }
 }
 
-type Tests = ReadonlyArray<Pick<PackageTest, 'rule' | 'action' | 'agent' | 'workflow' | 'input' | 'at' | 'expect' | 'answers'>>
+type Tests = ReadonlyArray<Pick<PackageTest, 'rule' | 'action' | 'agent' | 'workflow' | 'input' | 'at' | 'expect' | 'answers' | 'events'>>
 
 export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
   const touched = { rule: new Set<string>(), action: new Set<string>(), agent: new Set<string>(), workflow: new Set<string>() }
@@ -43,18 +44,22 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
     if (test.agent !== undefined) touched.agent.add(test.agent)
     const workflow = test.workflow !== undefined && Object.hasOwn(pkg.workflows, test.workflow) ? pkg.workflows[test.workflow]! : null
     if (!workflow) continue
-    const { expect: { result, state, actions }, answers } = test
-    const says = JSON.stringify([workflow.id, result, state, actions?.map(({ action, times }) => [action, times]), answers?.map(({ step }) => step)])
+    const { expect: { result, state, actions }, answers = [], events = [] } = test
+    const says = JSON.stringify([workflow.id, result, state, actions?.map(({ action, times }) => [action, times]), [...answers, ...events].map(({ step }) => step)])
     if (looked.has(says)) continue
     looked.add(says)
     touched.workflow.add(workflow.id)
     const inRun = [...workflowsOf(pkg.workflows, workflow.id).values()].map((one) => ({ one, has: stepIds(one) }))
-    /** The answers for this workflow. When two of the run have a step of that name, nobody knows which of them has asked. */
-    const answersIn = (one: Workflow) => answers?.filter(({ step }) => inRun.every(({ one: other, has }) => has.has(step) === (other === one))) ?? []
-    const asked = new Set(inRun.flatMap(({ one }) => (one !== workflow && answersIn(one).length > 0 ? [one.id] : [])))
+    /** The answers and events for this workflow. When two of the run have a step of that name, nobody knows which of them has waited. */
+    const heardIn = (one: Workflow) => {
+      const isHere = ({ step }: { step: string }) => inRun.every(({ one: other, has }) => has.has(step) === (other === one))
+      return { answers: answers.filter(isHere), events: events.filter(isHere) }
+    }
+    const hearsSomething = (one: Workflow) => Object.values(heardIn(one)).some((list) => list.length > 0)
+    const asked = new Set(inRun.flatMap(({ one }) => (one !== workflow && hearsSomething(one) ? [one.id] : [])))
     for (const { one } of inRun) {
       if (one !== workflow && !asked.has(one.id)) continue
-      const reached = one === workflow ? surelyReached(workflow, { expect: test.expect, answers: answersIn(workflow) }, [...asked].map((id) => (step) => ownWorkflowOf(step) !== null && workflowsOf(pkg.workflows, ownWorkflowOf(step)!).has(id))) : surelyReached(one, { expect: {}, answers: answersIn(one) })
+      const reached = one === workflow ? surelyReached(workflow, { expect: test.expect, ...heardIn(workflow) }, [...asked].map((id) => (step) => ownWorkflowOf(step) !== null && workflowsOf(pkg.workflows, ownWorkflowOf(step)!).has(id))) : surelyReached(one, { expect: {}, ...heardIn(one) })
       walkSteps(one, (step) => {
         if (!reached.has(step.id)) return
         steps.add(`${one.id}\n${step.id}`)
@@ -105,7 +110,7 @@ function stepIds(workflow: Workflow): ReadonlySet<string> {
 }
 
 /** The steps that a run of this workflow has begun when it ends as the test expects. `others`: of the steps that each of these takes, one was begun too. */
-export function surelyReached(workflow: Pick<Workflow, 'steps' | 'on_failure'>, { expect, answers = [] }: Pick<PackageTest, 'expect' | 'answers'>, others: ReadonlyArray<(step: Step) => boolean> = []): Set<string> {
+export function surelyReached(workflow: Pick<Workflow, 'steps' | 'on_failure'>, { expect, answers = [], events = [] }: Pick<PackageTest, 'expect' | 'answers' | 'events'>, others: ReadonlyArray<(step: Step) => boolean> = []): Set<string> {
   const places = placesOf(workflow)
   const reached = new Set<string>()
   for (const [id, before] of stepsBefore(workflow.steps)) if (before.length === 0) reached.add(id)
@@ -117,7 +122,7 @@ export function surelyReached(workflow: Pick<Workflow, 'steps' | 'on_failure'>, 
   const all = [...places.values()].map(({ step }) => step)
   if (expect.result !== undefined) oneOf(all.filter((step) => step.kind === 'end' && step.result === expect.result))
   for (const { action, times } of expect.actions ?? []) if (times > 0) oneOf(all.filter((step) => step.kind === 'action' && step.action === action))
-  for (const answer of answers) oneOf(all.filter(({ id }) => id === answer.step))
+  for (const { step } of [...answers, ...events]) oneOf(all.filter(({ id }) => id === step))
   for (const isMeant of others) oneOf(all.filter(isMeant))
   if (expect.state === 'done' && !all.some(({ kind }) => kind === 'end')) for (const id of finished(workflow.steps)) reached.add(id)
   return reached

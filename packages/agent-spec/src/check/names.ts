@@ -224,6 +224,7 @@ export function checkNames(known: Known, add: Add): void {
       if (action !== undefined) file(from, ['recorded', index, 'action'], 'actions', action)
     })
     checkAnswers(known, from, test, add)
+    checkEvents(known, from, test, add)
     const workflow = test.workflow === undefined ? undefined : known.workflow(test.workflow)
     if (workflow) {
       const steps = known.stepsOf(workflow).map(({ step }) => step)
@@ -275,6 +276,28 @@ function checkAnswers(known: Known, from: string, test: PackageTest, add: Add): 
     const what = named ? `The step "${step}" asks nobody${named.kind === 'workflow' ? `, it starts the workflow "${named.workflow}"` : ''}.`
       : inner.length > 0 ? `Neither the workflow "${test.workflow}" nor one that it starts has a step "${step}".` : `The workflow "${test.workflow}" has no step "${step}".`
     say(index, `${what}${hint(step, asking)}`, 'Write the id of a step of the kind "ask", of an action that needs an approval, or of a rule that a person decides. It can also stand in a workflow that this one starts.')
+  })
+}
+/** Each event of a test names the step that waits for one, also in a workflow that this one starts. */
+function checkEvents(known: Known, from: string, test: PackageTest, add: Add): void {
+  if (!test.events) return
+  const say = (index: number, message: string, fix: string) => add({ code: 'UNKNOWN_NAME', file: from, path: ['events', index, 'step'], message, fix })
+  if (test.workflow === undefined) {
+    const { kind, id } = testedBy(test)
+    say(0, `The test is about the ${kind} "${id}" alone, which waits for no event.`, 'Take "events" out.')
+    return
+  }
+  const flows = [...workflowsOf(known.pkg.workflows, test.workflow).values()].map((one) => known.stepsOf(one).map(({ step }) => step))
+  if (flows.length === 0) return
+  const steps = flows.flat()
+  const waiting = [...new Set(steps.filter((step) => step.kind === 'wait' && step.event !== undefined).map(({ id }) => id))]
+  // the steps of a workflow that is not there or cannot be read are not known
+  const isWhole = steps.every((step) => step.kind !== 'workflow' || step.package !== undefined || known.is('workflows', step.workflow) === 'there')
+  test.events.forEach(({ step }, index) => {
+    const named = steps.find(({ id }) => id === step)
+    if (waiting.includes(step) || (!named && !isWhole)) return
+    const what = named ? `The step "${step}" waits for no event.` : flows.length > 1 ? `Neither the workflow "${test.workflow}" nor one that it starts has a step "${step}".` : `The workflow "${test.workflow}" has no step "${step}".`
+    say(index, `${what}${hint(step, waiting)}`, 'Write the id of a step of the kind "wait" that has "event". It can also stand in a workflow that this one starts.')
   })
 }
 const PARTS_ALONE = { workflow: 'workflows', agent: 'agents', rule: 'rules', action: 'actions' } as const
