@@ -164,6 +164,11 @@ export const ParityPlan = z.strictObject({
   mayDecide: z.boolean(),
   /** Whether the person may agree to a drop someone else asked for, on any item (`mayAgree` of an item says it of one). */
   mayAgree: z.boolean(),
+  /**
+   * Who beside the person can agree to a drop they ask for: an owner or admin of the project who reads both sides, only
+   * somebody they name, or nobody. Absent for whoever may not decide.
+   */
+  othersAgree: z.enum(['admin', 'named', 'nobody']).optional(),
   mayDelete: z.boolean(),
   version: z.number().int().min(1),
   createdBy: Person.nullable(),
@@ -285,6 +290,8 @@ export const ParityItem = z.strictObject({
   numbers: z.strictObject({ old: z.array(z.string().max(60)).max(20), new: z.array(z.string().max(60)).max(20) }).nullable(),
   /** Whether the person may agree to this drop, or refuse it. */
   mayAgree: z.boolean(),
+  /** It waits for a second person, and nobody in both projects can be that person yet. */
+  nobodyAgrees: z.literal(true).optional(),
   version: z.number().int().min(1),
 })
 export type ParityItem = z.infer<typeof ParityItem>

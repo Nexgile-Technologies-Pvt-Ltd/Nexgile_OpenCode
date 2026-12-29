@@ -232,6 +232,8 @@ export const Closing = z.strictObject({
   mayClose: z.boolean(),
   /** May say that a date was done, also when the plan's project is closed itself. */
   mayKeepDates: z.boolean(),
+  /** Nobody else may edit the plan's project, so nobody can be the second person of a proof yet. */
+  onlyYou: z.literal(true).optional(),
   /** The old system's name. `readOnly`: its project can only be read once the system is closed; not when it is the plan's own project, or gone. */
   old: z.strictObject({ name: z.string(), readOnly: z.boolean() }),
   /** Null until somebody starts the list. */

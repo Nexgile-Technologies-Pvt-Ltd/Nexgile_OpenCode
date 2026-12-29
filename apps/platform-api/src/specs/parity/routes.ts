@@ -16,7 +16,7 @@ import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import { parityCsv } from './csv.ts'
-import { allItems, itemDetail, itemsJson, listItems, planJson, viewerOf } from './reads.ts'
+import { allItems, itemDetail, itemsJson, listItems, peopleReader, planJson, viewerOf } from './reads.ts'
 import { answerDrops, answerProposals, createPlan, decideItems, deletePlan, pairItem, PARITY_FLAG, proveItem, recordParity, undoBatch, updatePlan } from './service.ts'
 import { readPlans, syncPlan } from './sync.ts'
 
@@ -39,9 +39,9 @@ export function parityHandlers(deps: AppDeps): Handlers<R> {
     if (!row) throw new ApiError('not_found')
     return { row, viewer: await viewerOf(tx, row, { userId: actor.userId }, enabled(params.orgId, actor.userId)) }
   }
-  const answer = async (tx: OrgTx, ctx: RequestContext, params: { orgId: string; projectId: string; planId: string }) => {
+  const answer = async (tx: OrgTx, ctx: RequestContext, params: { orgId: string; projectId: string; planId: string }, people = peopleReader(tx)) => {
     const { row, viewer } = await plan(tx, ctx, params)
-    return planJson(tx, row, viewer)
+    return planJson(tx, row, viewer, people)
   }
 
   return {
@@ -54,7 +54,8 @@ export function parityHandlers(deps: AppDeps): Handlers<R> {
         const { userId } = actorOf(ctx)
         const on = enabled(params.orgId, userId)
         const items = []
-        for (const { id } of await readPlans(tx, params.projectId)) items.push(await answer(tx, ctx, { ...params, planId: id }))
+        const people = peopleReader(tx)
+        for (const { id } of await readPlans(tx, params.projectId)) items.push(await answer(tx, ctx, { ...params, planId: id }, people))
         const mine = await viewerOf(tx, { projectId: params.projectId, oldProjectId: null }, { userId }, on)
         return { enabled: on, items, mayCreate: mine.edit }
       },

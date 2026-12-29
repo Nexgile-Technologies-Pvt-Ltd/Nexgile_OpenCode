@@ -381,6 +381,30 @@ describe('a proof', () => {
     expect(good(await prove(p, point, null)).list.points[0]).toMatchObject({ proof: null, second: null, done: false })
   })
 
+  test('says when nobody else may edit the project, so that nobody could look at it', async () => {
+    const p = await aList([KEEP])
+    const onlyYou = async (who = P.owner) => (await read(p, who)).onlyYou
+    expect(await onlyYou()).toBeUndefined()
+    expect(await onlyYou(P.viewer)).toBeUndefined()
+    const leave = (who: 'admin' | 'editor' | 'second') => inOrg((tx) => removeMember(tx, sctx, person(P.owner), p.projectId, P[who].userId))
+    // an admin of the organisation may edit each project, without being a member of it
+    const admins = (await w.t.admin`select user_id::text as id, role from memberships where org_id = ${A} and role in ('owner', 'admin') and user_id <> ${P.owner.userId}`) as Array<{ id: string; role: string }>
+    expect(admins.length).toBeGreaterThan(0)
+    for (const who of ['admin', 'editor', 'second'] as const) await leave(who)
+    expect(await onlyYou()).toBeUndefined()
+    for (const { id } of admins) await w.t.admin`update memberships set role = 'editor' where org_id = ${A} and user_id = ${id}`
+    // the viewer is still there, and cannot check anything
+    expect(await onlyYou()).toBe(true)
+    expect(await onlyYou(P.viewer)).toBeUndefined()
+    const proved = good(await prove(p, p.points[0]!, undefined, P.owner))
+    expect(proved).toMatchObject({ onlyYou: true })
+    expect(proved.list.points[0]!.done).toBe(false)
+    await inOrg((tx) => putMember(tx, sctx, person(P.owner), p.projectId, P.second.userId, 'editor'))
+    expect(await onlyYou()).toBeUndefined()
+    expect(good(await confirm(p, proved.list.points[0]!)).list.points[0]!.done).toBe(true)
+    for (const { id, role } of admins) await w.t.admin`update memberships set role = ${role} where org_id = ${A} and user_id = ${id}`
+  })
+
   test('is a file once it was uploaded and checked, and goes with the proof it belongs to', async () => {
     const p = await aList([KEEP])
     expect((await uploadProof(p, p.points[0]!.id)).status).toBe(404)

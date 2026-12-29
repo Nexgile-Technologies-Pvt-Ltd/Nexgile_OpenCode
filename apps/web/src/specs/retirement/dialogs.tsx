@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { RETIREMENT_LIMITS as L, RETIREMENT_WORK_DECISIONS, type FeatureRetirement, type PlanRetirementBody, type RetirementPlan, type RetirementWorkAnswer, type RetirementWorkDecision } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useSession } from '../../shell/session'
 import { byName, documentsApart } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { SavedMeanwhile, useOpenedWith } from '../components/SavedMeanwhile'
@@ -67,12 +68,14 @@ export function PlanFields({ id, form, faults, answer, others, busy, onChange }:
   const unnamed = t('specs.members.unnamed')
   // whoever is named already stays to be seen, also when they cannot be chosen any more
   const approvers = byName([...answer.approvers, ...(plan?.approver.userId && !answer.approvers.some((p) => p.userId === plan.approver.userId) ? [plan.approver] : [])], (p) => p.name)
+  // the server names whoever asks only when nobody else may approve
+  const isOnlyMe = useSession().session?.user.id === answer.approvers[0]?.userId && answer.approvers.length === 1
   const features = [...others, ...(plan?.replacedBy && !others.some((o) => o.id === plan.replacedBy!.id) ? [plan.replacedBy] : [])]
   const words = (field: PlanField) => ({ id: `${id}-${field}`, fault: said(field) })
   const text = (field: keyof typeof TEXTS, autoFocus = false) => (
     <TextField {...words(field)} label={t(TEXTS[field].label)} hint={t(TEXTS[field].hint)} value={form[field]} busy={busy} autoFocus={autoFocus} onChange={set(field)} />
   )
-  const hints = { retireOn: t('specs.retirement.field.dayHint'), replacedById: t('specs.retirement.field.replacedByHint'), approverId: t('specs.retirement.field.approverHint') }
+  const hints = { retireOn: t('specs.retirement.field.dayHint'), replacedById: t('specs.retirement.field.replacedByHint'), approverId: t(isOnlyMe ? 'specs.retirement.field.approverYou' : 'specs.retirement.field.approverHint') }
   return (
     <div className="flex min-w-0 flex-col gap-4" data-retirement-form="">
       {text('reason', true)}
@@ -106,7 +109,7 @@ export function PlanDialog({ client, params, projectId, answer, onClose, onDone,
   const [opened] = useState<RetirementPlan | null>(answer.plan)
   const named = useToldApart(client, params.orgId, { id: projectId }, answer)
   const versionOf = useEditVersion(opened ?? undefined, (plan) => planBody(planForm(plan)))
-  const [form, setForm] = useState(() => planForm(opened))
+  const [form, setForm] = useState(() => (opened || answer.approvers.length !== 1 ? planForm(opened) : { ...planForm(null), approverId: answer.approvers[0]!.userId! }))
   const [tried, setTried] = useState(false)
   const [others, setOthers] = useState<OtherFeatures | 'failed'>([])
   const { orgId, documentId } = params

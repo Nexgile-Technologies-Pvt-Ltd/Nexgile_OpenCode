@@ -22,6 +22,7 @@ import { Said } from '../editor/DocumentFrame'
 import { useInDocumentMenu } from '../editor/document-menu'
 import { useNameWords } from '../hooks/useDocumentNames'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectSettingsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { useToldApart } from '../use-told-apart'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
@@ -306,7 +307,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} {...stepNow(open)} kind={open.action} onClose={() => setOpen(null)} onDone={doneTo(open.step, open.action === 'finish' ? 'approved' : 'withdrawn')} onStale={readAgain} />}
       {open?.action === 'sendBack' && <SendBackDialog target={target} {...stepNow(open)} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'sentBack')} onStale={readAgain} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} projectId={projectId} {...stepNow(open)} also={alsoReopened(stepsOf(approvals, words), open.step)} contracts={contractsReopened(stepsOf(approvals, words), open.step)} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'reopened')} onStale={readAgain} />}
-      {open?.action === 'requestReview' && <RequestReviewDialog target={target} {...stepNow(open)} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'asked')} onStale={readAgain} />}
+      {open?.action === 'requestReview' && <RequestReviewDialog target={target} {...stepNow(open)} approvers={approvals.approvers} selfId={userId} membersHref={approvals.mayManagePolicy ? projectSettingsPath(orgSlug, projectKey, 'members') : null} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'asked')} onStale={readAgain} />}
       {open?.action === 'policy' && <ApprovalPolicyDialog target={target} projectId={projectId} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={() => done(t('specs.approvals.said.policy'))} />}
     </div>
   )

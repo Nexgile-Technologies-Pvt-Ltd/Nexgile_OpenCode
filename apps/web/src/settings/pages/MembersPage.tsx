@@ -474,7 +474,7 @@ export default function MembersPage() {
       </SettingsCard>
       {deputies && session && (
         <DeputiesCard id="settings-deputies" title={t('specs.deputies.title')} subtitle={t('specs.deputies.descriptionOthers')}>
-          <DeputiesBlock client={platform} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'org' }} />
+          <DeputiesBlock client={platform} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'org' }} isAlone={inviters.complete && inviters.people.length < 2} />
         </DeputiesCard>
       )}
       {inviter && (

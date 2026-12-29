@@ -167,4 +167,7 @@ export function Field({ id, label, hint, fault, children }: { id: string; label:
   )
 }
 /** `aria-describedby` of a field with a hint, a fault, or both. */
+/** What has to be said when a second person is needed and nobody else is there. */
+export const ALONE = 'max-w-3xl rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm'
+
 export const describedBy = (id: string, hint: boolean, fault: boolean) => [...(hint ? [`${id}-hint`] : []), ...(fault ? [`${id}-fault`] : [])].join(' ') || undefined

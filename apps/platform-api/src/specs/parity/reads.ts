@@ -31,7 +31,7 @@ import { numbersThatDiffer } from '@nexgile/spec-model/rule-numbers'
 import { likePattern } from '../../automations/test-runs.ts'
 import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
-import { allowedSpecsActions, findLiveProject, isReadOnly } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, type ProjectPerson } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { nextFolder } from './folders.ts'
 import { readProposals, type ProposalRow } from './proposals.ts'
@@ -74,6 +74,25 @@ export async function viewerOf(tx: OrgTx, plan: Pick<PlanRow, 'projectId' | 'old
     admin: enabled && mine.allowed.includes('project.manage'),
     readOnly: await isReadOnly(tx, here.id),
   }
+}
+
+/** The people of the projects an answer speaks of, each project read once. */
+export function peopleReader(tx: OrgTx): (projectId: string) => Promise<Map<string, ProjectPerson>> {
+  const known = new Map<string, Promise<Map<string, ProjectPerson>>>()
+  const read = async (id: string) => {
+    const project = await findLiveProject(tx, id)
+    return project ? projectPeople(tx, project) : new Map<string, ProjectPerson>()
+  }
+  return (id) => known.get(id) ?? known.set(id, read(id)).get(id)!
+}
+type PeopleOf = ReturnType<typeof peopleReader>
+
+/** Who can be the second person of a drop: they read both projects. `admin`: also when nobody names them. */
+async function seconds(plan: Pick<PlanRow, 'projectId' | 'oldProjectId'>, people: PeopleOf): Promise<{ id: string; admin: boolean }[]> {
+  if (!plan.oldProjectId) return []
+  const here = await people(plan.projectId)
+  const old = await people(plan.oldProjectId)
+  return [...here.values()].filter((p) => p.actions.has('document.read') && old.get(p.id)?.actions.has('document.read')).map((p) => ({ id: p.id, admin: p.actions.has('project.manage') }))
 }
 
 // ---- numbers ----
@@ -164,13 +183,14 @@ export function lookJson(rows: readonly LookRow[]): ParityLook {
 }
 
 /** The plan with its numbers (its items are up to date: `syncPlan`). */
-export async function planJson(tx: OrgTx, plan: PlanRow, v: Viewer): Promise<ParityPlan> {
+export async function planJson(tx: OrgTx, plan: PlanRow, v: Viewer, people = peopleReader(tx)): Promise<ParityPlan> {
   const counts = await countsBy(tx, plan.id, null)
   const [facts] = await tx.named('specs.parity.plan_facts')<{ asked: boolean; items: number }>`
     select exists (select 1 from parity_items i where i.org_id = ${tx.orgId} and i.plan_id = ${plan.id} and i.state = 'open' and i.decision = 'dropped' and i.look_again = '{}'
         and i.second_id = ${v.userId} and i.decided_by is distinct from ${v.userId}::uuid) as asked,
       (select count(*)::int from parity_items i where i.org_id = ${tx.orgId} and i.plan_id = ${plan.id}) as items`
   const names = await peopleOf(tx, [plan.createdBy])
+  const others = v.edit && v.old && !v.readOnly ? (await seconds(plan, people)).filter((p) => p.id !== v.userId) : null
   const folder = (id: string | null, title: string | null) => (title === null ? null : { id, title })
   return {
     id: plan.id,
@@ -189,6 +209,7 @@ export async function planJson(tx: OrgTx, plan: PlanRow, v: Viewer): Promise<Par
     full: (facts?.items ?? 0) >= PARITY_LIMITS.itemsPerPlan,
     mayDecide: v.edit && v.old,
     mayAgree: v.old && !v.readOnly && (v.admin || (facts?.asked ?? false)),
+    ...(others && { othersAgree: others.some((p) => p.admin) ? 'admin' : others.length > 0 ? 'named' : 'nobody' }),
     mayDelete: v.admin,
     version: plan.version,
     createdBy: names(plan.createdBy),
@@ -440,6 +461,9 @@ export async function itemsJson(tx: OrgTx, plan: PlanRow, v: Viewer, rows: reado
   const targets = await targetsOf(tx, rows.map((r) => r.id))
   const rules = await countsBy(tx, plan.id, rows.filter((r) => r.level === 'feature').map((r) => r.id))
   const looks = await looksFor(tx, plan, rows)
+  // only for what the reader cannot answer: nobody else could either
+  const others = v.old && !v.readOnly && rows.some((r) => isWaiting(r) && !mayAnswer(r, v)) ? await seconds(plan, peopleReader(tx)) : []
+  const isStuck = (r: FullItem) => isWaiting(r) && !others.some((p) => p.id !== r.decidedBy && (p.admin || p.id === r.secondId))
   const names = await peopleOf(tx, [...rows.flatMap((r) => [r.decidedBy, r.secondId, r.agreedBy]), ...[...looks.proposals.values()].map((p) => p.createdBy)])
   return rows.map((i): ParityItem => {
     const decision: ParityDecided | null = i.decision
@@ -480,6 +504,7 @@ export async function itemsJson(tx: OrgTx, plan: PlanRow, v: Viewer, rows: reado
       compared,
       numbers: numbers && { old: cutNumbers(numbers.old), new: cutNumbers(numbers.new) },
       mayAgree: mayAnswer(i, v),
+      ...(v.old && !v.readOnly && !mayAnswer(i, v) && isStuck(i) && { nobodyAgrees: true as const }),
       version: i.version,
     }
   })

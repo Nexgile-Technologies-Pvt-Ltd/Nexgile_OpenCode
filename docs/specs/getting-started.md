@@ -111,7 +111,8 @@ invite someone new to the organisation.
 
 **About roles** under **Members** explains the same in the app. A few rules:
 
-- A project always has at least one owner. To step down as the last owner, make someone else an owner first.
+- A project always has at least one owner. To step down as the last owner, make someone else an owner first; until
+  then the row of the only owner says so, without another role and without **Remove**.
 - Organisation owners and admins act as at least Admin on every project, and may also archive and restore it;
   organisation viewers are at most Viewer.
 - Only an owner can make someone an owner or change an owner's role.

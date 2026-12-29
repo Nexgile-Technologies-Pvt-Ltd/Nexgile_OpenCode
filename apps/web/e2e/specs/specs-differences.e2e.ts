@@ -774,7 +774,8 @@ test('DFT-4: Send it to Cowork now opens the start of a run with one press; who 
   await expect(runDialog(eddie.page)).toHaveCount(0)
   const told = async () => (await clientOf(team).call('me.notifications.list', { query: { orgId: team.orgId, limit: 50 } })).items.filter((n) => n.type === 'specs.work_item.start_asked')
   await expect.poll(async () => (await told()).length, soon()).toBe(1)
-  await eddie.page.unroute(get)
+  // a reading that has just begun ends before the page goes
+  await eddie.page.unrouteAll({ behavior: 'wait' })
 })
 
 test('DFT-4: a question with the person and the words written beforehand, sent and taken back', async ({ browser, specsTeam, fakeGithub }) => {

@@ -27,11 +27,13 @@ export interface DeputiesBlockProps {
   scope: DeputyScope
   /** Goes up with each change of a role on the page: the list says whose role is too low, so it is read again. */
   roleChanges?: number
+  /** Nobody else is in the organisation, so nobody can stand in. */
+  isAlone?: boolean
 }
 
 type Open = { kind: 'set' } | { kind: 'change'; entry: SpecDeputy } | { kind: 'end'; entry: SpecDeputy } | null
 
-export function DeputiesBlock({ client, orgId, me, scope, roleChanges = 0 }: DeputiesBlockProps) {
+export function DeputiesBlock({ client, orgId, me, scope, roleChanges = 0, isAlone = false }: DeputiesBlockProps) {
   const { t } = useTranslation()
   const projectId = scope.kind === 'project' ? scope.project.id : undefined
   const { state, reload, refresh } = useLoaded(`deputies:${orgId}:${scope.kind}:${projectId ?? ''}`, async () => (await client.call('specs.deputies.list', { params: { orgId }, query: projectId ? { projectId } : {} })).items)
@@ -62,9 +64,11 @@ export function DeputiesBlock({ client, orgId, me, scope, roleChanges = 0 }: Dep
             onChange={(entry) => setOpen({ kind: 'change', entry })}
             onEnd={(entry) => setOpen({ kind: 'end', entry })}
           />
-          <div>
-            <SecondaryButton onClick={() => setOpen({ kind: 'set' })} data-deputy-set="">{t('specs.deputies.set')}</SecondaryButton>
-          </div>
+          {isAlone ? <p className="text-label-sm text-foreground/70" data-deputies-nobody="">{t('specs.deputies.nobodyElse')}</p> : (
+            <div>
+              <SecondaryButton onClick={() => setOpen({ kind: 'set' })} data-deputy-set="">{t('specs.deputies.set')}</SecondaryButton>
+            </div>
+          )}
         </>
       )}
       {form && (

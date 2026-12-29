@@ -9,7 +9,7 @@ import { PlaceEmpty } from '../help/PlaceEmpty'
 import { contentWords, projectsOnHome, PROJECTS_SHOWN, SpecsHomeView } from '../pages/SpecsHomePage'
 import { newChangeInBar, SpecList } from '../pages/SpecsSection'
 import { SETTINGS_TABS } from '../paths'
-import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
+import { addableRoles, canCreateProject, canInviteToOrg, isOnlyOwner, memberControls, onlyViews, orgRoleNote, projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
 import { ALLOWED, en, i18n, listItem, project, ready, render, spec, textOf } from './fixtures'
 import { SETTINGS_TABS_BY_ROLE } from './settings-tabs'
 
@@ -73,6 +73,22 @@ describe('project roles', () => {
     for (const role of ['editor', 'commenter', 'viewer'] as const) {
       for (const target of SPECS_ROLES) expect(memberControls(rights(role), { role: target })).toEqual({ roleOptions: [], canRemove: false })
     }
+  })
+
+  test('the only owner, as the server counts them: a deleted account does not count, nor somebody who only views things in the organisation', () => {
+    const [olivia, adam, vic] = [{ userId: 'olivia', role: 'owner' }, { userId: 'adam', role: 'admin' }, { userId: 'vic', role: 'owner' }] as const
+    const roles = new Map<string, OrgRole>([['olivia', 'owner'], ['adam', 'admin'], ['vic', 'viewer']])
+    const only = (member: Parameters<typeof isOnlyOwner>[0], members: Parameters<typeof isOnlyOwner>[1]) => isOnlyOwner(member, members, (id) => roles.get(id))
+    expect(only(olivia, [olivia, adam])).toBe(true)
+    expect(only(adam, [olivia, adam])).toBe(false)
+    expect(only(olivia, [olivia, { ...adam, role: 'owner' }])).toBe(false)
+    expect(only(olivia, [olivia, { ...adam, role: 'owner', accountDeleted: true }])).toBe(true)
+    expect(only(olivia, [olivia, vic])).toBe(true)
+    // one who only views is not the last beside one who may do more, and is beside nobody else
+    expect(only(vic, [olivia, vic])).toBe(false)
+    expect(only(vic, [vic, adam])).toBe(true)
+    // whose role in the organisation is not known counts: the server says no when it is so
+    expect(isOnlyOwner(olivia, [olivia, vic], () => undefined)).toBe(false)
   })
 
   test('Add member offers the roles the person may give', () => {

@@ -9,10 +9,10 @@
  *   project (its settings without controls unless `project.manage`); Feedback form (SAG-05) for Editors and above. The
  *   address of a tab that a member's role does not open says who opens it (`settingsOpenedBy`); a guest gets the not-found page.
  * - Member rows: role and Remove with `members.manage`; the owner role (giving it, or changing an owner) only for a
- *   project owner (SPC-01's `owner_role_needs_owner`). The last owner is left to the server (409 `last_owner`).
+ *   project owner (SPC-01's `owner_role_needs_owner`). The only owner keeps the role (`isOnlyOwner`; the server answers 409 `last_owner`).
  * - "Invite someone": organisation owners and admins (`member.invite`).
  */
-import { roleAllows, SPECS_ROLES, type OrgRole, type SpecProjectDetail, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
+import { roleAllows, SPECS_ROLES, type OrgRole, type SpecProjectDetail, type SpecProjectMember, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
 import type { SettingsTab } from './paths'
 
 /** SAG-05: the project roles that triage feedback (the server's `feedback.triage`; `feedback/model.ts` `mayTriage`). */
@@ -132,6 +132,18 @@ export function memberControls(viewer: ProjectRights, member: { role: SpecsRole 
   if (member.role === 'owner' && !owner) return NONE
   return { roleOptions: SPECS_ROLES.filter(role => owner || role !== 'owner'), canRemove: true }
 }
+
+/**
+ * Whether the project would be without an Owner when `member` stopped being one, as the server counts them: whose account is
+ * deleted does not count, nor does somebody who may only view things in the organisation, beside an Owner who may do more.
+ * `members` is everybody in the project.
+ */
+export function isOnlyOwner(member: Owner, members: readonly Owner[], orgRoleOf: (userId: string) => OrgRole | undefined): boolean {
+  if (member.role !== 'owner') return false
+  const onlyViewsHere = (m: Owner) => orgRoleOf(m.userId) === 'viewer'
+  return !members.some(m => m.userId !== member.userId && m.role === 'owner' && !m.accountDeleted && (!onlyViewsHere(m) || onlyViewsHere(member)))
+}
+type Owner = Pick<SpecProjectMember, 'userId' | 'role' | 'accountDeleted'>
 
 /** The roles Add member offers. */
 export function addableRoles(viewer: ProjectRights): readonly SpecsRole[] {

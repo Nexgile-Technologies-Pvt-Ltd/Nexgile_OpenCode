@@ -554,7 +554,7 @@ test('SPJ-2: Restore of a project restored elsewhere, or past its date, says so 
   await expect(projectRow(page, 'AL')).toBeVisible()
 })
 
-test('the last owner cannot step down: the sentence shows and nothing changes; with a second owner they can, and stay Admin as the organisation\'s owner', async ({ page, browser, specsTeam, consoleGuard }) => {
+test('the last owner cannot step down: their row says why, and the API refuses it too; with a second owner they can, and stay Admin as the organisation\'s owner', async ({ page, browser, specsTeam, consoleGuard }) => {
   // The refusal is a 409, which browsers log
   consoleGuard.allow(/status of 409/)
   const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }])
@@ -562,19 +562,39 @@ test('the last owner cannot step down: the sentence shows and nothing changes; w
   await addProjectMember(team, project.id, 'editor@acme.test', 'editor')
   await page.goto(specsPaths.settings(team.orgSlug, 'OW', 'members'))
   const mine = memberRow(page, team.owner.userId).locator('select[data-member-role]')
-  await expect(mine).toHaveValue('owner')
-
-  await mine.selectOption('editor')
-  await expect(page.getByText(en('specs.project.errors.lastOwner'))).toBeVisible()
-  expect(en('specs.project.errors.lastOwner')).toContain('A project needs at least one owner.')
-  await expect(mine).toHaveValue('owner')
+  // the only owner: no choice that would be refused, but why there is none
+  const myRow = memberRow(page, team.owner.userId)
+  await expect(myRow.locator('[data-only-owner]')).toHaveText(en('specs.members.onlyOwner'))
+  await expect(myRow.locator('[data-member-role]')).toHaveText(en('specs.members.role.owner'))
+  await expect(mine).toHaveCount(0)
+  await expect(myRow.getByRole('button', { name: en('specs.members.remove') })).toHaveCount(0)
   const client = clientOf(team)
+  const steppingDown = { params: { orgId: team.orgId, projectId: project.id, userId: team.owner.userId }, body: { role: 'editor' as const } }
+  await expect(client.call('specs.members.put', steppingDown)).rejects.toMatchObject({ status: 409, code: 'last_owner' })
   const members = async () => Object.fromEntries((await client.call('specs.members.list', { params: { orgId: team.orgId, projectId: project.id }, query: { limit: 100 } })).items.map(m => [m.userId, m.role]))
   expect(await members()).toEqual({ [team.owner.userId]: 'owner', [team.people['editor@acme.test']!.userId]: 'editor' })
   await expectNoSeriousViolations(page)
 
   // A second owner, then stepping down works: the person is an Editor and the tabs and controls follow
   const theirs = memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')
+  await theirs.selectOption('owner')
+  await expect(theirs).toHaveValue('owner')
+  await expect(mine).toHaveValue('owner')
+  await expect(myRow.locator('[data-only-owner]')).toHaveCount(0)
+  await expect(page.getByText(en('specs.project.errors.lastOwner'))).toHaveCount(0)
+
+  // Both step down at the same moment: the second one is refused, reads why, and the page shows how it is now
+  const second = { orgId: team.orgId, projectId: project.id, userId: team.people['editor@acme.test']!.userId }
+  await page.route(`**/members/${team.owner.userId}`, async route => {
+    await client.call('specs.members.put', { params: second, body: { role: 'editor' } })
+    await route.continue()
+  }, { times: 1 })
+  await mine.selectOption('editor')
+  await expect(page.getByText(en('specs.project.errors.lastOwner'))).toBeVisible()
+  expect(en('specs.project.errors.lastOwner')).toContain('A project needs at least one owner.')
+  await expect(myRow.locator('[data-only-owner]')).toBeVisible()
+  await expect(theirs).toHaveValue('editor')
+  expect(await members()).toEqual({ [team.owner.userId]: 'owner', [second.userId]: 'editor' })
   await theirs.selectOption('owner')
   await expect(theirs).toHaveValue('owner')
   await expect(page.getByText(en('specs.project.errors.lastOwner'))).toHaveCount(0)

@@ -112,6 +112,9 @@ Kim" and counts once ([deputies.md](deputies.md)).
 first, and no roles, people or steps, as long as the policy asks for that one approval; asking for a review, sending a
 document back and **Share** are not offered.
 
+**While you are the only person who may approve**, in a project of an organisation, **Request review** says that nobody else is there
+to ask, with the way to the project's members. As long as the policy asks for one approval, yours is enough.
+
 ## Steps
 
 A policy can have steps: groups that each give their own approvals, one after the other or side by side. For example

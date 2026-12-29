@@ -18,6 +18,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useTypedSearch } from '../../shell/use-typed-search'
+import { addSomebodyHref } from '../components/AddSomebody'
 import { AtFoot, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -367,6 +368,7 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
           busy={busy}
           testsOn={testsOn}
           backHref={hrefWith({ item: null })}
+          membersHref={addSomebodyHref(org.slug, project)}
           previous={neighbour(neighbours.previous)}
           next={neighbour(neighbours.next)}
           parent={parentOf ? { href: hrefWith({ item: parentOf.id }), name: parentOf.name } : null}
@@ -402,7 +404,7 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
       {dialog?.kind === 'change' && <PlanDialog orgId={org.orgId} project={project} client={client} plan={plan} onClose={() => setDialog(null)} onSaved={(saved) => { setDialog(null); onPlan(saved); refresh() }} />}
       {dialog?.kind === 'delete' && <DeletePlanDialog orgId={org.orgId} projectId={project.id} client={client} plan={plan} onClose={() => setDialog(null)} onDeleted={onDeleted} />}
       {(dialog?.kind === 'changed' || dialog?.kind === 'dropped' || dialog?.kind === 'refuse') && (
-        <ReasonDialog orgId={org.orgId} projectId={project.id} planId={plan.id} client={client} kind={dialog.kind} items={dialog.items} reason={dialog.reason} me={me} personal={org.personal} onClose={() => { setDialog(null); refresh() }} onDone={(answer) => settle(dialog.kind === 'changed' ? 'change' : dialog.kind === 'dropped' ? 'drop' : 'refuseDrop', answer)} />
+        <ReasonDialog orgId={org.orgId} projectId={project.id} planId={plan.id} client={client} kind={dialog.kind} items={dialog.items} reason={dialog.reason} me={me} personal={org.personal} agrees={plan.othersAgree} membersHref={addSomebodyHref(org.slug, project)} onClose={() => { setDialog(null); refresh() }} onDone={(answer) => settle(dialog.kind === 'changed' ? 'change' : dialog.kind === 'dropped' ? 'drop' : 'refuseDrop', answer)} />
       )}
       {dialog?.kind === 'pair' && <PairDialog orgId={org.orgId} projectId={project.id} client={client} plan={plan} item={dialog.item} onClose={() => { setDialog(null); refresh() }} onDone={(answer) => settle('pair', answer)} />}
       {dialog?.kind === 'proof' && <ProofDialog orgId={org.orgId} projectId={project.id} client={client} planId={plan.id} item={dialog.item} onClose={() => { setDialog(null); refresh() }} onDone={(answer) => settle('proof', answer)} />}

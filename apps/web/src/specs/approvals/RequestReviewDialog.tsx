@@ -11,6 +11,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { reviewOwners } from '../code-owners/model'
 import { useReviewOwners } from '../code-owners/useReviewOwners'
+import { AddSomebody } from '../components/AddSomebody'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { dayWords } from '../deputies/model'
 import { codeOf } from '../../shell/errors'
@@ -19,13 +20,15 @@ import { NothingLeft } from './NothingLeft'
 import { approvalProblem, approverName, nameOf, type ApprovalProblem, type StepView } from './model'
 import { nameWords } from './name-words'
 
-export function RequestReviewDialog({ target, step, isOver = false, approvers, selfId, onClose, onDone, onStale }: {
+export function RequestReviewDialog({ target, step, isOver = false, approvers, selfId, membersHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   step: StepView
   isOver?: boolean
   approvers: SpecApprovals['approvers']
   /** The person asking (listed last: asking oneself is allowed but rare). */
   selfId: string
+  /** Where somebody is added to the project; null for whoever may not. */
+  membersHref?: string | null
   onClose(): void
   onDone(): void
   onStale?(): void
@@ -70,6 +73,24 @@ export function RequestReviewDialog({ target, step, isOver = false, approvers, s
   }
 
   if (isOver && !busy) return <NothingLeft step={step} action="requestReview" onClose={onClose} />
+  if (!busy && approvers.every((p) => p.userId === selfId)) {
+    return (
+      <SettingsDialog
+        name="request-review"
+        title={t('specs.approvals.review.title', { file: step.file })}
+        description={
+          <p data-review-nobody={approvers.length === 0 ? 'none' : 'you'}>
+            {t(approvers.length === 0 ? 'specs.approvals.review.nobody' : 'specs.approvals.review.onlyYou')}
+            {approvers.length > 0 && <AddSomebody href={membersHref} />}
+          </p>
+        }
+        busy={false}
+        onClose={onClose}
+        onSubmit={onClose}
+        actions={<SecondaryButton onClick={onClose} autoFocus>{t('specs.approvals.over.close')}</SecondaryButton>}
+      />
+    )
+  }
   return (
     <SettingsDialog
       name="request-review"
@@ -87,9 +108,7 @@ export function RequestReviewDialog({ target, step, isOver = false, approvers, s
         </>
       }
     >
-      {people.length === 0
-        ? <p className="text-label-sm text-foreground/70">{t('specs.approvals.review.nobody')}</p>
-        : owners === null ? <SkeletonRows rows={Math.min(people.length, 4)} label={t('specs.codeOwners.review.loading')} /> : (
+      {owners === null ? <SkeletonRows rows={Math.min(people.length, 4)} label={t('specs.codeOwners.review.loading')} /> : (
             <fieldset className="flex max-h-64 flex-col gap-1 overflow-y-auto" aria-describedby={touched && fault ? `${id}-error` : undefined}>
               <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.review.people')}</legend>
               {people.map((person) => (

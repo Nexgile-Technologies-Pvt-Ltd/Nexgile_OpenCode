@@ -212,7 +212,7 @@ export function PointDialog({ client, params, point, members, onClose, onSaved, 
 type ProofKind = NonNullable<ClosingPoint['proof']>['kind']
 const proofFields = ({ proof }: ClosingPoint) => ({ proof: proof && { kind: proof.kind, text: proof.text } })
 
-export function ProofDialog({ client, params, point, alone, onClose, onSaved, onStale, onHalf }: DialogProps & { point: ClosingPoint; alone: boolean; onHalf(closing: Closing): void }) {
+export function ProofDialog({ client, params, point, alone, onlyYou, onClose, onSaved, onStale, onHalf }: DialogProps & { point: ClosingPoint; alone: boolean; /** Nobody else can check a proof yet. */ onlyYou: boolean; onHalf(closing: Closing): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run, setProblem } = useSave(onStale)
@@ -303,7 +303,7 @@ export function ProofDialog({ client, params, point, alone, onClose, onSaved, on
           {fileShown && <p id={`${id}-file-fault`} className="text-label-sm text-destructive">{fileShown}</p>}
         </div>
       )}
-      {second && <p className="text-label-sm text-foreground/70">{t(stateOf(point) === 'done' ? 'specs.closing.proof.secondAgain' : 'specs.closing.proof.secondHint')}</p>}
+      {second && <p className="text-label-sm text-foreground/70">{t(onlyYou ? 'specs.closing.proof.secondNobody' : stateOf(point) === 'done' ? 'specs.closing.proof.secondAgain' : 'specs.closing.proof.secondHint')}</p>}
       {point.proof && <SecondaryButton className="w-fit" disabled={busy} onClick={() => void run(async () => onSaved(await prove(null)))} data-closing-take-back="">{t('specs.closing.proof.takeBack')}</SecondaryButton>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
@@ -408,7 +408,7 @@ export function AskDialog({ client, params, asked, list, onClose, onSaved, onSta
 // ---- later dates ----
 
 const EVERY = Array.from({ length: CLOSING_LIMITS.everyYears }, (_, n) => n + 1)
-export function DateDialog({ client, params, date, points, now, alone, onClose, onSaved, onStale }: DialogProps & { date?: ClosingDate; points: readonly Pick<ClosingPoint, 'id' | 'name'>[]; now: Date; alone: boolean }) {
+export function DateDialog({ client, params, date, points, now, alone, onlyYou, onClose, onSaved, onStale }: DialogProps & { date?: ClosingDate; points: readonly Pick<ClosingPoint, 'id' | 'name'>[]; now: Date; alone: boolean; onlyYou: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
@@ -450,7 +450,7 @@ export function DateDialog({ client, params, date, points, now, alone, onClose, 
       actions={<Buttons busy={busy} onClose={onClose} save={t(opened ? 'specs.parity.form.save' : 'specs.closing.date.addSave')} />}
     >
       <Text id={`${id}-name`} label={t('specs.closing.date.name')} hint={t('specs.closing.date.nameHint')} fault={touched ? faults.name : null} value={form.name} busy={busy} focus onChange={(name) => setForm({ ...form, name })} />
-      {!opened && <Choice id={`${id}-kind`} label={t('specs.closing.date.kind')} {...(form.kind === 'delete' ? { hint: t('specs.closing.date.deleteHint') } : {})} value={form.kind} busy={busy} options={CLOSING_DATE_KINDS.map((k) => [k, t(DATE_KIND_KEYS[k])] as const)} onChange={(kind) => setForm({ ...form, kind })} />}
+      {!opened && <Choice id={`${id}-kind`} label={t('specs.closing.date.kind')} {...(form.kind === 'delete' && !alone ? { hint: t(onlyYou ? 'specs.closing.date.deleteNobody' : 'specs.closing.date.deleteHint') } : {})} value={form.kind} busy={busy} options={CLOSING_DATE_KINDS.map((k) => [k, t(DATE_KIND_KEYS[k])] as const)} onChange={(kind) => setForm({ ...form, kind })} />}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <Field id={`${id}-due`} label={t('specs.closing.date.day')} fault={touched ? faults.dueOn : null}>
           <input id={`${id}-due`} type="date" min={opened ? '2000-01-01' : dayOf(now)} max="2199-12-31" className={SPECS_FIELD} value={form.dueOn} disabled={busy} onChange={(event) => setForm({ ...form, dueOn: event.target.value })} aria-invalid={touched && faults.dueOn ? true : undefined} aria-describedby={describedBy(`${id}-due`, false, touched && faults.dueOn !== null)} />
@@ -465,7 +465,7 @@ export function DateDialog({ client, params, date, points, now, alone, onClose, 
 }
 
 /** It was done, or tried and did not work. */
-export function DoneDialog({ client, params, date, alone, onClose, onSaved, onStale }: DialogProps & { date: ClosingDate; alone: boolean }) {
+export function DoneDialog({ client, params, date, alone, onlyYou, onClose, onSaved, onStale }: DialogProps & { date: ClosingDate; alone: boolean; onlyYou: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
@@ -473,7 +473,7 @@ export function DoneDialog({ client, params, date, alone, onClose, onSaved, onSt
   const [note, setNote] = useState('')
   const [touched, setTouched] = useState(false)
   const fault = note.trim() === '' ? t('specs.closing.date.whatMissing') : chars(note) > CLOSING_LIMITS.checkChars ? t('specs.closing.tooLong', { max: formatNumber(CLOSING_LIMITS.checkChars) }) : null
-  const after: ReactNode = worked === 'no' ? t('specs.closing.date.staysDue', { count: CLOSING_LIMITS.remindEveryDays, formatted: formatNumber(CLOSING_LIMITS.remindEveryDays) }) : date.everyYears ? t('specs.closing.date.comesBack') : date.kind === 'delete' && !alone ? t('specs.closing.date.secondHint') : null
+  const after: ReactNode = worked === 'no' ? t('specs.closing.date.staysDue', { count: CLOSING_LIMITS.remindEveryDays, formatted: formatNumber(CLOSING_LIMITS.remindEveryDays) }) : date.everyYears ? t('specs.closing.date.comesBack') : date.kind === 'delete' && !alone ? t(onlyYou ? 'specs.closing.date.secondNobody' : 'specs.closing.date.secondHint') : null
   return (
     <SettingsDialog
       name="closing-done"

@@ -39,6 +39,8 @@ A point is done when it has a proof: a sentence, a link that starts with `https:
 
 **Data to keep and data to delete need a second person**: somebody else looks at the proof and says **I checked it**. Whoever gave the proof cannot
 do that. A new proof has to be checked again. A personal space has nobody else, so its owner's proof is enough.
+While nobody else may edit the project yet, the list says so: such a point stays open until somebody can, and the system can be closed all
+the same, with a reason.
 
 ## Close it
 

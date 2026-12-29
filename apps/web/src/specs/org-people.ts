@@ -54,6 +54,16 @@ export function personLabel(person: Pick<Member, 'displayName' | 'email'>, unnam
   return person.displayName || person.email || unnamed
 }
 
+/**
+ * Why nobody can be chosen: one person alone is in the list, or everybody in it is left out. Null when somebody can be, and
+ * when not everybody was read.
+ */
+export function nobodyToChoose<P extends Pickable>({ people, truncated }: OrgPeople<P>, exclude: ReadonlySet<string>): 'alone' | 'all' | null {
+  const here = people.filter(p => !p.accountDeleted)
+  if (truncated || here.some(p => !exclude.has(p.userId))) return null
+  return here.length < 2 ? 'alone' : 'all'
+}
+
 export interface PickerMatches<P extends Pickable = Member> {
   shown: P[]
   /** More people match than are shown: type more letters. */

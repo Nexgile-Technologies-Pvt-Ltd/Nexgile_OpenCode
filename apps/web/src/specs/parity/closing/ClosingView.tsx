@@ -6,17 +6,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, Bot, ListPlus, Plus } from 'lucide-react'
-import type { Closing, ClosingDate, ClosingPoint, ParityPlan, SpecProjectDetail } from '@nexgile/platform-client'
+import { needsSecondPerson, type Closing, type ClosingDate, type ClosingPoint, type ParityPlan, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { useFlag } from '../../../shell/flags'
 import { useSession } from '../../../shell/session'
+import { AddSomebody, addSomebodyHref } from '../../components/AddSomebody'
 import { ProjectEmpty } from '../../components/ProjectEmpty'
 import { SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useMembers } from '../../open-points/parts'
 import type { ParityProblem } from '../model'
+import { ALONE } from '../parts'
 import { askToFill, askToFillShown, CLOSING_AGENT_FLAGS } from './ask-agent'
 import { AskDialog, CloseDialog, DateDialog, DoneDialog, PointDialog, ProofDialog, useSave, type Asked } from './dialogs'
 import { closingProblem } from './model'
@@ -24,7 +26,7 @@ import { ClosedNote, DateList, PointList, Progress, Proposal } from './parts'
 
 type Dialog = { kind: 'point'; point?: ClosingPoint } | { kind: 'prove'; point: ClosingPoint } | { kind: 'close' } | { kind: 'date'; date?: ClosingDate } | { kind: 'done'; date: ClosingDate } | { kind: 'ask'; asked: Asked }
 
-export function ClosingView({ org, project, client, plan, seq }: { org: CurrentOrg; project: Pick<SpecProjectDetail, 'id' | 'key'>; client: SpecsClient; plan: ParityPlan; seq: number }) {
+export function ClosingView({ org, project, client, plan, seq }: { org: CurrentOrg; project: Pick<SpecProjectDetail, 'allowed' | 'id' | 'key'>; client: SpecsClient; plan: ParityPlan; seq: number }) {
   const { t } = useTranslation()
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id, planId: plan.id }), [org.orgId, project.id, plan.id])
   const [data, setData] = useState<Closing | null>(null)
@@ -81,6 +83,7 @@ export function ClosingView({ org, project, client, plan, seq }: { org: CurrentO
   }
   const common = { client, params, onClose: () => setDialog(null), onStale: () => void read() }
   const alone = org.personal
+  const onlyYou = !alone && data.onlyYou === true
   const closed = list?.closed ?? null
   const left = list?.points.filter((p) => !p.done) ?? []
   const withoutItem = left.filter((p) => p.item === null)
@@ -135,6 +138,9 @@ export function ClosingView({ org, project, client, plan, seq }: { org: CurrentO
                 </span>
               )}
             </div>
+            {onlyYou && !closed && list.points.some((p) => !p.done && needsSecondPerson(p.kind)) && (
+              <p className={ALONE} data-closing-only-you="">{t('specs.closing.onlyYou')}<AddSomebody href={addSomebodyHref(org.slug, project)} /></p>
+            )}
             {list.points.length === 0 ? (
               <p className="text-label-sm text-foreground/70">{t('specs.closing.noPoints')}</p>
             ) : (
@@ -172,10 +178,10 @@ export function ClosingView({ org, project, client, plan, seq }: { org: CurrentO
       )}
 
       {list && dialog?.kind === 'point' && <PointDialog {...common} {...(dialog.point ? { point: pointNow(dialog.point) } : {})} members={members} onSaved={saved(t(dialog.point ? 'specs.closing.done.changed' : 'specs.closing.done.added'))} />}
-      {list && dialog?.kind === 'prove' && <ProofDialog {...common} point={pointNow(dialog.point)} alone={alone} onHalf={put} onSaved={saved(t('specs.closing.done.proved'))} />}
+      {list && dialog?.kind === 'prove' && <ProofDialog {...common} point={pointNow(dialog.point)} alone={alone} onlyYou={onlyYou} onHalf={put} onSaved={saved(t('specs.closing.done.proved'))} />}
       {list && dialog?.kind === 'close' && <CloseDialog {...common} closing={data} list={list} now={now} onSaved={saved(t('specs.closing.done.closed', { name: old.name }))} />}
-      {list && dialog?.kind === 'date' && <DateDialog {...common} {...(dialog.date ? { date: dateNow(dialog.date) } : {})} points={list.points} now={now} alone={alone} onSaved={saved(t(dialog.date ? 'specs.closing.done.dateChanged' : 'specs.closing.done.dateAdded'))} />}
-      {list && dialog?.kind === 'done' && <DoneDialog {...common} date={dateNow(dialog.date)} alone={alone} onSaved={saved(t('specs.closing.done.dateDone'))} />}
+      {list && dialog?.kind === 'date' && <DateDialog {...common} {...(dialog.date ? { date: dateNow(dialog.date) } : {})} points={list.points} now={now} alone={alone} onlyYou={onlyYou} onSaved={saved(t(dialog.date ? 'specs.closing.done.dateChanged' : 'specs.closing.done.dateAdded'))} />}
+      {list && dialog?.kind === 'done' && <DoneDialog {...common} date={dateNow(dialog.date)} alone={alone} onlyYou={onlyYou} onSaved={saved(t('specs.closing.done.dateDone'))} />}
       {list && dialog?.kind === 'ask' && <AskDialog {...common} asked={dialog.asked} list={list} onSaved={saved(t(dialog.asked.kind === 'reopen' ? 'specs.closing.done.reopened' : 'specs.closing.done.deleted'))} />}
     </div>
   )
