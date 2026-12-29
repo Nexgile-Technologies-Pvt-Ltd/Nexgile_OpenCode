@@ -14,6 +14,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
+import { spreadsheetQuery } from '../spreadsheet'
 import { stateLook, StateSign } from './Matrix'
 import { EXPLAIN_KEYS, FIRST_DAY, namesToAdd, placeName, placesProblem, sinceFault, todayOf, wheresOf, type Chosen, type Column, type PlaceProblem, type Where } from './model'
 
@@ -343,7 +344,7 @@ export function ExportDialog({ client, params, projectKey, named, onClose }: { c
       onClose={onClose}
       onSubmit={() =>
         void send(async () => {
-          const res = await client.download('specs.places.export', { params, query: { names: names ? 'true' : 'false' } })
+          const res = await client.download('specs.places.export', { params, query: { names: names ? 'true' : 'false', ...spreadsheetQuery() } })
           saveBlobAs(await res.blob(), `${projectKey}-places.csv`)
           onClose()
         })

@@ -553,6 +553,28 @@ describe('the routes', () => {
     expect([res.status, res.body.error.details.missing]).toEqual([404, [other.specId]])
   })
 
+  test('a file says what it is about, also where the app could make no folder name of a title', async () => {
+    const m = await newProject({ steering: true })
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const spec = (title: string) => w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, actor, m.projectId, { name: title, type: 'feature', flow: 'requirements-first', markdown: { requirements: REQUIREMENTS, design: DESIGN, tasks: TASKS } }), { userId: P.owner.userId })
+    const [login, cart, second] = [await spec('登录 v2'), await spec('عربة/التسوق'), await spec('登录')]
+    expect([login.spec.slug, cart.spec.slug, second.spec.slug]).toEqual(['v2', 'spec', 'spec-2'])
+    const skill = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor, m.projectId, { kind: 'skill', name: 'our-words', title: 'Our words' }), { userId: P.owner.userId })
+    const [tech] = (await w.t.admin`select id from spec_documents where project_id = ${m.projectId} and kind = 'steering' and name = 'tech'`) as Array<{ id: string }>
+    const nameOf = async (path: string) => {
+      const res = await appWith({}).fetch(`http://localhost:8080/api/v1/orgs/${A}${path}`, { headers: { cookie: P.commenter.cookie } })
+      expect([path, res.status]).toEqual([path, 200])
+      await res.arrayBuffer()
+      return decodeURIComponent(/filename\*=UTF-8''(.+)$/.exec(res.headers.get('content-disposition')!)![1]!)
+    }
+    const markdown = (id: string) => nameOf(`/documents/${id}/markdown?download=1`)
+    const design = (made: typeof cart) => made.documents.find((d) => d.kind === 'design')!.id
+    expect([await markdown(design(login)), await markdown(design(cart)), await markdown(design(second))]).toEqual(['登录-v2-design.md', 'عربة-التسوق-design.md', '登录-design.md'])
+    expect([await nameOf(`/specs/${m.specId}/archive.zip`), await nameOf(`/specs/${cart.spec.id}/archive.zip`)]).toEqual(['login.zip', 'عربة-التسوق.zip'])
+    // a document of the project has a name of its own, and a skill's file is always called so
+    expect([await markdown(tech!.id), await markdown(skill.id)]).toEqual(['tech.md', 'SKILL.md'])
+  })
+
   test('with specs.repo_sync off: export 403 feature_disabled; downloads still work, ?download=1 names the file', async () => {
     const m = await newProject()
     const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.repo_sync', { enabled: false }]])), logger: w.deps.logger })
@@ -561,7 +583,7 @@ describe('the routes', () => {
     const res = await off.call(P.editor, 'POST', exportsPath(m), { repositoryId: m.repositoryId })
     expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
     const md = await off.call(P.commenter, 'GET', `/api/v1/orgs/${A}/documents/${m.docs.requirements}/markdown?download=1`)
-    expect([md.status, md.headers.get('content-disposition'), md.text]).toEqual([200, `attachment; filename="requirements.md"; filename*=UTF-8''requirements.md`, await markdownOf(m.docs.requirements!)])
+    expect([md.status, md.headers.get('content-disposition'), md.text]).toEqual([200, `attachment; filename="login-requirements.md"; filename*=UTF-8''login-requirements.md`, await markdownOf(m.docs.requirements!)])
     expect((await off.call(P.commenter, 'GET', `/api/v1/orgs/${A}/documents/${m.docs.requirements}/markdown`)).headers.get('content-disposition')).toBeNull()
     const zip = await off.fetch(`http://localhost:8080/api/v1/orgs/${A}/spec-projects/${m.projectId}/archive.zip`, { headers: { cookie: P.commenter.cookie } })
     expect([zip.status, zip.headers.get('content-type'), zip.headers.get('content-disposition')]).toEqual([200, 'application/zip', `attachment; filename="${m.key.toLowerCase()}.zip"; filename*=UTF-8''${m.key.toLowerCase()}.zip`])

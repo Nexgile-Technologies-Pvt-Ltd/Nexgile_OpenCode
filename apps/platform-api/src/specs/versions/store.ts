@@ -14,6 +14,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { VERSION_LIMITS, type DocumentVersion, type DocumentVersionKind, type DocumentVersionSummary, type ListDocumentVersionsQuery, type ProjectVersionTimelineQuery } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { fileTitle } from '@nexgile/spec-model/spec-names'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
@@ -23,6 +24,7 @@ import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { specsResolver } from '../authz.ts'
 import { runMaterializedHandlers } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
+import { savedDocumentName, type NamedDocument } from '../saved-names.ts'
 import type { SpecsChangeActor } from '../store.ts'
 
 /** What one person may do in a minute (step 7): name or rename, compare, restore. */
@@ -326,18 +328,9 @@ export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, o
   )
 }
 
-/** The file name of the API contract a version is of (DSI-1); null for a version of a Markdown document. */
-export async function versionContractName(tx: OrgTx, documentId: string): Promise<string | null> {
-  const rows = await tx.named('specs.versions.contract_name')<{ name: string }>`
-    select name from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and kind = 'contract'`
-  return rows[0]?.name ?? null
-}
-
-/** `<kind>-<yyyy-mm-dd-hhmm>.md` (UTC) for a download; an API contract's is `<its name>-<kind>-….yaml`, as its file ends. */
-export function versionFileName(v: Pick<DocumentVersionSummary, 'kind' | 'createdAt'>, contractName: string | null = null): string {
+/** `<document>-<name of the version, else its kind>-<yyyy-mm-dd-hhmm>` (UTC) and the document's ending, for a download. */
+export function versionFileName(v: Pick<DocumentVersionSummary, 'kind' | 'name' | 'createdAt'>, document: NamedDocument): string {
+  const { stem, ending } = savedDocumentName(document)
   const t = v.createdAt
-  const made = `${v.kind}-${t.slice(0, 10)}-${t.slice(11, 13)}${t.slice(14, 16)}`
-  if (contractName === null) return `${made}.md`
-  const dot = contractName.lastIndexOf('.')
-  return `${contractName.slice(0, dot)}-${made}${contractName.slice(dot)}`
+  return `${stem}-${fileTitle(v.name ?? '') || v.kind}-${t.slice(0, 10)}-${t.slice(11, 13)}${t.slice(14, 16)}${ending}`
 }

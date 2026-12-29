@@ -46,7 +46,8 @@ Search: answer time,640,ms,2026-11-30,Web server
 - **Places of 100**: with 20 values or more the page works out how long 95 of 100 took. When your tool gives only that number,
   put it into the name: `Search: answer time p95`.
 - The first line names the columns, in any order. The separator can be a comma, a semicolon or a tab. The file is UTF-8, with up
-  to 50,000 rows and 200 names. Say when it writes numbers as `1.234,5`.
+  to 50,000 rows and 200 names. Say when it writes numbers as `1.234,5`; where your browser's language does so, that is chosen
+  already, and the file to fill in has semicolons, as your Excel expects.
 - **Nothing about people.** A column that is not in the table, and a cell that looks like an email address, are refused with
   the line and the column. A name of a person can still slip through: leave it out.
 

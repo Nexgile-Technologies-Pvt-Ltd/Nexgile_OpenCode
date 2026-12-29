@@ -238,7 +238,7 @@ test('four countries, 100 rules, 10 different: each text is right, on the page a
       await expect.poll(() => shownRules(vic)).toEqual(rulesOf(code))
       expect(await shownText(vic)).not.toMatch(/_?Variants:|Value:|\{/)
       const file = await savedFile(vic, () => vic.locator('[data-variant-download]').click())
-      expect(file.name).toBe(`requirements-${code.toLowerCase()}.md`)
+      expect(file.name).toBe(`dark-mode-toggle-requirements-${code.toLowerCase()}.md`)
       expect([...file.text.matchAll(/^\d+[.)] (.*)$/gm)].map((m) => m[1])).toEqual(rulesOf(code))
     })
   }

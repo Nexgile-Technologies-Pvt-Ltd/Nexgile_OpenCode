@@ -76,7 +76,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: DESKTOP_IGNORE },
+    // LC_ALL: on a Linux machine without a language Chromium saves every file whose name is not plain ASCII as `download`
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { env: { ...process.env, LC_ALL: process.env.LC_ALL || 'C.UTF-8' } } }, testIgnore: DESKTOP_IGNORE },
     // Firefox's own opener-policy handling off: Playwright's driver loses navigations with it (support/firefox.ts)
     { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: FIREFOX_LAUNCH_OPTIONS }, testIgnore: DESKTOP_IGNORE },
     { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: DESKTOP_IGNORE },

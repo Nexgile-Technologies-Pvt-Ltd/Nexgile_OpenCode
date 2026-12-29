@@ -20,8 +20,10 @@ import { useTypedSearch } from '../../shell/use-typed-search'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { fileNameOf } from '../demands/model'
 import { DocumentFileButton } from '../doc-files'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { spreadsheetQuery } from '../spreadsheet'
 import type { ExportClient } from '../views/ExportCsv'
 import { askToPair, PARITY_AGENT_FLAGS } from './ask-agent'
 import { DeletePlanDialog, PairDialog, PlanDialog, ProofDialog, ReasonDialog, type DecideKind } from './dialogs'
@@ -299,8 +301,8 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
   const undo = (batchId: string) => void attempt(async () => settle('undo', await client.call('specs.parity.undo', { params, body: { batchId } })))
   const doExport = () =>
     void exporting.run(async () => {
-      const res = await exportClient.download('specs.parity.export', { params })
-      saveBlobAs(await res.blob(), `${project.key}-parity.csv`)
+      const res = await exportClient.download('specs.parity.export', { params, query: spreadsheetQuery() })
+      saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `${project.key}-parity.csv`))
     })
 
   const status = (

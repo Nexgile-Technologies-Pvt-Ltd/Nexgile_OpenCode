@@ -13,7 +13,7 @@
  */
 import { EVIDENCE_MEDIA_TYPE, EVIDENCE_PER_MINUTE, type SPECS_CONNECTION_ROUTES } from '@nexgile/platform-client'
 import { writtenAnchorId } from '@nexgile/spec-model'
-import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { fileTitle } from '@nexgile/spec-model/spec-names'
 import type { Handlers } from '../../../http/bind-routes.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -50,7 +50,7 @@ export function evidenceHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_CONN
         )
         const file = evidenceFile(evidence, query.paper, { t, timeZone: query.timeZone ?? 'UTC', code: query.code })
         const place = evidence.of ? writtenAnchorId(evidence.of.id).id : null
-        const fileName = `${[evidence.project.key.toLowerCase(), slugifySpecName(evidence.name) || evidence.page.kind, ...(place ? [place] : []), 'evidence', evidence.madeAt.toISOString().slice(0, 10)].join('-')}.pdf`
+        const fileName = `${[evidence.project.key.toLowerCase(), fileTitle(evidence.name) || evidence.page.kind, ...(place ? [place] : []), 'evidence', evidence.madeAt.toISOString().slice(0, 10)].join('-')}.pdf`
         assertNoSecrets([{ path: fileName, content: file.words, documentId: null, specId: null, revision: null }])
         const body = await pdfOf(file)
         const sha256 = new Bun.CryptoHasher('sha256').update(body).digest('hex')

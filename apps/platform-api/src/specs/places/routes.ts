@@ -83,7 +83,7 @@ export function placeHandlers(deps: AppDeps): Handlers<R> {
               meta: actor.meta,
             })
             const [project] = await tx.named('specs.places.export_name')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${params.projectId}`
-            return { csv: placesCsv(places, names), key: project!.key }
+            return { csv: placesCsv(places, names, undefined, query.separator), key: project!.key }
           },
           { userId: actor.userId, name: 'specs.places.export' },
         )

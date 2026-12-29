@@ -24,6 +24,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { projectSettingsPath, urgentFixPath, workItemPath, workItemsPath } from '../paths'
+import { spreadsheetQuery } from '../spreadsheet'
 import type { ExportClient } from '../views/ExportCsv'
 import { dayWords, filterOf, filterSearch, quarterWords, recentQuarters, STATE_KEYS, URGENT_FIX_FILTERS, urgentFixProblem, type UrgentFixFilter, type UrgentFixProblem } from './model'
 import { FIELD, PullRequestLink, StateBadge } from './parts'
@@ -126,7 +127,7 @@ export function ExportQuarter({ client, orgId, project, now, save = saveBlobAs }
     setBusy(true)
     setProblem(null)
     try {
-      const res = await client.download('specs.urgentFixes.export', { params: { orgId, projectId: project.id }, query: { quarter } })
+      const res = await client.download('specs.urgentFixes.export', { params: { orgId, projectId: project.id }, query: { quarter, ...spreadsheetQuery() } })
       save(await res.blob(), `${project.key}-urgent-fixes-${quarter}.csv`)
     } catch (error) {
       setProblem(urgentFixProblem(error))

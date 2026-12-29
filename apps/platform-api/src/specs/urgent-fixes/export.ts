@@ -8,7 +8,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { URGENT_FIX_LIMITS } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { quarterRange } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
@@ -49,7 +49,7 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (f: Row, words: Words) => 
 export const exportFileName = (projectKey: string, quarter: string): string => `${projectKey}-urgent-fixes-${quarter}.csv`
 
 /** The file of one quarter, oldest first. */
-export async function exportQuarter(tx: OrgTx, projectId: string, quarter: string, today: string, opts: { words?: Words; maxRows?: number } = {}): Promise<{ csv: string; rows: number }> {
+export async function exportQuarter(tx: OrgTx, projectId: string, quarter: string, today: string, opts: { words?: Words; maxRows?: number; separator?: CsvSeparator | undefined } = {}): Promise<{ csv: string; rows: number }> {
   const range = quarterRange(quarter)
   if (!range) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.quarter', message: 'is not a quarter' }] })
   const words = opts.words ?? englishWords
@@ -59,10 +59,6 @@ export async function exportQuarter(tx: OrgTx, projectId: string, quarter: strin
     reports: false,
   })
   if (rows.length > max) throw new ApiError('limit_reached', `A file holds ${max} urgent fixes at most.`, { details: { limit: 'rows_per_export', max } })
-  const lines = [COLUMNS.map((c) => csvCell(words(c.header))).join(',')]
-  for (const row of rows.reverse()) {
-    const fix: Row = { ...summaryJson(row, today), row }
-    lines.push(COLUMNS.map((c) => csvCell(c.value(fix, words))).join(','))
-  }
-  return { csv: `\ufeff${lines.join('\r\n')}\r\n`, rows: rows.length }
+  const fixes = rows.reverse().map((row): Row => ({ ...summaryJson(row, today), row }))
+  return { csv: csvFile([COLUMNS.map((c) => words(c.header)), ...fixes.map((fix) => COLUMNS.map((c) => c.value(fix, words)))], opts.separator), rows: rows.length }
 }

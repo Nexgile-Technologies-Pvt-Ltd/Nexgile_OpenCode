@@ -33,6 +33,7 @@ import { createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember,
 import { proposeRequirements, type NamedLink } from '../links.ts'
 import { requireList } from '../store.ts'
 import { FIRST_ROW, tenderDemands, tenderExcel } from './tender-file.ts'
+import { sameTable } from '../../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(60_000)
 
@@ -570,6 +571,8 @@ describe('the exports', () => {
     expect(rows[1]).toMatch(/^1\.1,.*,Must,Met,"Yes, today\.",,Order pages \d+ 1\.1,,,Demands,Anhang A \(Exampleville\)\.xlsx,4$/)
     expect(rows[2]).toContain(`,Refused,"'=HYPERLINK(""http://example.test"")",Not planned,`)
     for (const row of rows.slice(1)) expect(row).not.toMatch(/(^|,)"?\s*[=+@-]/)
+    const german = await download(P.viewer, 'GET', `${at.path}/export.csv?separator=semicolon`)
+    expect(sameTable(new TextDecoder('utf-8', { ignoreBOM: true }).decode(german.bytes), new TextDecoder().decode(res.bytes))).toHaveLength(301)
   })
 
   test("the customer's file: its columns are named, and the answers stand in the rows of their demands", async () => {

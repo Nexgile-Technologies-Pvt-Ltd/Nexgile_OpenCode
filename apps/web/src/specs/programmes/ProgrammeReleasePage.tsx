@@ -27,6 +27,7 @@ import { STATUS_KEYS } from '../items/model'
 import { openPointsPath, programmeReleasesPath, projectPath, projectRequestPath, projectSettingsPath } from '../paths'
 import { PROJECT_NAME_MAX } from '../project-form'
 import type { ReleasesClient } from '../releases/parts'
+import { spreadsheetQuery } from '../spreadsheet'
 import { useVersionTimes } from '../versions/parts'
 import { NO_LINKS, numberLinks, partKeyOf, programmeProblem, statesWithItems, type NumberLinks } from './model'
 import { ProgrammeFrame, type ProgrammePlace } from './ProgrammeFrame'
@@ -271,7 +272,7 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  const res = await client.download('specs.programmeReleases.export', { params })
+                  const res = await client.download('specs.programmeReleases.export', { params, query: spreadsheetQuery() })
                   save(await res.blob(), csvName(res.headers.get('content-disposition')))
                 })
               }

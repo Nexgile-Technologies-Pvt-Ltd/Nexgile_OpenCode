@@ -18,6 +18,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
+import { spreadsheetSeparator } from '../spreadsheet'
 import { calledIn, canHaveTarget, EMPTY_ROW, marginIn, marginOf, marginRange, measurementsProblem, periodWords, previewOf, specsWithRequirements, targetProblems, targetsThere, valueWords, type MeasurementsProblem, type TargetRow, type TargetThere, type Words } from './model'
 import { ChangeBadge, NoMonthEnd, SeriesFacts } from './parts'
 
@@ -100,7 +101,7 @@ export function ImportDialog({ client, params, onClose, onStale, onImported }: D
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send, clear } = useSend(onStale)
-  const [decimal, setDecimal] = useState<'point' | 'comma'>('point')
+  const [decimal, setDecimal] = useState<'point' | 'comma'>(() => (spreadsheetSeparator() === 'semicolon' ? 'comma' : 'point'))
   const [file, setFile] = useState<File | null>(null)
   const [touched, setTouched] = useState(false)
   const [seen, setSeen] = useState<ImportedMeasurements | null>(null)

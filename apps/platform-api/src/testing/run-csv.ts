@@ -11,7 +11,7 @@
  * so the file is made whole before it is sent.
  */
 import type { TestResult } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../specs/work-items/export-csv.ts'
 import type { ExecutionRow } from './run-store.ts'
 
@@ -78,28 +78,26 @@ export function runExportValue(column: RunExportColumn, e: ExportedExecution, wo
   }
 }
 
-const BOM = '\uFEFF'
-const EOL = '\r\n'
-
-/** The whole file: the byte order mark, the header row and one row per execution, each line ending in CRLF. */
-export function testRunCsv(executions: readonly ExportedExecution[], words: Words = englishWords): string {
-  const lines = [RUN_EXPORT_COLUMNS.map((c) => csvCell(words(HEADER_KEYS[c]))).join(',')]
-  for (const e of executions) lines.push(RUN_EXPORT_COLUMNS.map((c) => csvCell(runExportValue(c, e, words))).join(','))
-  return `${BOM}${lines.join(EOL)}${EOL}`
+/** The whole file: the header row and one row per execution. */
+export function testRunCsv(executions: readonly ExportedExecution[], words: Words = englishWords, separator?: CsvSeparator): string {
+  return csvFile([RUN_EXPORT_COLUMNS.map((c) => words(HEADER_KEYS[c])), ...executions.map((e) => RUN_EXPORT_COLUMNS.map((c) => runExportValue(c, e, words)))], separator)
 }
 
-/** Control and direction characters, and what a file system refuses. */
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f<>:"/\\|?*\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/
+/** Direction characters: they stand inside a word. */
+const UNSEEN = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+/** Control characters, and what a file system refuses: they part two words. */
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f<>:"/\\|?*\u2028\u2029]/g
 
 /**
- * The file's name from the run's name made safe: no control characters, path separators or characters a file system
- * refuses (`<>:"/\|?*`), no leading dots, spaces as `-`, no second `.csv`, at most 100 characters; `test-run` when
+ * The file's name from the run's name made safe: a space for control characters, path separators and characters a file
+ * system refuses (`<>:"/\|?*`), no leading dots, spaces as `-`, no second `.csv`, at most 100 characters; `test-run` when
  * nothing is left.
  */
 export function runExportFileName(name: string): string {
-  const safe = [...name.normalize('NFC')]
-    .filter((ch) => !UNSAFE.test(ch))
-    .join('')
+  const safe = name
+    .normalize('NFC')
+    .replace(UNSEEN, '')
+    .replace(UNSAFE, ' ')
     .trim()
     .replace(/\s+/g, '-')
     .replace(/^[.-]+/, '')

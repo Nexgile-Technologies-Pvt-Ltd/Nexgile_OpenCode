@@ -180,7 +180,7 @@ export function changeRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_CHAN
       authz: { ...read.authz, transaction: 'authz-only' },
       rateLimit: EXPORTS,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const actor = actorOf(ctx)
         const env = changeRequestsEnv(deps, ctx)
         const out = await deps.db.withOrg(
@@ -188,7 +188,7 @@ export function changeRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_CHAN
           async (tx) => {
             const [project] = await tx.named('specs.change_requests.export_project')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${params.projectId} and archived_at is null`
             if (!project) throw new ApiError('not_found')
-            const made = await exportRequests(tx, params.projectId)
+            const made = await exportRequests(tx, params.projectId, query)
             await recordSpecsEvent(tx, env.events, {
               projectId: params.projectId,
               verb: 'specs.change_request.exported',

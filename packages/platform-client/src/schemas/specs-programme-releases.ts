@@ -25,7 +25,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { Id, Page, PageQuery, SpreadsheetQuery, Timestamp } from './common.ts'
 import { PROGRAMME_LIMITS } from './specs-programmes.ts'
 import { RELEASE_LIMITS, RELEASE_STATES, ReleaseName, ReleaseNote } from './specs-releases.ts'
 import { SpecsRoleSchema } from './specs.ts'
@@ -217,7 +217,7 @@ export const SPECS_PROGRAMME_RELEASE_ROUTES = {
   'specs.programmeReleases.delete': defineRoute({ id: 'specs.programmeReleases.delete', method: 'DELETE', path: `${RELEASES}/:releaseId`, params: ReleaseParams, response: z.undefined(), status: 204, ...session }),
   'specs.programmeReleases.leaveOut': defineRoute({ id: 'specs.programmeReleases.leaveOut', method: 'PUT', path: `${RELEASES}/:releaseId/projects/:projectId`, params: ReleaseParams.extend({ projectId: Id }), body: LeaveProjectOutBody, response: ProgrammeReleaseView, ...session }),
   'specs.programmeReleases.freeze': defineRoute({ id: 'specs.programmeReleases.freeze', method: 'POST', path: `${RELEASES}/:releaseId/freeze`, params: ReleaseParams, body: FreezeProgrammeReleaseBody, response: ProgrammeReleaseView, ...session }),
-  'specs.programmeReleases.export': defineRoute({ id: 'specs.programmeReleases.export', method: 'GET', path: `${RELEASES}/:releaseId/export.csv`, params: ReleaseParams, response: { kind: 'stream', contentTypes: ['text/csv'] }, ...session }),
+  'specs.programmeReleases.export': defineRoute({ id: 'specs.programmeReleases.export', method: 'GET', path: `${RELEASES}/:releaseId/export.csv`, params: ReleaseParams, query: SpreadsheetQuery, response: { kind: 'stream', contentTypes: ['text/csv'] }, ...session }),
   'specs.programmeReleases.ofProject': defineRoute({ id: 'specs.programmeReleases.ofProject', method: 'GET', path: OF_PROJECT, params: ProjectParams, response: ProjectProgrammeReleases, ...session }),
   'specs.programmeReleases.name': defineRoute({ id: 'specs.programmeReleases.name', method: 'PUT', path: `${OF_PROJECT}/:releaseId`, params: ProjectParams.extend({ releaseId: Id }), body: NameProjectReleaseBody, response: ProjectProgrammeRelease, ...session }),
   'specs.programmeWeeks.list': defineRoute({ id: 'specs.programmeWeeks.list', method: 'GET', path: WEEKS, params: ProgrammeParams, query: PageQuery, response: ProgrammeWeeks, ...session }),

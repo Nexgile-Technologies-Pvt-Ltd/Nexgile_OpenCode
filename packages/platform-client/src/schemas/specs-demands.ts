@@ -48,7 +48,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 
@@ -836,6 +836,7 @@ export const SPECS_DEMAND_ROUTES = {
     method: 'GET',
     path: `${LIST}/export.csv`,
     params: ListParams,
+    query: SpreadsheetQuery,
     response: { kind: 'stream', contentTypes: ['text/csv'] },
     auth: 'session',
     scope: 'org',

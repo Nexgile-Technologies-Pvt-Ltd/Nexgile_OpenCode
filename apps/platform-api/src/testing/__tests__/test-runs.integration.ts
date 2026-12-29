@@ -17,6 +17,7 @@ import { changeFlag } from '../../flags/store.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { addTestRunCases } from '../runs.ts'
+import { sameTable } from '../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(60_000)
 
@@ -741,6 +742,7 @@ describe('the CSV export', () => {
     expect(lines.at(-1)).toBe('')
     const audit = (await auditRows(w.t.admin, A, 'specs.test_run.exported')).filter((r) => r.target_id === run.id)
     expect(audit.map((r) => [r.actor_id, r.details])).toEqual([[P.viewer.userId, { projectId: p.id, runId: run.id, rows: 3 }]])
+    expect(sameTable((await call(P.viewer, 'GET', `${runPath(run.id)}/export.csv?separator=semicolon`)).text, res.text)).toHaveLength(4)
   })
 })
 

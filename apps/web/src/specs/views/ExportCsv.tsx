@@ -15,6 +15,7 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { spreadsheetQuery } from '../spreadsheet'
 import { exportFileName, exportQuery, type ViewState } from './model/query-url'
 
 export type ExportClient = Pick<PlatformClient, 'download'>
@@ -54,7 +55,7 @@ export function useCsvExport(input: CsvExportInput | null): { status: CsvExportS
     running.current = true
     setStatus({ kind: 'running' })
     try {
-      const res = await now.client.download('specs.workItems.export', { params: { orgId: now.orgId, projectId: now.project.id }, query: exportQuery(now.state, now.columns) })
+      const res = await now.client.download('specs.workItems.export', { params: { orgId: now.orgId, projectId: now.project.id }, query: { ...exportQuery(now.state, now.columns), ...spreadsheetQuery() } })
       ;(now.save ?? saveBlobAs)(await res.blob(), exportFileName(now.project.key))
       setStatus({ kind: 'idle' })
     } catch (error) {

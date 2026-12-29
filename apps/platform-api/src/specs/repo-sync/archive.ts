@@ -14,6 +14,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { importsLastSql } from '../design-docs/link-repository.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import { savedName } from '@nexgile/spec-model/spec-names'
 import { zipSync, type Zippable } from 'fflate'
 import { ApiError } from '../../http/errors.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -94,7 +95,7 @@ export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsC
         actorUserId: actor.userId,
         data: { what: specIds ? 'spec' : 'project', files: files.length + assets.length, bytes: bytes.byteLength },
       })
-      const fileName = specIds ? `${sel.specs[0]!.slug}.zip` : `${sel.project.key.toLowerCase()}.zip`
+      const fileName = specIds ? `${savedName(sel.specs[0]!.slug, sel.specs[0]!.title)}.zip` : `${sel.project.key.toLowerCase()}.zip`
       return { bytes, fileName, projectId }
     },
     // its pictures come from the store one after the other, up to 50 MB

@@ -374,7 +374,8 @@ describe('reading versions', () => {
     expect(file.status).toBe(200)
     expect(file.headers.get('content-type')).toBe('text/markdown; charset=utf-8')
     expect(file.headers.get('x-content-type-options')).toBe('nosniff')
-    expect(file.headers.get('content-disposition')).toBe(`attachment; filename="named-${version.createdAt.slice(0, 10)}-${version.createdAt.slice(11, 13)}${version.createdAt.slice(14, 16)}.md"`)
+    const called = `spec-\\d+-design-${version.name!.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-')}-${version.createdAt.slice(0, 10)}-${version.createdAt.slice(11, 13)}${version.createdAt.slice(14, 16)}\\.md`
+    expect(file.headers.get('content-disposition')).toMatch(new RegExp(`^attachment; filename="${called}"; filename\\*=UTF-8''${called}$`))
     expect(file.text).toBe(stored!.markdown)
     // signed out 401; another organisation's id 404 on get and download, from either organisation's path
     expect((await w.call(null, 'GET', versionPath(id))).status).toBe(401)

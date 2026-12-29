@@ -6,7 +6,7 @@
  * someone who may not read its documents (the rows come from `itemsJson`, which leaves them out).
  */
 import type { ParityItem, ParityState } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
 
 export const PARITY_EXPORT_COLUMNS = ['level', 'feature', 'rule', 'oldText', 'newFeature', 'newRule', 'newText', 'state', 'lookAgain', 'reason', 'decidedBy', 'decidedOn', 'agreedBy', 'agreedOn', 'proved', 'testCase', 'late', 'gone'] as const
@@ -88,12 +88,7 @@ export function parityExportValue(c: ParityExportColumn, i: ParityItem, words: W
   }
 }
 
-const BOM = '\uFEFF'
-const EOL = '\r\n'
-
-/** The whole file: the byte order mark, the header row and one row for each item, each line ending in CRLF. */
-export function parityCsv(items: readonly ParityItem[], words: Words = englishWords): string {
-  const lines = [PARITY_EXPORT_COLUMNS.map((c) => csvCell(words(COLUMN_KEYS[c]))).join(',')]
-  for (const i of items) lines.push(PARITY_EXPORT_COLUMNS.map((c) => csvCell(parityExportValue(c, i, words))).join(','))
-  return `${BOM}${lines.join(EOL)}${EOL}`
+/** The whole file: the header row and one row for each item. */
+export function parityCsv(items: readonly ParityItem[], words: Words = englishWords, separator?: CsvSeparator): string {
+  return csvFile([PARITY_EXPORT_COLUMNS.map((c) => words(COLUMN_KEYS[c])), ...items.map((i) => PARITY_EXPORT_COLUMNS.map((c) => parityExportValue(c, i, words)))], separator)
 }

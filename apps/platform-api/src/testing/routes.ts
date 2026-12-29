@@ -506,7 +506,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
       authz: { ...readRunAuthz, transaction: 'authz-only' },
       rateLimit: EXPORTS,
       audit: { none: 'specs.test_run.exported is recorded by the handler, in the transaction that reads the executions' },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const actor = testsActorOf(ctx)
         const out = await deps.db.withOrg(
           params.orgId,
@@ -528,7 +528,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
               },
               tx,
             )
-            return { csv: testRunCsv(executions), fileName: runExportFileName(row.name) }
+            return { csv: testRunCsv(executions, undefined, query.separator), fileName: runExportFileName(row.name) }
           },
           { userId: actor.userId, name: 'specs.testRuns.export' },
         )

@@ -28,6 +28,7 @@ import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { moveFeature } from '../feature-tree.ts'
 import { createProjectDoc, deleteProjectDoc } from '../project-docs.ts'
 import { archiveProject, createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, restoreProject, type SpecsContext } from '../store.ts'
+import { sameTable } from '../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(60_000)
 
@@ -830,6 +831,8 @@ describe('export', () => {
     const bytes = new Uint8Array(await raw.arrayBuffer())
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
     const rows = cells(new TextDecoder().decode(bytes).replace(/^\uFEFF/, ''))
+    const german = await w.fetch(`${BASE}/api/v1/orgs/${A}/spec-projects/${s.new}/parity/${p.planId}/export.csv?separator=semicolon`, { headers: { cookie: P.viewer.cookie } })
+    expect(sameTable(new TextDecoder('utf-8', { ignoreBOM: true }).decode(await german.arrayBuffer()), new TextDecoder().decode(bytes))).toEqual(rows)
     expect(rows[0]!.slice(0, 4)).toEqual(['Kind', 'Old feature', 'Old rule', 'Old rule in words'])
     const total = (await planOf(p)).features
     const rules = (await planOf(p)).rules

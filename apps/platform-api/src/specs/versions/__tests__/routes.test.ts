@@ -87,9 +87,17 @@ describe('cursors', () => {
   })
 })
 
-test('the download is named after the kind and the time in UTC', () => {
-  expect(versionFileName({ kind: 'named', createdAt: '2026-12-02T14:05:59.999Z' })).toBe('named-2026-12-02-1405.md')
-  expect(versionFileName({ kind: 'auto', createdAt: '2026-01-09T03:00:00.000Z' })).toBe('auto-2026-01-09-0300.md')
+test('the download is named after the document, the version and the time in UTC', () => {
+  const at = '2026-12-02T14:05:59.999Z'
+  const spec = { slug: 'saved-basket', title: 'Saved basket' }
+  const requirements = { kind: 'requirements', name: null, title: '', spec } as const
+  expect(versionFileName({ kind: 'auto', name: null, createdAt: '2026-01-09T03:00:00.000Z' }, requirements)).toBe('saved-basket-requirements-auto-2026-01-09-0300.md')
+  expect(versionFileName({ kind: 'named', name: 'Before the "big" change / v2', createdAt: at }, requirements)).toBe('saved-basket-requirements-before-the-big-change-v2-2026-12-02-1405.md')
+  // no letter in the version's name, and names in another script
+  expect(versionFileName({ kind: 'named', name: '🧾', createdAt: at }, requirements)).toBe('saved-basket-requirements-named-2026-12-02-1405.md')
+  expect(versionFileName({ kind: 'named', name: '发布', createdAt: at }, { ...requirements, spec: { slug: 'spec-2', title: '登录' } })).toBe('登录-requirements-发布-2026-12-02-1405.md')
+  // a document of the project
+  expect(versionFileName({ kind: 'auto', name: null, createdAt: at }, { kind: 'steering', name: 'tech', title: 'Tech', spec: null })).toBe('tech-auto-2026-12-02-1405.md')
   // DSI-1: an API contract keeps its name and ending
-  expect(versionFileName({ kind: 'named', createdAt: '2026-12-02T14:05:59.999Z' }, 'orders.openapi.yaml')).toBe('orders.openapi-named-2026-12-02-1405.yaml')
+  expect(versionFileName({ kind: 'named', name: null, createdAt: at }, { kind: 'contract', name: 'orders.openapi.yaml', title: '', spec })).toBe('orders.openapi-named-2026-12-02-1405.yaml')
 })

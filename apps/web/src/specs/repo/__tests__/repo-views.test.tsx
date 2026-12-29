@@ -14,7 +14,7 @@ import { Plan } from '../ImportDialog'
 import { choicesKept, exportOutcome, exportRequestKeys, importedCount, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith, typedPaths } from '../model'
 import { isSynced, RepositoryOptions, type RepoChoice } from '../parts'
 import { StatusRows } from '../RepoSyncStatus'
-import { documentDownloadPath } from '../index'
+import { downloadDocument } from '../index'
 
 const SHA = 'abc1234def5678abc1234def5678abc1234def56'
 const noop = () => undefined
@@ -192,8 +192,26 @@ describe('the status line', () => {
     expect(say('https://dev.azure.com/contoso/Shop/_git/web/pullrequest/7', 7)).toEqual(['Pull request !7 is open.', 'Pull request !7 is updated with a new commit.', 'Open pull request !7', 'Export PR !7 open'])
   })
 
-  test('a document downloads as SPC-01\'s Markdown file', () => {
-    expect(documentDownloadPath({ orgId: 'o 1', documentId: 'd' })).toBe('/api/v1/orgs/o%201/documents/d/markdown?download=1')
+  test("a document downloads as SPC-01's Markdown file, under the name the server gives it; a refusal goes to the page's bar, and no file is saved", async () => {
+    const asked: unknown[] = []
+    const saves: Array<[string, string]> = []
+    const from = (answer: () => Promise<Response>) => ({ download: (async (id: string, input: unknown) => (asked.push([id, input]), answer())) as never })
+    const save = async (client: Parameters<typeof downloadDocument>[1]) => {
+      const files: Array<[Blob, string]> = []
+      await downloadDocument({ orgId: 'o 1', documentId: 'd' }, client, (blob, name) => void files.push([blob, name]))
+      for (const [blob, name] of files) saves.push([await blob.text(), name])
+    }
+    await save(from(async () => new Response('# Cart\n', { headers: { 'content-disposition': `attachment; filename="__-design.md"; filename*=UTF-8''${encodeURIComponent('登录-design.md')}` } })))
+    expect(asked).toEqual([['specs.document.markdown', { params: { orgId: 'o 1', documentId: 'd' }, query: { download: '1' } }]])
+    expect(saves).toEqual([['# Cart\n', '登录-design.md']])
+    const refusal = Object.assign(new Error('Try again.'), { code: 'unavailable', status: 503 })
+    await expect(save(from(() => Promise.reject(refusal)))).rejects.toBe(refusal)
+    // the answer breaks off in the middle: no half file
+    const half = new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('# Ca')), pull: (c) => c.error(new TypeError('network error')) }))
+    await expect(save(from(async () => half))).rejects.toMatchObject({ code: 'network' })
+    // what the session says itself is not said twice
+    await save(from(() => Promise.reject(Object.assign(new Error('x'), { code: 'unauthenticated', status: 401 }))))
+    expect(saves).toHaveLength(1)
   })
 })
 

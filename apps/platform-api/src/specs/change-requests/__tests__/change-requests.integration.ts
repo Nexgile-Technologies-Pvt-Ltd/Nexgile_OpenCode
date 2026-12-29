@@ -42,6 +42,7 @@ import { createSuggestion, suggestionsEnv } from '../../suggestions.ts'
 import { createWorkItem } from '../../work-items/service.ts'
 import { changeRequestsEnv } from '../routes.ts'
 import { decideRequest } from '../service.ts'
+import { sameTable, tableOf } from '../../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(60_000)
 
@@ -945,7 +946,13 @@ describe('the whole list', () => {
     expect(lines[4]).toContain(`"'=HYPERLINK(""http://x.test"")",Postponed`)
     expect(lines[4]).toContain('"Line one\nline ""two"""')
     expect(lines[6]).toStartWith('Urgent fix,2027-Q2,Payments work again,Open,')
-    expect(await row<Record<string, unknown>>(w.t.admin`select data -> 'rows' as rows from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.exported'`)).toEqual({ rows: 6 })
+    // for a German Excel: semicolons, and 4,5 days, which it would take for the 4th of May as 4.5; for a Swiss one 4.5
+    const saved = async (separator: string) => (await w.call(P.viewer, 'GET', `${base(projectId)}/change-requests.csv?separator=${separator}`)).text
+    const [german, swiss] = [tableOf(await saved('semicolon'), ';'), sameTable(await saved('semicolon_point'), res.text)]
+    expect([german[1]![8], german[4]![8], swiss[1]![8]]).toEqual(['4,5', '10', '4.5'])
+    expect(german.map((r) => r.map((cell) => cell.replace(/^(\d+),(\d+)$/, '$1.$2')))).toEqual(swiss)
+    expect((await w.call(P.viewer, 'GET', `${base(projectId)}/change-requests.csv?separator=;`)).status).toBe(400)
+    expect(await row<Record<string, unknown>>(w.t.admin`select data -> 'rows' as rows from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.exported' limit 1`)).toEqual({ rows: 6 })
   })
 
   test('places: requirements and documents by their words, with the suggestions that wait', async () => {

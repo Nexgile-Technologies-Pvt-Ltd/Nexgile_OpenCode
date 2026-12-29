@@ -32,7 +32,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
 import { SpecPhaseSchema, StandingInFor, UntilPerson } from './specs-approvals.ts'
 import { DEMAND_LIST_KINDS, FoundRequirement } from './specs-demands.ts'
 import { OpenPointDocument } from './specs-open-points.ts'
@@ -465,7 +465,7 @@ export const SPECS_CHANGE_REQUEST_ROUTES = {
   'specs.changeRequests.decide': defineRoute({ id: 'specs.changeRequests.decide', method: 'POST', path: `${ONE}/decisions`, body: DecideChangeRequestBody, ...one }),
   'specs.changeRequests.finish': defineRoute({ id: 'specs.changeRequests.finish', method: 'POST', path: `${ONE}/done`, ...one }),
   'specs.changeRequests.copy': defineRoute({ id: 'specs.changeRequests.copy', method: 'POST', path: `${ONE}/copies`, ...one, status: 201, idempotency: 'supported' }),
-  'specs.changeRequests.export': defineRoute({ id: 'specs.changeRequests.export', method: 'GET', path: `${PROJECT}/change-requests.csv`, params: ProjectParams, response: { kind: 'stream', contentTypes: ['text/csv'] }, ...session }),
+  'specs.changeRequests.export': defineRoute({ id: 'specs.changeRequests.export', method: 'GET', path: `${PROJECT}/change-requests.csv`, params: ProjectParams, query: SpreadsheetQuery, response: { kind: 'stream', contentTypes: ['text/csv'] }, ...session }),
   'specs.changeRequests.places': defineRoute({ id: 'specs.changeRequests.places', method: 'GET', path: `${PROJECT}/change-request-places`, params: ProjectParams, query: ChangePlacesQuery, response: ChangePlaceList, ...session }),
   'specs.changeRequests.settings': defineRoute({ id: 'specs.changeRequests.settings', method: 'PUT', path: `${PROJECT}/change-request-settings`, params: ProjectParams, body: SetChangeRequestSettingsBody, response: ChangeRequestSettings, ...session }),
   'specs.changeRequests.ofPhase': defineRoute({ id: 'specs.changeRequests.ofPhase', method: 'GET', path: '/api/v1/orgs/:orgId/specs/:specId/phases/:phase/change-requests', params: PhaseParams, response: PhaseChangeRequests, ...session }),

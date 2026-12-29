@@ -37,6 +37,7 @@ import { listSources } from '../requirement-sources.ts'
 import { signatureGroup, standingSignatures } from '../signatures/print.ts'
 import { readSummaryRow } from '../summaries/store.ts'
 import { chosenVariant, variantFileName, type ChosenVariant } from '../variants/store.ts'
+import { savedName } from '@nexgile/spec-model/spec-names'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
 import { approverWord, fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
@@ -133,9 +134,9 @@ async function documentsOf(tx: OrgTx, check: SpecsCheck, userId: string, project
     // DSI-1: an API contract is YAML or JSON for other tools, and is downloaded as the file it is
     if (!d || d.kind === 'contract') throw new ApiError('not_found')
     const { specTitle, specSlug, flow, ...entry } = d
-    if (entry.specId === null) return { project, parts: [{ spec: null, documents: [entry] }], title: combinedTitle(entry), name: entry.name ?? `${project.key.toLowerCase()}-${entry.kind}` }
+    if (entry.specId === null) return { project, parts: [{ spec: null, documents: [entry] }], title: combinedTitle(entry), name: entry.name ? savedName(entry.name, entry.title) : `${project.key.toLowerCase()}-${entry.kind}` }
     const spec = { id: entry.specId, title: specTitle ?? '', gated: flow !== null && isGatedFlow(flow) }
-    return { project, parts: [{ spec, documents: [entry] }], title: `${spec.title}: ${combinedTitle(entry)}`, name: `${specSlug}-${entry.kind}` }
+    return { project, parts: [{ spec, documents: [entry] }], title: `${spec.title}: ${combinedTitle(entry)}`, name: `${savedName(specSlug!, spec.title)}-${entry.kind}` }
   }
   await check(tx, actor, 'document.read', { projectId })
   const { parts, folder }: { parts: CombinedPart[]; folder: ChosenFolder | null } = 'specId' in of
@@ -150,7 +151,7 @@ async function documentsOf(tx: OrgTx, check: SpecsCheck, userId: string, project
     const spec = parts[0]?.spec
     if (!spec) throw new ApiError('not_found')
     const [row] = await tx.named('specs.document_files.spec')<{ slug: string }>`select slug from specs where org_id = ${tx.orgId} and id = ${spec.id}`
-    return { project, parts, title: spec.title, name: row!.slug }
+    return { project, parts, title: spec.title, name: savedName(row!.slug, spec.title) }
   }
   const words = { requirements: t('specs.docFiles.file.of.requirements'), specs: t('specs.docFiles.file.of.specs'), product: t('specs.docFiles.file.of.product'), design: t('specs.docFiles.file.of.design'), complete: t('specs.docFiles.file.of.complete') }
   return { project, parts, title: combinedFileTitle(project.name, folder, words[of.module]), name: combinedFileStem(project.key, of.module, folder) }

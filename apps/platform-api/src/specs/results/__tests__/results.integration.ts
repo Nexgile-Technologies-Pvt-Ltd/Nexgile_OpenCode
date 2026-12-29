@@ -386,7 +386,7 @@ describe('a project made by hand', () => {
   test('the file: one page with the period, when it was made, the six numbers, what they were counted from and how, and no person', async () => {
     for (const paper of ['a4', 'letter']) {
       const got = await fileOf(P.viewer, `${pathOf(id)}/results-file${asked({ period: 'quarter', from: '2026-07', paper })}`)
-      expect([got.status, got.type, got.name]).toEqual([200, 'application/pdf', 'storefront-checkout-results-quarter-2026-07.pdf'])
+      expect([got.status, got.type, got.name]).toEqual([200, 'application/pdf', 'storefront-checkout-results-2026-Q3.pdf'])
       const pdf = await pdfFile(got.bytes)
       if (process.env.RESULTS_PDF) await Bun.write(`${process.env.RESULTS_PDF}/project-${paper}.pdf`, got.bytes)
       expect(pdf.pages).toHaveLength(1)
@@ -424,7 +424,7 @@ describe('a project made by hand', () => {
     const project = await ok(w.call(P.stranger, 'POST', `/api/v1/orgs/${own.id}/spec-projects`, { name: 'My garden', key: 'GARD', visibility: 'private' }), 201)
     const all = await fileOf(P.stranger, `/api/v1/orgs/${own.id}/spec-results/file${asked({ period: 'quarter', from: '2026-07' })}`)
     const one = await fileOf(P.stranger, `/api/v1/orgs/${own.id}/spec-projects/${project.id}/results-file${asked({ period: 'quarter', from: '2026-07' })}`)
-    expect([all.status, all.name, one.status, one.name]).toEqual([200, 'projects-results-quarter-2026-07.pdf', 200, 'my-garden-results-quarter-2026-07.pdf'])
+    expect([all.status, all.name, one.status, one.name]).toEqual([200, 'projects-results-2026-Q3.pdf', 200, 'my-garden-results-2026-Q3.pdf'])
     for (const [got, title] of [[all, 'Results of your projects'], [one, 'Results of My garden']] as const) {
       const { text } = await pdfFile(got.bytes)
       expect(tight(text)).toContain(tight(title))

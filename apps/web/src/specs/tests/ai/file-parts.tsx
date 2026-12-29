@@ -6,6 +6,7 @@ import { AI_TEST_LIMITS, type AiRowProblem } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
+import { spreadsheetOf } from '../../spreadsheet'
 import { bodyOf, CASES_ACCEPT } from '../import-model'
 import { FIELD, LABEL } from '../parts'
 import { rowWords, setsProblem, tooLarge, type FileProblem } from './model'
@@ -131,7 +132,7 @@ export function FileField({ file, busy, said, hint, example, sheets, sheet, onSh
       </div>
       <p id={`${id}-hint`} className={`max-w-3xl ${HINT}`}>
         {hint}{' '}
-        <button type="button" className={LINK} onClick={() => saveBlobAs(new Blob([example.text], { type: 'text/csv' }), example.fileName)} data-ai-example={example.fileName}>{t('specs.ai.sets.example')}</button>
+        <button type="button" className={LINK} onClick={() => saveBlobAs(new Blob([spreadsheetOf(example.text)], { type: 'text/csv' }), example.fileName)} data-ai-example={example.fileName}>{t('specs.ai.sets.example')}</button>
       </p>
       {sheets.length > 1 && (
         <div className="flex min-w-0 max-w-sm flex-col gap-1.5">

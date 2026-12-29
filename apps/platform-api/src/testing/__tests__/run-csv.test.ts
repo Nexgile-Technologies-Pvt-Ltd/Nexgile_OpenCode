@@ -91,11 +91,12 @@ describe('runExportFileName', () => {
     expect(runExportFileName('回归测试 ✅')).toBe('回归测试-✅.csv')
   })
 
-  test('path separators, reserved and control characters, leading dots and direction marks are removed', () => {
-    expect(runExportFileName('../../etc/passwd')).toBe('etcpasswd.csv')
-    expect(runExportFileName('a<b>c:d"e/f\\g|h?i*j')).toBe('abcdefghij.csv')
+  test('path separators, reserved and control characters part two words; leading dots and direction marks are removed', () => {
+    expect(runExportFileName('../../etc/passwd')).toBe('etc-passwd.csv')
+    expect(runExportFileName('a<b>c:d"e/f\\g|h?i*j')).toBe('a-b-c-d-e-f-g-h-i-j.csv')
     expect(runExportFileName('.hidden')).toBe('hidden.csv')
-    expect(runExportFileName('tab\there\nnewline')).toBe('tabherenewline.csv')
+    expect(runExportFileName('tab\there\nnewline')).toBe('tab-here-newline.csv')
+    expect(runExportFileName('Größe/Maß')).toBe('Größe-Maß.csv')
     expect(runExportFileName('evil\u202Egnp.exe')).toBe('evilgnp.exe.csv')
     expect(runExportFileName('../Отчёт "Q4" <draft>.csv')).toBe('Отчёт-Q4-draft.csv')
     expect(runExportFileName('report.CSV')).toBe('report.csv')

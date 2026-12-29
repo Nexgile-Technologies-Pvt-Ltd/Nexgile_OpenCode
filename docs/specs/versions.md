@@ -62,8 +62,8 @@ is named to nobody (AGT-2.4).
 
 ## Download
 
-**Download this version** saves the version's Markdown as a file named after its kind and time (UTC), such as
-`named-2026-12-02-1405.md`. Anyone who can read the document can download its versions.
+**Download this version** saves the version's Markdown as a file named after its document, its own name and the time it was made (UTC),
+such as `saved-basket-requirements-shared-with-the-client-2026-12-02-1405.md`. A version without a name has `auto` there. Anyone who can read the document can download its versions.
 
 ## Compare
 

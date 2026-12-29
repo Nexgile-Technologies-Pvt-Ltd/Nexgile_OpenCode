@@ -11,11 +11,13 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { translator } from '../doc-files/words.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specResource, traceProject, WRITES } from '../http.ts'
+import { namedDocument } from '../saved-names.ts'
 import { versionSignatures, withSignatures } from '../signatures/print.ts'
 import { compareVersions, previewSpecRestore, restoreSpecTo, restoreVersion } from './restore.ts'
-import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionContractName, versionFileName, versionResource, type VersionsEnv } from './store.ts'
+import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionFileName, versionResource, type VersionsEnv } from './store.ts'
 import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 
 type R = typeof SPECS_VERSIONS_ROUTES
@@ -84,14 +86,15 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
           async (tx) => {
             const version = await readVersionText(tx, params.versionId)
             if (version) await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', version.projectId, { documentIds: [version.documentId] }, query.acceptRestricted)
-            return version ? { version, contractName: version.documentKind === 'contract' ? await versionContractName(tx, version.documentId) : null, signatures: (await versionSignatures(tx, [params.versionId])).get(params.versionId) } : null
+            const document = version && (await namedDocument(tx, version.documentId))
+            return document ? { version, document, signatures: (await versionSignatures(tx, [params.versionId])).get(params.versionId) } : null
           },
           { userId: actorOf(ctx).userId, name: 'specs.versions.download' },
         )
         if (!read) throw new ApiError('not_found')
-        const { version, contractName, signatures } = read
+        const { version, document, signatures } = read
         traceProject(ctx, version.projectId)
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${versionFileName(version, contractName)}"`)
+        ctx.responseHeaders.set('Content-Disposition', contentDisposition(versionFileName(version, document)))
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         return { body: withSignatures(version.markdown, signatures, translator()), contentType: SPEC_MARKDOWN_CONTENT_TYPE }

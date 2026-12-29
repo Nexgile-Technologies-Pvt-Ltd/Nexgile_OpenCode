@@ -29,6 +29,7 @@ import { useOneAction } from '../hooks/useOneAction'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { changePath, newChangePath, urgentFixesPath, urgentFixPath } from '../paths'
+import { spreadsheetQuery } from '../spreadsheet'
 import { dayWords, quarterWords, STATE_KEYS as FIX_STATE_KEYS } from '../urgent/model'
 import { useVersionTimes } from '../versions/parts'
 import { ChangeSettingsDialog } from './dialogs'
@@ -203,7 +204,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
   }
   const download = () =>
     void csv.run(async () => {
-      const res = await client.download('specs.changeRequests.export', { params: { orgId: org.orgId, projectId: project.id } })
+      const res = await client.download('specs.changeRequests.export', { params: { orgId: org.orgId, projectId: project.id }, query: spreadsheetQuery() })
       saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `${project.key}-change-requests.csv`))
     })
 

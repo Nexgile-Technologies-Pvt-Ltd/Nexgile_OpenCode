@@ -95,7 +95,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, noBidiControls, Timestamp } from './common.ts'
+import { Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 import { SPECS_TEST_DATA_ROUTES } from './specs-test-data.ts'
@@ -1559,6 +1559,7 @@ export const SPECS_TESTS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/test-runs/:runId/export.csv',
     params: RunParams,
+    query: SpreadsheetQuery,
     response: { kind: 'stream', contentTypes: ['text/csv'] },
     auth: 'session_or_token',
     scopes: ['specs:read'],

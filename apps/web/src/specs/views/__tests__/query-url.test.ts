@@ -146,7 +146,7 @@ describe('WI-6: the CSV export of a view', () => {
     const state: ViewState = { ...EMPTY_VIEW_STATE, filters: { status: ['ready'], label: ['needs, review'], q: 'sign in' }, sort: ['-due_date'], group: 'priority' }
     const q = exportQuery(state, ['key', 'title', 'due', 'status'], 'Asia/Kolkata')
     expect(q).toEqual({ status: ['ready'], label: ['needs, review'], q: 'sign in', sort: ['-due_date'], columns: ['key', 'title', 'due', 'status'] })
-    expect(WorkItemExportQuery.parse(q)).toEqual({ status: ['ready'], label: ['needs, review'], q: 'sign in', sort: ['-due_date'], columns: ['key', 'title', 'due', 'status'] })
+    expect(WorkItemExportQuery.parse(q)).toEqual({ status: ['ready'], label: ['needs, review'], q: 'sign in', sort: ['-due_date'], columns: ['key', 'title', 'due', 'status'], separator: 'comma' })
     // no sort: none sent (the table's own order, by key)
     expect(exportQuery({ filters: {}, sort: [] }, ['key', 'title'], null)).toEqual({ columns: ['key', 'title'] })
     expect(exportQuery({ filters: { phase: ['current'] }, sort: [] }, ['key', 'title'], 'Asia/Kolkata')).toEqual({ phase: ['current'], columns: ['key', 'title'], tz: 'Asia/Kolkata' })

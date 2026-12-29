@@ -30,7 +30,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
 import { DOCX_CONTENT_TYPE } from './specs-document-files.ts'
 import { ControlCounts } from './specs-controls.ts'
 import { DEMAND_LIMITS } from './specs-demands.ts'
@@ -367,7 +367,7 @@ export const CONTROL_EXPORT_MEDIA_TYPES: Readonly<Record<ControlExportFormat, st
   docx: DOCX_CONTENT_TYPE,
   csv: 'text/csv',
 }
-export const ExportControlsQuery = z.strictObject({ format: z.enum(CONTROL_EXPORT_FORMATS).default('docx') })
+export const ExportControlsQuery = SpreadsheetQuery.extend({ format: z.enum(CONTROL_EXPORT_FORMATS).default('docx') })
 
 /** A list of controls as it was when the release was frozen, with how many controls were in each state. */
 export const ReleaseControlList = z.strictObject({ listId: Id, name: z.string().max(DEMAND_LIMITS.nameChars), edition: z.number().int().min(1), isOrganisations: z.boolean(), counts: ControlCounts })

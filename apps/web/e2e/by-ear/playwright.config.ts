@@ -18,5 +18,5 @@ export default defineConfig({
   projects: usual.projects!
     // Orca runs on Linux, and WebKit has no tree for it there
     .filter(({ name }) => name === 'chromium' || name === 'firefox')
-    .map((project) => ({ ...project, testIgnore: [], ...(project.name === 'chromium' && { use: { ...project.use, launchOptions: { args: ['--force-renderer-accessibility'] } } }) })),
+    .map((project) => ({ ...project, testIgnore: [], ...(project.name === 'chromium' && { use: { ...project.use, launchOptions: { ...project.use?.launchOptions, args: ['--force-renderer-accessibility'] } } }) })),
 })

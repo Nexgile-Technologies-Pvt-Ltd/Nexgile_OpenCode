@@ -59,6 +59,7 @@ import { testsProblem, type TestsProblem } from './errors'
 import { EditTestRunDialog } from './EditTestRunDialog'
 import { ExecutionPanel, type Recorded } from './ExecutionPanel'
 import { roleThatCounts, seesLess } from '../permissions'
+import { spreadsheetQuery } from '../spreadsheet'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { readAsLong, testsRights, type TestsRights } from './model'
@@ -925,7 +926,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
         setFlash({ kind: 'started' })
         refresh()
       } else {
-        const res = await client.download('specs.testRuns.export', { params: { orgId: org.orgId, runId } })
+        const res = await client.download('specs.testRuns.export', { params: { orgId: org.orgId, runId }, query: spreadsheetQuery() })
         const blob = await res.blob()
         saveBlobAs(blob, exportFileName(res.headers.get('content-disposition')))
       }

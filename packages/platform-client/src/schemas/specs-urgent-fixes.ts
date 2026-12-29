@@ -26,7 +26,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { Id, Page, PageQuery, SpreadsheetQuery, Timestamp } from './common.ts'
 import { PULL_REQUEST_HOSTS } from './git.ts'
 import { FEATURE_RULE_LIMITS, FeatureRuleSectionSchema } from './specs-feature-rules.ts'
 
@@ -240,7 +240,7 @@ export const SPECS_URGENT_FIX_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/export.csv',
     params: ProjectParams,
-    query: z.strictObject({ quarter: Quarter }),
+    query: SpreadsheetQuery.extend({ quarter: Quarter }),
     response: { kind: 'stream', contentTypes: ['text/csv'] },
     auth: 'session',
     scope: 'org',

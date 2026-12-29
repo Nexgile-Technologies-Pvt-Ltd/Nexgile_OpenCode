@@ -13,6 +13,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { CONTROL_STATE_KEYS, totalOf } from '../controls/model'
 import { fileNameOf } from '../demands/model'
 import { useOneAction } from '../hooks/useOneAction'
+import { spreadsheetQuery } from '../spreadsheet'
 import { releaseProblem } from './model'
 import { type ReleasesClient } from './parts'
 
@@ -40,7 +41,7 @@ function OneList({ orgId, releaseId, list, client, save }: { orgId: string; rele
     setMaking(format)
     setSaid('')
     void run(async () => {
-      const res = await client.download('specs.releases.exportControls', { params: { orgId, releaseId, listId: list.listId }, query: { format } })
+      const res = await client.download('specs.releases.exportControls', { params: { orgId, releaseId, listId: list.listId }, query: { format, ...spreadsheetQuery() } })
       const name = fileNameOf(res.headers.get('content-disposition'), `controls.${format}`)
       save(await res.blob(), name)
       setSaid(t('specs.demands.export.saved', { name }))

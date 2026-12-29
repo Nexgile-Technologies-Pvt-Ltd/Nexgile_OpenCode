@@ -34,6 +34,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { sameTable } from '../../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(120_000)
 
@@ -354,6 +355,7 @@ describe('the release view', () => {
     expect(lines[1]).toBe(`"'=HYPERLINK(""http://x.test"",""Pay, now"")",No release named,,2,3,3,0,0,1,0,0,4,0,1,2,1,${at}`)
     expect(lines[2]).toBe(`Quiet,No release named,${','.repeat(13)},Not published`)
     expect(lines[3]).toBe(`Zoë 🏦,Left out,${','.repeat(14)}`)
+    expect(sameTable((await call(P.hal, 'GET', releases(g, `/${r.id}/export.csv?separator=semicolon`))).text, res.text)[1]!.slice(0, 2)).toEqual([`'=HYPERLINK("http://x.test","Pay, now")`, 'No release named'])
     expect(refused(await call(P.ian, 'GET', releases(g, `/${r.id}/export.csv`)))).toEqual([404, 'not_found'])
   })
 })

@@ -362,9 +362,9 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource, transaction: 'authz-only' },
       rateLimit: EXPORTS,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const actor = actorOf(ctx)
-        const out = await workbookEnv(ctx, params.orgId, 'specs.demands.export_csv').withOrg((tx) => exportCsv(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, worksOut(params.orgId, actor.userId) ? dayOf(new Date(deps.now())) : null))
+        const out = await workbookEnv(ctx, params.orgId, 'specs.demands.export_csv').withOrg((tx) => exportCsv(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, worksOut(params.orgId, actor.userId) ? dayOf(new Date(deps.now())) : null, query.separator))
         asFile(ctx)
         return { body: out.csv, contentType: 'text/csv; charset=utf-8', fileName: out.fileName }
       },

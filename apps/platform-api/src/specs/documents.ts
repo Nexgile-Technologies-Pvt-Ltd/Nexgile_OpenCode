@@ -1,11 +1,10 @@
 /**
  * Documents (SPC-01 step 4): a document's metadata and Markdown as JSON, and its Markdown alone as `text/markdown`
  * with `ETag: "<markdown_sha256>"` (SAG-01, HND-01 and the agents read it). Writes to the Markdown happen only
- * through SPC-02's live editing. With `?download=1` (SPC-13 step 7) the Markdown comes as a file named as in a
- * repository: `<kind>.md` for a spec's document, `<name>.md` for a product or steering document, `design-<name>.md` for
- * a system design document. With `variant=DE` (SCP-10) it is the text of that variant, under its own `ETag`.
+ * through SPC-02's live editing. With `?download=1` (SPC-13 step 7) the Markdown comes as a file: `<spec>-<kind>.md` for a
+ * spec's document, `<name>.md` for a product or steering document, `design-<name>.md` for a system design document (saved-names.ts),
+ * and `SKILL.md` for a skill, which has this name in the skill's folder. With `variant=DE` (SCP-10) it is the text of that variant, under its own `ETag`.
  */
-import type { SpecDocumentRow } from '@nexgile/db'
 import { SPEC_MARKDOWN_CONTENT_TYPE, type SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -15,8 +14,8 @@ import { contentDisposition } from '../modules/storage/object-store.ts'
 import { translator } from './doc-files/words.ts'
 import { actorOf, documentJson, READS, sharedDocumentResource, traceProject } from './http.ts'
 import { getDocument } from './reads.ts'
-import { projectDocumentPath } from './repo-sync/layout.ts'
 import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
+import { namedDocument, savedDocumentName } from './saved-names.ts'
 import { standingSignatures, withSignatures } from './signatures/print.ts'
 import { requireVariants } from './variants/flag.ts'
 import { chosenVariant, variantFileName } from './variants/store.ts'
@@ -56,6 +55,7 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
             return (
               doc && {
                 doc,
+                named: download && doc.kind !== 'skill' ? await namedDocument(tx, doc.id) : null,
                 variant: query.variant ? await chosenVariant(tx, doc.projectId, query.variant, 'query.variant') : null,
                 // SGN-11: a file that people read shows who signed it; the text itself, and a contract for other tools, stay as they are
                 signatures: download && doc.kind !== 'contract' ? (await standingSignatures(tx, [doc.id])).get(doc.id) : undefined,
@@ -65,23 +65,18 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
           { userId, name: 'specs.document.markdown' },
         )
         if (!read) throw new ApiError('not_found')
-        const { doc, variant, signatures } = read
+        const { doc, named, variant, signatures } = read
         traceProject(ctx, doc.projectId)
         const text = withSignatures(doc.markdown, signatures, translator(), variant && { name: variant.name, markdown: variant.text(doc.markdown, doc.kind, { forOthers: true }).markdown })
         ctx.responseHeaders.set('ETag', `"${text === doc.markdown ? doc.markdownSha256 : new Bun.CryptoHasher('sha256').update(text).digest('hex')}"`)
         ctx.responseHeaders.set('Cache-Control', 'private, no-cache')
         if (download) {
-          ctx.responseHeaders.set('Content-Disposition', contentDisposition(variantFileName(markdownFileName(doc), variant)))
+          const { stem, ending } = named ? savedDocumentName(named) : { stem: 'SKILL', ending: '.md' }
+          ctx.responseHeaders.set('Content-Disposition', contentDisposition(variantFileName(`${stem}${ending}`, variant)))
           ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         }
         return { body: text, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
       },
     },
   }
-}
-
-/** The file name of a document's download: its name in a repository (layout.ts), without the folders. */
-export function markdownFileName(doc: Pick<SpecDocumentRow, 'kind' | 'name'>): string {
-  const path = doc.kind === 'contract' && doc.name ? doc.name : (projectDocumentPath({ steeringRoot: '.' }, doc) ?? `${doc.kind}.md`)
-  return path.slice(path.lastIndexOf('/') + 1)
 }
