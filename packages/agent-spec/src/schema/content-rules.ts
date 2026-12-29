@@ -14,7 +14,7 @@ export const PACKAGE_DATA_RULES = ['note', 'hide', 'ask', 'refuse'] as const
 export const PACKAGE_HARM_RULES = ['note', 'ask', 'refuse'] as const
 export { USUAL_TOPIC_PLACES } from '../content-rules/words.ts'
 
-const places = (otherwise: string, says = 'Where, with the same words as for "data".') =>
+const places = (otherwise: string, says = 'Where, as for "data".') =>
   z.array(z.enum(CONTENT_PLACES)).min(1).superRefine(noneTwice).describe(`${says} ${otherwise}`).optional()
 /** Said once, and named by the others: the page about the format is read by people and by the model of the assistant. */
 const EACH_PLACE = 'Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime.'
