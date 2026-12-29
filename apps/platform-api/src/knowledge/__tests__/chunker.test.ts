@@ -203,4 +203,47 @@ describe('a long text put together again', () => {
     expect(joinLongParagraphs(cut, '\n').split(/\n(?=2\.\d)/).map((entry) => entry.replaceAll('\n', ' '))).toEqual(list)
     expect(joinLongParagraphs(cut)).not.toContain('\n\n')
   })
+
+  const entry = (n: number) => `Every service number ${n} writes what it did into the log, with the time and the name of the step, so that a person can follow it.`
+  const numbersOf = (text: string) => text.split('\n').flatMap((line) => /^\s*(?:Rule )?(\d+)\\?[.)] +\S/.exec(line)?.[1] ?? [])
+
+  test.each([
+    ['1. text', (n: number) => `${n}. ${entry(n)}`],
+    ['1) text', (n: number) => `${n}) ${entry(n)}`],
+    ['1\\. text of a converter', (n: number) => `${n}\\. ${entry(n)}`],
+    ['Rule 1. text', (n: number) => `Rule ${n}. ${entry(n)}`],
+  ])('no entry of a long numbered list loses its number at a cut: %s', (_, line) => {
+    const list = Array.from({ length: 80 }, (_unused, i) => line(i + 1))
+    const pieces = splitSection(list.join('\n'), CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(pieces.length).toBeGreaterThan(5)
+    for (const piece of pieces) {
+      expect(piece.length).toBeLessThanOrEqual(CHUNK_MAX_CHARS)
+      expect(piece).not.toMatch(/\n(?:Rule )?\d+\\?[.)]$/)
+    }
+    expect(joinLongParagraphs(joinPieces(pieces), '\n').split('\n')).toEqual(list)
+  })
+
+  test('a file that was cut behind the number of an entry gets the entry back on one line', () => {
+    const before = Array.from({ length: 9 }, (_, i) => `${i + 1}. ${entry(i + 1)}`).join('\n')
+    const cut = `${before}\n10.\n\n${entry(10)}\n11. ${entry(11)}`
+    for (const between of [undefined, '\n']) expect(numbersOf(joinLongParagraphs(cut, between))).toEqual(Array.from({ length: 11 }, (_, i) => String(i + 1)))
+  })
+
+  test('lines that a converter broke at a width go on under their entry, also where the file is cut between two of them', () => {
+    const broken = (text: string) => text.replace(/(.{1,60})(?: |$)/g, '$1\n').trimEnd().split('\n').join('\n   ')
+    const list = Array.from({ length: 40 }, (_, i) => broken(`${i + 1}. ${entry(i + 1)}`)).join('\n')
+    const pieces = splitSection(list, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(pieces.length).toBeGreaterThan(3)
+    expect(joinLongParagraphs(joinPieces(pieces), '\n')).toBe(list)
+    // read before 2026-12-29, the pieces came without the spaces before their first line
+    const room = CHUNK_MAX_CHARS - CHUNK_OVERLAP_CHARS - 2
+    const old: string[] = []
+    for (let from = 0; from < list.length; ) {
+      const to = from + room >= list.length ? list.length : list.slice(from, from + room).lastIndexOf('\n') + from + 1
+      old.push(list.slice(from, to).trim())
+      from = to
+    }
+    expect(old).toHaveLength(pieces.length)
+    expect(joinLongParagraphs(old.join('\n\n'), '\n').replace(/\n */g, '\n')).toBe(list.replace(/\n */g, '\n'))
+  })
 })

@@ -25,7 +25,7 @@ import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { changeFlag } from '../../flags/store.ts'
-import { breakTags, chunkMarkdown } from '../../knowledge/chunker.ts'
+import { breakTags, chunkMarkdown, tailOf } from '../../knowledge/chunker.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
@@ -400,6 +400,36 @@ describe('reading a standards file', () => {
     // what is too long for a rule is said, not cut in silence
     expect(file.rules[42]!.text).toHaveLength(2_000)
     expect(file.problems).toEqual([{ code: 'too_long', numbers: ['43'] }])
+  })
+
+  test('no rule of a long list is lost where the index cuts it: rules of one sentence, and lines that a converter broke at a width', async () => {
+    await noStandards()
+    const rule = (n: number) => `Every service of team ${n} writes what it did into the log, with the time and the name of the step, so that a person can follow it.`
+    const wide = Array.from({ length: 80 }, (_, i) => `${i + 1}. ${rule(i + 1)}`).join('\n')
+    const broken = Array.from({ length: 80 }, (_, i) => `${i + 1}. ${rule(i + 1).replace(/(.{1,60})(?: |$)/g, '$1\n   ').trimEnd()}`).join('\n')
+    for (const markdown of [wide, broken]) {
+      const file = await mark(await aFile(markdown))
+      expect(file.rules.map((r) => [r.number, r.text.replaceAll('\n', ' ')])).toEqual(Array.from({ length: 80 }, (_, i) => [String(i + 1), rule(i + 1)]))
+      expect(file.problems).toEqual([])
+    }
+  })
+
+  test('a file that was read before the index kept a number with its words is read again after the update, and gets the rule it lost', async () => {
+    await noStandards()
+    const fileId = await aFile('1. Names are kept once.\n3. Dates are in UTC.')
+    const standard = await mark(fileId)
+    expect(standard.rules.map((r) => r.number)).toEqual(['1', '3'])
+    // the index as it was cut then: behind the number of the second rule, in the middle of a long list
+    const before = `1. Names are kept once${', and nobody writes them down a second time'.repeat(30)}.\n2.`
+    await w.t.admin`update knowledge_chunks set text = ${breakTags(before)} where file_id = ${fileId}`
+    await w.t.admin`
+      insert into knowledge_chunks (org_id, file_id, version, ordinal, heading_path, heading_text, text)
+      values (${A}, ${fileId}, 1, 1, '{}', '', ${breakTags(`${tailOf(before, 150)}\n\nEvery amount has its currency.\n3. Dates are in UTC.`)})`
+    expect(await sweepOrganisation(sweepEnv, A)).toMatchObject({ read: 0 })
+    await w.t.admin.unsafe(await Bun.file(new URL('../../../../../packages/db/migrations/0554_standards_read_again.sql', import.meta.url)).text())
+    expect(await sweepOrganisation(sweepEnv, A)).toMatchObject({ read: 1 })
+    expect((await standards()).files.find((f) => f.fileId === fileId)!.rules.map((r) => [r.number, r.text.slice(0, 30)])).toEqual([['1', 'Names are kept once, and nobod'], ['2', 'Every amount has its currency.'], ['3', 'Dates are in UTC.']])
+    expect(await sweepOrganisation(sweepEnv, A)).toMatchObject({ read: 0 })
   })
 
   test('a file that cannot be read any more keeps its rules and says so; one without rules or text says that; one still being converted, or that waits for a decision about its personal data, waits', async () => {

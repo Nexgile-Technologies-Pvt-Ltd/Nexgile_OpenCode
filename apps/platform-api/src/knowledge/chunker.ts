@@ -47,13 +47,24 @@ export interface ChunkOptions {
 /** Whether a cut at `at` would part a character of two code units (PostgreSQL's jsonb refuses half of one). */
 const partsPair = (text: string, at: number) => /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at - 1, at + 1))
 
+/** A line that is only the number of an entry so far: `10.`, `2.4.`, `Rule 3.`; a converter may write `10\.` */
+const ENTRY_NUMBER = /^[ \t]*(?:\p{L}{1,12}[ \t]+)?\p{N}{1,4}(?:\.\p{N}{1,3}){0,3}\\?\.$/u
+const endsInEntryNumber = (text: string): boolean => ENTRY_NUMBER.test(text.slice(text.lastIndexOf('\n') + 1))
+
+/** Where the last full stop of `text` is that ends a sentence. The one behind an entry's number ends none: a cut there would leave the entry without its number. */
+function lastFullStop(text: string): number {
+  let at = text.lastIndexOf('. ')
+  while (at > 0 && endsInEntryNumber(text.slice(0, at + 1))) at = text.lastIndexOf('. ', at - 1)
+  return at
+}
+
 /** Where to end a piece of `text` that starts at `from`: a sentence end or a space before `from + max`, else `from + max` (never inside a character). */
 function cutAt(text: string, from: number, max: number): number {
   const end = from + max
   if (end >= text.length) return text.length
   const window = text.slice(from, end)
   const minimum = Math.floor(max / 2)
-  const sentence = Math.max(window.lastIndexOf('. '), window.lastIndexOf('? '), window.lastIndexOf('! '), window.lastIndexOf('\n'))
+  const sentence = Math.max(lastFullStop(window), window.lastIndexOf('? '), window.lastIndexOf('! '), window.lastIndexOf('\n'))
   if (sentence >= minimum) return from + sentence + 1
   const space = window.lastIndexOf(' ')
   if (space >= minimum) return from + space + 1
@@ -90,7 +101,8 @@ function cutText(text: string, room: number): Unit[] {
   const units: Unit[] = []
   for (let from = 0; from < text.length; ) {
     const to = cutAt(text, from, room)
-    const part = from === 0 ? text.slice(0, to).trimEnd() : text.slice(from, to).trim()
+    // the space before a line stays here too; the one behind a full stop goes
+    const part = text.slice(from, to).replace(/^ (?! )|^\n+/, '').trimEnd()
     if (part) units.push({ text: part })
     from = to
   }
@@ -215,10 +227,24 @@ export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CH
   }, '')
 }
 
+/** The spaces that `cutText` left out before a part, at most: one behind a full stop, and in a file read before 2026-12-29 those before a line. */
+const LEFT_OUT = 8
+
+/** Whether `cutText` would end a part where `part` ends if `next` went on behind it, in the same line or in the next one. */
+function wasCutAt(part: string, next: string, room: number): boolean {
+  for (const gap of [' ', '\n']) {
+    const whole = `${part}${gap}${next}`
+    for (let less = 0; less <= LEFT_OUT; less++) if ([0, 1].includes(cutAt(whole, 0, room - less) - part.length)) return true
+  }
+  return false
+}
+
 /**
  * TRC-2: the text of a section as `joinPieces` gives it, with the parts of a long paragraph in one piece again: there a
  * blank line stands where `splitSection` cut it. Two paragraphs of that length which only look like one are joined too.
  * `between` stands where one was cut; without it a line break before an entry of a list, and a space before anything else.
+ * A list and a paragraph with line breaks are cut at the end of a line too; and in a file read before 2026-12-29, behind the number of an entry,
+ * which gets its words back on its line.
  */
 export function joinLongParagraphs(text: string, between?: string, max = CHUNK_MAX_CHARS, overlap = CHUNK_OVERLAP_CHARS): string {
   const room = max - overlap - 2
@@ -226,9 +252,10 @@ export function joinLongParagraphs(text: string, between?: string, max = CHUNK_M
   const out: string[] = []
   let part = ''
   for (const next of text.split('\n\n')) {
-    const whole = `${part} ${next}`
-    const isCut = part.length >= Math.floor(room / 2) && whole.length > room && !part.startsWith('|') && !next.startsWith('|') && [0, 1].includes(cutAt(whole, 0, room) - part.length)
-    if (isCut) out.push(`${out.pop()!}${between ?? (/^\s*(?:[-*+]|\p{N}{1,4}[.)])\s/u.test(next) ? '\n' : ' ')}${next}`)
+    const isLong = part.length >= Math.floor(room / 2) && part.length + 1 + next.length > room - LEFT_OUT && !part.startsWith('|') && !next.startsWith('|')
+    const afterNumber = isLong && endsInEntryNumber(part)
+    const isCut = afterNumber || (isLong && wasCutAt(part, next, room))
+    if (isCut) out.push(`${out.pop()!}${afterNumber ? ' ' : (between ?? (/^\s*(?:[-*+]|\p{N}{1,4}[.)])\s/u.test(next) ? '\n' : ' '))}${next}`)
     else out.push(next)
     part = next
   }
