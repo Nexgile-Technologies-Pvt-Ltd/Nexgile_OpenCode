@@ -41,6 +41,7 @@ import { KindBadge } from './FromApplication'
 import { NewFeedbackForm } from './NewFeedbackForm'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
+import { ThemeOptions } from './ThemeOptions'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
 import { readAsLong } from '../tests/model'
 import { serverNow } from '../../server-clock'
@@ -130,7 +131,7 @@ function Filters({ filters, themes, offersDays, onFilters }: Pick<FeedbackInboxV
       <LabelledSelect id={`${id}-theme`} label={t('specs.feedback.field.theme')} value={filters.theme ?? ''} onChange={(event) => onFilters({ ...filters, theme: event.target.value || null })} data-filter="theme">
         <option value="">{t('specs.feedback.filters.any')}</option>
         <option value="none">{t('specs.feedback.filters.noTheme')}</option>
-        {themes.map((theme) => <option key={theme.id} value={theme.id}>{`${theme.key} ${theme.title}`}</option>)}
+        <ThemeOptions themes={themes} />
       </LabelledSelect>
       <LabelledSelect id={`${id}-source`} label={t('specs.feedback.field.source')} value={filters.source ?? ''} onChange={(event) => onFilters({ ...filters, source: (event.target.value || null) as InboxFilters['source'] })} data-filter="source">
         <option value="">{t('specs.feedback.filters.any')}</option>
@@ -166,7 +167,7 @@ function BulkBar({ count, themes, busy, onBulk, onClear }: { count: number; them
       <LabelledSelect id={`${id}-theme`} label={t('specs.feedback.bulk.setTheme')} value={theme} onChange={(event) => setTheme(event.target.value)} disabled={busy} data-bulk-theme="">
         <option value="">{t('specs.feedback.bulk.keep')}</option>
         <option value="none">{t('specs.feedback.filters.noTheme')}</option>
-        {themes.filter((th) => th.status !== 'archived').map((th) => <option key={th.id} value={th.id}>{`${th.key} ${th.title}`}</option>)}
+        <ThemeOptions themes={themes.filter((th) => th.status !== 'archived')} />
       </LabelledSelect>
       <PrimaryButton onClick={() => onBulk(change)} disabled={busy || Object.keys(change).length === 0} data-feedback-bulk-apply="">
         {busy ? t('specs.feedback.bulk.applying') : t('specs.feedback.bulk.apply')}

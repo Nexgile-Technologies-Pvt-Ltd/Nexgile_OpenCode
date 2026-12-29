@@ -235,12 +235,12 @@ export interface MentionPerson {
 export const MENTION_PEOPLE_MAX = MENTION_LIMITS.targetsPerKind
 
 /** The members whose name holds the query (letter case, accents and apostrophes aside), the ones it starts first. */
-export function matchPeople(people: readonly MentionPerson[], query: string): MentionPerson[] {
+export function matchPeople(people: readonly MentionPerson[], query: string, max: number = MENTION_PEOPLE_MAX): MentionPerson[] {
   const q = folded(query.trim())
   if (!q) return []
   const hits = people.filter((p) => folded(p.name).includes(q))
   const starts = (p: MentionPerson) => (folded(p.name).startsWith(q) || folded(p.name).split(/\s+/).some((w) => w.startsWith(q)) ? 0 : 1)
-  return hits.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name)).slice(0, MENTION_PEOPLE_MAX)
+  return hits.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name)).slice(0, max)
 }
 
 type Row = { type: 'target'; target: MentionTarget } | { type: 'heading'; heading: PickedHeading | null } | { type: 'person'; person: MentionPerson }
@@ -274,6 +274,8 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
   const [q, setQ] = useState(initialQuery)
   const components = mode === 'component'
   const [targets, setTargets] = useState<MentionTarget[]>([])
+  /** More were found than the server gives of a kind. */
+  const [hasMore, setHasMore] = useState(false)
   /** The words `targets` were found for: they stay on the screen until those of the words typed since then come. */
   const [foundFor, setFoundFor] = useState('')
   /** Enter came before the results of the words in the box: it takes the first of them, never one of the words before. */
@@ -328,6 +330,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
         const order = (k: MentionTarget['kind']) => MENTION_TARGET_KINDS.indexOf(k)
         // a document does not mention itself; a component it defines may be named in it
         setTargets(found.items.filter(i => (i.kind === 'component' || documentId === null || i.documentId !== documentId) && (kindsKey === null || kindsKey.split(',').includes(i.kind))).sort((a, b) => order(a.kind) - order(b.kind)))
+        setHasMore((found.more ?? []).some(kind => kindsKey === null || kindsKey.split(',').includes(kind)))
         setFoundFor(query)
         setActive(0)
         setState('ready')
@@ -365,7 +368,8 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
   }
 
   // AGT-4.3: members match as the person types, after the items the search found
-  const matched = !chosen && !components && people && q.trim() ? matchPeople(people, q) : []
+  const everyMatch = !chosen && !components && people && q.trim() ? matchPeople(people, q, Infinity) : []
+  const matched = everyMatch.slice(0, MENTION_PEOPLE_MAX)
   const rows: Row[] = chosen
     ? [{ type: 'heading', heading: null }, ...(chosen.headings ?? []).map(heading => ({ type: 'heading' as const, heading }))]
     : [...targets.map(target => ({ type: 'target' as const, target })), ...matched.map(person => ({ type: 'person' as const, person }))]
@@ -410,7 +414,9 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
           ? t('specs.mentions.picker.none')
           : !chosen && state === 'idle'
             ? t(components ? 'specs.mentions.picker.typeComponent' : 'specs.mentions.picker.typeToSearch')
-            : ''
+            : !chosen && state === 'ready' && (hasMore || everyMatch.length > matched.length)
+              ? t('specs.mentions.picker.more')
+              : ''
   return (
     <dialog
       ref={ref}

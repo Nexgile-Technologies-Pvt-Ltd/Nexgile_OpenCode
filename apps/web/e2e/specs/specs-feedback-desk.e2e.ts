@@ -421,7 +421,7 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(dialog).toBeVisible()
   await expect(page.locator('[data-desk-move-give]')).toBeDisabled()
   await expectNoSeriousViolations(page)
-  await page.locator('[data-desk-move-to]').selectOption({ label: `${basket.key} ${basket.title}` })
+  await page.locator('[data-desk-move-to]').selectOption({ label: `${basket.title} (${basket.key})` })
   await page.locator('[data-desk-move-give]').press('Enter')
   await expect(notice(page)).toContainText(en('specs.feedback.desk.move.moved_one', { count: 1, theme: basket.key }))
   await expect(report(page, fourth!.key)).toBeVisible()

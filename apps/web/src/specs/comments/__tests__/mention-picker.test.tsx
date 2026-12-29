@@ -42,6 +42,9 @@ describe('typing a mention', () => {
     expect(mentionCandidates(PEOPLE, 'x')).toEqual([])
     const many = Array.from({ length: 20 }, (_, i) => ({ userId: `${i}`, name: `Person ${String(i).padStart(2, '0')}` }))
     expect(mentionCandidates(many, 'p')).toHaveLength(8)
+    // as people type a name whose accent or apostrophe is not on their keys
+    const written = [{ userId: 'z', name: 'Zoë Zimmer' }, { userId: 'o', name: 'Pat O’Connor' }, { userId: 'b', name: 'Branch 10' }, { userId: 'c', name: 'Branch 9' }]
+    expect(['zoe', 'oconn', "o'c", 'branch'].map((q) => mentionCandidates(written, q).map((p) => p.name))).toEqual([['Zoë Zimmer'], ['Pat O’Connor'], ['Pat O’Connor'], ['Branch 9', 'Branch 10']])
     // somebody whose account is deleted is named in the comments there are, and in no new one
     expect(mentionCandidates([...PEOPLE, { userId: 'x', name: 'Ann Gone', gone: true }], 'an').map((p) => p.name)).toEqual(['Ana Silva'])
   })
@@ -158,6 +161,9 @@ describe('the list and the text box', () => {
     expect(markup).toContain(`data-mention-option="${BEN}"`)
     const none = render(createElement(MentionPicker, { id: 'm', candidates: [], active: 0, onPick: () => undefined }))
     expect(textOf(none)).toBe('No member has that name.')
+    // more match than are listed: it says so, below the list
+    expect(markup).not.toContain('data-mention-more')
+    expect(textOf(render(createElement(MentionPicker, { id: 'm', candidates: PEOPLE, active: 1, hasMore: true, onPick: () => undefined })))).toEndWith('More people match. Type more of the name.')
   })
 
   test('the composer starts from the kept draft, or an edit from its body; send is off while empty or too long', () => {

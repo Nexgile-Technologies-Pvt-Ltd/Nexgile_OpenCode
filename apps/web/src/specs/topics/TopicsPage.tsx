@@ -29,7 +29,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { AddPointDialog } from '../open-points/AddPointDialog'
 import { pointRights } from '../open-points/model'
 import { PointStateBadge, useMembers } from '../open-points/parts'
@@ -204,7 +204,7 @@ function PointDialog({ org, project, client, topic, onClose, onAdded }: { org: C
   const { t } = useTranslation()
   const me = useSession().session?.user.id ?? ''
   const members = useMembers(org, project.id, client)
-  const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
+  const specs = useSpecsByName(org.orgId, project.id, client)
   const note = [t('specs.topics.point.note', { topic: topic.name }), topic.found?.note].filter(Boolean).join('\n')
   return (
     <AddPointDialog

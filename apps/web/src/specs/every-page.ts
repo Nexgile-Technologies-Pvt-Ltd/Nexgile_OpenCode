@@ -5,6 +5,7 @@
  * list that does neither.
  */
 import type { PlatformClient } from '@nexgile/platform-client'
+import { byTitle } from './by-name'
 import { inOrderOfNames } from './people-order'
 
 /** The most entries of one page. */
@@ -40,6 +41,6 @@ export const allRepositories = (client: Client, { orgId, projectId }: OfProject)
 export const allMembers = (client: Client, { orgId, projectId }: OfProject) =>
   everyPage((cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: pageAt(cursor) })).then(inOrderOfNames)
 
-/** The project's specs. */
+/** The project's specs, by name. */
 export const allSpecs = (client: Client, { orgId, projectId }: OfProject) =>
-  everyPage((cursor) => client.call('specs.specs.list', { params: { orgId, projectId }, query: pageAt(cursor) }))
+  everyPage((cursor) => client.call('specs.specs.list', { params: { orgId, projectId }, query: pageAt(cursor) })).then(byTitle)

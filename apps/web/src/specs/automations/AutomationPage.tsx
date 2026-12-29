@@ -38,6 +38,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { byName } from '../by-name'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
@@ -267,7 +268,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
     let live = true
     const params = { orgId, projectId }
     allMembers(client, params).then(
-      (items) => live && setMembers(items.filter((m) => m.role !== 'viewer' && !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
+      (items) => live && setMembers(items.filter((m) => m.role !== 'viewer' && !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName }))),
       () => undefined,
     )
     allSpecs(client, params).then(
@@ -289,7 +290,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       )
     } else setReleaseBranches(null)
     client.call('specs.skills.list', { params }).then(
-      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source, ...(sk.formerNames ? { formerNames: sk.formerNames } : {}) })).sort((a, b) => a.name.localeCompare(b.name))),
+      (list) => live && setSkills(byName(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source, ...(sk.formerNames ? { formerNames: sk.formerNames } : {}) })), (sk) => sk.title || sk.name)),
       () => undefined,
     )
     void loadKnowledgeFileOptions(client, orgId, projectId).then((files) => live && setKnowledgeFiles(files))

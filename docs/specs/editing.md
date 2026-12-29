@@ -344,7 +344,8 @@ To write in italics yourself, press Ctrl+I (Cmd+I on macOS) first.
 Type `@` at the start of a line, or after a space or an opening bracket, to mention something of the project
 (DOC-4); in Chinese, Japanese and Thai text no space is needed before it. A picker opens and searches as you type: documents (specs' documents, features, product, steering and system
 design documents, skills), work items (by title, by key such as `NEX-41`, or by its number), knowledge files (the project's and the
-organisation's), feedback items and themes, at most eight of each, grouped by kind. Arrow keys move, Enter chooses,
+organisation's), feedback items and themes, at most eight of each, grouped by kind. When more match, the picker says so
+under the list: more of the name finds the others. Arrow keys move, Enter chooses,
 Escape closes the picker and keeps the `@` as typed. An `@` inside a word (an email address such as
 `ana@example.com`) or in code never opens it. **Mention** in the document's menu, under **Add to the text**, opens the same picker, and puts the
 mention at the cursor.

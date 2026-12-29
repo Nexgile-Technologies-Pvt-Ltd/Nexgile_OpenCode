@@ -39,6 +39,7 @@ import {
 } from '@nexgile/platform-client'
 import { serverNow } from '../../server-clock'
 import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
+import { byName } from '../by-name'
 import { demandsPath, featurePath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -379,7 +380,7 @@ export function skippedBy(skipped: ChangeDemandsResult['skipped']): Partial<Reco
  * through the organisation alone and is not one of its members.
  */
 export const ownersFor = (named: DemandList['people'], members: ReadonlyArray<{ userId: string; name: string }>, unnamed: string): ReadonlyArray<{ userId: string; name: string }> =>
-  named?.map((p) => ({ userId: p.userId, name: p.name ?? unnamed })) ?? members
+  named ? byName(named, (p) => p.name).map((p) => ({ userId: p.userId, name: p.name ?? unnamed })) : members
 
 /** The demand after `id` in `order`, the last order on the screen that had it, that is still `shown`. */
 export function nextOf<T extends { id: string }>(id: string | null, order: readonly string[], shown: readonly T[]): T | undefined {

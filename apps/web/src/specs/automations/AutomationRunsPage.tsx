@@ -18,6 +18,7 @@ import { platform } from '../../shell/platform'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { byName } from '../by-name'
 import type { RowWords } from '../components/ListRow'
 import { PageBar } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -90,7 +91,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
   useEffect(() => {
     let live = true
     client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } }).then(
-      (answer) => live && setAutomations(answer.items.map(({ id, name }) => ({ id, name }))),
+      (answer) => live && setAutomations(byName(answer.items.map(({ id, name }) => ({ id, name })), (a) => a.name)),
       () => live && setAutomations([]),
     )
     return () => {

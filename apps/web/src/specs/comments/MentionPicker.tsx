@@ -16,17 +16,19 @@ import { pasteMarkdown } from '../markdown-paste'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { asksAgent } from './ask-agent'
 import { COMMENT_BUTTON } from './buttons'
-import { AGENT, appendMention, charactersLeft, commentSince, insertMention, isAgentTyped, mentionCandidates, mentionTyped, NO_COMMENT, shownComment, writtenComment, type DraftStore, type MentionCandidate, type ShownComment } from './model'
+import { AGENT, appendMention, charactersLeft, commentSince, insertMention, isAgentTyped, mentionCandidates, MENTIONS_SHOWN, mentionTyped, NO_COMMENT, shownComment, writtenComment, type DraftStore, type MentionCandidate, type ShownComment } from './model'
 
 export interface MentionPickerProps {
   id: string
   candidates: readonly MentionCandidate[]
   active: number
+  /** More people match than are listed. */
+  hasMore?: boolean
   onPick(person: MentionCandidate): void
 }
 
 /** The list of people to mention (a listbox the text box points at with `aria-activedescendant`). */
-export function MentionPicker({ id, candidates, active, onPick }: MentionPickerProps) {
+export function MentionPicker({ id, candidates, active, hasMore = false, onPick }: MentionPickerProps) {
   const { t } = useTranslation()
   if (candidates.length === 0)
     return (
@@ -34,7 +36,7 @@ export function MentionPicker({ id, candidates, active, onPick }: MentionPickerP
         {t('specs.comments.mentions.none')}
       </p>
     )
-  return (
+  const list = (
     <ul id={id} role="listbox" aria-label={t('specs.comments.mentions.label')} className="max-h-48 overflow-y-auto rounded-md border border-border bg-background py-1 text-label-sm shadow-minimal" data-mention-picker="">
       {candidates.map((p, i) => (
         <li
@@ -61,6 +63,12 @@ export function MentionPicker({ id, candidates, active, onPick }: MentionPickerP
         </li>
       ))}
     </ul>
+  )
+  return (
+    <>
+      {list}
+      {hasMore && <p className="px-2 text-label-sm text-foreground/70" data-mention-more="">{t('specs.comments.mentions.more')}</p>}
+    </>
   )
 }
 
@@ -112,7 +120,8 @@ export function CommentComposer(props: CommentComposerProps) {
   const body = useMemo(() => writtenComment(shown), [shown])
   const query = useMemo(() => mentionTyped(shown, caret), [shown, caret])
   const hasAgent = props.hasAgent === true
-  const candidates = useMemo(() => (query ? [...(hasAgent && isAgentTyped(query.query) ? [AGENT] : []), ...mentionCandidates(props.people, query.query)] : []), [hasAgent, props.people, query])
+  const matching = useMemo(() => (query ? mentionCandidates(props.people, query.query, MENTIONS_SHOWN + 1) : []), [props.people, query])
+  const candidates = useMemo(() => [...(hasAgent && query && isAgentTyped(query.query) ? [AGENT] : []), ...matching.slice(0, MENTIONS_SHOWN)], [hasAgent, matching, query])
   // behind "@agent" the comment goes on
   const isPastAgent = hasAgent && candidates.length === 0 && query !== null && asksAgent(`@${query.query}`)
   const open = query !== null && closed !== query.start && !isPastAgent
@@ -242,7 +251,7 @@ export function CommentComposer(props: CommentComposerProps) {
         data-comment-input=""
         data-keeps-itself="page"
       />
-      {open && <MentionPicker id={listId} candidates={candidates} active={active} onPick={pick} />}
+      {open && <MentionPicker id={listId} candidates={candidates} active={active} hasMore={matching.length > MENTIONS_SHOWN} onPick={pick} />}
       <PersonalDataHint text={text} onHide={(next) => update({ ...shown, text: next }, next.length)} />
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <span className={`text-label-sm ${left < 0 ? 'text-destructive' : 'text-foreground/65'}`} aria-live="polite" data-comment-left={left}>

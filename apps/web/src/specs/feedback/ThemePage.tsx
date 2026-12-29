@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Inbox, Link2, Quote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
+import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
@@ -25,7 +25,7 @@ import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, specPath, workItemPath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
@@ -226,7 +226,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
   const [editing, setEditing] = useState(false)
   const [editProblem, setEditProblem] = useState<FeedbackProblem | null>(null)
   const [briefProblem, setBriefProblem] = useState<FeedbackProblem | null>(null)
-  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const specs = useSpecsByName(org.orgId, project.id, client)
   // read again after a refused feature or assignee: the lists may still offer one that is gone
   const [choicesRound, setChoicesRound] = useState(0)
   const choices = useThemeChoices(client, org.orgId, project.id, choicesRound)
@@ -356,7 +356,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
         }}
       />
     ) : null,
-    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
+    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
     businessCase: (
       <ThemeCaseSection
         client={client}

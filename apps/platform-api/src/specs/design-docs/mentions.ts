@@ -279,18 +279,24 @@ export const likeOf = (q: string): string =>
 /**
  * What `@` offers for `q` in the project (see the file comment): each kind's best matches, a title that starts with
  * the query first, then the shorter title. A work item, feedback item or theme is also found by its key (`NEX-41`,
- * `41`; a whole key finds its own kind only).
+ * `41`; a whole key finds its own kind only). `more` names the kinds of which others match too.
  */
-export async function mentionTargets(tx: OrgTx, projectId: string, q: string, kinds: readonly MentionTargetKind[]): Promise<MentionTarget[]> {
+export async function mentionTargets(tx: OrgTx, projectId: string, q: string, kinds: readonly MentionTargetKind[]): Promise<{ items: MentionTarget[]; more: MentionTargetKind[] }> {
   const query = q.trim()
   const like = likeOf(query)
   const prefix = `${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
   const byKey = /^(?:([A-Za-z][A-Za-z0-9]{0,5})-)?(\d{1,9})$/.exec(query)
-  const take = MENTION_LIMITS.targetsPerKind
+  // one more than is given, to know whether there are others
+  const take = MENTION_LIMITS.targetsPerKind + 1
   const want = new Set(kinds)
   const out: MentionTarget[] = []
+  const more: MentionTargetKind[] = []
+  const given = <T>(kind: MentionTargetKind, rows: readonly T[]): readonly T[] => {
+    if (rows.length === take) more.push(kind)
+    return rows.slice(0, take - 1)
+  }
   const [project] = await tx.named('specs.mentions.targets.project')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
-  if (!project) return out
+  if (!project) return { items: out, more }
 
   if (want.has('document')) {
     const roots = await designRoots(tx, projectId)
@@ -314,7 +320,7 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       -- of SSK-3.1 (Review design) came before the Design of a spec, which 8 such skills could push off the list.
       order by coalesce(d.title ilike ${prefix} or s.title ilike ${prefix}, false) desc, length(coalesce(s.title, d.title)), d.id
       limit ${take}`
-    for (const r of rows) {
+    for (const r of given('document', rows)) {
       out.push({
         kind: 'document',
         ref: null,
@@ -350,7 +356,7 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
               select id, number, title, status from feedback_themes
               where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
               order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
-    for (const r of rows) out.push(item(kind, `${prefixes[kind]}-${r.number}`, r.title, r.status, r.id))
+    for (const r of given(kind, rows)) out.push(item(kind, `${prefixes[kind]}-${r.number}`, r.title, r.status, r.id))
   }
   if (want.has('work_item')) await keyed('work_item')
   if (want.has('knowledge')) {
@@ -358,7 +364,7 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       select f.id, f.name, f.status from knowledge_files f
       where f.org_id = ${tx.orgId} and ${ofProject(tx, projectId)} and f.status <> 'deleted' and f.name ilike ${like}
       order by (f.name ilike ${prefix}) desc, (f.project_id is null), length(f.name), f.id limit ${take}`
-    for (const r of rows) out.push(item('knowledge', r.id, r.name, r.status, r.id))
+    for (const r of given('knowledge', rows)) out.push(item('knowledge', r.id, r.name, r.status, r.id))
   }
   if (want.has('feedback')) await keyed('feedback')
   if (want.has('theme')) await keyed('theme')
@@ -374,9 +380,9 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
         order by c.name_key, (d.spec_id is not null), d.name, d.id, c.position
       ) n
       order by (name ilike ${prefix}) desc, length(name), name_key limit ${take}`
-    for (const r of rows) out.push({ ...item('component', r.name, r.name, r.kind), specTitle: r.title.slice(0, 200) })
+    for (const r of given('component', rows)) out.push({ ...item('component', r.name, r.name, r.kind), specTitle: r.title.slice(0, 200) })
   }
-  return out
+  return { items: out, more }
 }
 
 /** An item `@` offers; `itemId` (AGT-4.3) is the row's id, which Ask the agent's references name (none for a component). */

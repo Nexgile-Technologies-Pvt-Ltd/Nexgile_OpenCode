@@ -7,15 +7,16 @@
  * - Nothing in the chosen state: the page says how many are in others, and shows them.
  * - A person on a later page of the members is found, their role changes, and nobody offers to add them again.
  * - A short list has no field; 320 px and axe.
+ * - The forms and filters that somebody chooses a spec or a person from give them by name, over all pages.
  */
 import { randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { systemSql } from './support/chat-turns.ts'
-import { editorSpec, seedDocument } from './support/spec-editor.ts'
-import { clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { caretAtEndOf, editorSpec, openDocument, seedDocument, selectText } from './support/spec-editor.ts'
+import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 const key = () => ({ idempotencyKey: randomUUID() })
@@ -252,4 +253,81 @@ test('members of a project: 130 of them are all there, found by name, and nobody
   await expectNoSeriousViolations(owner)
   await owner.setViewportSize({ width: 320, height: 700 })
   await noSideScroll(owner)
+})
+
+test('specs and people to choose from stand by name, in every form and filter, also those of the second page', async ({ page, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(page.context().browser()!, [])
+  const { page: owner } = team.owner
+  const project = await createProject(team, { name: 'Choices', key: 'CHO' })
+  const [params, client] = [paramsOf(team, project.id), clientOf(team)]
+  // the last changed comes first from the server, and people come as they were added: neither is by name
+  const first = await createSpec(team, project.id, { name: 'Branch 1', type: 'feature' })
+  const people = range(103).map((i) => ({ id: randomUUID(), i, name: `Clerk ${((i * 41) % 103) + 1}` }))
+  const stamp = randomUUID().slice(0, 8)
+  await systemSql([
+    `insert into specs (id, org_id, project_id, slug, title, type, workflow, updated_at) select gen_random_uuid(), org_id, project_id, 'shop-' || n, 'Branch ' || ((n * 37) % 103) + 1, type, workflow, now() - n * interval '1 minute' from specs, generate_series(1, 102) n where id = '${first.id}'`,
+    `insert into users (id, primary_email, email_verified, display_name) values ${people.map(({ id, i, name }) => `('${id}', 'choice${i}-${stamp}@crowd.test', true, '${name}')`).join(',')}`,
+    `insert into memberships (org_id, user_id, role) values ${people.map(({ id }) => `('${team.orgId}', '${id}', 'editor')`).join(',')}`,
+    `insert into spec_project_members (org_id, project_id, user_id, role) values ${people.map(({ id }) => `('${team.orgId}', '${project.id}', '${id}', 'editor')`).join(',')}`,
+  ])
+  const { testCase: made } = await client.call('specs.testCases.create', { params, body: { title: 'A refund is paid', steps: [{ action: 'Pay it', expected: 'It is paid' }] } }, key())
+  await client.call('specs.openPoints.create', { params, body: { kind: 'assumption', title: 'Is the shop open?', assumed: 'Yes' } }, key())
+  const [specs, clerks] = [range(103).map((i) => `Branch ${i + 1}`), range(103).map((i) => `Clerk ${i + 1}`)]
+  const base = specsPaths.project(team.orgSlug, project.key)
+  /** The names of a list to choose from, without what stands above them ("Every spec", "Me"). */
+  const chosenFrom = async (select: Locator, names: string[], what: string) => {
+    await expect(select, what).toBeAttached()
+    const word = names[0]!.split(' ')[0]!
+    await expect.poll(async () => (await select.locator('option').allTextContents()).filter((x) => x.startsWith(word)), { message: what }).toEqual(names)
+  }
+
+  await openShown(owner, team, `${base}/open-points`, owner.locator('[data-open-points]'))
+  await chosenFrom(owner.locator('[data-point-filter-spec]'), specs, 'the specs of the open points')
+  await chosenFrom(owner.locator('[data-point-filter-owner]'), clerks, 'the owners of the open points')
+
+  await openShown(owner, team, `${base}/scope`, owner.locator('[data-scope-of]'))
+  await chosenFrom(owner.locator('[data-scope-of]'), specs, 'the specs of the scope')
+  expect(new URL(owner.url()).pathname, 'the first board is still that of the spec that changed last').toContain('/scope')
+  await expect(owner.locator('[data-scope-of] option:checked')).toHaveText('Branch 1')
+
+  await openShown(owner, team, `${base}/history?show=versions`, owner.locator('[data-filters-open]'))
+  await chosenFrom(owner.locator('[data-history-filter="spec"]'), specs, 'the specs of the history')
+  await chosenFrom(owner.locator('[data-history-filter="person"]'), clerks, 'the people of the history')
+
+  await openShown(owner, team, `${base}/items`, owner.locator('[data-new-item-open]').first())
+  await owner.locator('[data-new-item-open]').first().click()
+  await chosenFrom(owner.locator('[data-new-item-feature]'), specs, 'the specs of a new work item')
+  await chosenFrom(owner.locator('[data-new-item-assignee]'), clerks, 'the people of a new work item')
+
+  await openShown(owner, team, `${base}/tests/cases/${made.number}`, owner.locator('[data-case-spec-pick]'))
+  await chosenFrom(owner.locator('[data-case-spec-pick]'), specs, 'the specs of a test case')
+
+  // a mention in the text and in a comment: eight of the many, and a word that there are more
+  const document = first.documents.find((d) => d.kind === 'requirements')!.id
+  await seedDocument(team, document, '# Requirements\n\nThe shop pays a refund.\n\nSee:\n')
+  for (const i of range(9)) await client.call('specs.workItems.create', { params, body: { title: `Refund step ${i + 1}` } }, key())
+  await openDocument(owner, team, { project, spec: first }, 'requirements')
+  await caretAtEndOf(owner, 'See:')
+  await owner.keyboard.type(' @')
+  const status = owner.locator('[data-mention-status]')
+  await owner.locator('[data-mention-query]').fill('refund step')
+  await expect(owner.locator('[data-mention-choice="work_item"]')).toHaveCount(8)
+  await expect(status).toHaveText(en('specs.mentions.picker.more'))
+  await owner.locator('[data-mention-query]').fill('refund step 4')
+  await expect(owner.locator('[data-mention-choice="work_item"]')).toHaveCount(1)
+  await expect(status).toHaveText('')
+  await expectNoSeriousViolations(owner)
+  await owner.keyboard.press('Escape')
+
+  await selectText(owner, 'pays a refund')
+  await owner.keyboard.press('Control+Alt+KeyM')
+  const comment = owner.locator('[data-new-comment]')
+  await comment.locator('[data-comment-input]').pressSequentially('Is it so, @clerk')
+  await expect(comment.locator('[data-mention-option]')).toHaveText(clerks.slice(0, 8))
+  await expect(comment.locator('[data-mention-more]')).toHaveText(en('specs.comments.mentions.more'))
+  await comment.locator('[data-comment-input]').pressSequentially(' 99')
+  await expect(comment.locator('[data-mention-option]')).toHaveText(['Clerk 99'])
+  await expect(comment.locator('[data-mention-more]')).toHaveCount(0)
+  await expectNoSeriousViolations(owner)
 })

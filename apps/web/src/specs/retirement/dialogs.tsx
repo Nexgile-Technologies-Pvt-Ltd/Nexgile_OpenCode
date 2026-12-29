@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { RETIREMENT_LIMITS as L, RETIREMENT_WORK_DECISIONS, type FeatureRetirement, type PlanRetirementBody, type RetirementPlan, type RetirementWorkAnswer, type RetirementWorkDecision } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { byName } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { SavedMeanwhile, useOpenedWith } from '../components/SavedMeanwhile'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
@@ -64,7 +65,7 @@ export function PlanFields({ id, form, faults, answer, others, busy, onChange }:
   const { plan } = answer
   const unnamed = t('specs.members.unnamed')
   // whoever is named already stays to be seen, also when they cannot be chosen any more
-  const approvers = [...answer.approvers, ...(plan?.approver.userId && !answer.approvers.some((p) => p.userId === plan.approver.userId) ? [plan.approver] : [])]
+  const approvers = byName([...answer.approvers, ...(plan?.approver.userId && !answer.approvers.some((p) => p.userId === plan.approver.userId) ? [plan.approver] : [])], (p) => p.name)
   const features = [...others, ...(plan?.replacedBy && !others.some((o) => o.id === plan.replacedBy!.id) ? [plan.replacedBy] : [])]
   const words = (field: PlanField) => ({ id: `${id}-${field}`, fault: said(field) })
   const text = (field: keyof typeof TEXTS, autoFocus = false) => (

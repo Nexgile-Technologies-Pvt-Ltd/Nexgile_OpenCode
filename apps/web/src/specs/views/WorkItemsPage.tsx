@@ -16,7 +16,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { useAskAgent } from '../help/useAskAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { mayMakeWorkItem, NewWorkItemButton, NewWorkItemDialog } from '../items/NewWorkItem'
 import { useProjectStatuses } from '../items/use-statuses'
@@ -52,21 +52,21 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   const { people, assignees } = useProjectPeople(client, org.orgId, project)
   const [phases, reloadPhases, phasesRead, phasesFailed] = usePhases(client, org.orgId, project.id)
   const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
-  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const specs = useSpecsByName(org.orgId, project.id, client)
   const lookups = useMemo<TableLookups>(
-    () => ({ people, assignees, phases, specs: new Map(specs.items.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map(), statuses }),
-    [people, assignees, phases, specs.items, statuses],
+    () => ({ people, assignees, phases, specs: new Map(specs.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map(), statuses }),
+    [people, assignees, phases, specs, statuses],
   )
   const newScreens = useNewScreens()
   // WRK-4: the bar belongs to the frame, which stays while the view changes, and what stands in it to the view
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [writing, setWriting] = useState(false)
-  const mayWrite = mayMakeWorkItem(project, specs.items)
+  const mayWrite = mayMakeWorkItem(project, specs)
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={newScreens ? <div ref={setSlot} className="bar-place" data-bar-place="" /> : undefined}>
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} phasesFailed={phasesFailed} {...(newScreens ? { bar: { slot, features: specs.items, assignees }, whenEmpty: <NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
-      {writing && <NewWorkItemDialog org={org} project={project} client={client} features={specs.items} assignees={assignees} onClose={() => setWriting(false)} />}
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} phasesFailed={phasesFailed} {...(newScreens ? { bar: { slot, features: specs, assignees }, whenEmpty: <NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
+      {writing && <NewWorkItemDialog org={org} project={project} client={client} features={specs} assignees={assignees} onClose={() => setWriting(false)} />}
     </ProjectFrame>
   )
 }

@@ -818,6 +818,8 @@ export type MentionTarget = z.infer<typeof MentionTarget>
 
 export const MentionTargetList = z.strictObject({
   items: z.array(MentionTarget).max(MENTION_LIMITS.targetsPerKind * MENTION_TARGET_KINDS.length),
+  /** The kinds of which more match than are given: more of the name finds the others. */
+  more: z.array(MentionTargetKindSchema).optional(),
 })
 export type MentionTargetList = z.infer<typeof MentionTargetList>
 

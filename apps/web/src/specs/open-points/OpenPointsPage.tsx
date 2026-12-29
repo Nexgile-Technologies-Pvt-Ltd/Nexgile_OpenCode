@@ -34,7 +34,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { SPECS_LINK_WRAP } from '../components/specs-styles'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { oldSpecsPath, openPointPath } from '../paths'
@@ -300,7 +300,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
   const [adding, setAdding] = useState(false)
   const reads = useRef(0)
   const members = useMembers(org, project.id, client)
-  const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
+  const specs = useSpecsByName(org.orgId, project.id, client)
   const rights = pointRights(project.allowed)
   const words = WORDS[view ?? 'points']
   const odditiesOn = useFlag('specs.oddities', org.orgId)

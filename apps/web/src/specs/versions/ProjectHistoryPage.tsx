@@ -16,6 +16,7 @@ import { platform } from '../../shell/platform'
 import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { peopleOf } from '../areas/model'
+import { byTitle } from '../by-name'
 import type { ActivityLookup } from '../components/ActivityList'
 import { linkedSettings } from '../components/activity-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -233,7 +234,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
         {t('specs.versions.timeline.spec')}
         <select className={field} value={filters.specId} onChange={(e) => set({ specId: e.target.value, documentId: '' })} data-history-filter="spec">
           <option value="">{t('specs.versions.timeline.all')}</option>
-          {specs.items.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          {byTitle(specs.items).map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
         </select>
       </label>
       <label className="flex flex-col gap-1 text-label-sm">

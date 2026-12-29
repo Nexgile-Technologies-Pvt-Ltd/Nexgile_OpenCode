@@ -332,7 +332,7 @@ the question box, with × to remove it, and goes with the next question only:
 
 - **@** (the **@ Add item** button, or `@` typed at the start of a word) opens a picker that finds by name, as you type
   (the words of the name in their order: `late train requirements`), the project's documents (choose one, then the whole document or one of its headings), work items (by key or title),
-  knowledge files, feedback items, themes and the project's members. The arrow keys move, Enter chooses, and Escape
+  knowledge files, feedback items, themes and the project's members, at most eight of each; when more match, the picker says so. The arrow keys move, Enter chooses, and Escape
   closes the picker and leaves the `@` as you typed it; a chosen item takes the place of the typed `@`. An address
   such as `ana@example.com` never opens it.
 - **Add to chat** puts more in the box and opens the drawer, for every role on the project:

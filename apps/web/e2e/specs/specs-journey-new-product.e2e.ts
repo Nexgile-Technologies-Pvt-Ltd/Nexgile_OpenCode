@@ -437,7 +437,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await menu(rosa, 'feedback').click()
       await rosa.getByText(COMPLAINT_TOO).first().click()
       await rosa.locator('[data-feedback-sort]').click()
-      await rosa.locator('[data-desk-move-to]').selectOption({ label: `THM-1 ${THEME}` })
+      await rosa.locator('[data-desk-move-to]').selectOption({ label: `${THEME} (THM-1)` })
       await rosa.locator('[data-desk-move-give]').click()
       await expect(rosa.locator('dialog[open]')).toHaveCount(0, { timeout: 20_000 })
     })

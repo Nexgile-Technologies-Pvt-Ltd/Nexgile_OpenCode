@@ -10,6 +10,8 @@ import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { COMMENT_DRAFT_PREFIX } from '../../security/clear-browser-data'
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
+import { folded } from '../../shell/find-words'
+import { byName } from '../by-name'
 import { limitWords, planWords } from '../refusal-words'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
@@ -131,14 +133,14 @@ export function withAuthors(people: readonly MentionCandidate[], threads: readon
 /** Whether `@` and `query` can become `@agent`. */
 export const isAgentTyped = (query: string): boolean => AGENT.name.startsWith(query.toLowerCase())
 
-/** The candidates whose name has a word starting with `query` (any case), at most `max`, by name. */
-export function mentionCandidates(people: readonly MentionCandidate[], query: string, max = 8): MentionCandidate[] {
-  const q = query.trim().toLowerCase()
-  return people
-    .filter((p) => !p.gone)
-    .filter((p) => q === '' || p.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(q)) || p.name.toLowerCase().startsWith(q))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .slice(0, max)
+/** How many people `@` shows: of more, the list says that there are others. */
+export const MENTIONS_SHOWN = 8
+
+/** The candidates whose name has a word starting with `query` (letter case, accents and apostrophes aside), at most `max`, by name. */
+export function mentionCandidates(people: readonly MentionCandidate[], query: string, max = MENTIONS_SHOWN): MentionCandidate[] {
+  const q = folded(query.trim())
+  const starts = (name: string) => name.startsWith(q) || name.split(/\s+/).some((word) => word.startsWith(q))
+  return byName(people.filter((p) => !p.gone && (q === '' || starts(folded(p.name)))), (p) => p.name).slice(0, max)
 }
 
 /**

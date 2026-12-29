@@ -60,7 +60,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useHeldRights } from '../hooks/use-own-rights'
-import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
@@ -864,7 +864,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
     caseId ? client.call('specs.testCases.comments', { params: { orgId: org.orgId, caseId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
   const members = useProjectMembers(client, org.orgId, project.id)
-  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const specs = useSpecsByName(org.orgId, project.id, client)
   const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
   const alive = useRef(true)
   const commentSending = useRef(false)
@@ -1008,7 +1008,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           events={events.items}
           comments={comments.items}
           people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m), accountDeleted: m.accountDeleted }))}
-          specs={specs.items.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
+          specs={specs.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
           now={serverNow()}
           saving={saving}
           problem={problem}

@@ -128,7 +128,7 @@ describe('an answer', () => {
   test('an answer to a list for named people can belong to each of them, a member of the project or not', () => {
     const members = [{ userId: id(1), name: 'Mia' }, { userId: id(2), name: 'Eddie' }]
     expect(ownersFor(null, members, 'Unnamed')).toBe(members)
-    expect(ownersFor([{ userId: id(2), name: 'Eddie' }, { userId: id(3), name: 'Colin' }, { userId: id(4), name: null }], members, 'Unnamed')).toEqual([{ userId: id(2), name: 'Eddie' }, { userId: id(3), name: 'Colin' }, { userId: id(4), name: 'Unnamed' }])
+    expect(ownersFor([{ userId: id(2), name: 'Eddie' }, { userId: id(3), name: 'Colin' }, { userId: id(4), name: null }], members, 'Unnamed')).toEqual([{ userId: id(3), name: 'Colin' }, { userId: id(2), name: 'Eddie' }, { userId: id(4), name: 'Unnamed' }])
   })
   test('the next demand is found when the open one left the filter', () => {
     const [a, b, c] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]

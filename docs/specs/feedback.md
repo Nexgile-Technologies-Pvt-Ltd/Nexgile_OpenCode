@@ -80,7 +80,7 @@ Under the question stand:
 - **More**: the theme's text and status, its [fields](#a-themes-details-fb-2), its [business case](#business-cases) and its links. It is
   open when something stands in it.
 
-**Sort messages** by dragging one onto a theme, or with its menu: **Move into a theme…** (one that is there, or a new one),
+**Sort messages** by dragging one onto a theme, or with its menu: **Move into a theme…** (one that is there, by name, or a new one),
 **Choose several** (it stands over the list too) to move them together, and **Decline it**. In a theme the menu of a message has **Take it out of this theme**: it is New
 again. **Undo** takes each of these back; what is said about it goes by itself after ten seconds. A message that somebody else changed meanwhile stays as it is, and the page says so.
 

@@ -38,7 +38,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { HeldVersion } from '../hooks/held-version'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { DecideDialog as OldDifferenceDialog } from '../old-specs/DecideDialog'
 import { oldSpecsSearch } from '../old-specs/model'
@@ -390,7 +390,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   const peopleOn = useFlag(QUESTION_SETS_FLAG, org.orgId)
   const oldSpecsOn = useFlag('specs.old_specs', org.orgId) && !seesLess(project) && project.guest !== true
   const members = useMembers(org, project.id, client)
-  const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
+  const specs = useSpecsByName(org.orgId, project.id, client)
   const mayMakeItems = on && project.allowed.includes('workItem.write')
   const rights: PointRights = on ? pointRights(project.allowed) : { comment: false, edit: false }
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }

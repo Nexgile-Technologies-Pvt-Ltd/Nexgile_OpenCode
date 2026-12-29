@@ -19,6 +19,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { byTitle } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -100,7 +101,7 @@ export function BoardPicker({ of, title, releases, specs, quiet = false, onChoos
         )}
         {specs.length > 0 && (
           <optgroup label={t('specs.scope.ofSpecs')}>
-            {specs.map((s) => <option key={s.id} value={`spec:${s.id}`}>{s.title}</option>)}
+            {byTitle(specs).map((s) => <option key={s.id} value={`spec:${s.id}`}>{s.title}</option>)}
           </optgroup>
         )}
       </select>
