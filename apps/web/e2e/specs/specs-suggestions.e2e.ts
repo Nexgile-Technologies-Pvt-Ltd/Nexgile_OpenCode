@@ -440,6 +440,8 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   await expect(draft).toContainText(en('specs.suggestions.errors.notSentYet'), { timeout: 30_000 })
   await expect(draft.locator('[data-suggest-draft-action="retry"]')).toHaveText(en('specs.suggestions.draft.retry'))
   expect(await pending(team, documentId)).toEqual([])
+  // the header asks for nothing ahead on a line that looks slow, as every line does on a busy machine; the pointer on the area asks always
+  await commenter.locator('[data-product-link="agents"]').hover()
   await expect.poll(() => textsAsked, { timeout: 15_000 }).toBe(true)
   const texts = commenter.waitForResponse(/locale-en-app-/)
   bringTexts()

@@ -24,6 +24,18 @@ const accept = (page: Page) => page.locator('[data-change-card] [data-change-dec
 const markdown = (page: Page) => editorMarkdown(page, 'requirements')
 const focusIsIn = (page: Page, selector: string) => expect.poll(() => page.evaluate((s) => Boolean(document.activeElement?.closest(s)), selector)).toBe(true)
 
+/**
+ * Ctrl+Z until the text is `before` again. Words typed with a pause of half a second go back in pieces, and a busy machine types with pauses.
+ * What must not go with them is in `before`, so a decision that went first is found.
+ */
+async function takeBackTo(page: Page, before: string): Promise<void> {
+  for (let now = await markdown(page); now !== before; now = await markdown(page)) {
+    await page.keyboard.press(Z)
+    await expect.poll(() => markdown(page), 'Ctrl+Z takes something back').not.toBe(now)
+    expect((await markdown(page)).length, 'and nothing else than what was typed').toBeGreaterThanOrEqual(before.length)
+  }
+}
+
 async function begin(team: SpecsTeam, roles: Record<string, 'editor'> = {}): Promise<{ target: EditorSpec; documentId: string; suggest(exact: string, text: string): Promise<unknown> }> {
   const target = await editorSpec(team, roles)
   const documentId = target.documents.requirements!
@@ -60,17 +72,16 @@ test('typed words and decided changes go back in the order in which they were do
   await untilStored(team, documentId, (m) => m.includes('waits 5 minutes'), 'the change is accepted again')
   await dock(page).locator('[data-dock-close]').click()
   await expect(dock(page)).toHaveCount(0)
+  const decided = await markdown(page)
   await caretAtEndOf(page, 'The last paragraph.')
   await page.keyboard.type(' More.')
-  await page.keyboard.press(Z)
-  await expect.poll(() => markdown(page)).not.toContain('More.')
+  await takeBackTo(page, decided)
   await expect(accept(page)).toHaveCount(0)
   await page.keyboard.press(Z)
   await expect(accept(page)).toBeVisible()
   await expect.poll(() => markdown(page)).toContain('And Tom.')
   await focusIsIn(page, '[data-spec-editor-content]')
-  await page.keyboard.press(Z)
-  await expect.poll(() => markdown(page)).toBe(start)
+  await takeBackTo(page, start)
 
   // Undo of the browser's own menu, which a phone and the menu of the document ask for too, keeps the same order
   await accept(page).click()
@@ -179,7 +190,7 @@ test('what a colleague did meanwhile stays, also where they deleted the paragrap
   await caretAtEndOf(other, 'It calls Ana. Mine.')
   await other.keyboard.type(' Beside it.')
   await expect.poll(() => markdown(page)).toContain('It calls Ana. Mine. Beside it.')
-  await page.keyboard.press(Z)
+  await takeBackTo(page, (await markdown(page)).replace(' Mine.', ''))
   await expect.poll(() => markdown(page)).toContain('It calls Ana. Beside it.')
   await expect.poll(() => markdown(page)).toContain('The mail goes to Ben. Theirs.')
 

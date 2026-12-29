@@ -23,6 +23,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
+import { lookSoon } from '../hooks/looks-in-a-row'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
 import { useNotNow } from '../scope/document-scope'
@@ -33,8 +34,6 @@ import { TaskItemChip } from './TaskItemChip'
 
 /** The most items of a spec the document reads (100 a page). */
 export const DOCUMENT_ITEMS_MAX = 2_000
-/** Events closer together than this make one read of the items. */
-const EVENTS_SETTLE_MS = 250
 
 export interface CreateWorkItemsBarProps {
   count: number
@@ -109,19 +108,13 @@ export function WorkItemsInDocument({ ctx, editor, orgSlug, client = platform }:
   useEffect(() => {
     void load()
   }, [load, specId])
-  // the items again after a change of the project, at most every EVENTS_SETTLE_MS, on the page's shared stream
+  // the items again after a change of the project, `lookSoon`, on the page's shared stream
   useEffect(() => {
     if (!specId) return
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const stop = onProjectEvent(ctx.orgId, ctx.projectId, () => {
-      if (timer) return
-      timer = setTimeout(() => {
-        timer = null
-        void load()
-      }, EVENTS_SETTLE_MS)
-    })
+    const looks = lookSoon(() => void load())
+    const stop = onProjectEvent(ctx.orgId, ctx.projectId, looks.soon)
     return () => {
-      if (timer) clearTimeout(timer)
+      looks.stop()
       stop()
     }
   }, [ctx.orgId, ctx.projectId, specId, load])
