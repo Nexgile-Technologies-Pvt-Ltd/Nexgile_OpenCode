@@ -560,11 +560,14 @@ test('DFT-4: Fix the code makes a bug with everything in it; it is taken back, d
   await wellMade(page)
   const item = await itemOf(shop, 'SHOP-1')
   expect(item).toMatchObject({ type: 'bug', status: 'backlog' })
-  // the question, what is right and what the code says, the repository, the file, the line, the commit, the criterion, and who decided: in the bug, and in the agent's brief
-  for (const word of [QUESTION, REQUIREMENT, 'const KEEP_DAYS = 60', shop.repository.fullName, BASKET_JOB, 'line 5', shop.commit.slice(0, 7), 'Olivia Owner']) {
+  // the question, what is right and what the code says, the repository, the file, the line, the commit, the criterion, and that a person decided: in the bug, and in the agent's brief
+  for (const word of [QUESTION, REQUIREMENT, 'const KEEP_DAYS = 60', shop.repository.fullName, BASKET_JOB, 'line 5', shop.commit.slice(0, 7), 'A person decided that the code is wrong.']) {
     expect(item.description.purpose, word).toContain(word)
     expect(item.brief, word).toContain(word)
   }
+  // who decided is on the page of the difference and is the author of the bug; a text that outlives their account does not name them
+  expect(item.description.purpose).not.toContain('Olivia Owner')
+  await expect(result(page)).toContainText('You decided this on')
   expect(item.brief).toContain('1.2')
   expect(item.description.acceptance.join('\n')).toContain('90 days')
   // the link opens it, and the way back shows the same
