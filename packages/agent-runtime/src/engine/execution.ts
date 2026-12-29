@@ -512,6 +512,7 @@ export class Execution implements DurableContext {
         Math.min(timeoutMs, LONGEST_TIMER_MS),
       )
     })
+    now.number = attempt
     const working = Promise.resolve()
       .then(() => asStep({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]), interruptions), now))
       .then(

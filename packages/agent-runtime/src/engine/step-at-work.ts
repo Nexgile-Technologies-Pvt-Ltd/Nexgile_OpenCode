@@ -5,6 +5,8 @@ export type StepAtWork = { runId: string; key: string }
 
 /** One attempt of a step, from its begin until its result is kept. */
 export class Attempt {
+  /** Which one of the step it is, as the table of the steps counts them. Null: it has not begun yet. */
+  number: number | null = null
   private isOver = false
   private readonly after: Array<() => void> = []
 
