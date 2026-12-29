@@ -130,7 +130,7 @@ const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg
 type Settings = SettingsOf<'postgresql'>
 
 /** For Redshift too, which speaks the same protocol. */
-export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal): Promise<{ client: pg.Client; destroy: () => void }> {
+export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, program = 'nexgile-agent'): Promise<{ client: pg.Client; destroy: () => void }> {
   signal.throwIfAborted()
   const client = new pg.Client({
     host: settings.host,
@@ -141,7 +141,7 @@ export async function connect(settings: Pick<Settings, 'host' | 'port' | 'databa
     ssl: settings.tls === 'off' ? false : { rejectUnauthorized: true, ...(settings.ca !== undefined && { ca: settings.ca }), ...(certificate && { cert: certificate.pem, key: certificate.pem, passphrase: certificate.password }) },
     connectionTimeoutMillis: CONNECT_MS,
     keepAlive: true,
-    application_name: 'nexgile-agent',
+    application_name: program,
     types: AS_TEXT,
   })
   const destroy = () => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy()
