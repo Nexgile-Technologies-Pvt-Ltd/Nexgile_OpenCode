@@ -198,6 +198,8 @@ test('LIV-4: one to four helpers: a card for each within a second, stop one with
     await expect(card(ana, 'h2').locator('[data-helper-stop]')).toHaveCount(0)
 
     // a stop that reaches nobody says so at that card, and the helper goes on
+    // the runner answers that it does not know this helper; where the stack has no image of the runner, nobody answers at all: 503
+    team.people[ANA]!.consoleGuard.allow(/\/helpers\/h4\/stop$/)
     await card(ana, 'h4').hover()
     await card(ana, 'h4').locator('[data-helper-stop]').click()
     await expect(card(ana, 'h4').getByRole('alert')).toHaveText('It could not be stopped. Try again.', { timeout: 20_000 })
