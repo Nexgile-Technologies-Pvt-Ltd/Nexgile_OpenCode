@@ -376,6 +376,14 @@ test('a reading that goes on, stops, goes on, is old, and found nothing', async 
     await expectNoSeriousViolations(page)
     // what was found can be suggested already
     await expect(suggestButton(page)).toHaveText(words('suggest_other', { count: 3 }))
+    // nobody is named, so a paragraph has one time for all of it: a decision that is said later in it is marked there, and its minute leads to it
+    expect(await page.locator('[data-spoken-line][data-decided]').evaluateAll((all) => all.map((one) => Number(one.getAttribute('data-spoken-line'))))).toEqual([48, 130, 210])
+    const minute = cards(page).nth(1).locator('[data-meeting-minute]')
+    await expect(minute).toHaveAccessibleName(words('line.show', { time: '2:22' }))
+    await minute.click()
+    await expect(page.locator('[data-spoken-shown]')).toHaveCount(1)
+    await expect(line(page, 130)).toHaveAttribute('data-spoken-shown', '')
+    await expect(line(page, 130)).toBeInViewport()
     await stopped.locator('[data-meeting-go-on]').click()
     await expect(page.locator('[data-meeting-progress="3/5"], [data-meeting-stopped]:not([data-meeting-stopped="quota_exceeded"])').first()).toBeVisible()
     await expect(cards(page)).toHaveCount(3)

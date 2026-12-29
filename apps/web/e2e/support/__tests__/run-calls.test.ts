@@ -94,6 +94,17 @@ describe('callsOfAnswer', () => {
     expect(calls.filter((c) => c.existing)).toHaveLength(1)
   })
 
+  test('what is written down already is known by the words of each tool, and only by its own', () => {
+    const said = {
+      comment_on_document: 'Nothing written: an open thread already says this.',
+      propose_open_point: 'OP-3 is about the same passages.',
+      report_difference: 'Difference 1 was known and waits for a person. Nothing new was written down; do not report it again.',
+    }
+    const answers = [...Object.entries(said), ['report_difference', 'Difference 12 was known, and the code is right. Nothing new was written down.'], ['report_difference', 'Difference 1 was known and is open again; a person decides which side is right.'], ['report_difference', 'Difference 2 is written down.'], ['comment_on_document', said.report_difference], ['toString', 'Difference 1 was known']] as Array<[string, string]>
+    const r = request(user('Go.'), made(...answers.map(([name], i) => call(`k${i}`, name))), ...answers.map(([, text], i) => result(`k${i}`, text)))
+    expect(callsOfAnswer([r], noResponse).map((c) => c.existing ?? false)).toEqual([true, true, true, true, false, false, false, false])
+  })
+
   test('a request with no messages, or messages that are not a list, adds nothing', () => {
     const odd: RecordedRequest = { method: 'POST', url: '/v1/chat/completions', headers: {}, body: { messages: 'none' } }
     const empty: RecordedRequest = { method: 'POST', url: '/v1/chat/completions', headers: {}, body: undefined }
