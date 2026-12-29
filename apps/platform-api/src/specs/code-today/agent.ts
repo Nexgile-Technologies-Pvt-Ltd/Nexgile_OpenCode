@@ -9,11 +9,16 @@ import { SPECS_MCP_LIMITS, type CodeTodayNote } from '@nexgile/platform-client/m
 import { kindOfAnchorId, sourceAnchorsOf, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { translator } from '../doc-files/words.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
+import { projectOfArea } from '../private-areas/store.ts'
 import { todayFor } from './pages.ts'
 import { placeKey } from './read.ts'
 
-/** The places of these documents where the code does something else than the text says, by document, in the order of the text; for one reader. */
+/**
+ * The places of these documents where the code does something else than the text says, by document, in the order of the text; for one reader.
+ * What a person keeps in their private area is no rule of the project, and the area behind it no project that can be asked: nothing is said of it.
+ */
 export async function codeTodayNotes(tx: OrgTx, userId: string, projectId: string, documents: ReadonlyArray<{ id: string; kind: string; markdown: string }>, at: Date): Promise<Map<string, CodeTodayNote>> {
+  if (documents.length === 0 || (await projectOfArea(tx, projectId)) !== null) return new Map()
   for (const d of documents) if (d.kind === 'feature') await syncFeatureRules(tx, d.id, at)
   const today = await todayFor(tx, userId, projectId, documents.map((d) => d.id))
   if (today.size === 0) return new Map()
