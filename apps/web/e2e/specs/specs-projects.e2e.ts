@@ -539,7 +539,7 @@ test('SPJ-2: Restore of a project restored elsewhere, or past its date, says so 
   // The project limit (422): the sentence under its own row, the row stays, the button works again
   await page.route(`**/spec-projects/${c.id}/restore`, route => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'limit_reached', message: 'The limit.', requestId: 'req_e2e', details: { limit: 'projects_per_org', max: 1 } } }) }))
   await archivedRow(page, 'AL').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'At the limit' }) }).click()
-  await expect(archivedRow(page, 'AL')).toContainText(en('specs.project.errors.limitReached'))
+  await expect(archivedRow(page, 'AL')).toContainText(en('specs.refusals.limits.projects', { max: 1 }))
   await expect(archivedRow(page, 'AL').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'At the limit' }) })).toBeEnabled()
   await page.unroute(`**/spec-projects/${c.id}/restore`)
 
