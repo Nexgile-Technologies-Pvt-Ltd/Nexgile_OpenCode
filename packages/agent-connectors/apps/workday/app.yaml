@@ -415,6 +415,8 @@ actions:
     docs: https://doc.workday.com/admin-guide/en-us/reporting-and-analytics/custom-reports-and-analytics/reports-as-a-service-raas-/dan1370797813643.html
     changes: false
     right: System
+    # a report can hold everything that the account may see, also what somebody earns
+    bounds: { report: { of: values } }
     input:
       type: object
       properties:
