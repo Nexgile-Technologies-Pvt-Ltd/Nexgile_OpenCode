@@ -26,6 +26,7 @@ export function LibraryVersionBadge({ entry }: { entry: ProjectLibraryEntry }) {
   if (entry.kind !== 'file' || (entry.versionList?.length ?? 0) < 2) return null
   return (
     <span
+      role="img"
       className="shrink-0 rounded-sm bg-fill-hover px-1 text-label-sm text-secondary tabular-nums"
       aria-label={t('projectLibrary.versionLabel', { n: entry.version })}
       data-testid="library-version-badge"

@@ -330,7 +330,7 @@ export function BrowserTestAccountsSection({ project }: { project: ProjectFile }
           <SettingsRow label={message} />
         ) : (
           accounts.map(({ environment, account }) => (
-            <div key={`${environment.name}.${account.name}`} aria-label={`${environment.name}.${account.name}`}>
+            <div role="group" key={`${environment.name}.${account.name}`} aria-label={`${environment.name}.${account.name}`}>
               <SettingsRow
                 label={`${account.name} · ${t('settings.browser.testAccounts.environment', { name: environment.name, kind: t(`settings.browser.sites.kind.${environment.kind}`) })}`}
                 description={environment.siteSignIn ? t('settings.browser.testAccounts.siteSignInHint') : undefined}

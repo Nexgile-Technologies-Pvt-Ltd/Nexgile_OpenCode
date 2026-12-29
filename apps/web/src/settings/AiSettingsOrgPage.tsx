@@ -206,7 +206,7 @@ function AiSettings() {
             key: 'key',
             header: t('web.settings.ai.columnKey'),
             cell: (c: AiConnection) => (
-              <span className="whitespace-nowrap font-mono" data-ai-connection-key={c.keyLast4 ?? ''} aria-label={c.keyLast4 ? t('web.settings.ai.keyEndingIn', { last4: c.keyLast4 }) : t('web.settings.ai.keyHidden')}>
+              <span role="img" className="whitespace-nowrap font-mono" data-ai-connection-key={c.keyLast4 ?? ''} aria-label={c.keyLast4 ? t('web.settings.ai.keyEndingIn', { last4: c.keyLast4 }) : t('web.settings.ai.keyHidden')}>
                 {keyHint(c.keyLast4)}
               </span>
             ),

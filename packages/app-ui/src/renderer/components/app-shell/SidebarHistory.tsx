@@ -679,9 +679,9 @@ function HistorySessionRow({
               ) : isWorking ? (
                 <StarSpinner className="text-[0.9375rem] text-accent" label={t("session.runState.working")} />
               ) : failed ? (
-                <span className="size-2 rounded-full bg-destructive-solid" aria-label={t("session.runState.failed")} />
+                <span role="img" className="size-2 rounded-full bg-destructive-solid" aria-label={t("session.runState.failed")} />
               ) : isUnread ? (
-                <span className="size-2 rounded-full bg-accent-solid" aria-label={t("session.unreadIndicator")} />
+                <span role="img" className="size-2 rounded-full bg-accent-solid" aria-label={t("session.unreadIndicator")} />
               ) : null}
             </span>
           </div>

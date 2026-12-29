@@ -91,6 +91,7 @@ function TabLabel({ tab }: { tab: WorkbenchTab }) {
         <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
         <span className="truncate">{title}</span>
         <span
+          role="img"
           data-testid="chat-tab-status"
           data-status={status}
           aria-label={t(`workbench.chatStatus.${status}`)}
@@ -104,7 +105,7 @@ function TabLabel({ tab }: { tab: WorkbenchTab }) {
     <>
       <FileCode2 className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
       <span className="truncate">{getPathBasename(tab.path ?? '')}</span>
-      {dirty && <span data-testid="tab-dirty" aria-label={t('workbench.unsaved')} className="h-2 w-2 rounded-full bg-foreground/70 shrink-0" />}
+      {dirty && <span role="img" data-testid="tab-dirty" aria-label={t('workbench.unsaved')} className="h-2 w-2 rounded-full bg-foreground/70 shrink-0" />}
     </>
   )
 }

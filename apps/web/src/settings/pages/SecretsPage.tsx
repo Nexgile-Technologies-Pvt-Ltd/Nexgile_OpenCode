@@ -127,7 +127,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
       cell: s => (
         <>
           {mobileLabel(t('web.settings.secrets.columnValue'))}
-          <span className="font-mono text-secondary" data-secret-hint={s.valueHint ?? ''} aria-label={s.valueHint ? t('web.settings.secrets.hintLabel', { hint: s.valueHint }) : t('web.settings.secrets.noHintLabel')}>
+          <span role="img" className="font-mono text-secondary" data-secret-hint={s.valueHint ?? ''} aria-label={s.valueHint ? t('web.settings.secrets.hintLabel', { hint: s.valueHint }) : t('web.settings.secrets.noHintLabel')}>
             {hintText(s.valueHint)}
           </span>
         </>

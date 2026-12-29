@@ -60,7 +60,7 @@ export function ScanSummary({ report, className }: { report: SecurityScanReport;
     )
   }
   return (
-    <span className={cn('inline-flex flex-wrap items-center gap-x-3 gap-y-1', className)} aria-label={t('settings.plugins.scanCounts')}>
+    <span role="group" className={cn('inline-flex flex-wrap items-center gap-x-3 gap-y-1', className)} aria-label={t('settings.plugins.scanCounts')}>
       {present.map(severity => (
         <span key={severity} className={cn('font-medium', SEVERITY_TEXT[severity])}>
           {t(SEVERITY_KEYS[severity])}: {report.counts[severity]}

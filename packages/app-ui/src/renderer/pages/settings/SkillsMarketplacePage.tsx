@@ -176,7 +176,7 @@ function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => vo
             skill.license ? t('skillsMarketplace.license', { license: skill.license }) : null,
           ].filter(Boolean).join(' · ')}
           {typeof skill.stars === 'number' && skill.stars > 0 && (
-            <span className="inline-flex items-center gap-0.5" aria-label={t('skillsMarketplace.stars', { count: skill.stars })}>
+            <span role="img" className="inline-flex items-center gap-0.5" aria-label={t('skillsMarketplace.stars', { count: skill.stars })}>
               · <Star className="size-3" aria-hidden />{skill.stars.toLocaleString()}
             </span>
           )}
