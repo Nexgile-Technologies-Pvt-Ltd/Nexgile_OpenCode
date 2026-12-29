@@ -47,11 +47,12 @@ import { usePlaceWord } from '../help/usePlaceWord'
 import type { WordId } from '../help/words'
 import { RequirementsNav } from '../menu/RequirementsNav'
 import { FrameBar, type OwnInBar } from './FrameBar'
+import { OnlyRead } from './only-read'
 import { useSpecsTitle, wordsOfHeading } from './page-title'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows } from './parts'
 import { PLACES, type PlaceId } from './project-places'
 import { SPECS_PAGE } from './SpecsScreen'
-import { SwitchedOffNote } from './SwitchedOff'
+import { SwitchedOffLine, SwitchedOffNote } from './SwitchedOff'
 import { tabsInLine } from './tabs-in-line'
 import { textScale } from './text-scale'
 import { useProjectPlaces } from './use-project-places'
@@ -133,13 +134,15 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
       <MarkHost org={org} project={project} client={platform} />
     </>
   )
+  const isOnlyRead = project.switchedOff !== undefined
   if (whole) return (
-    <PlaceWordContext.Provider value={about}>
+    <OnlyRead.Provider value={isOnlyRead}><PlaceWordContext.Provider value={about}>
       <div className="project-page-whole" data-project-page={project.key}>
+        {project.switchedOff && <SwitchedOffLine orgSlug={orgSlug} switchedOff={project.switchedOff} />}
         {children ?? (loading && <div className="p-4 sm:p-6"><SkeletonRows rows={8} label={t('specs.project.loadingProject')} /></div>)}
         {sheet}
       </div>
-    </PlaceWordContext.Provider>
+    </PlaceWordContext.Provider></OnlyRead.Provider>
   )
   const frame = (
     <div className={SPECS_PAGE} data-project-page={project.key} data-spec-details={specDetails ? '' : undefined}>
@@ -200,7 +203,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
       {sheet}
     </div>
   )
-  return <PlaceWordContext.Provider value={about}>{frame}</PlaceWordContext.Provider>
+  return <OnlyRead.Provider value={isOnlyRead}><PlaceWordContext.Provider value={about}>{frame}</PlaceWordContext.Provider></OnlyRead.Provider>
 }
 
 type Tab = { id: PlaceId; label: string; href: string; Icon: LucideIcon }
@@ -289,7 +292,6 @@ export function ProjectNotes({ orgSlug, project }: { orgSlug: string; project: S
   const org = useOptionalCurrentOrg()
   return (
     <>
-      {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
       {project.areas && <PartNote areas={project.areas} />}
       {project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
     </>

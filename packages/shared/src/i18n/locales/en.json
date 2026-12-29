@@ -11987,6 +11987,7 @@
   "specs.closing.note.badge": "Switched off on {{day}}",
   "specs.closing.note.list": "What was done to close it",
   "specs.closing.note.off": "Switched off on {{day}}.",
+  "specs.closing.note.onlyRead": "This project can only be read.",
   "specs.closing.note.open": "Open {{name}}",
   "specs.closing.note.readOnly": "This project can only be read, searched and exported.",
   "specs.closing.note.replaced": "Switched off on {{day}}; replaced by {{name}}.",

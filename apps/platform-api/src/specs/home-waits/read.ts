@@ -7,6 +7,8 @@
  * - A kind answers its count and the first `limit` of its entries. Its own order is the order of the whole list, so the first five of
  *   everything are among the first five of each.
  * - An old system that does not go on by itself (OLD-1) is an entry too: whoever opens the project another day finds the way back to it.
+ * - Nothing waits in a project whose system was switched off (RPL-9): nobody can answer or change anything there. What is open stays in its
+ *   own place, and is here again when the system is opened again.
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
@@ -20,7 +22,7 @@ import { refusedOf } from '../../feedback/senders.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { SpecsAction, SpecsProjectRef, SpecsRole } from '../authz.ts'
+import { isReadOnly, type SpecsAction, type SpecsProjectRef, type SpecsRole } from '../authz.ts'
 import { contractScopeOn } from '../demands/handlers.ts'
 import { deputiesNow, standsInFor, type DeputiesAt, type StandIn } from '../deputies/store.ts'
 import { expertInterviewsOn } from '../expert-interviews/env.ts'
@@ -758,6 +760,7 @@ interface Ask {
 /** What waits for the reader, or (`show: 'put_off'`) what of it they put off. */
 export async function readWaits(env: WaitsEnv, tx: OrgTx, project: SpecsProjectRef, reader: WaitReader, { limit, show, hidden }: Ask): Promise<Waits> {
   const out: Waits = { total: 0, counts: [], items: [], missing: [] }
+  if (await isReadOnly(tx, project.id)) return out
   const others = standInsOf(tx, project, reader)
   for (const kind of PROJECT_WAIT_KINDS) {
     if (!reader.offers.has(kind)) continue
@@ -786,7 +789,7 @@ function standInsOf(tx: OrgTx, project: SpecsProjectRef, reader: WaitReader): ()
 
 /** One entry, put off or not; null when it does not wait for the reader. */
 export async function readWait(tx: OrgTx, project: SpecsProjectRef, reader: WaitReader, entry: { kind: ProjectWaitKind; id: string }): Promise<ProjectWait | null> {
-  if (!reader.offers.has(entry.kind)) return null
+  if (!reader.offers.has(entry.kind) || (await isReadOnly(tx, project.id))) return null
   const { items } = await READ[entry.kind]({ tx, project, reader, limit: 1, show: 'waiting', hidden: [], only: entry.id, others: standInsOf(tx, project, reader) })
   return items[0] ?? null
 }

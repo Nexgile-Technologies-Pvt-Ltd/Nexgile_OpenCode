@@ -12,7 +12,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { allowedSpecsActions, findLiveProject } from './authz.ts'
+import { allowedSpecsActions, findLiveProject, isReadOnly } from './authz.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { waitingThreads } from './waiting-threads.ts'
 
@@ -49,6 +49,8 @@ export function menuCountHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HOM
             if (!project) throw new ApiError('not_found')
             const { role, areas, guest } = await allowedSpecsActions(tx, actor, project)
             if (!role) throw new ApiError('not_found')
+            // RPL-9: nobody can do anything about them
+            if (await isReadOnly(tx, project.id)) return { requirements: 0, work: 0, feedback: areas || guest ? null : 0 }
             return menuCounts(tx, project.id, actor.userId, { feedback: !areas && !guest })
           },
           { userId: actor.userId, name: 'specs.projects.menuCounts.read' },

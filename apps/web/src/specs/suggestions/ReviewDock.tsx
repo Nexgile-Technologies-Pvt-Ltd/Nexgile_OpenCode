@@ -34,6 +34,7 @@ import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { inOrder, isOpenFinding } from '../comments/kinds'
 import { useDocumentComments, useFindings } from '../comments/useFindings'
 import { useGoThrough } from '../comments/walk/useGoThrough'
+import { useOnlyReadWords } from '../components/only-read'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { choosingWords } from '../editor/chosen-words'
@@ -368,6 +369,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const { t, i18n } = useTranslation()
   const { client } = deps
   const { editor, documentId, orgId, projectId } = ctx
+  const onlyRead = useOnlyReadWords()
   const mac = deps.mac ?? isMac
   const navigate = deps.navigate ?? navigateShell
   const me = useSession().session?.user.id ?? null
@@ -834,7 +836,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         hidden={waiting.length - list.length}
         isReading={!isCounted}
         canDecide={canDecide}
-        whoDecides={right === 'yes' ? null : right === 'needs_reopen' && lockedFile ? t('specs.suggestions.panel.needsReopen', { file: lockedFile }) : t('specs.suggestions.dock.whoDecides')}
+        whoDecides={right === 'yes' ? null : right === 'needs_reopen' && lockedFile ? t('specs.suggestions.panel.needsReopen', { file: lockedFile }) : onlyRead ?? t('specs.suggestions.dock.whoDecides')}
         busy={busy}
         nextBusy={isLeaving}
         place={ahead?.place ?? null}

@@ -561,7 +561,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           onDelete={() => askDelete(item, from)}
           onNewBelow={canHold ? (onMade) => newBelow(item, from, onMade) : null}
           onPublish={isMine && canManage ? () => setOpen({ is: 'publish', file: shown, hasBelow: folderOfPage !== undefined }) : null}
-          onKeep={file.open.detail.mayKeepPrivate && !org.personal ? () => void privately.keep(shown) : null}
+          onKeep={file.open.detail.mayKeepPrivate && canManage && !org.personal ? () => void privately.keep(shown) : null}
           onPrivateCopy={mayKeep ? () => void privately.copy(shown) : null}
           below={
             <PagesBelow

@@ -49,15 +49,17 @@ export function OtherWays({ org, project, client, mayChange, open, onOpen, onNot
   const [alarms, setAlarms] = useState<FeedbackAlarmAddress | null>(null)
   const [isFormOn, setIsFormOn] = useState<boolean | null>(null)
   const [mail, setMail] = useState<FeedbackMailAddressResult | null>(null)
+  const isOff = project.switchedOff !== undefined
   const areAlarmsOn = useFlag('specs.feedback_alarms', org.orgId)
 
   const refresh = useCallback(() => {
     const params = { orgId: org.orgId, projectId: project.id }
     // each for itself: a line whose answer fails says less, and the others stay as they are
     client.call('specs.feedbackAlarms.read', { params }).then((answer) => setAlarms(answer.address), () => {})
-    client.call('specs.feedbackMail.get', { params }).then(setMail, () => {})
+    // a project whose system was switched off takes no feedback, so it has no address
+    if (!isOff) client.call('specs.feedbackMail.get', { params }).then(setMail, () => {})
     if (mayChange) client.call('specs.feedback.form', { params }).then((form) => setIsFormOn(form.enabled), () => {})
-  }, [client, org.orgId, project.id, mayChange])
+  }, [client, org.orgId, project.id, mayChange, isOff])
   useEffect(refresh, [refresh])
   usePeriodicRefresh(refresh, WAYS_REFRESH_MS)
 

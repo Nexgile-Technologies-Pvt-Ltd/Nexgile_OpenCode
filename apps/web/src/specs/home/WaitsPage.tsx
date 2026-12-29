@@ -18,6 +18,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { PageBar } from '../components/PageBar'
+import { useOnlyReadWords } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -59,6 +60,7 @@ export interface WaitsListProps {
 
 export function WaitsList({ shown, place, snapshot, about, puts, now, locale, onOpen, onMore, onRetry }: WaitsListProps) {
   const { t } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const { orgSlug, projectKey } = place
   const box = useRef<HTMLDivElement>(null)
   const waits = snapshot.items.filter((wait) => !puts.gone.has(wait.id))
@@ -100,7 +102,7 @@ export function WaitsList({ shown, place, snapshot, about, puts, now, locale, on
       )}
       {snapshot.status === 'ready' && waits.length === 0 && about?.missing.length === 0 && (
         <ProjectEmpty icon={CircleCheck} data-waits-none="">
-          <p className="text-label-sm text-muted-foreground">{t(isOff ? 'specs.project.waits.nonePutOff' : shown ? 'specs.project.waits.noneOfKind' : about.putOff > 0 ? 'specs.project.waits.noneToday' : 'specs.project.waits.none')}</p>
+          <p className="text-label-sm text-muted-foreground">{onlyRead ?? t(isOff ? 'specs.project.waits.nonePutOff' : shown ? 'specs.project.waits.noneOfKind' : about.putOff > 0 ? 'specs.project.waits.noneToday' : 'specs.project.waits.none')}</p>
         </ProjectEmpty>
       )}
       {waits.length > 0 && (
