@@ -80,7 +80,7 @@ function When({ written, change, wrong, isFirst }: PartProps & { isFirst: boolea
 }
 
 /** `listed`: what the list that comes with the Runtime says about this model, and of which day that list is. `saved`: who has written the price that is saved, and when. */
-function Price({ written, change, wrong, listed, saved }: PartProps & { listed: { input: string; output: string; day: string } | null; saved: string | null }) {
+function Price({ written, change, wrong, listed, saved, connection }: PartProps & { listed: { input: string; output: string; day: string } | null; saved: string | null; connection: Connection | undefined }) {
   const texts = useTexts()
   const { t, language } = texts
   return (
@@ -93,6 +93,7 @@ function Price({ written, change, wrong, listed, saved }: PartProps & { listed: 
             </label>
           ))}
         </div>
+        {connection?.kind === 'azure-openai' && <p className="mt-1 text-label text-secondary">{t('models.price.azure')}</p>}
         {saved !== null && <p className="mt-1 text-label text-secondary wrap-anywhere">{saved}</p>}
       </Choices>
   )
@@ -218,7 +219,7 @@ export function EditModel({ draft, at, line: { one, known, price }, connection, 
       )}
       {hasList && hasOwnNames(connection, one) && <KnownAs written={written} change={write} />}
       {hasList && <When written={written} change={write} wrong={wrong} isFirst={place === 0} />}
-      {hasList && <Price written={written} change={write} wrong={wrong} listed={ofList?.listed ? { ...ofList.listed, day: listDay } : null} saved={savedBy} />}
+      {hasList && <Price written={written} change={write} wrong={wrong} listed={ofList?.listed ? { ...ofList.listed, day: listDay } : null} saved={savedBy} connection={connection} />}
       {hasList && <Limits written={written} change={write} wrong={wrong} listed={ofList?.limits.listed ?? null} />}
       {hasList && <Pictures written={written} change={write} known={known?.sees?.from === 'list' ? known.sees.pictures : null} />}
       {hasList && count > 1 && (
@@ -261,7 +262,8 @@ export function NewModel({ label, title, place, offBecause = null, connections, 
   const [connection, setConnection] = useState(connections[0]?.name ?? '')
   const [model, setModel] = useState('')
   const [wrong, setWrong] = useState<Wrong>({})
-  const hasNames = hasOwnNames(connections.find(({ name }) => name === connection))
+  const provider = connections.find(({ name }) => name === connection)
+  const hasNames = hasOwnNames(provider)
   const isReady = (): boolean => {
     const name = model.trim()
     const problem = name === '' ? t('models.model.missing') : problemOf({ connection, model: name })
@@ -321,7 +323,7 @@ export function NewModel({ label, title, place, offBecause = null, connections, 
       </Field>
       {hasNames && <KnownAs written={written} change={write} />}
       {place !== null && <When written={written} change={write} wrong={wrong} isFirst={place === 'first'} />}
-      <Price written={written} change={write} wrong={wrong} listed={null} saved={null} />
+      <Price written={written} change={write} wrong={wrong} listed={null} saved={null} connection={provider} />
       <Limits written={written} change={write} wrong={wrong} listed={null} />
       <Pictures written={written} change={write} known={null} />
     </ReasonDialog>

@@ -7863,6 +7863,7 @@
   "models.place.hint": "Das erste macht die Arbeit. Die anderen springen ein, von oben nach unten.",
   "models.place.of": "{{place}} von {{count}}",
   "models.price": "USD {{input}} Eingabe, {{output}} Ausgabe",
+  "models.price.azure": "Die Liste nennt den Preis einer Bereitstellung „Global“. In Azure kosten „Data Zone“ und „Regional“ 10 bis 21 Prozent mehr: Tragen Sie dann Ihren Preis ein.",
   "models.price.free": "kostet nichts",
   "models.price.from.file": "Einstellungsdatei",
   "models.price.from.list": "Liste vom {{day}}",

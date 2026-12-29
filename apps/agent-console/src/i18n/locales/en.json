@@ -7863,6 +7863,7 @@
   "models.place.hint": "The first one does the work. The others step in, from the top down.",
   "models.place.of": "{{place}} of {{count}}",
   "models.price": "USD {{input}} in, {{output}} out",
+  "models.price.azure": "The list has the price of a “Global” deployment. In Azure, “Data Zone” and “Regional” cost 10 to 21 percent more: write the price of yours here.",
   "models.price.free": "costs nothing",
   "models.price.from.file": "settings file",
   "models.price.from.list": "list of {{day}}",

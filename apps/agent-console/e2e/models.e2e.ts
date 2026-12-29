@@ -228,6 +228,7 @@ test('the first model of a role has no price: the page says that no agent works 
   await dialog(page).getByRole('textbox', { name: 'Reads at most' }).fill('32,000')
   await dialog(page).getByRole('textbox', { name: 'Writes at most, with what it thinks' }).fill(' 4000 ')
   await expect(dialog(page)).toContainText(/Empty: the list that comes with the Runtime, of \d{1,2} \w+ \d{4}, says \d[\d.]* in and \d[\d.]* out\./)
+  await expect(dialog(page)).toContainText('In Azure, “Data Zone” and “Regional” cost 10 to 21 percent more')
   await dialog(page).getByLabel('Which model this deployment is').fill('')
   // under another name the list says something else, and nobody has asked it yet
   await expect(dialog(page)).not.toContainText('Empty: the list that comes with the Runtime, of')

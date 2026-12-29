@@ -4,8 +4,9 @@
  */
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { fromNumber, perMillion } from './decimal.ts'
-import { profileOf } from './end-of-life.ts'
+import { profileOf, vendorHost } from './end-of-life.ts'
 import type { ModelPrices, TokenRates } from './prices.ts'
+import { AT_GOOGLE, AT_OPENAI, inBedrockRegion, isATenthMore } from './right-prices.ts'
 import { type ConnectionSettings, isClaude, vertexModel, type WritingConnection } from './settings.ts'
 
 /**
@@ -30,11 +31,11 @@ export async function listedModel(connection: WritingConnection, name: string, m
   if (connection.kind !== 'anthropic' && connection.kind !== 'amazon-bedrock' && isClaude(connection, model)) return claudeElsewhere(connection, name)
   const candidates = await modelsOf(connection)
   const found = candidates.find(model => model.id === name)
-  return found ? listedOf(found) : null
+  return found ? listedOf(connection, found) : null
 }
 
-const listedOf = (found: Model<Api>): ListedModel => ({
-  prices: pricesOf(found),
+const listedOf = (connection: WritingConnection, found: Model<Api>): ListedModel => ({
+  prices: pricesHere(connection, found),
   contextTokens: found.contextWindow,
   maxOutputTokens: found.maxTokens,
   sees: found.input.includes('image'),
@@ -62,7 +63,7 @@ export async function listedModels(connection: ConnectionSettings): Promise<Mode
   if (connection.kind === 'on-this-machine') return []
   // Claude in Azure and at Google has the prices of `claudeElsewhere`
   const isClaudeAlone = connection.kind === 'azure-openai' && isClaude(connection, '')
-  const own = isClaudeAlone ? [] : (await modelsOf(connection)).filter(({ id }) => connection.kind !== 'amazon-bedrock' || isInReach(connection.region, id)).map((one) => ofList(one.id, one.name, listedOf(one)))
+  const own = isClaudeAlone ? [] : (await modelsOf(connection)).filter(({ id }) => connection.kind !== 'amazon-bedrock' || isInReach(connection.region, id)).map((one) => ofList(one.id, one.name, listedOf(connection, one)))
   const claude = isClaudeAlone ? await claudeIn(connection, '') : connection.kind === 'google-vertex' ? await claudeIn(connection, 'anthropic/') : []
   // of two with one name, `listedModel` takes the first one too
   const byName = new Map([...own, ...claude].toReversed().map((one) => [one.model, one]))
@@ -91,6 +92,14 @@ export function isInReach(region: string, model: string): boolean {
     [/^us-/, ['us']], [/^ca-/, ['ca', 'us']], [/^eu-/, ['eu']], [/^ap-northeast-[13]$/, ['jp', 'apac']], [/^ap-southeast-[246]$/, ['au', 'apac']], [/^ap-south-/, ['in', 'apac']], [/^ap-/, ['apac']],
   ] as const satisfies ReadonlyArray<readonly [RegExp, readonly string[]]>
   return (here.find(([regions]) => regions.test(region))?.[1] as readonly string[] | undefined)?.includes(profile) ?? false
+}
+
+/** What the model costs on this connection: some cost more in a region. */
+function pricesHere(connection: WritingConnection, found: Model<Api>): ModelPrices | null {
+  const prices = pricesOf(found)
+  if (!prices) return null
+  if (connection.kind === 'amazon-bedrock') return { ...prices, ...inBedrockRegion(connection.region, found.id) }
+  return isATenthMore(connection, found.id, 'address' in connection ? hostOf(connection.address ?? '') : null) ? aTenthMore(prices) : prices
 }
 
 /**
@@ -127,7 +136,7 @@ async function modelsOf(connection: WritingConnection): Promise<ReadonlyArray<Mo
     case 'amazon-bedrock':
       return list.getBuiltinModels('amazon-bedrock')
     case 'google-vertex':
-      return list.getBuiltinModels('google-vertex')
+      return righted(list.getBuiltinModels('google-vertex'), AT_GOOGLE)
     case 'openai-compatible':
       return modelsAt(connection.address, connection.api === 'responses' ? 'openai-responses' : 'openai-completions')
   }
@@ -135,9 +144,13 @@ async function modelsOf(connection: WritingConnection): Promise<ReadonlyArray<Mo
 
 /** Many vendors have an API like OpenAI's or like Anthropic's, and some have both: the address says which vendor it is. */
 async function modelsAt(address: string, api: Api): Promise<Array<Model<Api>>> {
-  const models = (await (byHost ??= modelsByHost())).get(hostOf(address)) ?? []
-  return likeThis(models, api)
+  const host = vendorHost(hostOf(address))
+  const models = (await (byHost ??= modelsByHost())).get(host) ?? []
+  return likeThis(host === 'api.openai.com' ? righted(models, AT_OPENAI) : models, api)
 }
+
+const righted = (models: ReadonlyArray<Model<Api>>, right: Readonly<Record<string, Partial<Model<Api>['cost']>>>): Array<Model<Api>> =>
+  models.map(model => (right[model.id] ? { ...model, cost: { ...model.cost, ...right[model.id] } } : model))
 
 /** The price and the sizes are the same for all APIs of a vendor; what the API is like is not. */
 const likeThis = (models: ReadonlyArray<Model<Api>>, api: Api): Array<Model<Api>> => [
