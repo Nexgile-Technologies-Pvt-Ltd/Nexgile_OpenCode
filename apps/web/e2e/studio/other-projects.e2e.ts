@@ -4,6 +4,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
+import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { ADMIN, as, changed, EDITOR, filesOf, FLOW, HEAD, makeKey, numbered, save, signRelease } from './support/releases.ts'
@@ -292,14 +293,10 @@ test('with the keyboard alone, and an agent asks one of another project', async 
   await madeUp(page, [{ name: 'credit-check', title: 'Credit check', version: '3.2.0', offers: [OFFERED, clerk] }])
   const project = await makeProject(page.request, org, 'Offer', calling())
   await page.goto(projectPath(org, project, { workflow: 'refund', step: 'check-customer' }))
-  await chooser(page).focus()
-  const press = async (...keys: string[]) => {
-    for (const key of keys) await page.keyboard.press(key)
-  }
-  await press('Space', 'Home', 'Enter')
+  await pickWithArrow(chooser(page), 'Home')
   await expect(other(page)).toHaveAttribute('data-other-flow', 'own')
   await expect(chooser(page)).toBeFocused()
-  await press('Space', 'End', 'Enter')
+  await pickWithArrow(chooser(page), 'End')
   await expect(other(page)).toHaveAttribute('data-other-flow', 'credit-check')
   await expect(chooser(page)).toBeFocused()
   await isSaved(page)
