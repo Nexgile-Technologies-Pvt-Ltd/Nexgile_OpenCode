@@ -49,9 +49,12 @@ const UNIT_WORDS: ReadonlyArray<readonly [string, string]> = [
 const UNITS = new Map(UNIT_WORDS.flatMap(([unit, words]) => words.split(' ').map((word) => [word, unit] as const)))
 /** What a word behind a number, or before it, measures. */
 export const unitOf = (word: string): string | null => UNITS.get(word.toLowerCase().replace(/\.$/u, '')) ?? null
+const isCurrency = (unit: string | null): boolean => unit !== null && /^[A-Z]{3}$/u.test(unit)
 /** So many of the next one are one of it: "24 hours" is a day. Months and years have no number of days that holds for each. */
 const SAME: Readonly<Record<string, readonly [string, number]>> = { hour: ['day', 24], day: ['week', 7], month: ['year', 12], cent: ['EUR', 100], minute: ['hour', 60], g: ['kg', 1000], m: ['km', 1000], ml: ['l', 1000], mm: ['cm', 10], cm: ['m', 100], MB: ['GB', 1000], kg: ['t', 1000] }
 
+/** "€2.5m" and "$3B": elsewhere, these are a length and nothing. */
+const TIMES_OF_MONEY: Readonly<Record<string, number>> = { m: 1e6, b: 1e9 }
 const TIMES: ReadonlyArray<readonly [RegExp, number]> = [
   [/^(?:thousand|tausend|tsd\.?|k|mille|mil|mila|duizend)$/iu, 1e3], [/^(?:million|millions|millionen|mio\.?|mn|millones|millón|milioni|milione|miljoen)$/iu, 1e6], [/^(?:billion|billions|bn|milliarde|milliarden|mrd\.?|milliard|milliards|miljard|miliardi)$/iu, 1e9],
 ]
@@ -71,6 +74,62 @@ for (const [words, value] of [['thirty dreißig dreissig trente treinta trenta d
   for (const word of words.split(' ')) if (!WORD_NUMBERS.has(word)) WORD_NUMBERS.set(word, value)
 /** "zwei" is "two" and also a part of nothing else, but "six" and "elf" are words in two languages: that is the same number. "sei", "dix", "once" and "cent" mean other things, too. */
 for (const word of ['sei', 'once', 'cent', 'mil', 'due']) WORD_NUMBERS.delete(word)
+
+/** What stands in a longer one, such as "one hundred and twenty-nine" and "vingt et un". */
+const PARTS = new Map<string, number>([...WORD_NUMBERS, ['cent', 100], ['mil', 1e3]])
+for (const [words, value] of [['a an one ein eine un une uno una', 1], ['cents', 100], ['thousand tausend mille mila duizend', 1e3], ['million millions millionen', 1e6]] as const)
+  for (const word of words.split(' ')) PARTS.set(word, value)
+const PART_OF_NUMBER = `(?:${[...PARTS.keys()].sort((a, b) => b.length - a.length).join('|')})`
+
+/** Numbers, one behind the other, with "and", "et" or "y" between them. Null: they are several numbers, such as in "between twenty and thirty". */
+export function sumOf(words: readonly string[]): number | null {
+  let [sum, part, before, most, joined] = [0, 0, 0, Infinity, '']
+  for (const word of words) {
+    const value = PARTS.get(word)
+    if (value === undefined) {
+      joined = word
+      continue
+    }
+    // "a hundred and five", and "treinta y dos"
+    if (joined === 'and' ? before < 100 : joined !== '' && !(before >= 20 && before < 100 && value < 12)) return null
+    if (value >= 1e3) {
+      if (value >= most || (part === 0 && before !== 0)) return null
+      sum += Math.max(part, 1) * value
+      ;[part, most] = [0, value]
+    } else if (value === 100) {
+      if (part >= 20 || (part === 0 && before !== 0 && before < 1e3)) return null
+      part = Math.max(part, 1) * 100
+    } else if (part % 100 === 0 || (part % 100 >= 20 && part % 10 === 0 && value < 12 && before < 100)) part += value
+    else return null
+    ;[before, joined] = [value, '']
+  }
+  return joined === '' ? sum + part : null
+}
+
+const ONES = 'ein zwei drei vier fünf sechs sieben acht neun'.split(' ')
+const TENS = 'zwanzig dreißig vierzig fünfzig sechzig siebzig achtzig neunzig'.split(' ')
+/** In German a long number is one word: "zweitausendfünfhundert", "einundzwanzig". */
+const ONE_WORD = /(?<![\p{L}\p{N}])(?=\p{L}{0,50}(?:hundert|tausend|und(?:zwan|drei|vier|fünf|sech|sieb|acht|neun)))\p{L}{4,80}(?![\p{L}\p{N}])/giu
+/** Null: it is another word, such as "Hunderte" or "jahrhundertelang". */
+export function numberOfWord(word: string): number | null {
+  const small = (text: string): number | null => {
+    const one = ONES.indexOf(text.replace(/^eins$/u, 'ein')) + 1
+    if (one > 0) return one
+    const [, first = '', tens = ''] = /^(.+?)und(.+)$/u.exec(text) ?? []
+    const [ones, ten] = [ONES.indexOf(first) + 1, TENS.indexOf(tens) + 2]
+    return first === '' ? (WORD_NUMBERS.get(text) ?? null) : ones > 0 && ten > 1 ? ones + ten * 10 : null
+  }
+  const above = (text: string, sign: string, times: number, most: number, before: (text: string) => number | null, behind: (text: string) => number | null): number | null => {
+    const at = text.indexOf(sign)
+    if (at < 0) return behind(text)
+    const many = at === 0 ? 1 : before(text.slice(0, at))
+    const rest = text.slice(at + sign.length).replace(/^und/u, '')
+    const more = rest === '' ? 0 : behind(rest)
+    return many === null || many >= most || more === null ? null : many * times + more
+  }
+  const middle = (text: string): number | null => above(text, 'hundert', 100, 20, small, small)
+  return above(word.toLowerCase().replace(/ssig/u, 'ßig'), 'tausend', 1000, 1000, middle, middle)
+}
 
 // --- Months ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -101,11 +160,15 @@ const BEFORE = '(?<![\\p{L}\\p{N}])'
 const BEHIND = '(?![\\p{L}\\p{N}])'
 const DIGITS = "\\d{1,2}(?:,\\d{2}){1,6},\\d{3}(?!\\d)(?:\\.\\d{1,6})?|\\d{1,3}(?:[.,'’\\u00a0\\u202f ]\\d{3})+(?![\\d])(?:[.,]\\d{1,6})?|\\d+(?:[.,]\\d+)?"
 const SIGN = /\[[\p{L} _-]{1,60} \d{1,6}(?:\.\d{1,4})?(?: [a-z]{5})?\]|\[sources?[ \t]+[^\]\n]{1,300}\]/giu
+/** "acme.example/returns" with nothing before it. "it", "at" and "es" are words, too: "Bezahlt.es" is a mistake and no address. */
+const HOST = /(?<![\p{L}\p{N}@._/-])(?:[\p{L}\p{N}-]{1,63}\.){1,5}(?:com|org|net|eu|de|ch|fr|nl|pl|uk|io|app|dev|info|biz|shop|gov|edu|example|test)(?![\p{L}\p{N}-]|\.[\p{L}\p{N}])(?:\/[^\s<>"')\]]*)?/gu
 const URL_OR_MAIL = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+|(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){1,8}/giu
 const MOMENT = /(?<!\d)(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?/gu
 const ISO_DAY = /(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d-])/gu
+/** "2026-05" and "05/2026" are a month, and can also be the number of something. */
+const MONTH_IN_NUMBERS = /(?<![\p{L}\p{N}/_.-])(?:(\d{4})-(0[1-9]|1[0-2])|(0[1-9]|1[0-2])\/(\d{4}))(?![\p{L}\p{N}/_-]|\.\d)/gu
 const DOTTED = /(?<![\d.,])(\d{1,2})([./-])\s?(\d{1,2})\2\s?(\d{4}|\d{2})(?![\d]|[./-]\d)/gu
-const DOTTED_SHORT = /(?<![\d.,])(\d{1,2})\.\s?(\d{1,2})\.(?!\s?\d)/gu
+const DOTTED_SHORT = /(?<![\p{L}\d.,])(\d{1,2})\.\s?(\d{1,2})\.(?!\s?\d)/gu
 const DAY_MONTH = new RegExp(`${BEFORE}(\\d{1,2})(?:\\.|st|nd|rd|th|er|º|ª)?\\s?(?:of\\s|de\\s|de\\sel\\s)?\\s?(${MONTH})${BEHIND}\\.?(?:,?\\s(?:de\\s|del\\s)?(\\d{4})(?!\\d))?`, 'giu')
 const MONTH_DAY = new RegExp(`${BEFORE}(${MONTH})\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?(?![\\d.,:]\\d|\\d|%)(?:,?\\s(\\d{4})(?!\\d))?`, 'giu')
 const MONTH_YEAR = new RegExp(`${BEFORE}(${MONTH})\\.?\\s(?:de\\s|del\\s)?(\\d{4})(?!\\d)`, 'giu')
@@ -118,8 +181,17 @@ const LONGEST_CODE = 60
 /** Letters and digits together, or groups of them with a line or a stroke in between: `INV-2026-001`, `A4711`, `2026/118`. */
 const CODE = new RegExp(`(?<![${LETTER}\\p{N}])(?=[${LETTER}\\p{N}/_-]{0,${LONGEST_CODE}}\\d)(?:(?=[\\p{N}/_-]{0,${LONGEST_CODE}}[${LETTER}])|(?=\\d{1,${LONGEST_CODE}}[-/_]\\d))[${LETTER}\\p{N}]{1,${LONGEST_CODE}}(?:[-/_][${LETTER}\\p{N}]{1,${LONGEST_CODE}}){0,${LONGEST_CODE}}(?![${LETTER}\\p{N}])`, 'gu')
 const IBAN = /(?<![\p{L}\p{N}])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?(?![\p{L}\p{N}])/gu
+/** "10.0.0.12", "3.2.1": an address of a computer, a version or a section, and no number. */
+const DOTS = /(?<![\p{L}\p{N}.,])\d{1,9}(?:\.\d{1,9}){2,8}(?![\p{N}])(?!\.\d)/gu
+/** "v2.10.1", "B2.5": letters right before digits with a point in them. */
+const LETTERS_AT_DOTS = /(?<![\p{L}\p{N}])(\p{L}{1,12})(\d{1,9}(?:\.\d{1,9}){0,8})(?![\p{L}\p{N}])(?!\.\d)/gu
+/** "129.00EUR", "2.5kg", "1,5-fach": the word stands right behind the digits. One without a point or a comma, such as "50kg", is found among the codes. */
+const NUMBER_AT_WORD = new RegExp(`(?<![${LETTER}\\p{N}])(?<![\\d][.,])(?=[\\d ]{1,12}[.,'’\\u00a0\\u202f])(${DIGITS})-?(\\p{L}{1,30})(?![\\p{L}\\p{N}])`, 'gu')
+/** "EUR129.00" */
+const CURRENCY_AT_NUMBER = new RegExp(`(?<![\\p{L}\\p{N}])([A-Z]{3})(${DIGITS})(\\p{L}{1,30})?(?![\\p{L}\\p{N}])`, 'gu')
 const NUMBER = new RegExp(`(?<![${LETTER}\\p{N}])(?<![\\d][.,])(${DIGITS})(?![\\d])`, 'gu')
 const WORD_NUMBER = new RegExp(`${BEFORE}(${[...WORD_NUMBERS.keys()].sort((a, b) => b.length - a.length).join('|')})${BEHIND}`, 'giu')
+const WORD_NUMBERS_TOGETHER = new RegExp(`${BEFORE}${PART_OF_NUMBER}(?:[\\s-](?:(?:and|et|y)[\\s-])?${PART_OF_NUMBER}){1,12}${BEHIND}`, 'giu')
 
 /** "30-day", "14tägig", "2nd", "500EUR", "50kg": a number with a word at it, and no code. */
 const WITH_WORD = /^(\d+(?:[.,]\d+)?)-?(\p{L}+)$/u
@@ -128,6 +200,7 @@ const ORDINAL = /^(?:st|nd|rd|th|er|ère|e|ème|te|ten|ter|tes|º|ª)$/iu
 const two = (value: string | number): string => String(value).padStart(2, '0')
 const isDay = (month: number, day: number): boolean => month >= 1 && month <= 12 && day >= 1 && day <= 31
 const yearOf = (text: string | undefined): string | undefined => (text === undefined ? undefined : text.length === 2 ? `20${text}` : text)
+const plainAddress = (text: string): string => text.toLowerCase().replace(/^https?:\/\//u, '').replace(/^www\./u, '').replace(/[/.,;:!?]+$/u, '')
 /** In capitals and without what people put between the groups. */
 const plainCode = (text: string): string => text.toUpperCase().replace(/[-_/.\s]/gu, '')
 const plainNumber = (value: number): string => (Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/0+$/u, '').replace(/\.$/u, ''))
@@ -151,6 +224,17 @@ export function readingsOf(digits: string): string[] {
   return isGrouped && !head.startsWith('0') ? (tail === '000' ? [add(head + tail)] : [add(head + tail), add(head, tail)]) : [add(head, tail)]
 }
 
+const DIGIT = /^\p{Nd}$/u
+/** Of a digit of another script. In each of them ten stand one behind the other, from 0 on. */
+function valueOf(digit: string): string {
+  let before = 0
+  while (DIGIT.test(String.fromCharCode(digit.charCodeAt(0) - before - 1))) before++
+  return String(before % 10)
+}
+/** "٣٠", "४०" and "１２９" as "30", "40" and "129", with every sign at its place. */
+const withOurDigits = (text: string): string =>
+  !/(?![0-9])\p{Nd}/u.test(text) ? text : text.replace(/(?![0-9])[\u0080-\uffff]/gu, (sign) => (DIGIT.test(sign) ? valueOf(sign) : sign)).replace(/(?<=\d)[．٫](?=\d)/gu, '.').replace(/(?<=\d)[，٬](?=\d)/gu, ',').replace(/[％٪]/gu, '%')
+
 /** With the same in another unit: "24 hours" and "1 day". */
 export function sameIn(reading: string, unit: string | null): ReadonlyArray<readonly [string, string | null]> {
   const all: Array<readonly [string, string | null]> = [[reading, unit]]
@@ -165,7 +249,8 @@ export interface FactOptions {
   hasNames?: boolean
 }
 
-export function factsIn(text: string, { hasNames = true }: FactOptions = {}): Fact[] {
+export function factsIn(written: string, { hasNames = true }: FactOptions = {}): Fact[] {
+  const text = withOurDigits(written)
   const facts: Fact[] = []
   const taken = new Uint8Array(text.length)
   const isFree = (start: number, end: number): boolean => !taken.subarray(start, end).includes(1)
@@ -173,7 +258,7 @@ export function factsIn(text: string, { hasNames = true }: FactOptions = {}): Fa
     const start = match.index!
     const said = match[0].replace(/[\s.,;:]+$/u, '')
     taken.fill(1, start, start + match[0].length)
-    facts.push({ unit: null, text: said, start, end: start + said.length, ...fact })
+    facts.push({ unit: null, text: written.slice(start, start + said.length), start, end: start + said.length, ...fact })
   }
   const each = (pattern: RegExp, does: (match: RegExpExecArray) => void): void => {
     for (const match of text.matchAll(pattern)) if (isFree(match.index, match.index + match[0].length)) does(match)
@@ -192,7 +277,8 @@ export function factsIn(text: string, { hasNames = true }: FactOptions = {}): Fa
   }
 
   each(SIGN, (match) => void taken.fill(1, match.index, match.index + match[0].length))
-  each(URL_OR_MAIL, (match) => take(match, { kind: 'address', readings: [match[0].toLowerCase().replace(/^https?:\/\//u, '').replace(/[/.,;:!?]+$/u, '')] }))
+  each(URL_OR_MAIL, (match) => take(match, { kind: 'address', readings: [plainAddress(match[0])] }))
+  each(HOST, (match) => take(match, { kind: 'address', readings: [plainAddress(match[0])] }))
   each(MOMENT, (match) => {
     const [, year, month, one, hour, minute] = match
     day(match, [[year, month!, one!]])
@@ -200,6 +286,7 @@ export function factsIn(text: string, { hasNames = true }: FactOptions = {}): Fa
   })
   each(ISO_DAY, (match) => day(match, [[match[1], match[2]!, match[3]!]]))
   each(EAST_DAY, (match) => day(match, [[match[1], match[2]!, match[3]!]]))
+  each(MONTH_IN_NUMBERS, (match) => take(match, { kind: 'date', readings: [match[2] ?? match[3]!], year: match[1] ?? match[4]!, or: { kind: 'code', readings: [plainCode(match[0])], unit: null } }))
   each(DOTTED, (match) => {
     const [, a, sign, b, year] = match
     // with strokes, a part of the world writes the month first
@@ -256,13 +343,32 @@ export function factsIn(text: string, { hasNames = true }: FactOptions = {}): Fa
     const behind = /^[\s\u00a0-]?([円元日天]|\p{L}+\$?|[€$£¥₹%]|°C|m²)/u.exec(rest)
     // `days: 45` in data and in a table. "min: 5" is the least of something
     const named = /(\p{L}{3,})\)?:[\s\u00a0]?$/u.exec(text.slice(Math.max(0, match.index - 24), match.index))?.[1] ?? ''
-    const [next, many] = [glued ?? behind?.[1] ?? '', TIMES.find(([word]) => word.test(glued ?? behind?.[1] ?? ''))?.[1]]
+    const next = glued ?? behind?.[1] ?? ''
+    const isMoney = (glued !== null || !/^[\s\u00a0-]/u.test(rest)) && isCurrency(unitOf(before))
+    const many = TIMES.find(([word]) => word.test(next))?.[1] ?? (isMoney ? TIMES_OF_MONEY[next.toLowerCase()] : undefined)
     const after = many === undefined ? '' : /^[\s\u00a0]?(\p{L}+|[€$£¥₹%])/u.exec(glued === null ? rest.replace(/^[\s\u00a0-]?\p{L}+\.?/u, '') : rest)?.[1] ?? ''
     const unit = unitOf(many === undefined ? next : after) ?? (/^[A-Z]{3}$|^[€$£¥₹]$/u.test(before) ? unitOf(before) : unitOf(further) ?? (/^(?:min|sec|second|std)$/iu.test(named) ? null : unitOf(named)))
     const readings = readingsOf(digits)
     const groups = digits.split(/[ \u00a0]/u)
     take(match, { kind: 'number', readings: many === undefined ? readings : readings.map((one) => plainNumber(Number(one) * many)), unit, ...(groups.length > 1 && { groups: groups.flatMap(readingsOf) }) })
   }
+  each(DOTS, (match) => {
+    // "1.234.567" is a number, and "99.99.2026" is no day and no code
+    if (!/^\d{1,3}(?:\.\d{3})+$|^\d{1,2}\.\d{1,2}\.\d{4}$/u.test(match[0])) take(match, { kind: 'code', readings: [match[0]] })
+  })
+  each(CURRENCY_AT_NUMBER, (match) => {
+    const [all, currency, digits, word] = match as unknown as [string, string, string, string | undefined]
+    if (isCurrency(unitOf(currency))) number({ index: match.index + currency.length, 0: all.slice(currency.length) }, digits, word ?? null)
+  })
+  each(LETTERS_AT_DOTS, (match) => {
+    const [, letters, digits] = match as unknown as [string, string, string]
+    const isVersion = letters.toLowerCase() === 'v'
+    const dots = digits.split('.').length - 1
+    // "v2" is "version 2"
+    if (isVersion && dots < 2) take(match, { kind: 'number', readings: readingsOf(digits) })
+    else if (dots > 0) take(match, { kind: 'code', readings: [isVersion ? digits : letters.toUpperCase() + digits] })
+  })
+  each(NUMBER_AT_WORD, (match) => number(match, match[1]!, match[2]!))
   each(CODE, (match) => {
     const [, digits, word] = WITH_WORD.exec(match[0]) ?? []
     if (digits !== undefined && (ORDINAL.test(word!) || word!.length > 2 || unitOf(word!) !== null || TIMES.some(([many]) => many.test(word!)))) return number(match, digits, word!)
@@ -274,12 +380,16 @@ export function factsIn(text: string, { hasNames = true }: FactOptions = {}): Fa
     take(match, { kind: 'code', readings: [plainCode(match[0])] })
   })
   each(NUMBER, (match) => number(match, match[1]!, null))
-  each(WORD_NUMBER, (match) => {
+  const wordNumber = (match: RegExpExecArray, value: number | null): void => {
+    if (value === null) return
     const rest = text.slice(match.index + match[0].length, match.index + match[0].length + 60)
     const behind = /^[\s-](?:\p{L}+\s)?(\p{L}+)/u.exec(rest)
     const beside = /^[\s-](\p{L}+)/u.exec(rest)
-    take(match, { kind: 'number', readings: [String(WORD_NUMBERS.get(match[1]!.toLowerCase()))], unit: unitOf(beside?.[1] ?? '') ?? unitOf(behind?.[1] ?? ''), isWord: true })
-  })
+    take(match, { kind: 'number', readings: [String(value)], unit: unitOf(beside?.[1] ?? '') ?? unitOf(behind?.[1] ?? ''), isWord: true })
+  }
+  each(ONE_WORD, (match) => wordNumber(match, numberOfWord(match[0])))
+  each(WORD_NUMBERS_TOGETHER, (match) => wordNumber(match, sumOf(match[0].toLowerCase().split(/[\s-]/u))))
+  each(WORD_NUMBER, (match) => wordNumber(match, WORD_NUMBERS.get(match[1]!.toLowerCase())!))
   if (hasNames) for (const one of namesIn(text)) if (isFree(one.start, one.end)) facts.push(one)
   return facts.sort((a, b) => a.start - b.start)
 }

@@ -7,6 +7,7 @@ import { isSmallWord, languageOf } from '../judges/language.ts'
 import { isCourtesy } from './courtesy.ts'
 import { type Fact, factsIn, plainName, sameIn, unitOf } from './facts.ts'
 import { type Passage, passagesOf, type ReadText } from './passages.ts'
+import { isWeekday, saidInWords, weekdayAt } from './said-in-words.ts'
 import { sentencesOf } from './sentences.ts'
 
 /** Something that was read: a document, the answer of a system, a field of the input. */
@@ -36,12 +37,15 @@ export interface Claim {
   isCourtesy: boolean
 }
 
+/** "Step 2: …": whoever writes the answer has counted. */
+const OWN_NUMBER = /^(?:step|schritt|étape|paso|passo|passaggio|stap|krok|phase|option|opción|opzione|optie|variante?|alternative|punkt|point)\s\d{1,2}\s?(?:[:.)–—-](?!\d)|$)/iu
 const SOURCE_SIGN = /[ \t]*\[sources?[ \t]+[^\]\n]{1,300}\]/giu
 
 export function claimsOf(text: string): Claim[] {
   return sentencesOf(text).map(({ start, end, row }) => {
     const said = (row ?? text.slice(start, end)).replace(SOURCE_SIGN, '').replace(/(\*\*|__|~~|`)/gu, '').replace(/\s+/gu, ' ').trim()
-    const facts = factsIn(said)
+    const own = OWN_NUMBER.exec(said)?.[0].length ?? 0
+    const facts = factsIn(said).filter(({ end: last }) => last > own)
     return { start, end, text: said, facts, isCourtesy: isCourtesy(said) }
   })
 }
@@ -52,7 +56,7 @@ const ABOUT = /(?:^|[^\p{L}])(?:about|around|roughly|approximately|approx\.?|nea
 /** So far away from it a number may be then. */
 const NEARLY = 0.1
 /** "It is about EUR 121.00": whoever writes the cents means just this amount. */
-const TO_THE_CENT = /[.,]\d{2}$/u
+const TO_THE_CENT = /[.,]\d{2}\p{L}*$/u
 /** What a number was rounded to: 500 to hundreds, 1.5 to tenths. */
 const roundedTo = (value: number): number => {
   const text = value.toFixed(8).replace(/\.?0+$/u, '')
@@ -82,7 +86,8 @@ interface Said {
 
 /** So near to each other two passages belong together: a rule, and the sentence with its limit. */
 const NEAR = 2
-/** The least letters of a name in which a wrong one is looked for. */
+/** The least letters of a name in which a wrong one is looked for: "Tim Berger" for "Tom Berger" with the other name beside it, and one that stands alone. */
+const SHORT = 3
 const LONG = 4
 
 /** So many words a value has at most: "Dr. Ada Example, Example Street 1, 24103 Kiel". */
@@ -150,7 +155,14 @@ export class ReadIndex {
       if (year !== undefined) this.years.set(year, (this.years.get(year) ?? new Set()).add(number))
       // "invoice 4711" for `INV-4711`
       if (kind === 'code') for (const digits of new Set(readings.flatMap((one) => one.match(/\d{3,}/gu) ?? []))) tell(`number:${digits.replace(/^0+(?=\d)/u, '')}`, null)
+      // "acme.example" for "https://acme.example/returns" and "help@acme.example"
+      if (kind === 'address') for (const one of readings) tell(`address:${one.replace(/^[^/]*@/u, '').replace(/\/.*$/su, '')}`, null)
       if (kind === 'time') for (const one of readings) if (one.endsWith(':00')) tell(`number:${Number(one.slice(0, 2))}`, null, undefined, true)
+    }
+    for (const [key, unit] of saidInWords(text)) tell(key, unit)
+    for (const fact of own) {
+      const weekday = weekdayAt(text, fact)
+      if (weekday) for (const reading of fact.readings) tell(`weekday:${reading}:${weekday.day}`, null)
     }
     const currencies = (text.match(/[€$£¥₹]|(?<![\p{L}\p{N}])[A-Z]{3}(?![\p{L}\p{N}])/gu) ?? []).flatMap((one) => unitOf(one) ?? [])
     if (currencies.length > 0) this.currencies.set(number, new Set(currencies))
@@ -251,9 +263,9 @@ export class ReadIndex {
     const words = [...sentence.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’]+/gu)]
     return words.flatMap(({ 0: word, index }, at) => {
       const plain = plainName(word)
-      if (plain.length < LONG || this.isThere(plain).length > 0) return []
+      if (plain.length < SHORT || this.isThere(plain).length > 0) return []
       const beside = [words[at - 1], words[at + 1]].flatMap((other) => (other && /^\s$/u.test(other.index < index ? sentence.slice(other.index + other[0].length, index) : sentence.slice(index + word.length, other.index)) && !isSmallWord(other[0]) ? [plainName(other[0])] : []))
-      const isName = !isGerman && index > 0
+      const isName = !isGerman && index > 0 && plain.length >= LONG
       const others = new Set(formsOf(plain).flatMap((form) => [...(this.capitals.get(form) ?? [])]))
       return [...others].some((one) => isOneOff(plain, one) && (isName || beside.some((name) => this.isTogether(name, one)))) ? [word] : []
     })
@@ -281,9 +293,18 @@ export class ReadIndex {
     return this.passages.flatMap(({ number, text: said }) => (` ${asOne(said)} `.includes(` ${plain} `) ? [number] : []))
   }
 
+  /** "Friday, 3 May 2026", which is a Sunday. A source that says it so has it wrong, too, and then the answer has it from there. */
+  private wrongDay(sentence: string, fact: Fact): string[] {
+    const weekday = weekdayAt(sentence, fact)
+    if (!weekday || fact.readings.some((one) => this.said.has(`weekday:${one}:${weekday.day}`))) return []
+    const days = fact.readings.flatMap((one) => (fact.year !== undefined ? [fact.year] : (this.said.get(`date:${one}`) ?? []).flatMap(({ year }) => year ?? [])).map((year) => isWeekday(year, one, weekday.day)))
+    return days.length > 0 && !days.includes(true) ? [sentence.slice(weekday.start, weekday.end)] : []
+  }
+
   /** What of a sentence no source says. */
   missing({ text, facts }: Claim): string[] {
-    return [...new Set([...facts.filter((fact) => isExact(fact) && this.saying(fact, text).length === 0).map((fact) => withUnit(text, fact)), ...this.almost(text)])]
+    const wrong = facts.flatMap((fact) => (isExact(fact) && this.saying(fact, text).length === 0 ? [withUnit(text, fact)] : this.wrongDay(text, fact)))
+    return [...new Set([...wrong, ...this.almost(text)])]
   }
 
   /** What of a sentence does not stand in these passages or beside them, although a source says it elsewhere. And passages that say the rest. */

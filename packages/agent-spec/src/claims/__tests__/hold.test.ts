@@ -162,7 +162,8 @@ describe('a number that differs from its source by one digit is always found, wi
       const cents = 100 + random.below(random.pick([10_000, 1_000_000, 100_000_000]))
       const [whole, part] = [String(Math.floor(cents / 100)), String(cents % 100).padStart(2, '0')]
       const grouped = (sign: string): string => whole.replace(/\B(?=(\d{3})+(?!\d))/gu, sign)
-      const all = [`EUR ${whole}.${part}`, `${grouped('.')},${part} €`, `€${grouped(',')}.${part}`, `${grouped(' ')},${part} EUR`]
+      const inArabic = (text: string): string => text.replace(/\d/gu, (digit) => String.fromCharCode(0x660 + Number(digit)))
+      const all = [`EUR ${whole}.${part}`, `${grouped('.')},${part} €`, `€${grouped(',')}.${part}`, `${grouped(' ')},${part} EUR`, `${whole}.${part}EUR`, `${grouped('.')},${part}EUR`, `EUR${whole}.${part}`, `EUR${grouped(',')}.${part}`, `${inArabic(`${whole}٫${part}`)} €`]
       return { source: random.pick([...all, JSON.stringify({ amount: `${whole}.${part}`, currency: 'EUR' }), JSON.stringify({ total_eur: cents / 100 })]), answer: random.pick(all) }
     },
     (random: ReturnType<typeof randomFrom>) => {
@@ -180,6 +181,15 @@ describe('a number that differs from its source by one digit is always found, wi
     (random: ReturnType<typeof randomFrom>) => {
       const phone = `+49 431 ${100_000 + random.below(900_000)}`
       return { source: phone, answer: phone }
+    },
+    (random: ReturnType<typeof randomFrom>) => {
+      const [whole, part] = [1 + random.below(400), 1 + random.below(9)]
+      return { source: random.pick([`${whole}.${part} kg`, `${whole},${part}kg`, `${whole}.${part}kg`]), answer: random.pick([`${whole}.${part} kg`, `${whole},${part}kg`, `${whole}.${part}kg`]) }
+    },
+    // the address of a computer, a version, the number of an article
+    (random: ReturnType<typeof randomFrom>) => {
+      const dotted = `${random.pick(['', '', 'B'])}${Array.from({ length: 3 + random.below(3) }, () => 1 + random.below(random.pick([9, 250]))).join('.')}`
+      return { source: dotted, answer: dotted }
     },
   ]
   const around = ['We pay you {} for it.', 'It is {}.', 'Wir nennen Ihnen {}, wie besprochen.', '- {}', 'Le montant : {}', '| What | Value |\n| --- | --- |\n| it | {} |']
@@ -204,6 +214,44 @@ describe('a number that differs from its source by one digit is always found, wi
     for (let month = 1; month <= 12; month++) expect(missingIn(`Sent on 2026-${String(month).padStart(2, '0')}-14.`, read)).toHaveLength(month === 5 ? 0 : 1)
     for (let year = 2020; year <= 2030; year++) expect(missingIn(`Sent on May 14, ${year}.`, read)).toHaveLength(year === 2026 ? 0 : 1)
   })
+})
+
+describe('the same in other words and signs', () => {
+  const held = (source: string, answer: string): string[] => missingIn(answer, new ReadIndex([{ title: 's', parts: [{ place: '', text: source }] }]))
+
+  test.each<[string, string]>([
+    ['Revenue: €2.5bn', 'Der Umsatz ist 2,5 Milliarden Euro.'], ['Revenue: €2.5m', 'Revenue is EUR 2,500,000.'], ['USD 3.2B', 'Revenue was $3.2 billion.'], ['a cable of 5m', 'The cable has 5 m.'], ['weighs 2.5kg', 'It weighs 2500 g.'], ['It costs 12.50EUR', 'It costs EUR 12.50.'], ['EUR12.50', 'It costs €12.50.'],
+    // numbers in words, in the source or in the answer
+    ['within 21 days', 'Within twenty-one days.'], ['within 21 days', 'Innerhalb von einundzwanzig Tagen.'], ['within 21 days', 'Dans vingt et un jours.'], ['EUR 45', 'Cuarenta y cinco euros.'], ['EUR 129', 'One hundred and twenty-nine euros.'], ['EUR 1,250', 'One thousand two hundred and fifty euros.'], ['EUR 1.250', 'Eintausendzweihundertfünfzig Euro.'], ['one million euros', 'EUR 1,000,000.'], ['20 to 30 days', 'Between twenty and thirty days.'],
+    ['within a week', 'Within 7 days.'], ['innerhalb eines Tages', 'Within 24 hours.'], ['half an hour', 'It takes 30 minutes.'], ['ein halbes Jahr', 'It holds for 6 months.'], ['half of the price', 'You pay 50 %.'], ['ein Viertel des Preises', 'You pay 25 % of the price.'], ['open until noon', 'Until 12:00.'], ['closes at midnight', 'It ends at 00:00.'],
+    // digits of other scripts
+    ['30 days', 'بعد ٣٠ يوما'], ['30', '३० दिन'], ['1,290.00', '１，２９０．００ 円'],
+    ['v2.10.1', 'It is version 2.10.1.'], ['version 2.4', 'It is v2.4.'], ['§ 3.2.1', 'See 3.2.1.'],
+    ['Period 2026-05', 'It was in May 2026.'], ['05/2026', 'Im Mai 2026.'], ['Order 2026-05', 'Your order 2026-05 is here.'],
+    ['https://acme.test/returns', 'See acme.test.'], ['https://www.acme.test/returns', 'See acme.test/returns.'], ['help@acme.test', 'See www.acme.test.'],
+    // whoever writes the answer has counted
+    ['Unplug it. Wait 30 seconds.', 'Step 1: Unplug it.\nStep 2: Wait 30 seconds.'], ['Unplug it.', 'Option 1 – unplug it.'],
+    // these are no numbers and no addresses
+    ['We pay.', 'Tausend Dank.'], ['We pay.', 'Hunderttausende Kunden warten seit jahrhundertelanger Zeit, das ist hundertprozentig so.'], ['We pay.', 'We pay.Then we stop.'],
+  ])('%s: %s', (source, answer) => expect(held(source, answer)).toEqual([]))
+
+  test.each<[string, string, string]>([
+    ['It costs 129.00EUR', 'You get 192.00EUR back.', '192.00EUR'], ['It costs EUR129.00', 'You get EUR129.50 back.', 'EUR129.50'], ['weighs 2.5kg', 'It weighs 5 kg.', '5 kg'], ['1.299,00EUR', 'It costs EUR 299.', 'EUR 299'], ['Revenue: €2.5bn', 'Revenue is EUR 5 billion.', 'EUR 5'], ['a cable of 5m', 'It costs EUR 5 million.', 'EUR 5'],
+    ['within 21 days', 'Innerhalb von zweiundzwanzig Tagen.', 'zweiundzwanzig Tagen'], ['within 21 days', 'Within twenty-two days.', 'twenty-two days'], ['EUR 1.250', 'Eintausendzweihundertsechzig Euro.', 'Eintausendzweihundertsechzig Euro'], ['innerhalb einer Woche', 'Innerhalb von 14 Tagen.', '14 Tagen'], ['eine halbe Stunde', 'It takes 45 minutes.', '45 minutes'],
+    ['30 days', 'بعد ٤٠ يوما', '٤٠'], ['129.50', 'المبلغ ١٢٩٫٠٥', '١٢٩٫٠٥'],
+    ['10.0.0.12', 'Its address is 10.0.0.21.', '10.0.0.21'], ['version 2.10.1', 'It is v2.10.2.', 'v2.10.2'], ['Part B2.5', 'Part B2.6.', 'B2.6'],
+    ['05/2026', 'Im Juni 2026.', 'Juni 2026'], ['Order 2026-05', 'Your order 2026-06 is here.', '2026-06'],
+    ['https://acme.test/returns', 'See acme.test/refund.', 'acme.test/refund'], ['https://acme.test/returns', 'Pay at acme-test.com.', 'acme-test.com'],
+    ['Unplug it. Wait 30 seconds.', 'Step 2: Wait 40 seconds.', '40 seconds'], ['Unplug it.', 'Point 7 says so.', '7'],
+    ['Tom Berger leads it', 'Tim Berger leads it.', 'Tim'],
+  ])('%s, and not: %s', (source, answer, missing) => expect(held(source, answer)).toEqual([missing]))
+
+  test.each<[string, string, string[]]>([
+    ['2026-07-13', 'On Monday, 13 July 2026.', []], ['2026-07-13', 'Am Montag, dem 13.07.', []], ['2026-07-13', 'Le lundi 13 juillet 2026.', []], ['07/13/2026', 'On Monday, 07/13/2026.', []], ['2026-07-13', 'On 13 July 2026 (Monday).', []],
+    ['2026-07-13', 'On Tuesday, 13 July 2026.', ['Tuesday, 13 July 2026']], ['2026-07-13', 'Am Dienstag, den 13. Juli.', ['Dienstag, den 13. Juli']], ['2026-07-13', 'On 13 July 2026 (Friday).', ['13 July 2026 (Friday)']], ['2026-07-13 and 2026-07-14', 'On Monday, 13 July and Wednesday, 14 July.', ['Wednesday, 14 July']],
+    // the source has it wrong, or nobody knows the year, or the days of a week are named
+    ['Tuesday, 13 July 2026', 'On Tuesday, 13 July 2026.', []], ['13 July', 'On Tuesday, 13 July.', []], ['13 to 17 July 2026', 'Monday to Friday, 13 to 17 July 2026.', []], ['13 to 17 July 2026', 'Monday–Friday, 13–17 July 2026.', []],
+  ])('the day of the week: %s, %s', (source, answer, missing) => expect(held(source, answer)).toEqual(missing))
 })
 
 describe('a value in a field of its own', () => {
