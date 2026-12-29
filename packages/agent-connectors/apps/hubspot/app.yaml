@@ -1039,6 +1039,7 @@ starts:
       tells_only: true
     ask:
       every: 5m
+      behind: 1m
       id: "{ticket}"
       time: madeAt
       prepare: ticket-made
@@ -1068,6 +1069,7 @@ starts:
       tells_only: true
     ask:
       every: 5m
+      behind: 1m
       id: "{ticket}/{changedAt}"
       time: changedAt
       prepare: ticket-changed
@@ -1097,6 +1099,7 @@ starts:
       tells_only: true
     ask:
       every: 5m
+      behind: 1m
       id: "{deal}"
       time: madeAt
       prepare: deal-made
@@ -1126,6 +1129,7 @@ starts:
       tells_only: true
     ask:
       every: 5m
+      behind: 1m
       id: "{deal}/{changedAt}"
       time: changedAt
       prepare: deal-changed
@@ -1155,6 +1159,7 @@ starts:
       tells_only: true
     ask:
       every: 5m
+      behind: 1m
       id: "{contact}"
       time: madeAt
       prepare: contact-made

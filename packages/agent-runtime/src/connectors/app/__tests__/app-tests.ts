@@ -522,7 +522,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           const own = exampleOf(action, examples.actions[id]![0]!, { ...RUN, key, uuid: uuidOf(key), uuid4: uuidOf(key, 4), attempt })
           const { connector, seen } = connect(playing(action, own))
           await askOf(connector, id, call({ key: call().key === null ? null : key, attemptId: attempt }))
-          return requests(seen).map(({ method, path, query, body, headers }) => JSON.stringify([method, path, query, body, Object.entries(headers).filter(([name]) => !['host', 'connection', 'content-length'].includes(name))])).join('\n')
+          const sent = requests(seen).map(({ method, path, query, body, headers }) => JSON.stringify([method, path, query, body, Object.entries(headers).filter(([name]) => !['host', 'connection', 'content-length'].includes(name))]))
+          // what is read at the same time gets there in any order
+          const [reads, changes] = [true, false].map((isRead) => sent.filter((one) => one.startsWith('["GET"') === isRead)) as [string[], string[]]
+          return [...reads.toSorted(), ...changes].join('\n')
         }
         const [first, second, third] = [await sentWith(KEY, RUN.attempt), await sentWith(KEY, RUN.attempt), await sentWith('run-2/make-1', attemptOf(2, '2027-03-30T10:05:00Z'))]
         expect(second).toBe(first)

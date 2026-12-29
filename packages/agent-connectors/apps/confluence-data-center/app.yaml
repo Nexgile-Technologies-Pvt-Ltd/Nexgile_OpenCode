@@ -525,7 +525,7 @@ starts:
       is: { at: event, one_of: [page_created] }
       # an event says only the numbers of the page and of the person
       tells_only: true
-    ask: { every: 5m, id: "{page}", time: at, code: new-pages, answer: { list: pages } }
+    ask: { every: 5m, behind: 1m, id: "{page}", time: at, code: new-pages, answer: { list: pages } }
 
   page-changed:
     version: "1"
@@ -551,7 +551,7 @@ starts:
     fields: *entry
     only: *only
     event: { <<: *event, is: { at: event, one_of: [page_updated] } }
-    ask: { every: 5m, id: "{page}/{version}", time: at, code: changed-pages, answer: { list: pages } }
+    ask: { every: 5m, behind: 1m, id: "{page}/{version}", time: at, code: changed-pages, answer: { list: pages } }
 
   comment-written:
     version: "1"
@@ -575,4 +575,4 @@ starts:
     fields: { at: { time: at }, link: { text: "https://${settings.host}/pages/viewpage.action?pageId={page}&focusedCommentId={comment}" } }
     only: *only
     event: { <<: *event, is: { at: event, one_of: [comment_created] } }
-    ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
+    ask: { every: 5m, behind: 1m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }

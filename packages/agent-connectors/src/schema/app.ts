@@ -337,6 +337,7 @@ export const StartDescriptionSchema = z
         prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request.').optional(),
         open_end: z.literal(true).describe('For a request that a function makes: it names no end, so a shorter time gives no fewer entries.').optional(),
         whole_minutes: z.literal(true).describe('The system tells a time only to the minute. What happens in the minute in which the workflow is switched on is then told too, also when it was some seconds before.').optional(),
+        behind: DurationSchema.describe('So long the system may leave out of its answers what an event has already told. After an event, we then ask again a few times until this time is over.').optional(),
         request: RequestSchema.optional(),
         code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that gives the entries of this time.').optional(),
         answer: AnswerSchema.optional(),
@@ -367,6 +368,7 @@ export const StartDescriptionSchema = z
     if (inId.length === 0) ctx.addIssue({ code: 'custom', path: ['ask', 'id'], message: 'Without a field, all entries would be the same one.' })
     const time = Object.hasOwn(names, start.ask.time) ? names[start.ask.time]! : null
     if (time && !(time.type === 'string' && time.format === 'date-time')) ctx.addIssue({ code: 'custom', path: ['ask', 'time'], message: `"${start.ask.time}" has to be a text with "format: date-time".` })
+    if (start.ask.behind !== undefined && !start.event?.tells_only) ctx.addIssue({ code: 'custom', path: ['ask', 'behind'], message: 'Only a start whose event tells that something is new asks again after it.' })
     if (start.event?.tells_only && start.event.value !== undefined) ctx.addIssue({ code: 'custom', path: ['event', 'value'], message: 'An event that only tells that something is new holds no entry.' })
     if (request && answer === undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'Say where the entries stand in the answer.' })
     if (answer && answer.list === undefined && answer.value !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'The answer is a list. Write "list".' })
