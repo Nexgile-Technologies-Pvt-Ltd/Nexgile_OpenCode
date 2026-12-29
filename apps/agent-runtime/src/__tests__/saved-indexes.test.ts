@@ -41,7 +41,9 @@ describe('an index from a page', () => {
     }
     for (const features of ['connections', 'knowledge', 'outside_index', 'knowledge, connections']) expect([features, said(index(), '', features)]).toEqual([features, [expect.stringMatching(/^kind: is an index outside of the Runtime for a knowledge base, which is off in this area\. Write "features: \[knowledge, outside_index\]"/)]])
     expect(kind('', 'knowledge, outside_index').isThere!('finance')).toBe(true)
-    expect(kind('', 'knowledge').isThere!('finance')).toBe(false)
+    // with the knowledge bases alone, a page connects document systems and no index, and without either there is nothing to connect
+    expect(kind('', 'knowledge').isThere!('finance')).toBe(true)
+    expect(kind('', 'models').isThere!('finance')).toBe(false)
   })
 
   test('without a field for the rights it needs a reason, and nothing else does instead', () => {

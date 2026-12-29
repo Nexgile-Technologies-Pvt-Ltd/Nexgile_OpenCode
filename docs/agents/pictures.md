@@ -17,9 +17,10 @@ It needs three things. When one is missing, the tool does not exist for the agen
 ```yaml
 models:
   connections:
+    own: { kind: openai-compatible, address: "https://models.example.com/v1", key: { env: MODEL_KEY } }
     drawing: { kind: openai-compatible, address: "https://api.openai.com/v1", key: { env: DRAWING_KEY } }
   areas:
-    training:
+    finance:
       main: { connection: own, model: example-large, prices: { input: "3.00", output: "15.00" } }
       picture: { connection: drawing, model: gpt-image-2.6-flare, pictures: { price: "0.07", quality: medium, mostAtOnce: 2 } }
 ```
