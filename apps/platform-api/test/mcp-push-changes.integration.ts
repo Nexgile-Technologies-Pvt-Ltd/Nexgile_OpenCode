@@ -1302,7 +1302,7 @@ describe('RPO-13: the offer to keep the documents in step with the code', () => 
   })
 
   test("Not now hides it for everybody in the project for 60 days, once in the activity; another project keeps its offer; Turn on still works for a card that is open", async () => {
-    const events = async () => ((await w.t.admin`select actor_user_id::text as who, data from spec_activity where project_id = ${project.id} and verb = 'specs.code_drift_offer.hidden'`) as Array<{ who: string; data: unknown }>)
+    const events = async () => ((await w.t.admin`select actor_user_id::text as who, data from spec_activity where project_id = ${project.id} and verb = 'specs.code_drift_offer.hidden' order by id`) as Array<{ who: string; data: unknown }>)
     const hidden = await notNow(P.editor)
     expect([hidden.status, hidden.body]).toEqual([200, NOTHING])
     for (const who of [P.editor, P.owner, P.viewer]) expect(await offerOf(who)).toEqual(NOTHING)
