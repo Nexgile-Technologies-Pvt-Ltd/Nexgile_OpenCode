@@ -50,9 +50,9 @@ export function DifferenceTable({ changes, moreChanges = 0, isShort = false, isA
   const lines = differenceLines(t, changes)
   return (
     <div className={`min-w-0 overflow-y-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent ${isShort ? 'max-h-72' : 'max-h-[55vh]'}`} role="region" aria-label={t(isAll ? 'studio.contentRules.sets.allTitle' : 'studio.contentRules.difference.title')} tabIndex={0}>
-      <table className="w-full border-collapse text-start text-label-sm" data-rules-differences={changes.length}>
+      <table className="w-full table-fixed border-collapse text-start text-label-sm" data-rules-differences={changes.length}>
         <thead className="sticky top-0 bg-raised">
-          <tr className="text-secondary">{(['what', ...(isAll ? [] : ['before'] as const), 'after'] as const).map((column) => <th key={column} scope="col" className="px-2.5 py-2 text-start font-normal">{t(`studio.contentRules.difference.column.${column}`)}</th>)}</tr>
+          <tr className="text-secondary">{(['what', ...(isAll ? [] : ['before'] as const), 'after'] as const).map((column) => <th key={column} scope="col" className={`px-2.5 py-2 text-start font-normal ${column === 'what' ? 'w-[42%]' : ''}`}>{t(`studio.contentRules.difference.column.${column}`)}</th>)}</tr>
         </thead>
         <tbody>
           {lines.map(({ key, what, before, after }) => (
@@ -146,6 +146,18 @@ export function DraftCard({ isSaving, ...props }: StepProps & { isSaving: boolea
   )
 }
 
+/** What is missing, and for whoever may change that, the page where it is done. */
+function Lacks({ what, orgSlug, mayWrite }: { what: 'approver' | 'key'; orgSlug: string; mayWrite: boolean }) {
+  const { t } = useTranslation()
+  const [href, press] = what === 'key' ? [studioContentRulesPath(orgSlug, { page: 'key' }), 'studio.contentRules.lacks.makeKey'] : [settingsPath(orgSlug, 'members'), 'studio.home.approval.let']
+  return (
+    <span data-rules-lacks={what}>
+      {t(what === 'key' ? 'studio.contentRules.lacks.key' : 'studio.contentRules.lacks.approver')}
+      {mayWrite && <> <ShellLink href={href} className={LINK} {...(what === 'key' && { 'data-rules-to-key': '' })}>{t(press)}</ShellLink></>}
+    </span>
+  )
+}
+
 /** What a draft still lacks before somebody can approve it. */
 function Before({ page: { approvers, key, isPersonal, mayWrite, newest }, orgSlug }: StepProps) {
   const { t } = useTranslation()
@@ -153,24 +165,24 @@ function Before({ page: { approvers, key, isPersonal, mayWrite, newest }, orgSlu
   return (
     <>
       <p className="text-label-sm text-secondary">{t('studio.contentRules.draft.second')}{newest && ` ${t('studio.contentRules.draft.onePress', { number: newest.version.number })}`}</p>
-      {approvers === 0 && <Notice tone="info"><span data-rules-lacks="approver">{t('studio.contentRules.lacks.approver')}{mayWrite && <> <ShellLink href={settingsPath(orgSlug, 'members')} className={LINK}>{t('studio.home.approval.let')}</ShellLink></>}</span></Notice>}
-      {key === null && <Notice tone="info"><span data-rules-lacks="key">{t('studio.contentRules.lacks.key')}{mayWrite && <> <ShellLink href={studioContentRulesPath(orgSlug, { page: 'key' })} className={LINK} {...{ 'data-rules-to-key': '' }}>{t('studio.contentRules.lacks.makeKey')}</ShellLink></>}</span></Notice>}
+      {approvers === 0 && <Notice tone="info"><Lacks what="approver" orgSlug={orgSlug} mayWrite={mayWrite} /></Notice>}
+      {key === null && <Notice tone="info"><Lacks what="key" orgSlug={orgSlug} mayWrite={mayWrite} /></Notice>}
     </>
   )
 }
 
 /** Why the version is as it is. The second person reads it, and later everybody who asks. */
-export function AskDialog({ client, orgId, page, onDone, onRefused, onClose }: StepProps & { onClose(): void }) {
+export function AskDialog({ client, orgId, orgSlug, page, onDone, onRefused, onClose }: StepProps & { onClose(): void }) {
   const { t } = useTranslation()
   const { id, revision, number } = page.draft!.version
   /** Why the service would refuse it: the person can still write the sentence. */
-  const lacks = page.approvers === 0 ? 'studio.contentRules.lacks.approver' : page.key === null ? 'studio.contentRules.lacks.key' : null
+  const lacks = page.approvers === 0 ? 'approver' : page.key === null ? 'key' : null
   const [words, setWords] = useUnsentText(`rules.ask.${id}`)
   const [isTouched, setTouched] = useState(false)
   const { busy, error, run } = useStep(onRefused, rulesProblem)
   return (
     <SettingsDialog
-      name="rules-ask" title={t('studio.contentRules.ask.title', { number })} description={<p>{lacks ? t(lacks) : t('studio.contentRules.ask.about', { count: page.approvers, number: formatNumber(page.approvers) })}</p>} wide="lg" busy={busy !== null} onClose={onClose}
+      name="rules-ask" title={t('studio.contentRules.ask.title', { number })} description={<p>{lacks ? <Lacks what={lacks} orgSlug={orgSlug} mayWrite={page.mayWrite} /> : t('studio.contentRules.ask.about', { count: page.approvers, number: formatNumber(page.approvers) })}</p>} wide="lg" busy={busy !== null} onClose={onClose}
       onSubmit={() => {
         setTouched(true)
         if (words.trim() === '') return

@@ -1,6 +1,6 @@
 /** A server of the company as a check of the content: it gets each value of the places that the area has chosen, and says what happens with it (SAF-7). */
 import { type CheckAnswer, type CheckRequest, partsIn, readCheckAnswer, type TextPlace, textsIn } from '@nexgile/agent-spec/company-checks'
-import { inTurns, Turns } from '../clock/index.ts'
+import { inTurns, machineNow, Turns } from '../clock/index.ts'
 import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from '../content-checks/index.ts'
 import { CONTENT_PLACES, type Json } from '../contracts/index.ts'
 import { signatureOf } from '../triggers/signature.ts'
@@ -60,7 +60,7 @@ export function signed({ key, target }: Pick<HttpCheckServer, 'key' | 'target'>,
   const bytes = Buffer.from(body)
   const id = `check_${Bun.randomUUIDv7()}`
   const headersNow = () => {
-    const timestamp = String(Math.floor(clock.now().getTime() / 1000))
+    const timestamp = String(Math.floor(machineNow(clock).getTime() / 1000))
     return { 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': signatureOf(key, { id, timestamp, body: bytes }) }
   }
   return { url: target.url, body, headersNow, signal }

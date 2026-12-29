@@ -53,6 +53,9 @@ export const TROUBLES = [
   'model.not_for_agent',
   'model.not_set_up',
   'model.not_tested',
+  'outside.closed',
+  'outside.not_asked',
+  'outside.not_delivered',
   'pages.nobody',
   'quality.fell',
   'quality.low',
@@ -118,6 +121,8 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
+  // the page of the companies whose people may be asked. The question or approval itself is asked inside, and stands in the inbox
+  if (code === 'outside.not_asked' && about.why === 'domain') return { parts: ['outside'], text: 'problems.to.outside', feature: 'flows' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
   if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }

@@ -1,4 +1,5 @@
 /** Which models an area has for the search in documents: the one that makes vectors (the role `embedding`), and the one that sorts what was found (`search-sorting`). */
+import { machineNow } from '../clock/index.ts'
 import type { Network } from '../http/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { azureTokens, type AzureTokens } from '../models/azure.ts'
@@ -52,12 +53,12 @@ export interface VectorModelsParts {
 /** What has to be known to ask the same model again: nothing of it is a secret. */
 type Uses = Pick<ModelChoice, 'connection' | 'model' | 'knownAs' | 'dimensions'>
 
-export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = () => undefined, whyNot, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => clock.now() }), here, sortsHere }: VectorModelsParts): VectorModels {
+export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = () => undefined, whyNot, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => machineNow(clock) }), here, sortsHere }: VectorModelsParts): VectorModels {
   const made = new Map<string, VectorModel>()
   const onThisMachine = new Map<string, ReturnType<typeof modelHere>>()
   const sorting = new Map<string, SortingModel>()
   const sortingOnThisMachine = new Map<string, SortingHere>()
-  const tools = { fetch: network.fetch, secrets, google, azure, now: () => clock.now() }
+  const tools = { fetch: network.fetch, secrets, google, azure, now: () => machineNow(clock) }
 
   const modelOf = (connection: ConnectionSettings, uses: Uses): VectorModel | null => {
     if (connection.kind === 'anthropic') return null

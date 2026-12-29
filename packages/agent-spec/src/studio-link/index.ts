@@ -360,6 +360,8 @@ export const StudioLinkRelease = z.object({
    * with an earlier signature can take this file in its place.
    */
   signedAt: Moment.optional(),
+  /** Only when it was released for tests alone, without a second person: an area for the real work takes no such release, so nobody is offered it there. */
+  forTests: z.literal(true).optional(),
 })
 export type StudioLinkRelease = z.infer<typeof StudioLinkRelease>
 /** A key with which the organisation signs its releases (FIN-6). The Runtime counts its id itself, and nothing here makes it trusted: two people there do. */

@@ -39,6 +39,11 @@ export class TestClock implements Clock {
     return new Date(Date.now() + this.aheadMs)
   }
 
+  /** For signatures: a real service that a test asks, such as a model or a check of the company, refuses a request from the day after tomorrow. */
+  machineNow(): Date {
+    return new Date()
+  }
+
   waitUntil(time: Date, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(signal.reason)

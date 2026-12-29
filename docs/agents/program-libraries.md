@@ -6,7 +6,7 @@ They are for programs that **use** agents. To **write** an agent package, take t
 
 ## Six lines
 
-An administrator makes an [access key](runtime.md#access-keys) of the area for the program. The library takes it from the variable `NEXGILE_ACCESS_KEY`, and the address of the Runtime from `NEXGILE_RUNTIME`.
+An administrator makes an [access key](runtime.md#access-keys) of the area for the program. Take the kind **Operator** when the program needs what comes out. With the kind **Builder** it starts runs and waits for them, but `output` is empty, and `values` of the result says `hidden`. The library takes it from the variable `NEXGILE_ACCESS_KEY`, and the address of the Runtime from `NEXGILE_RUNTIME`.
 
 ```python
 from nexgile_runtime import Runtime

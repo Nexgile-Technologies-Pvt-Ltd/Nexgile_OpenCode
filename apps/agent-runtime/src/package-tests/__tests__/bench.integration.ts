@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { isGood, runTests, type RunTestsOptions, type TestReport } from '@nexgile/agent-runtime/evals'
+import { companyServer, COMPANY_SECRET } from '@nexgile/agent-runtime/testing'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, exampleWith, startBenchWorld } from './bench-world.ts'
@@ -74,6 +75,21 @@ describe('rooms and time', () => {
     for (const before of [longAgo, nobody]) {
       expect(saysOf(await run(bench, withTests(before)))).toEqual([[before.id, 'passed', null, []]])
       expect([before.id, await startedLate()]).toEqual([before.id, false])
+    }
+  }, 60_000)
+
+  test('a check of the company is asked with a signature of today, whatever day the test has', async () => {
+    const theirs = await companyServer(() => ({ decision: 'go_on' }))
+    world.installation.env.CHECK_SECRET = COMPANY_SECRET
+    const settings = world.settings((text) => `${text.replace('    connections:\n      ledgerly:', '    checks: { export-control: { places: [to_system], away: stop } }\n$&')}checks:
+  export-control: { kind: http, name: Export control, url: "${theirs.url}", requireTls: false, secret: { env: CHECK_SECRET } }
+`)
+    try {
+      const report = await run(world.bench({}, settings), withTests(small, { ...small, id: 'long-ago', at: '2026-01-15T12:00:00.000Z' }, { ...small, id: 'next-year', at: '2027-11-15T12:00:00.000Z' }))
+      expect(saysOf(report)).toEqual([small.id, 'long-ago', 'next-year'].map((id) => [id, 'passed', null, []]))
+      expect(theirs.asked.length).toBeGreaterThanOrEqual(3)
+    } finally {
+      await theirs.stop()
     }
   }, 60_000)
 

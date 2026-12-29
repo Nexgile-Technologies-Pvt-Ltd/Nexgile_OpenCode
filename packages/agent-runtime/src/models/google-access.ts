@@ -3,6 +3,7 @@
  * through the network of the Runtime, with the customer's proxy and certificates.
  */
 import { createSign } from 'node:crypto'
+import { machineNow } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 
@@ -31,17 +32,17 @@ interface Token {
   endsAt: number
 }
 
-export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'now'>; env?: Record<string, string | undefined> }): GoogleAccess {
+export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineNow' | 'now'>; env?: Record<string, string | undefined> }): GoogleAccess {
   const env = input.env ?? process.env
   const tokens = new Map<string, Token>()
   return {
     async token(account, signal) {
       const id = account ?? ''
       const known = tokens.get(id)
-      if (known && known.endsAt - EARLY_MS > input.clock.now().getTime()) return known.value
+      if (known && known.endsAt - EARLY_MS > machineNow(input.clock).getTime()) return known.value
       const fresh = account === null ? await ofMachine(signal) : await ofAccount(account, signal)
       // The keys that were changed since are not kept in memory for ever
-      for (const [other, { endsAt }] of tokens) if (endsAt <= input.clock.now().getTime()) tokens.delete(other)
+      for (const [other, { endsAt }] of tokens) if (endsAt <= machineNow(input.clock).getTime()) tokens.delete(other)
       tokens.set(id, fresh)
       return fresh.value
     },
@@ -61,7 +62,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'now'>; e
 
   async function ofAccount(text: string, signal: AbortSignal): Promise<Token> {
     const account = parseAccount(text)
-    const now = Math.floor(input.clock.now().getTime() / 1000)
+    const now = Math.floor(machineNow(input.clock).getTime() / 1000)
     const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
     const claims = `${encode({ alg: 'RS256', typ: 'JWT', kid: account.keyId })}.${encode({
       iss: account.email,
@@ -103,7 +104,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'now'>; e
     if (typeof body?.access_token !== 'string' || typeof body.expires_in !== 'number') {
       throw new GoogleAccessProblem(`${who} got an answer from Google without a token.`, 502)
     }
-    return { value: body.access_token, endsAt: input.clock.now().getTime() + body.expires_in * 1000 }
+    return { value: body.access_token, endsAt: machineNow(input.clock).getTime() + body.expires_in * 1000 }
   }
 }
 

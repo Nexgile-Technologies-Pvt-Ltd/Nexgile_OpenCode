@@ -29,13 +29,15 @@ export interface AgentRunEnd {
  *
  * Which agents worked in a run, its record says at its end. A person can let a failed run go on, and then it ends again: it counts once more
  * only for an agent that had not worked before its first end, and it fails only once.
+ *
+ * An agent of another package stands in the record of the run as `facts/librarian`. It counts for its own package, where its numbers are looked for.
  */
 export async function addAgentCounts(tx: AreaTx, { calls, ends }: { calls: readonly AgentCall[]; ends: readonly AgentRunEnd[] }): Promise<void> {
   if (calls.length === 0 && ends.length === 0) return
   const sql = sqlOf(tx)
   await sql`
     insert into studio_agent_days (area_id, day, package, agent, runs, failed, cost_usd)
-    select a.id, (x.at at time zone a.time_zone)::date, x.package, x.agent, sum(x.runs), sum(x.failed), sum(x.cost) from (
+    select a.id, (x.at at time zone a.time_zone)::date, case when strpos(x.agent, '/') > 0 then split_part(x.agent, '/', 1) else x.package end, split_part(x.agent, '/', -1), sum(x.runs), sum(x.failed), sum(x.cost) from (
       select at, package, agent, 0 as runs, 0 as failed, "costUsd" as cost from jsonb_to_recordset(${JSON.stringify(calls)}::text::jsonb) as c (at timestamptz, package text, agent text, "costUsd" numeric)
       union all
       select e.at, e.package, w.agent, case when w.first > coalesce(b.last, 0) then 1 else 0 end, case when e.failed and (b.failures = 0 or w.first > b.last) then 1 else 0 end, 0
@@ -55,7 +57,7 @@ export async function addAgentCounts(tx: AreaTx, { calls, ends }: { calls: reado
       cost_usd = studio_agent_days.cost_usd + excluded.cost_usd, version = studio_agent_days.version + 1`
   await sql`
     insert into studio_agents (area_id, package, agent, last_used_at)
-    select ${tx.area}, x.package, x.agent, max(x.at) from (
+    select ${tx.area}, case when strpos(x.agent, '/') > 0 then split_part(x.agent, '/', 1) else x.package end, split_part(x.agent, '/', -1), max(x.at) from (
       select at, package, agent from jsonb_to_recordset(${JSON.stringify(calls)}::text::jsonb) as c (at timestamptz, package text, agent text)
       union all
       select d.at, e.package, d.actor_id from jsonb_to_recordset(${JSON.stringify(ends)}::text::jsonb) as e (package text, run text, number int)

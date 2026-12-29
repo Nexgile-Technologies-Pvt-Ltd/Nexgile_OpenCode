@@ -1,4 +1,5 @@
 /** Who the Runtime is for the service of a cloud: the identity of its machine or an account where there is one, and else a key. */
+import { machineNow } from '../../clock/index.ts'
 import { signedForAws } from '../../http/aws.ts'
 import type { Fetch } from '../../http/index.ts'
 import { type GoogleAccess, GoogleAccessProblem } from '../../models/google-access.ts'
@@ -30,7 +31,7 @@ export type Access = (asked: Asked) => Promise<() => Record<string, string>>
 const bearer = (token: string) => () => ({ authorization: `Bearer ${token}` })
 
 function accessOf(server: CloudServer, { fetch, clock, google, own, readKey }: AccessParts): Access {
-  const now = () => clock.now()
+  const now = () => machineNow(clock)
   const setting = `checks.${server.id}.access`
   switch (server.kind) {
     case 'azure-content-safety': {

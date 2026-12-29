@@ -11,7 +11,7 @@ import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AreaChecks, CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import { type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
-import { pause, systemClock } from '@nexgile/agent-runtime/clock'
+import { machineNow, pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
 import { checkKeys } from '@nexgile/agent-runtime/keys'
@@ -417,7 +417,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: machineClock.now(), ...line })) : ownLog
   const table = new RouteTable(options.routes ?? (settings.development ? [...ROUTES, ...DEVELOPMENT_ROUTES] : ROUTES))
   const network = await openOutside(settings, env)
-  const { values, copies } = objectsOf(settings, { network, env, now: () => machineClock.now() })
+  const { values, copies } = objectsOf(settings, { network, env, now: () => machineNow(machineClock) })
   const objects = new OwnObjects(values)
   await objects.check().catch((err: unknown) => {
     throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
@@ -478,7 +478,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const modelKeys = new ModelKeys({ store, clock, keys: settings.encryptionKeys })
     const modelSecrets = (options.modelKeys ?? modelKeys).beside(localSecrets(env, settings.folder))
     // one for all, so that an identity is asked for a token once
-    const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineClock.now(), env })
+    const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineNow(machineClock), env })
     const whyNot: ModelsBase['whyNot'] = (names, connection, { areaId, name }) => whyNotThisModel(organizationRules.held?.models ?? null, names, asPromised(settings, areaId, name, connection))
     const ofModels: ModelsBase = { settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, clock, machineClock, log }
     const vendors = await createModels(ofModels)

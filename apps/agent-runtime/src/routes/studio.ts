@@ -51,7 +51,7 @@ export const studioRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/studio/releases',
     who: { kind: 'roles', roles: ROLES },
-    summary: 'The releases that Studio has for this Runtime, as it said last, and which of them this area has. `connection` is null while the two are not connected.',
+    summary: 'The releases that Studio has for this Runtime, as it said last, and which of them this area has. One that is only for tests is not in the list of an area for the real work, which takes no such release. `connection` is null while the two are not connected.',
     answer: z.object({ connection: Connection.nullable(), releases: z.array(StudioRelease) }),
     handle: async ({ runtime, area }) => {
       const link = runtime.studio && (await runtime.store.asAdministrator(getStudioLink, 'studio.link'))
@@ -59,11 +59,12 @@ export const studioRoutes = [
       const releases = await runtime.studio.releases()
       const { name, organization, heardAt, refused, clockBehindMs } = link
       const signer = await isSignerTrusted(runtime, await runtime.store.asAdministrator(getStudioReleases, 'studio.releases'))
+      const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
       return runtime.store.inArea(area, async (tx) => {
         const there = new Map((await findReleasesOf(tx, releases.map(({ digest }) => digest))).map(({ digest, ...release }) => [digest, release]))
         return {
           connection: { name, organization, heardAt, refused, clockBehindMs, isSignerTrusted: signer, isOnPages: isStudioOnPages(runtime.settings) },
-          releases: releases.map(({ package: of, version, digest, file, state, signedAt }) => ({ package: of, version, digest, bytes: file.bytes, state, ...hereAs(there.get(digest), state, signedAt) })),
+          releases: releases.filter(({ digest, forTests }) => !forTests || isForTests || there.has(digest)).map(({ package: of, version, digest, file, state, signedAt }) => ({ package: of, version, digest, bytes: file.bytes, state, ...hereAs(there.get(digest), state, signedAt) })),
         }
       }, 'studio.releases')
     },

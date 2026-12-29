@@ -5,6 +5,7 @@
 import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
+import { machineNow } from '@nexgile/agent-runtime/clock'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
 import { AppEvents, type AppEventsDeps, appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
@@ -426,7 +427,7 @@ interface Base {
 }
 
 export function createSecrets({ settings, store, network, env, clock, log }: Base): AreaSecrets {
-  const now = () => clock.now()
+  const now = () => machineNow(clock)
   return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now }), log })
 }
 

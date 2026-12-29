@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { PAGES } from '../../pages/index.ts'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
 import { pageOf, titleOf, TROUBLES } from '../troubles.ts'
@@ -10,6 +12,15 @@ test('each trouble has a title of its own in each language, and one that nobody 
     expect(t(titleOf('moon.full'), { code: 'moon.full' })).toContain('moon.full')
     expect(t(titleOf('constructor'), { code: 'constructor' })).toContain('constructor')
   }
+})
+
+test('each entry that the Runtime writes has a title here, so nobody reads a code', () => {
+  const root = resolve(import.meta.dir, '../../../../../packages/agent-runtime/src')
+  const sources = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.ts') && !/__tests__|^(testing|telemetry)\W/.test(path)).map((path) => readFileSync(join(root, path), 'utf8')).filter((source) => /rouble/.test(source))
+  const named = new Map(sources.flatMap((source) => [...source.matchAll(/const ([A-Z_]+)(?:: \w+)? = '([a-z_]+\.[a-z_]+)'/g)].map(([, name, code]) => [name!, code!] as const)))
+  const written = new Set(sources.flatMap((source) => [...source.matchAll(/\bcode: ?(?:'([a-z_]+\.[a-z_]+)'|([A-Z_]+)\b)/g)].flatMap(([, code, name]) => code ?? named.get(name!) ?? [])))
+  expect(written.size).toBeGreaterThan(30)
+  expect([...written, 'outside.closed', 'outside.not_delivered'].filter((code) => !(TROUBLES as readonly string[]).includes(code))).toEqual([])
 })
 
 test('the page on which it is repaired is one of the Console', () => {
@@ -25,6 +36,7 @@ test('the page on which it is repaired is one of the Console', () => {
   expect(page('secret.new_refused', { secret: 'crm' })).toEqual(['connections', 'all', 'crm'])
   expect([pageOf({ code: 'connection.refused', about: { connection: 'crm' } })?.feature, pageOf({ code: 'tools.changed', about: { connection: 'crm' } })?.feature]).toEqual(['connections', undefined])
   expect([page('alert.not_sent', { alert: 'runs-fail' }), pageOf({ code: 'alert.not_sent', about: {} })?.feature]).toEqual([['alerts'], 'alerts'])
+  expect([page('outside.not_asked', { why: 'domain', domain: 'weber.test' }), page('outside.not_asked', { why: 'account' }), page('outside.closed')]).toEqual([['outside'], null, null])
   expect([page('budget.near'), page('budget.used_up')]).toEqual([['cost', 'budgets'], ['cost', 'budgets']])
   expect([page('map.stopped'), page('tools.changed'), page('start.refused'), page('pages.nobody'), page('key.ends_soon'), page('release.key_ends_soon')]).toEqual([['sources'], ['tools'], ['starts'], ['pages'], ['access'], ['releases']])
 })

@@ -247,7 +247,7 @@ const heardBy = (tx: OrgTx, runtimeId: string) => tx.fragment`
  */
 export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<StudioLinkRelease[]> {
   // the time in the statement of a release is that of its approval
-  const rows = await tx.named('studio.releases.for_runtimes')<Omit<StudioLinkRelease, 'signedAt'> & { signedAt: string | null }>`
+  const rows = await tx.named('studio.releases.for_runtimes')<Omit<StudioLinkRelease, 'forTests' | 'signedAt'> & { forTests: boolean; signedAt: string | null }>`
     with one as (
       select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes, signed_again_at is not null as is_again, reviewed_at from studio_releases r
       where ${heardBy(tx, runtimeId)} order by digest, for_tests, id),
@@ -257,8 +257,8 @@ export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<Stu
     listed as (
       select * from ranked where state = 'published' or nth <= ${LISTED_TAKEN_BACK}
       order by state = 'taken_back' desc, has_newer, for_tests, published_at desc, id desc limit ${STUDIO_LINK_LIMITS.releases})
-    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state, case when is_again then to_char(reviewed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as "signedAt" from listed order by id`
-  return rows.map(({ signedAt, ...row }) => ({ ...row, ...(signedAt !== null && { signedAt }) }))
+    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state, case when is_again then to_char(reviewed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as "signedAt", for_tests as "forTests" from listed order by id`
+  return rows.map(({ forTests, signedAt, ...row }) => ({ ...row, ...(signedAt !== null && { signedAt }), ...(forTests && { forTests }) }))
 }
 
 /**

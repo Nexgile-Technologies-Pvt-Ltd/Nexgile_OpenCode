@@ -390,7 +390,7 @@ test('Studio signed a release again that is here: the page says that only the re
   await button.click()
   await expect(studio).toContainText('refund 3.0.0 is installed')
   await expect(studio).toContainText('It is the active one already: new runs work with it.')
-  await expect(studio).toContainText('Everything that Studio has for this Runtime is installed here.')
+  await expect(studio).toContainText('Everything that Studio has for this area is installed here.')
   expect(posts).toBe(2)
 
   // one whose key nobody trusts any more: installing it brings the trust back, and the page says that first
