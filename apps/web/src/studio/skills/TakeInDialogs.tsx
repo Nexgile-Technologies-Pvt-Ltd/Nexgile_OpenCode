@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MOST_FILE_BYTES } from '@nexgile/agent-spec/as-file'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { STUDIO_SKILL_LIMITS as L, type Repository, type StudioSkill, type StudioSkillInfo } from '@nexgile/platform-client'
 import { formatBytes, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -96,6 +97,9 @@ type Chosen = ReturnType<typeof useChosen>
 function TakeIn({ client, name, title, about, chosen, busy, onClose, beside, children }: { client: StudioClient; name: string; title: string; about: string; chosen: Chosen; busy: boolean; onClose(id: string | null): void; beside?: ReactNode; children: ReactNode }) {
   const { t } = useTranslation()
   const { candidates, choices, outcomes, unitId, chooseUnit, isNew, isAsked, isSending, isDone, open } = chosen
+  const said = useRef<HTMLParagraphElement>(null)
+  // The button that was pressed is gone. On its way to the title the focus would cut the sentence off, so it comes to the sentence
+  useEffect(() => { if (isDone && isFocusLost()) said.current?.focus() }, [isDone])
   return (
     <SettingsDialog
       name={name} title={title} wide="lg" scrollBody busy={isSending} onClose={() => onClose(chosen.only)} onSubmit={() => { if (!busy && !isDone) void chosen.send() }}
@@ -115,7 +119,7 @@ function TakeIn({ client, name, title, about, chosen, busy, onClose, beside, chi
           <FoundList candidates={candidates} choices={choices} onChoose={chosen.choose} outcomes={outcomes} isAsked={isAsked} disabled={isSending} />
         </div>
       )}
-      <SaidHere>{isDone && <p className="text-label-sm font-medium" data-take-in-said="">{t('studio.skills.takeIn.waits')}</p>}</SaidHere>
+      <SaidHere>{isDone && <p ref={said} tabIndex={-1} className="text-label-sm font-medium outline-none" data-take-in-said="">{t('studio.skills.takeIn.waits')}</p>}</SaidHere>
     </SettingsDialog>
   )
 }

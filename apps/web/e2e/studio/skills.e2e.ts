@@ -251,6 +251,8 @@ test('nobody approves a key or an order that hides itself without having seen it
   await expect(page.locator('[data-found-marked]')).toBeVisible()
   await shot(page, 'marked-found')
   await page.locator('[data-take-in-send]').click()
+  // The button is gone with the press: what came of it is read out, and not the title of the window
+  await expect(page.locator('[data-take-in-said]')).toBeFocused()
   await page.locator('[data-take-in-done]').click()
   await expect(page.locator('[data-studio-skill][data-ready]')).toBeVisible()
   const id = /skills\/([0-9a-f-]{36})$/.exec(page.url())![1]!

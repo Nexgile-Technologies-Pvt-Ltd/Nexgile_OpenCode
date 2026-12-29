@@ -112,7 +112,7 @@ test('the pages of a project that scroll by themselves are whole on paper, with 
   await addFiles(page, [{ name: 'Prices of the till.csv', mimeType: 'text/csv', buffer: Buffer.from('article,price\nBasket,90\n') }])
   const prices = async () => (await clientOf(team).call('specs.knowledge.project.list', { params, query: { limit: 100 } })).items.find((one) => one.name === 'Prices of the till.csv')
   await expect.poll(async () => (await prices())?.status, { timeout: 60_000 }).toBe('ready')
-  const file = await paper(`/knowledge/${(await prices())!.id}`, '[data-knowledge-file-page]')
+  const file = await paper(`/knowledge/${(await prices())!.id}`, '[data-knowledge-file-page] :text("Basket")')
   expect(file.text.trim()).toMatch(/^Prices of the till\.csv /)
   expect(file.text).toContain('Basket')
 
