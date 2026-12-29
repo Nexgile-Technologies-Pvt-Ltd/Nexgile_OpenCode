@@ -440,7 +440,8 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
           />
           {descriptionError && <p id={`${id}-description-error`} className="text-label-sm text-destructive">{descriptionError}</p>}
         </div>
-        <VisibilityField className="col-span-full @xl:grid @xl:grid-cols-2" value={values.visibility} onChange={visibility => change({ visibility })} disabled={busy} />
+        {/* Nobody else is in a personal space, so there is nobody to show it to or to hide it from */}
+        {!org.personal && <VisibilityField className="col-span-full @xl:grid @xl:grid-cols-2" value={values.visibility} onChange={visibility => change({ visibility })} disabled={busy} />}
         <fieldset className="col-span-full flex min-w-0 flex-col gap-2" disabled={busy}>
           <legend className="mb-2 text-label-sm font-medium">{t('specs.project.settings.meetings')}</legend>
           <label className="flex min-h-11 cursor-pointer items-start gap-2.5">
@@ -543,7 +544,7 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
       <PageBar
         title={t('specs.project.settings.label')}
         headingRef={heading}
-        state={{ label: t(isPrivate ? 'specs.project.form.visibilityPrivate' : 'specs.project.form.visibilityOrganisation'), icon: isPrivate ? Lock : Building2, tone: isPrivate ? 'neutral' : 'accent' }}
+        state={org.personal ? undefined : { label: t(isPrivate ? 'specs.project.form.visibilityPrivate' : 'specs.project.form.visibilityOrganisation'), icon: isPrivate ? Lock : Building2, tone: isPrivate ? 'neutral' : 'accent' }}
         fact={t('specs.pageBar.settings.fact', { name: apart(project.name), projectKey: project.key, role: t(ROLE_KEYS[project.myRole]) })}
         people={people.map(person => ({ id: person.userId, name: person.displayName ?? t('specs.versions.someone') }))}
         peopleLabel={t('specs.pageBar.settings.people')}

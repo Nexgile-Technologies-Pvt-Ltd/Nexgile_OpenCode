@@ -11,6 +11,8 @@ import { specPlanPath } from '../paths'
 /** Who can build a story: an agent in the cloud, one on the person's computer, their own coding agent, somebody else. */
 export const BUILDERS = ['cloud', 'computer', 'agent', 'colleague'] as const
 export type Builder = (typeof BUILDERS)[number]
+/** In a personal space nobody else is there. */
+export const buildersOf = (alone: boolean): readonly Builder[] => (alone ? BUILDERS.filter(builder => builder !== 'colleague') : BUILDERS)
 
 /** The items of a story that are left. */
 export const leftOf = (story: Pick<WorkPlanStory, 'tasks'>): WorkPlanItem[] =>

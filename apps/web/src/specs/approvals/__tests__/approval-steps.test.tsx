@@ -330,6 +330,16 @@ describe('the fields of a policy', () => {
     expect((html.match(/data-policy-person=/g) ?? []).length).toBe(2)
   })
 
+  test('in a personal space only what must be settled first, unless the rule there asks for more than its one person can give', () => {
+    const alone = (policy: ApprovalPolicy) => fields(policy, { short: [], alone: true })
+    const plain = alone(DEFAULT_APPROVAL_POLICY)
+    expect(plain).toContain('data-policy-block="suggestions"')
+    expect(plain).not.toMatch(/data-policy-(scope|use-steps|person)/)
+    // rules from a template, or from before: they can be seen and changed
+    for (const policy of [{ ...DEFAULT_APPROVAL_POLICY, required: 2 }, { ...DEFAULT_APPROVAL_POLICY, approverRoles: ['editor' as const] }]) expect(alone(policy)).toContain('data-policy-person=')
+    expect(alone({ ...POLICY, steps: [step('Legal', 1)] })).toContain('data-policy-step=')
+  })
+
   test('REG-1.3: open points among what blocks an approval, as the policy has it, only while they are switched on', () => {
     const box = (policy: ApprovalPolicy, openPoints: boolean) => /<input[^>]*data-policy-block="open-points"[^>]*>/.exec(fields(policy, { short: [], openPoints }))?.[0] ?? null
     expect(box(DEFAULT_APPROVAL_POLICY, true)).toContain('checked')

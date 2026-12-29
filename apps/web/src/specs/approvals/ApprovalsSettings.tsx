@@ -309,7 +309,7 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
         />
         <p id={`${id}-name-hint`} className={`text-label-sm ${nameTooLong ? 'text-destructive' : 'text-foreground/70'}`}>{t('specs.approvals.templates.nameHint', { max: APPROVAL_TEMPLATE_LIMITS.nameChars })}</p>
       </div>
-      <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} openPoints={openPoints} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} contracts impact={impact} signatures={signatures} plans={plans} busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} />
+      <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} openPoints={openPoints} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} contracts impact={impact} signatures={signatures} plans={plans} busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} alone={org.personal} />
       {changedMeanwhile && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>

@@ -8,12 +8,13 @@
  * (`useApproveRequest`). On a page with the menu of a document (PGE-2) the actions are entries of it, and what waits for this
  * person is a card over the panel. An approval brings the bar into sight: it says what comes next. A failed read shows its sentence with Retry above the steps; the rest of the page works without it.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate as formatDateIn } from '../../format'
 import { WORK_ITEM_STATUSES, type SpecApprovals, type SpecPhase, type SpecPhaseApprovalResult, type WorkItemStatus } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { Settings2 } from 'lucide-react'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsProblemNotice } from '../components/parts'
 import { useDocumentAlerts } from '../editor/DocumentAlerts'
 import { Said } from '../editor/DocumentFrame'
@@ -23,7 +24,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget, type PointsOfSpec } from './ApproveDialog'
-import { isMyTurn, nameOf, rehearsalOf, stepsOf, textChangeShows, unwritten, type SpecItems, type StepAction, type StepView } from './model'
+import { isMyTurn, nameOf, rehearsalOf, stepsOf, textChangeShows, unwritten, withNobodyElse, type SpecItems, type StepAction, type StepView } from './model'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
 import { dayWords } from '../deputies/model'
@@ -106,7 +107,9 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
 }) {
   const { t, i18n } = useTranslation()
   const words = useNameWords()
-  const { state, reload } = useSpecApprovals(client, orgId, specId)
+  const { state: read, reload } = useSpecApprovals(client, orgId, specId)
+  const alone = useOptionalCurrentOrg()?.personal === true
+  const state = useMemo(() => (alone && read?.status === 'ready' ? { ...read, value: withNobodyElse(read.value) } : read), [alone, read])
   const [open, setOpen] = useState<Open>(null)
   /** What became of it, for who only hears the page: the button that opened the dialog is mostly gone. */
   const [said, setSaid] = useState('')

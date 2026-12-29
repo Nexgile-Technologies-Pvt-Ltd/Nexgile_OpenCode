@@ -20,6 +20,7 @@ import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-part
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
@@ -35,7 +36,7 @@ import { personLabel, type Pickable } from '../org-people'
 import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
 import { loadPeopleOfProject } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { BUILDERS, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, setByTicket, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
+import { buildersOf, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, setByTicket, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
 
 export interface BuildPlace {
   client: SpecsClient
@@ -89,12 +90,12 @@ export function TicketNotes({ stories, takeOver }: { stories: readonly WorkPlanS
   )
 }
 
-export function BuilderChoice({ value, onChange, disabled, labelledBy }: { value: Builder; onChange(next: Builder): void; disabled: boolean; labelledBy: string }) {
+export function BuilderChoice({ alone = false, value, onChange, disabled, labelledBy }: { alone?: boolean; value: Builder; onChange(next: Builder): void; disabled: boolean; labelledBy: string }) {
   const { t } = useTranslation()
   const name = useId()
   return (
     <div role="radiogroup" aria-labelledby={labelledBy} className="build-who">
-      {BUILDERS.map((builder) => {
+      {buildersOf(alone).map((builder) => {
         const { icon: Icon, name: words, hint } = LOOKS[builder]
         return (
           <label key={builder}>
@@ -298,6 +299,7 @@ export interface BuildCardProps {
 export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanChanged }: BuildCardProps) {
   const { t } = useTranslation()
   const { client, orgId, orgSlug, projectKey, project, me } = place
+  const alone = useOptionalCurrentOrg()?.personal === true
   const [builder, setBuilder] = useState<Builder>('cloud')
   const modelWords = useModelWords(client, orgId, project.id)
   const runModel = useRunModel(orgId, builder === 'cloud')
@@ -477,7 +479,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   return (
     <section className="plan-card plan-side build" aria-labelledby={BUILD_CARD_TITLE} data-build={builder}>
       <h2 id={BUILD_CARD_TITLE} tabIndex={-1}>{count === 0 ? t('specs.plan.build.choose') : t('specs.plan.build.who', { count })}</h2>
-      <BuilderChoice value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />
+      <BuilderChoice alone={alone} value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />
       {builder === 'cloud' && <CloudFields place={place} load={load} choice={choice} stories={chosen} alone={nobodyBuilds(plan, waitsOutside(chosen))} modelWords={modelWords} busy={busy} onChange={next => change(setChoice)(choice && { ...choice, ...next })} onRetry={() => void readOptions()} />}
       {builder === 'cloud' && load.status === 'ready' && load.value.repositories.length > 0 && choice && <RunNeedsModel model={runModel} workspaceId={choice.workspaceId} />}
       {builder === 'computer' && <p>{t('specs.plan.build.computerAbout')}</p>}

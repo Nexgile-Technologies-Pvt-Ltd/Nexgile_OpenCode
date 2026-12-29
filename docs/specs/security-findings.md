@@ -21,6 +21,7 @@ there are findings.
 - A contact needs the Commenter role or above to work on a finding: a Viewer reads it, and changes nothing. The tab marks
   such a contact, and says so when no contact may change anything, because a finding would then stay open. Somebody whose
   organisation role is Viewer only reads in every project, whatever their role on it.
+- In a personal space the findings go to its owner, and the tab has nobody to add.
 - When nobody named has a role on the project any more, the Owners are the contacts again, and the organisation's Owners
   when the project has none.
 

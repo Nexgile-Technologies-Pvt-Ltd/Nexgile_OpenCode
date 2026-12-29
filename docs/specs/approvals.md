@@ -99,6 +99,10 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 **Somebody who is away** can have a deputy from one day to another, who then approves for them; the approval says "Dana for
 Kim" and counts once ([deputies.md](deputies.md)).
 
+**In a personal space** nobody else is there, so its owner approves with one press. The settings show what must be settled
+first, and no roles, people or steps, as long as the policy asks for that one approval; asking for a review, sending a
+document back and **Share** are not offered.
+
 ## Steps
 
 A policy can have steps: groups that each give their own approvals, one after the other or side by side. For example

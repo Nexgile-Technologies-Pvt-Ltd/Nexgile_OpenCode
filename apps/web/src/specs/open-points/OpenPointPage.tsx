@@ -509,7 +509,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           commentProblem={commentProblem}
           said={said}
           agentOn={agentOn}
-          askHref={peopleOn && !seesLess(project) ? questionSetPath(org.slug, project.key, null, startSearch({ from: 'point', number })) : null}
+          askHref={peopleOn && !org.personal && !seesLess(project) ? questionSetPath(org.slug, project.key, null, startSearch({ from: 'point', number })) : null}
           rulesOn={rulesOn}
           odditiesOn={odditiesOn}
           comparisonHref={comparison && `${oldSpecsPlanPath(org.slug, project.key, comparison.planId)}${oldSpecsSearch({ show: 'differs' })}`}

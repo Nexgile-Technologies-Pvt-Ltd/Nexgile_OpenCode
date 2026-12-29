@@ -233,6 +233,9 @@ describe('the other choices', () => {
     const page = html(<BuilderChoice value="agent" onChange={() => {}} disabled={false} labelledBy="h" />)
     expect(page.match(/type="radio"/g)).toHaveLength(4)
     expect(page).toMatch(/checked="" data-builder="agent"|data-builder="agent"[^>]*checked=""/)
+    // in a personal space there is no colleague
+    const alone = html(<BuilderChoice alone value="cloud" onChange={() => {}} disabled={false} labelledBy="h" />)
+    expect([...alone.matchAll(/data-builder="(\w+)"/g)].map(found => found[1])).toEqual(['cloud', 'computer', 'agent'])
   })
 
   test('a colleague: who has tasks of the spec stands there; nobody to ask says what to do', () => {

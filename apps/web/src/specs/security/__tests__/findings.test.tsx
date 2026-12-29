@@ -185,7 +185,7 @@ describe('a finding', () => {
 
 describe('the security contacts', () => {
   const contacts = (overrides: Partial<SecurityContacts> = {}): SecurityContacts => ({ people: [{ userId: ME, displayName: 'Olivia Owner', mayChangeFindings: true }], source: 'named', mayChange: true, ...overrides })
-  const show = (c: SecurityContacts) => render(<ContactsView contacts={c} people={{ status: 'loading' }} busy={false} problem={null} said="" onAdd={async () => true} onRemove={noop} />)
+  const show = (c: SecurityContacts, alone = false) => render(<ContactsView alone={alone} contacts={c} people={{ status: 'loading' }} busy={false} problem={null} said="" onAdd={async () => true} onRemove={noop} />)
 
   test('named: an Owner adds and removes; everyone else reads who they are and who may change them', () => {
     expect(show(contacts())).toContain(`data-security-contact-remove="${ME}"`)
@@ -201,6 +201,17 @@ describe('the security contacts', () => {
     expect(markup).toContain('data-security-contacts-owners')
     expect(markup).not.toContain('data-security-contact-remove')
     expect(markup).toContain('data-person-input')
+  })
+
+  test('in a personal space only the person stands there: nobody to name, nobody to remove', () => {
+    for (const source of ['owners', 'named'] as const) {
+      const markup = show(contacts({ source }), true)
+      expect(textOf(markup)).toContain('Olivia Owner')
+      expect(markup).not.toMatch(/<(button|select|input)/)
+      expect(markup).not.toMatch(/data-security-contacts-(owners|leaving|read-only)/)
+    }
+    expect(showFinding(finding(), { alone: true })).not.toContain('data-finding-people')
+    expect(showFinding(finding())).toContain('data-finding-people')
   })
 
   test('a contact who may only read is marked; when none may change a finding, the page says that it would stay open', () => {

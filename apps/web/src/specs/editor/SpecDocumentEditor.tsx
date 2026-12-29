@@ -42,6 +42,7 @@ import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocument
 import { Notice } from '../../pages/page-parts'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useShellHash } from '../../shell/router'
 import { ConnectionStatus } from './ConnectionStatus'
 import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentActions'
@@ -342,6 +343,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   // SGN-7: with a role on a part of the project, what the page adds from all of it is left out, as on a shared document
   const outside = shared || part
+  const alone = useOptionalCurrentOrg()?.personal === true
   const ctx: SpecDocumentContext = {
     orgId,
     projectId,
@@ -358,6 +360,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     locked: facts.locked,
     ...(shared ? { shared: true } : {}),
     ...(guest ? { guest: true } : {}),
+    ...(alone ? { alone: true } : {}),
     ...(props.onePage ? { onePage: true } : {}),
     ...(part ? { part: true } : {}),
     ...(isNew && !hasAgent ? { withoutAgent: true } : {}),

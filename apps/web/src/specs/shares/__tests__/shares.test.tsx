@@ -56,10 +56,11 @@ describe('what a shared document shows', () => {
     expect(isShown({ id: 'y', shared: true, visible: c => c.allowed.includes('document.edit') }, ctx({ shared: true }), report)).toBe(false)
   })
 
-  test('Share: for those who manage the project, never on a document shared with the person', () => {
+  test('Share: for those who manage the project, never on a document shared with the person, nor in a personal space', () => {
     expect(shareActionShown(ctx({ allowed: ['members.manage', 'document.read'] }))).toBe(true)
     expect(shareActionShown(ctx({ allowed: ['document.read', 'document.edit'] }))).toBe(false)
     expect(shareActionShown(ctx({ allowed: ['members.manage', 'document.read'], shared: true }))).toBe(false)
+    expect(shareActionShown(ctx({ allowed: ['members.manage', 'document.read'], alone: true }))).toBe(false)
   })
 
   test('the sentences say what a share gives, not what the person cannot see: a project that the whole organisation reads stays open to them', () => {

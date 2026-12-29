@@ -14,6 +14,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { settingsNow } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsProblemNotice } from '../components/parts'
 import { useNameWords } from '../hooks/useDocumentNames'
 import type { ApprovalCallTarget } from './ApproveDialog'
@@ -37,6 +38,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   const callersOn = useFlag('specs.api_callers', target.orgId)
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(policy))
   // the policy the draft is made from; another one once somebody else saved meanwhile
+  const alone = useOptionalCurrentOrg()?.personal === true
   const [before, setBefore] = useState(policy)
   const [changedMeanwhile, setChangedMeanwhile] = useState(false)
   /** The people who can be named; null while they load. */
@@ -190,7 +192,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
           <p id={`${id}-template-hint`} className="text-label-sm text-foreground/70">{t('specs.approvals.policy.startFromHint')}</p>
         </div>
       )}
-      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} impact={impact} signatures={signatures} plans={callersOn && asksPlans} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
+      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} impact={impact} signatures={signatures} plans={callersOn && asksPlans} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} alone={alone} />
       {changedMeanwhile && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
