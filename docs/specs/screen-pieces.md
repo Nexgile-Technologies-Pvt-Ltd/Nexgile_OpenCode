@@ -8,7 +8,7 @@ development build (`bun run local:dev --detach --local-db`, then http://localhos
 
 ## The page bar
 
-![The top of a page: Project settings, a chip Organisation, one grey fact, the faces of three people, the buttons Search Specs and Ask the agent, and three dots](../ui/page-bar.webp)
+![The top of a page: Project settings, a chip Organisation, one grey fact, the faces of three people, the buttons Search Specs and Ask the agent, and three dots](assets/page-bar.webp)
 
 `PageBar` (`apps/web/src/specs/components/PageBar.tsx`) is the one line at the top of every page of a project: 38 pixels, at every
 width. `ProjectFrame` takes it as `bar`. A page has one, and nothing of its own above the text.
@@ -169,7 +169,7 @@ comes to a link in the hidden part with the keyboard sees it unfold.
 
 ## The side sheet
 
-![A list of work items on the left with the row SHOP-2 marked, and the sheet of SHOP-2 over the right two thirds: key and state, buttons for the item before and after, as a page and close, the text, and the fields at the side](../ui/side-sheet.webp)
+![A list of work items on the left with the row SHOP-2 marked, and the sheet of SHOP-2 over the right two thirds: key and state, buttons for the item before and after, as a page and close, the text, and the fields at the side](assets/side-sheet.webp)
 
 `SideSheet` (UIK-2) shows one thing of a list, or what belongs to a text, beside the page. The page stays as it is: its scroll
 position, filters and ticked rows do not change, and another row can be pressed while the sheet is open.

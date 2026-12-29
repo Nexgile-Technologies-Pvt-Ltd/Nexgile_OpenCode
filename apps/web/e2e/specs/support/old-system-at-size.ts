@@ -1,5 +1,5 @@
 /**
- * QAL-2 (#1955), step 4: an old system of the size of the plan's drawing (`docs/ui/t-legacy.webp`), for how long its pages take to open.
+ * QAL-2 (#1955), step 4: an old system of the size of the plan's drawing (What the old system does, in #1848), for how long its pages take to open.
  *
  * | What | How many |
  * | --- | --- |
