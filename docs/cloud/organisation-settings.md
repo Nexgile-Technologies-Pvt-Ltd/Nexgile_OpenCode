@@ -99,11 +99,11 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
   are published (never the credential);
 - in `specs/<project key>/`, the feedback and the automations.
 
-A file copied from a document system where you may not open it is not in your export, nor what is quoted from it.
-[Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in nobody's.
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it. The same
 holds for a [list of demands](../specs/demands.md) that is for named people, with its files and answers, when you are not
-one of them. The manifest says how many files and lists were left out.
+one of them, and for what a frozen release recorded of it. The manifest says how many files and lists were left out.
+[Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in
+nobody's.
 
 What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
 exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).

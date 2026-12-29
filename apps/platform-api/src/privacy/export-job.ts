@@ -411,8 +411,7 @@ const isRealTestData = (tx: OrgTx) => tx.fragment`exists (
 
 /**
  * Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes.
- * SRC-6: without the knowledge files that the person who asked may not read, and without real test data; the notes say how many.
- * SRC-6, SCP-2: without the knowledge files that the person who asked may not read; the notes say how many.
+ * SRC-6, SCP-2: without the knowledge files that the person who asked may not read, and without real test data; the notes say how many.
  */
 export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)

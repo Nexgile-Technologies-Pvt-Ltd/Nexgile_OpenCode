@@ -192,12 +192,26 @@ describe('the specs of an organisation in its export', () => {
     const listId = Bun.randomUUIDv7()
     await t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${listId}, ${f.orgA.id}, ${f.project.id}, 'Vogelsang', 'contract', true, array[${fileId}]::uuid[])`
     await t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${f.orgA.id}, ${listId}, ${admin})`
+    // a release that was frozen: its record holds the controls of every list, with their words
+    const releaseId = Bun.randomUUIDv7()
+    const openList = Bun.randomUUIDv7()
+    await t.admin`
+      insert into spec_releases (id, org_id, project_id, name, kind, state, frozen_at, counts, specs_root, steering_root)
+      values (${releaseId}, ${f.orgA.id}, ${f.project.id}, 'Spring', 'release', 'frozen', now(), '{}', '.nexgile/specs', '.nexgile/steering')`
+    const lists = [{ id: openList, name: 'Everybody reads this', isLimited: false }, { id: listId, name: 'Vogelsang', isLimited: true }]
+    const controls = [{ listId, id: Bun.randomUUIDv7(), text: `${said}, says the record` }, { listId: openList, id: Bun.randomUUIDv7(), text: 'A control that everybody may read' }]
+    for (const [section, entries] of Object.entries({ controlLists: lists, controls, workItems: [{ id: Bun.randomUUIDv7(), key: 'NEX-1' }] })) {
+      await t.admin`insert into spec_release_records (org_id, release_id, section, part, entries) values (${f.orgA.id}, ${releaseId}, ${section}, 0, (${{ v: entries }}::jsonb) -> 'v')`
+    }
 
     // the project's own Owner is not on the list, the Admin is
     const [theirs, hers] = [await exported(f.orgA.id, owner), await exported(f.orgA.id, admin)]
     expect({ said: theirs.text.includes(said), named: /Vogelsang/.test(theirs.text), files: Object.keys(theirs.files).filter((p) => p.includes(objects.knowledge!) || p.includes(objects.knowledge_recording!)) }).toEqual({ said: false, named: false, files: [] })
     expect(theirs.rows('requirement_sources').find((s) => s.id === sourceId)).toMatchObject({ file_id: fileId, label: null, quote: null })
     expect(theirs.notes).toEqual(expect.arrayContaining([expect.stringMatching(/^knowledge files not included: 2 .*named people/)]))
+    const recorded = (out: typeof theirs) => Object.fromEntries(out.rows('spec_release_records').map((r) => [r.section, (r.entries as Row[]).map((e) => e.name ?? e.text ?? e.key)]))
+    expect(recorded(theirs)).toEqual({ controlLists: ['Everybody reads this'], controls: ['A control that everybody may read'], workItems: ['NEX-1'] })
+    expect(recorded(hers)).toEqual({ controlLists: lists.map((l) => l.name), controls: controls.map((c) => c.text), workItems: ['NEX-1'] })
     expect(hers.rows('spec_documents').some((d) => d.id === documentId)).toBe(true)
     expect(hers.rows('requirement_sources').find((s) => s.id === sourceId)).toMatchObject({ label: 'Vogelsang contract.md', quote: said })
     expect(Object.keys(hers.files).filter((p) => p.endsWith('contract.pdf'))).toHaveLength(2)

@@ -223,13 +223,16 @@ export async function recordControls(tx: OrgTx, release: { id: string; projectId
   })
 }
 
+/** SQL: whether the person of the transaction may open the recorded list `e.entry` of the row `r` of a release's record now. */
+export const recordedListIsOpen = (tx: OrgTx) => tx.fragment`((e.entry ->> 'id')::uuid <> all ((select hidden_demand_lists())::uuid[])
+        and (not (e.entry ->> 'isLimited')::boolean or exists (select 1 from demand_lists l where l.org_id = r.org_id and l.id = (e.entry ->> 'id')::uuid)))`
+
 /** The recorded lists that the person of the transaction may open now, in their order. */
 export async function recordedLists(tx: OrgTx, releaseId: string): Promise<RecordedList[]> {
   const rows = await tx.named('specs.controls.recorded_lists')<{ entry: RecordedList }>`
     select e.entry from spec_release_records r cross join lateral jsonb_array_elements(r.entries) with ordinality as e(entry, n)
     where r.org_id = ${tx.orgId} and r.release_id = ${releaseId} and r.section = 'controlLists'
-      and (e.entry ->> 'id')::uuid <> all ((select hidden_demand_lists())::uuid[])
-      and (not (e.entry ->> 'isLimited')::boolean or exists (select 1 from demand_lists l where l.org_id = r.org_id and l.id = (e.entry ->> 'id')::uuid))
+      and ${recordedListIsOpen(tx)}
     order by r.part, e.n`
   return rows.map((r) => r.entry)
 }

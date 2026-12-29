@@ -13,6 +13,7 @@
  * and comments, and of a source or a side of an open point that names such a file only its ids are written.
  */
 import type { OrgTx } from '@nexgile/db'
+import { recordedListIsOpen } from '../specs/controls/frozen.ts'
 import type { TableFile } from './export-tables.ts'
 
 type Row = Record<string, unknown>
@@ -602,11 +603,18 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after, 'release_id')}::uuid is null or (t.release_id, t.approval_id) > (${afterKey(after, 'release_id')}::uuid, ${afterKey(after, 'approval_id')}::uuid))
         order by t.release_id, t.approval_id limit ${limit}`,
   },
+  // SCP-7: of a list of controls for named people the record says nothing to anybody else, as the page of the release does
   spec_release_records: {
     columns: ['org_id', 'release_id', 'section', 'part', 'entries'],
     pageRows: 200,
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_release_records')<Row>`
-        select t.org_id, t.release_id, t.section, t.part, t.entries
+        select t.org_id, t.release_id, t.section, t.part, case when t.section in ('controlLists', 'controls') then (
+            select coalesce(jsonb_agg(c.entry order by c.n), '[]'::jsonb) from jsonb_array_elements(t.entries) with ordinality as c (entry, n)
+            where exists (
+              select 1 from spec_release_records r cross join lateral jsonb_array_elements(r.entries) as e (entry)
+              where r.org_id = t.org_id and r.release_id = t.release_id and r.section = 'controlLists' and ${recordedListIsOpen(tx)}
+                and e.entry ->> 'id' = case t.section when 'controls' then c.entry ->> 'listId' else c.entry ->> 'id' end)
+          ) else t.entries end as entries
         from spec_release_records t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after, 'release_id')}::uuid is null or (t.release_id, t.section, t.part) > (${afterKey(after, 'release_id')}::uuid, ${afterKey(after, 'section')}::text, ${afterKey(after, 'part')}::integer))
