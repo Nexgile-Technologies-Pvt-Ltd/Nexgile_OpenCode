@@ -61,13 +61,16 @@ interface Way {
 }
 const byMouse = (page: Page, target: Locator) => target.click()
 const focused = (target: Locator) => target.evaluate((element) => element === document.activeElement).catch(() => false)
-/** Tab until it has the focus. In an open menu the arrow leads from one line to the next. */
+/** Tab until it has the focus. In an open menu the arrow leads from one line to the next. Firefox does not come round again after the last one: from there it goes back. */
 async function tabInto(page: Page, target: Locator): Promise<void> {
   await expect(target).toBeVisible()
-  const key = (await target.getAttribute('role')) === 'menuitem' ? 'ArrowDown' : 'Tab'
+  let key = (await target.getAttribute('role')) === 'menuitem' ? 'ArrowDown' : 'Tab'
+  const hasIt = () => page.evaluateHandle(() => document.activeElement)
   for (let pressed = 0; !(await focused(target)); pressed++) {
     if (pressed === 250) throw new Error(`250 presses of ${key} did not reach ${target}; the focus is on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
+    const before = await hasIt()
     await page.keyboard.press(key)
+    if (key === 'Tab' && await before.evaluate((element) => element !== document.body && element === document.activeElement)) key = 'Shift+Tab'
   }
 }
 /** The focus can always be seen, and then Enter, or the space bar where something is ticked. */
