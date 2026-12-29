@@ -1,0 +1,1357 @@
+# What Docusign gets and what it answers, played at the made-up copy of Docusign (infra/dev/fake-apps/docusign.ts), which follows its documents. People,
+# companies and numbers are made up.
+settings:
+  host: demo.docusign.net
+  sign_in: account-d.docusign.com
+  account: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+account:
+  request: {method: GET, path: /userinfo}
+  answer:
+    sub: ac71fb1e-6134-4f68-a88e-d3a757528708
+    name: Mia Member
+    given_name: Mia
+    family_name: Member
+    created: 2024-01-08T09:12:44.313
+    email: member@acme.test
+    accounts: [{account_id: f77b15d5-6603-4a53-a5b9-1c6c35e26f84, is_default: true, account_name: Acme Inc., base_uri: https://demo.docusign.net}]
+  name: member@acme.test
+  id: ac71fb1e-6134-4f68-a88e-d3a757528708
+choices:
+  template:
+    - asks:
+        - request: {method: GET, path: /templates, query: {order_by: name, order: asc, count: "100", start_position: "0"}}
+          answer:
+            resultSetSize: "2"
+            startPosition: "0"
+            endPosition: "1"
+            totalSetSize: "2"
+            envelopeTemplates:
+              - templateId: 06774d98-b638-4c84-ab99-d34c89b9a134
+                uri: /templates/06774d98-b638-4c84-ab99-d34c89b9a134
+                name: NDA
+                shared: "false"
+                description: ""
+                created: 2027-03-19T09:00:00.0000000Z
+                lastModified: 2027-03-19T09:00:00.0000000Z
+                emailSubject: ""
+                emailBlurb: ""
+                folderName: Templates
+                owner: {userName: Mia Member, userId: ac71fb1e-6134-4f68-a88e-d3a757528708, email: member@acme.test}
+              - templateId: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+                uri: /templates/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+                name: Service contract
+                shared: "true"
+                description: With a customer
+                created: 2027-02-20T09:00:00.0000000Z
+                lastModified: 2027-02-20T09:00:00.0000000Z
+                emailSubject: Your service contract
+                emailBlurb: Please sign the contract.
+                folderName: Templates
+                owner: {userName: Olivia Owner, userId: 69ec90c1-6a4a-47f4-af68-66568b9cafac, email: owner@acme.test}
+      gives: [{value: NDA, title: NDA}, {value: Service contract, title: Service contract, about: With a customer}]
+actions:
+  find-envelopes:
+    - input: {state: open}
+      request:
+        method: GET
+        path: /envelopes
+        query:
+          from_date: 2026-12-30T11:00:01Z
+          status: sent,delivered,correct
+          order_by: last_modified
+          order: desc
+          include: recipients
+          count: "100"
+          start_position: "0"
+      answer:
+        resultSetSize: "1"
+        startPosition: "0"
+        endPosition: "0"
+        totalSetSize: "1"
+        envelopes:
+          - status: delivered
+            emailSubject: Service contract 4711
+            emailBlurb: Please sign.
+            envelopeId: 68f23696-6825-4eb6-a6f8-1a2f55431b26
+            createdDateTime: 2027-03-19T09:00:00.0000000Z
+            lastModifiedDateTime: 2027-03-19T09:00:00.0000000Z
+            deliveredDateTime: 2027-03-19T09:01:00.0000000Z
+            sentDateTime: 2027-03-19T09:00:00.0000000Z
+            statusChangedDateTime: 2027-03-19T09:00:00.0000000Z
+            expireEnabled: "true"
+            expireDateTime: 2027-07-17T09:00:00.0000000Z
+            expireAfter: "120"
+            sender:
+              userName: Mia Member
+              userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+              accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+              email: member@acme.test
+            purgeState: unpurged
+            recipients:
+              signers:
+                - name: Kim Kunde
+                  email: kim@kunde.test
+                  recipientId: "1"
+                  routingOrder: "1"
+                  status: delivered
+                  deliveredDateTime: 2027-03-19T09:01:00.0000000Z
+                  sentDateTime: 2027-03-19T09:00:00.0000000Z
+                  deliveryMethod: email
+                  recipientType: signer
+              carbonCopies:
+                - name: Eddie Editor
+                  email: editor@acme.test
+                  recipientId: "2"
+                  routingOrder: "2"
+                  status: completed
+                  deliveredDateTime: 2027-03-19T09:01:00.0000000Z
+                  sentDateTime: 2027-03-19T09:00:00.0000000Z
+                  deliveryMethod: email
+                  recipientType: carboncopy
+              recipientCount: "2"
+              currentRoutingOrder: "1"
+      output:
+        - envelope: 68f23696-6825-4eb6-a6f8-1a2f55431b26
+          subject: Service contract 4711
+          state: seen
+          senderMail: member@acme.test
+          sentAt: 2027-03-19T09:00:00Z
+          changedAt: 2027-03-19T09:00:00Z
+          completedAt: null
+          reason: null
+    - title: By a name in it, since a time
+      input: {words: Kim Kunde, since: 2027-01-01T00:00:00Z}
+      request:
+        method: GET
+        path: /envelopes
+        query:
+          from_date: 2027-01-01T00:00:00Z
+          search_text: Kim Kunde
+          order_by: last_modified
+          order: desc
+          include: recipients
+          count: "100"
+          start_position: "0"
+      answer:
+        resultSetSize: "3"
+        startPosition: "0"
+        endPosition: "2"
+        totalSetSize: "3"
+        envelopes:
+          - status: created
+            emailSubject: Lease of the warehouse
+            emailBlurb: Please sign.
+            envelopeId: 57bf63d5-4d4a-4976-a6dc-e7c23a8a62d2
+            createdDateTime: 2027-03-21T09:00:00.0000000Z
+            lastModifiedDateTime: 2027-03-21T09:00:00.0000000Z
+            statusChangedDateTime: 2027-03-21T09:00:00.0000000Z
+            sender:
+              userName: Mia Member
+              userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+              accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+              email: member@acme.test
+            purgeState: unpurged
+            recipients:
+              signers:
+                - name: Kim Kunde
+                  email: kim@kunde.test
+                  recipientId: "1"
+                  routingOrder: "1"
+                  status: created
+                  deliveryMethod: email
+                  recipientType: signer
+              recipientCount: "1"
+              currentRoutingOrder: "1"
+          - status: delivered
+            emailSubject: Service contract 4711
+            emailBlurb: Please sign.
+            envelopeId: 68f23696-6825-4eb6-a6f8-1a2f55431b26
+            createdDateTime: 2027-03-19T09:00:00.0000000Z
+            lastModifiedDateTime: 2027-03-19T09:00:00.0000000Z
+            deliveredDateTime: 2027-03-19T09:01:00.0000000Z
+            sentDateTime: 2027-03-19T09:00:00.0000000Z
+            statusChangedDateTime: 2027-03-19T09:00:00.0000000Z
+            expireEnabled: "true"
+            expireDateTime: 2027-07-17T09:00:00.0000000Z
+            expireAfter: "120"
+            sender:
+              userName: Mia Member
+              userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+              accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+              email: member@acme.test
+            purgeState: unpurged
+            recipients:
+              signers:
+                - name: Kim Kunde
+                  email: kim@kunde.test
+                  recipientId: "1"
+                  routingOrder: "1"
+                  status: delivered
+                  deliveredDateTime: 2027-03-19T09:01:00.0000000Z
+                  sentDateTime: 2027-03-19T09:00:00.0000000Z
+                  deliveryMethod: email
+                  recipientType: signer
+              carbonCopies:
+                - name: Eddie Editor
+                  email: editor@acme.test
+                  recipientId: "2"
+                  routingOrder: "2"
+                  status: completed
+                  deliveredDateTime: 2027-03-19T09:01:00.0000000Z
+                  sentDateTime: 2027-03-19T09:00:00.0000000Z
+                  deliveryMethod: email
+                  recipientType: carboncopy
+              recipientCount: "2"
+              currentRoutingOrder: "1"
+          - status: completed
+            emailSubject: Framework contract 2026
+            emailBlurb: Please sign.
+            envelopeId: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895
+            createdDateTime: 2027-02-10T09:00:00.0000000Z
+            lastModifiedDateTime: 2027-02-10T10:00:00.0000000Z
+            deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+            sentDateTime: 2027-02-10T09:00:00.0000000Z
+            completedDateTime: 2027-02-10T10:00:00.0000000Z
+            statusChangedDateTime: 2027-02-10T10:00:00.0000000Z
+            expireEnabled: "true"
+            expireDateTime: 2027-06-10T09:00:00.0000000Z
+            expireAfter: "120"
+            sender:
+              userName: Mia Member
+              userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+              accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+              email: member@acme.test
+            purgeState: unpurged
+            recipients:
+              signers:
+                - name: Kim Kunde
+                  email: kim@kunde.test
+                  recipientId: "1"
+                  routingOrder: "1"
+                  status: completed
+                  signedDateTime: 2027-02-10T10:00:00.0000000Z
+                  deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+                  sentDateTime: 2027-02-10T09:00:00.0000000Z
+                  deliveryMethod: email
+                  recipientType: signer
+                - name: Olivia Owner
+                  email: owner@acme.test
+                  recipientId: "2"
+                  routingOrder: "2"
+                  status: completed
+                  signedDateTime: 2027-02-10T10:00:00.0000000Z
+                  deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+                  sentDateTime: 2027-02-10T09:00:00.0000000Z
+                  deliveryMethod: email
+                  recipientType: signer
+              carbonCopies:
+                - name: Eddie Editor
+                  email: editor@acme.test
+                  recipientId: "3"
+                  routingOrder: "3"
+                  status: completed
+                  deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+                  sentDateTime: 2027-02-10T09:00:00.0000000Z
+                  deliveryMethod: email
+                  recipientType: carboncopy
+              recipientCount: "3"
+              currentRoutingOrder: "3"
+      output:
+        - envelope: 57bf63d5-4d4a-4976-a6dc-e7c23a8a62d2
+          subject: Lease of the warehouse
+          state: draft
+          senderMail: member@acme.test
+          sentAt: null
+          changedAt: 2027-03-21T09:00:00Z
+          completedAt: null
+          reason: null
+        - envelope: 68f23696-6825-4eb6-a6f8-1a2f55431b26
+          subject: Service contract 4711
+          state: seen
+          senderMail: member@acme.test
+          sentAt: 2027-03-19T09:00:00Z
+          changedAt: 2027-03-19T09:00:00Z
+          completedAt: null
+          reason: null
+        - envelope: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895
+          subject: Framework contract 2026
+          state: completed
+          senderMail: member@acme.test
+          sentAt: 2027-02-10T09:00:00Z
+          changedAt: 2027-02-10T10:00:00Z
+          completedAt: 2027-02-10T10:00:00Z
+          reason: null
+    - title: "Nothing found: the list is missing"
+      input: {words: nothing, since: 2027-01-01T00:00:00Z}
+      request:
+        method: GET
+        path: /envelopes
+        query:
+          from_date: 2027-01-01T00:00:00Z
+          search_text: nothing
+          order_by: last_modified
+          order: desc
+          include: recipients
+          count: "100"
+          start_position: "0"
+      answer: {resultSetSize: "0", startPosition: "0", endPosition: "0", totalSetSize: "0"}
+      output: []
+  read-envelope:
+    - input: {envelope: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895}
+      request: {method: GET, path: /envelopes/6d1aaf17-6955-4892-aa2b-b8f6c69cd895, query: {include: "recipients,documents"}}
+      answer:
+        status: completed
+        emailSubject: Framework contract 2026
+        emailBlurb: Please sign.
+        envelopeId: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895
+        createdDateTime: 2027-02-10T09:00:00.0000000Z
+        lastModifiedDateTime: 2027-02-10T10:00:00.0000000Z
+        deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+        sentDateTime: 2027-02-10T09:00:00.0000000Z
+        completedDateTime: 2027-02-10T10:00:00.0000000Z
+        statusChangedDateTime: 2027-02-10T10:00:00.0000000Z
+        expireEnabled: "true"
+        expireDateTime: 2027-06-10T09:00:00.0000000Z
+        expireAfter: "120"
+        sender:
+          userName: Mia Member
+          userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+          accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+          email: member@acme.test
+        purgeState: unpurged
+        recipients:
+          signers:
+            - name: Kim Kunde
+              email: kim@kunde.test
+              recipientId: "1"
+              routingOrder: "1"
+              status: completed
+              signedDateTime: 2027-02-10T10:00:00.0000000Z
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: signer
+            - name: Olivia Owner
+              email: owner@acme.test
+              recipientId: "2"
+              routingOrder: "2"
+              status: completed
+              signedDateTime: 2027-02-10T10:00:00.0000000Z
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: signer
+          carbonCopies:
+            - name: Eddie Editor
+              email: editor@acme.test
+              recipientId: "3"
+              routingOrder: "3"
+              status: completed
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: carboncopy
+          recipientCount: "3"
+          currentRoutingOrder: "3"
+        envelopeDocuments:
+          - documentId: "1"
+            name: Framework contract 2026.pdf
+            type: content
+            uri: /envelopes/6d1aaf17-6955-4892-aa2b-b8f6c69cd895/documents/1
+            order: "1"
+          - documentId: certificate
+            name: Summary
+            type: summary
+            uri: /envelopes/6d1aaf17-6955-4892-aa2b-b8f6c69cd895/documents/certificate
+            order: "999"
+      output:
+        envelope: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895
+        subject: Framework contract 2026
+        state: completed
+        senderMail: member@acme.test
+        sentAt: 2027-02-10T09:00:00Z
+        changedAt: 2027-02-10T10:00:00Z
+        completedAt: 2027-02-10T10:00:00Z
+        reason: null
+        message: Please sign.
+        expiresAt: null
+        people:
+          - {name: Kim Kunde, mail: kim@kunde.test, does: signs, turn: 1, state: done, doneAt: 2027-02-10T10:00:00Z, reason: null}
+          - {name: Olivia Owner, mail: owner@acme.test, does: signs, turn: 2, state: done, doneAt: 2027-02-10T10:00:00Z, reason: null}
+          - {name: Eddie Editor, mail: editor@acme.test, does: gets_a_copy, turn: 3, state: done, doneAt: 2027-02-10T09:01:00Z, reason: null}
+        documents: [{document: "1", name: Framework contract 2026.pdf}]
+    - title: Somebody has declined, and it is named by its address
+      input: {envelope: https://apps.docusign.com/send/documents/details/cec39993-2dd5-450e-a150-d47ba3867726}
+      request: {method: GET, path: /envelopes/cec39993-2dd5-450e-a150-d47ba3867726, query: {include: "recipients,documents"}}
+      answer:
+        status: declined
+        emailSubject: NDA Northwind
+        emailBlurb: Please sign.
+        envelopeId: cec39993-2dd5-450e-a150-d47ba3867726
+        createdDateTime: 2027-03-16T09:00:00.0000000Z
+        lastModifiedDateTime: 2027-03-16T10:00:00.0000000Z
+        deliveredDateTime: 2027-03-16T09:01:00.0000000Z
+        sentDateTime: 2027-03-16T09:00:00.0000000Z
+        declinedDateTime: 2027-03-16T10:00:00.0000000Z
+        statusChangedDateTime: 2027-03-16T10:00:00.0000000Z
+        expireEnabled: "true"
+        expireDateTime: 2027-07-14T09:00:00.0000000Z
+        expireAfter: "120"
+        sender:
+          userName: Mia Member
+          userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+          accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+          email: member@acme.test
+        purgeState: unpurged
+        recipients:
+          signers:
+            - name: Otto Outside
+              email: otto@northwind.test
+              recipientId: "1"
+              routingOrder: "1"
+              status: declined
+              deliveredDateTime: 2027-03-16T09:01:00.0000000Z
+              sentDateTime: 2027-03-16T09:00:00.0000000Z
+              declinedDateTime: 2027-03-16T10:00:00.0000000Z
+              declinedReason: Paragraph 4 has to go.
+              deliveryMethod: email
+              recipientType: signer
+          recipientCount: "1"
+          currentRoutingOrder: "1"
+        envelopeDocuments:
+          - {documentId: "1", name: NDA Northwind.pdf, type: content, uri: /envelopes/cec39993-2dd5-450e-a150-d47ba3867726/documents/1, order: "1"}
+          - documentId: certificate
+            name: Summary
+            type: summary
+            uri: /envelopes/cec39993-2dd5-450e-a150-d47ba3867726/documents/certificate
+            order: "999"
+      output:
+        envelope: cec39993-2dd5-450e-a150-d47ba3867726
+        subject: NDA Northwind
+        state: declined
+        senderMail: member@acme.test
+        sentAt: 2027-03-16T09:00:00Z
+        changedAt: 2027-03-16T10:00:00Z
+        completedAt: null
+        reason: Paragraph 4 has to go.
+        message: Please sign.
+        expiresAt: null
+        people: [{name: Otto Outside, mail: otto@northwind.test, does: signs, turn: 1, state: declined, doneAt: null, reason: Paragraph 4 has to go.}]
+        documents: [{document: "1", name: NDA Northwind.pdf}]
+  load-documents:
+    - input: {envelope: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895, withCertificate: true}
+      request: {method: GET, path: /envelopes/6d1aaf17-6955-4892-aa2b-b8f6c69cd895, query: {include: recipients}}
+      answer:
+        status: completed
+        emailSubject: Framework contract 2026
+        emailBlurb: Please sign.
+        envelopeId: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895
+        createdDateTime: 2027-02-10T09:00:00.0000000Z
+        lastModifiedDateTime: 2027-02-10T10:00:00.0000000Z
+        deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+        sentDateTime: 2027-02-10T09:00:00.0000000Z
+        completedDateTime: 2027-02-10T10:00:00.0000000Z
+        statusChangedDateTime: 2027-02-10T10:00:00.0000000Z
+        expireEnabled: "true"
+        expireDateTime: 2027-06-10T09:00:00.0000000Z
+        expireAfter: "120"
+        sender:
+          userName: Mia Member
+          userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+          accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+          email: member@acme.test
+        purgeState: unpurged
+        recipients:
+          signers:
+            - name: Kim Kunde
+              email: kim@kunde.test
+              recipientId: "1"
+              routingOrder: "1"
+              status: completed
+              signedDateTime: 2027-02-10T10:00:00.0000000Z
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: signer
+            - name: Olivia Owner
+              email: owner@acme.test
+              recipientId: "2"
+              routingOrder: "2"
+              status: completed
+              signedDateTime: 2027-02-10T10:00:00.0000000Z
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: signer
+          carbonCopies:
+            - name: Eddie Editor
+              email: editor@acme.test
+              recipientId: "3"
+              routingOrder: "3"
+              status: completed
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: carboncopy
+          recipientCount: "3"
+          currentRoutingOrder: "3"
+      then:
+        - request: {method: GET, path: /envelopes/6d1aaf17-6955-4892-aa2b-b8f6c69cd895/documents/combined, query: {certificate: "true"}}
+          headers: {content-disposition: file; filename="Framework contract 2026.pdf"; documentid="combined"}
+          answer: |
+            %PDF-1.4
+            1 0 obj
+            << /Type /Catalog /Pages 2 0 R >>
+            endobj
+            2 0 obj
+            << /Type /Pages /Kids [3 0 R] /Count 1 >>
+            endobj
+            3 0 obj
+            << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>
+            endobj
+            4 0 obj
+            << /Length 584 >>
+            stream
+            BT /F1 11 Tf 50 780 Td (Docusign Envelope ID: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895) Tj
+            0 -16 Td (Framework contract 2026.pdf) Tj
+            0 -16 Td (Signed by Kim Kunde at 2027-02-10T10:00:00.0000000Z) Tj
+            0 -16 Td (Signed by Olivia Owner at 2027-02-10T10:00:00.0000000Z) Tj
+            0 -16 Td (Certificate Of Completion) Tj
+            0 -16 Td (Envelope Id: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895) Tj
+            0 -16 Td (Status: completed) Tj
+            0 -16 Td (Subject: Framework contract 2026) Tj
+            0 -16 Td (Signed by Kim Kunde at 2027-02-10T10:00:00.0000000Z) Tj
+            0 -16 Td (Signed by Olivia Owner at 2027-02-10T10:00:00.0000000Z) Tj ET
+            endstream
+            endobj
+            xref
+            0 5
+            0000000000 65535 f 
+            0000000009 00000 n 
+            0000000058 00000 n 
+            0000000115 00000 n 
+            0000000317 00000 n 
+            trailer
+            << /Size 5 /Root 1 0 R >>
+            startxref
+            952
+            %%EOF
+      output:
+        envelope: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895
+        subject: Framework contract 2026
+        state: completed
+        senderMail: member@acme.test
+        sentAt: 2027-02-10T09:00:00Z
+        changedAt: 2027-02-10T10:00:00Z
+        completedAt: 2027-02-10T10:00:00Z
+        reason: null
+        content: Framework contract 2026.pdf
+      kept:
+        Framework contract 2026.pdf:
+          type: application/pdf
+          text: |
+            %PDF-1.4
+            1 0 obj
+            << /Type /Catalog /Pages 2 0 R >>
+            endobj
+            2 0 obj
+            << /Type /Pages /Kids [3 0 R] /Count 1 >>
+            endobj
+            3 0 obj
+            << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>
+            endobj
+            4 0 obj
+            << /Length 584 >>
+            stream
+            BT /F1 11 Tf 50 780 Td (Docusign Envelope ID: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895) Tj
+            0 -16 Td (Framework contract 2026.pdf) Tj
+            0 -16 Td (Signed by Kim Kunde at 2027-02-10T10:00:00.0000000Z) Tj
+            0 -16 Td (Signed by Olivia Owner at 2027-02-10T10:00:00.0000000Z) Tj
+            0 -16 Td (Certificate Of Completion) Tj
+            0 -16 Td (Envelope Id: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895) Tj
+            0 -16 Td (Status: completed) Tj
+            0 -16 Td (Subject: Framework contract 2026) Tj
+            0 -16 Td (Signed by Kim Kunde at 2027-02-10T10:00:00.0000000Z) Tj
+            0 -16 Td (Signed by Olivia Owner at 2027-02-10T10:00:00.0000000Z) Tj ET
+            endstream
+            endobj
+            xref
+            0 5
+            0000000000 65535 f 
+            0000000009 00000 n 
+            0000000058 00000 n 
+            0000000115 00000 n 
+            0000000317 00000 n 
+            trailer
+            << /Size 5 /Root 1 0 R >>
+            startxref
+            952
+            %%EOF
+    - title: One of the documents
+      input: {envelope: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895, document: "1"}
+      request: {method: GET, path: /envelopes/6d1aaf17-6955-4892-aa2b-b8f6c69cd895, query: {include: recipients}}
+      answer:
+        status: completed
+        emailSubject: Framework contract 2026
+        emailBlurb: Please sign.
+        envelopeId: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895
+        createdDateTime: 2027-02-10T09:00:00.0000000Z
+        lastModifiedDateTime: 2027-02-10T10:00:00.0000000Z
+        deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+        sentDateTime: 2027-02-10T09:00:00.0000000Z
+        completedDateTime: 2027-02-10T10:00:00.0000000Z
+        statusChangedDateTime: 2027-02-10T10:00:00.0000000Z
+        expireEnabled: "true"
+        expireDateTime: 2027-06-10T09:00:00.0000000Z
+        expireAfter: "120"
+        sender:
+          userName: Mia Member
+          userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+          accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+          email: member@acme.test
+        purgeState: unpurged
+        recipients:
+          signers:
+            - name: Kim Kunde
+              email: kim@kunde.test
+              recipientId: "1"
+              routingOrder: "1"
+              status: completed
+              signedDateTime: 2027-02-10T10:00:00.0000000Z
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: signer
+            - name: Olivia Owner
+              email: owner@acme.test
+              recipientId: "2"
+              routingOrder: "2"
+              status: completed
+              signedDateTime: 2027-02-10T10:00:00.0000000Z
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: signer
+          carbonCopies:
+            - name: Eddie Editor
+              email: editor@acme.test
+              recipientId: "3"
+              routingOrder: "3"
+              status: completed
+              deliveredDateTime: 2027-02-10T09:01:00.0000000Z
+              sentDateTime: 2027-02-10T09:00:00.0000000Z
+              deliveryMethod: email
+              recipientType: carboncopy
+          recipientCount: "3"
+          currentRoutingOrder: "3"
+      then:
+        - request: {method: GET, path: /envelopes/6d1aaf17-6955-4892-aa2b-b8f6c69cd895/documents/1}
+          headers: {content-disposition: file; filename="Framework contract 2026.pdf"; documentid="1"}
+          answer: |
+            %PDF-1.4
+            1 0 obj
+            << /Type /Catalog /Pages 2 0 R >>
+            endobj
+            2 0 obj
+            << /Type /Pages /Kids [3 0 R] /Count 1 >>
+            endobj
+            3 0 obj
+            << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>
+            endobj
+            4 0 obj
+            << /Length 266 >>
+            stream
+            BT /F1 11 Tf 50 780 Td (Docusign Envelope ID: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895) Tj
+            0 -16 Td (Framework contract 2026.pdf) Tj
+            0 -16 Td (Signed by Kim Kunde at 2027-02-10T10:00:00.0000000Z) Tj
+            0 -16 Td (Signed by Olivia Owner at 2027-02-10T10:00:00.0000000Z) Tj ET
+            endstream
+            endobj
+            xref
+            0 5
+            0000000000 65535 f 
+            0000000009 00000 n 
+            0000000058 00000 n 
+            0000000115 00000 n 
+            0000000317 00000 n 
+            trailer
+            << /Size 5 /Root 1 0 R >>
+            startxref
+            634
+            %%EOF
+      output:
+        envelope: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895
+        subject: Framework contract 2026
+        state: completed
+        senderMail: member@acme.test
+        sentAt: 2027-02-10T09:00:00Z
+        changedAt: 2027-02-10T10:00:00Z
+        completedAt: 2027-02-10T10:00:00Z
+        reason: null
+        content: Framework contract 2026.pdf
+      kept:
+        Framework contract 2026.pdf:
+          type: application/pdf
+          text: |
+            %PDF-1.4
+            1 0 obj
+            << /Type /Catalog /Pages 2 0 R >>
+            endobj
+            2 0 obj
+            << /Type /Pages /Kids [3 0 R] /Count 1 >>
+            endobj
+            3 0 obj
+            << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>
+            endobj
+            4 0 obj
+            << /Length 266 >>
+            stream
+            BT /F1 11 Tf 50 780 Td (Docusign Envelope ID: 6d1aaf17-6955-4892-aa2b-b8f6c69cd895) Tj
+            0 -16 Td (Framework contract 2026.pdf) Tj
+            0 -16 Td (Signed by Kim Kunde at 2027-02-10T10:00:00.0000000Z) Tj
+            0 -16 Td (Signed by Olivia Owner at 2027-02-10T10:00:00.0000000Z) Tj ET
+            endstream
+            endobj
+            xref
+            0 5
+            0000000000 65535 f 
+            0000000009 00000 n 
+            0000000058 00000 n 
+            0000000115 00000 n 
+            0000000317 00000 n 
+            trailer
+            << /Size 5 /Root 1 0 R >>
+            startxref
+            634
+            %%EOF
+  send-for-signing:
+    - input:
+        files: [Contract.pdf]
+        signers:
+          - {name: Kim Kunde, mail: kim@kunde.test, turn: 1, signsAt: "Signature customer:"}
+          - {name: Olivia Owner, mail: owner@acme.test, turn: 2, signsAt: "Signature seller:"}
+        copies: [{name: Eddie Editor, mail: editor@acme.test}]
+        subject: Service contract 4712
+        message: Please sign until Friday.
+        expiresAfterDays: 14
+        remindAfterDays: 3
+      files: {Contract.pdf: {type: application/pdf, text: "%PDF-1.7 Contract. Signature customer: Signature seller:"}}
+      request:
+        method: POST
+        path: /envelopes
+        body:
+          emailSubject: Service contract 4712
+          emailBlurb: Please sign until Friday.
+          documents:
+            - documentId: "1"
+              order: "1"
+              name: Contract.pdf
+              fileExtension: pdf
+              documentBase64: JVBERi0xLjcgQ29udHJhY3QuIFNpZ25hdHVyZSBjdXN0b21lcjogU2lnbmF0dXJlIHNlbGxlcjo=
+          recipients:
+            signers:
+              - recipientId: "1"
+                routingOrder: "1"
+                name: Kim Kunde
+                email: kim@kunde.test
+                tabs:
+                  signHereTabs: [{anchorString: "Signature customer:", anchorUnits: pixels, anchorXOffset: "0", anchorYOffset: "0", anchorIgnoreIfNotPresent: "false"}]
+              - recipientId: "2"
+                routingOrder: "2"
+                name: Olivia Owner
+                email: owner@acme.test
+                tabs:
+                  signHereTabs: [{anchorString: "Signature seller:", anchorUnits: pixels, anchorXOffset: "0", anchorYOffset: "0", anchorIgnoreIfNotPresent: "false"}]
+            carbonCopies: [{recipientId: "3", routingOrder: "3", name: Eddie Editor, email: editor@acme.test}]
+          notification:
+            useAccountDefaults: "false"
+            reminders: {reminderEnabled: "true", reminderDelay: "3", reminderFrequency: "3"}
+            expirations: {expireEnabled: "true", expireAfter: "14", expireWarn: "0"}
+          status: created
+          transactionId: ${run.uuid}
+      status: 201
+      answer:
+        envelopeId: 344bc8a8-9988-429a-a7c7-b9924aec530b
+        uri: /envelopes/344bc8a8-9988-429a-a7c7-b9924aec530b
+        statusDateTime: 2027-03-22T09:00:00.0000000Z
+        status: created
+      prepares: true
+      then:
+        - request: {method: PUT, path: /envelopes/344bc8a8-9988-429a-a7c7-b9924aec530b, body: {status: sent}}
+          answer: {envelopeId: 344bc8a8-9988-429a-a7c7-b9924aec530b}
+      written: {begun: true, envelope: 344bc8a8-9988-429a-a7c7-b9924aec530b}
+      output: {envelope: 344bc8a8-9988-429a-a7c7-b9924aec530b}
+    - title: "Asked once more after the answer was lost: it has gone out"
+      input: {files: [Contract.pdf], signers: [{name: Kim Kunde, mail: kim@kunde.test}], subject: Service contract 4713}
+      files: {Contract.pdf: {type: application/pdf, text: "%PDF-1.7 Contract. Signature customer: Signature seller:"}}
+      known: {begun: true, envelope: e3ef7748-f397-4d49-a4da-4548e681db27}
+      request: {method: GET, path: /envelopes/e3ef7748-f397-4d49-a4da-4548e681db27}
+      answer:
+        status: sent
+        emailSubject: Service contract 4713
+        envelopeId: e3ef7748-f397-4d49-a4da-4548e681db27
+        createdDateTime: 2027-03-22T09:00:00.0000000Z
+        lastModifiedDateTime: 2027-03-22T09:00:00.0000000Z
+        sentDateTime: 2027-03-22T09:00:00.0000000Z
+        statusChangedDateTime: 2027-03-22T09:00:00.0000000Z
+        expireEnabled: "true"
+        expireDateTime: 2027-07-20T09:00:00.0000000Z
+        expireAfter: "120"
+        sender:
+          userName: Mia Member
+          userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+          accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+          email: member@acme.test
+        purgeState: unpurged
+      takes: [404]
+      output: {envelope: e3ef7748-f397-4d49-a4da-4548e681db27}
+    - title: "Asked once more after the answer with the number was lost: the draft is found and sent"
+      input: {files: [Contract.pdf], signers: [{name: Kim Kunde, mail: kim@kunde.test}], subject: Service contract 4714}
+      files: {Contract.pdf: {type: application/pdf, text: "%PDF-1.7 Contract. Signature customer: Signature seller:"}}
+      known: {begun: true}
+      request: {method: GET, path: /envelopes, query: {transaction_ids: "${run.uuid}", count: "100"}}
+      answer:
+        resultSetSize: "1"
+        startPosition: "0"
+        endPosition: "0"
+        totalSetSize: "1"
+        envelopes:
+          - status: created
+            emailSubject: Service contract 4714
+            envelopeId: e66e0ce5-4472-4476-a9f8-d235e200c793
+            createdDateTime: 2027-03-22T09:00:00.0000000Z
+            lastModifiedDateTime: 2027-03-22T09:00:00.0000000Z
+            statusChangedDateTime: 2027-03-22T09:00:00.0000000Z
+            sender:
+              userName: Mia Member
+              userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+              accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+              email: member@acme.test
+            purgeState: unpurged
+      then:
+        - request: {method: GET, path: /envelopes/e66e0ce5-4472-4476-a9f8-d235e200c793}
+          answer:
+            status: created
+            emailSubject: Service contract 4714
+            envelopeId: e66e0ce5-4472-4476-a9f8-d235e200c793
+            createdDateTime: 2027-03-22T09:00:00.0000000Z
+            lastModifiedDateTime: 2027-03-22T09:00:00.0000000Z
+            statusChangedDateTime: 2027-03-22T09:00:00.0000000Z
+            sender:
+              userName: Mia Member
+              userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+              accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+              email: member@acme.test
+            purgeState: unpurged
+          takes: [404]
+        - request: {method: PUT, path: /envelopes/e66e0ce5-4472-4476-a9f8-d235e200c793, body: {status: sent}}
+          answer: {envelopeId: e66e0ce5-4472-4476-a9f8-d235e200c793}
+      written: {begun: true, envelope: e66e0ce5-4472-4476-a9f8-d235e200c793}
+      output: {envelope: e66e0ce5-4472-4476-a9f8-d235e200c793}
+  find-templates:
+    - input: {}
+      request: {method: GET, path: /templates, query: {order_by: name, order: asc, count: "100", start_position: "0"}}
+      answer:
+        resultSetSize: "2"
+        startPosition: "0"
+        endPosition: "1"
+        totalSetSize: "2"
+        envelopeTemplates:
+          - templateId: 06774d98-b638-4c84-ab99-d34c89b9a134
+            uri: /templates/06774d98-b638-4c84-ab99-d34c89b9a134
+            name: NDA
+            shared: "false"
+            description: ""
+            created: 2027-03-19T09:00:00.0000000Z
+            lastModified: 2027-03-19T09:00:00.0000000Z
+            emailSubject: ""
+            emailBlurb: ""
+            folderName: Templates
+            owner: {userName: Mia Member, userId: ac71fb1e-6134-4f68-a88e-d3a757528708, email: member@acme.test}
+          - templateId: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            uri: /templates/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            name: Service contract
+            shared: "true"
+            description: With a customer
+            created: 2027-02-20T09:00:00.0000000Z
+            lastModified: 2027-02-20T09:00:00.0000000Z
+            emailSubject: Your service contract
+            emailBlurb: Please sign the contract.
+            folderName: Templates
+            owner: {userName: Olivia Owner, userId: 69ec90c1-6a4a-47f4-af68-66568b9cafac, email: owner@acme.test}
+      output:
+        - {template: 06774d98-b638-4c84-ab99-d34c89b9a134, name: NDA, about: null, subject: null, changedAt: 2027-03-19T09:00:00Z}
+        - template: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+          name: Service contract
+          about: With a customer
+          subject: Your service contract
+          changedAt: 2027-02-20T09:00:00Z
+    - title: "Nothing found: the list is missing"
+      input: {words: nothing}
+      request: {method: GET, path: /templates, query: {search_text: nothing, order_by: name, order: asc, count: "100", start_position: "0"}}
+      answer: {resultSetSize: "0", startPosition: "0", endPosition: "0", totalSetSize: "0"}
+      output: []
+  read-template:
+    - input: {template: Service contract}
+      request: {method: GET, path: /templates, query: {search_text: Service contract, order_by: name, order: asc, count: "100", start_position: "0"}}
+      answer:
+        resultSetSize: "1"
+        startPosition: "0"
+        endPosition: "0"
+        totalSetSize: "1"
+        envelopeTemplates:
+          - templateId: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            uri: /templates/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            name: Service contract
+            shared: "true"
+            description: With a customer
+            created: 2027-02-20T09:00:00.0000000Z
+            lastModified: 2027-02-20T09:00:00.0000000Z
+            emailSubject: Your service contract
+            emailBlurb: Please sign the contract.
+            folderName: Templates
+            owner: {userName: Olivia Owner, userId: 69ec90c1-6a4a-47f4-af68-66568b9cafac, email: owner@acme.test}
+      then:
+        - request: {method: GET, path: /templates/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4, query: {include: "tabs,documents"}}
+          answer:
+            templateId: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            uri: /templates/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            name: Service contract
+            shared: "true"
+            description: With a customer
+            created: 2027-02-20T09:00:00.0000000Z
+            lastModified: 2027-02-20T09:00:00.0000000Z
+            emailSubject: Your service contract
+            emailBlurb: Please sign the contract.
+            folderName: Templates
+            owner: {userName: Olivia Owner, userId: 69ec90c1-6a4a-47f4-af68-66568b9cafac, email: owner@acme.test}
+            recipients:
+              signers:
+                - name: ""
+                  email: ""
+                  recipientId: "1"
+                  routingOrder: "1"
+                  roleName: Customer
+                  status: created
+                  deliveryMethod: email
+                  recipientType: signer
+                  tabs:
+                    signHereTabs: [{name: SignHere, tabLabel: Sign Here, documentId: "1", recipientId: "1", pageNumber: "1"}]
+                    textTabs:
+                      - {tabLabel: Company, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "true"}
+                      - {tabLabel: Address, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "false"}
+                    numberTabs: [{tabLabel: Monthly price, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "true"}]
+                    listTabs:
+                      - tabLabel: Term
+                        value: ""
+                        documentId: "1"
+                        pageNumber: "1"
+                        locked: "false"
+                        required: "true"
+                        listItems: [{text: 12 months, value: "12"}, {text: 24 months, value: "24"}]
+                    checkboxTabs: [{tabLabel: Weekend service, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "true", selected: "false"}]
+                    dateSignedTabs: [{tabLabel: Date signed, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "true"}]
+                - name: Olivia Owner
+                  email: owner@acme.test
+                  recipientId: "2"
+                  routingOrder: "2"
+                  roleName: Sales
+                  status: created
+                  deliveryMethod: email
+                  recipientType: signer
+                  tabs: {signHereTabs: [{name: SignHere, tabLabel: Sign Here, documentId: "1", recipientId: "2", pageNumber: "1"}]}
+              carbonCopies:
+                - name: ""
+                  email: ""
+                  recipientId: "3"
+                  routingOrder: "3"
+                  roleName: Accounting
+                  status: created
+                  deliveryMethod: email
+                  recipientType: carboncopy
+                  tabs: {}
+              recipientCount: "3"
+              currentRoutingOrder: "1"
+            documents: [{documentId: "1", name: Service contract.pdf, type: content, uri: /envelopes/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4/documents/1, order: "1"}]
+      output:
+        template: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+        name: Service contract
+        about: With a customer
+        subject: Your service contract
+        changedAt: 2027-02-20T09:00:00Z
+        message: Please sign the contract.
+        roles:
+          - {role: Customer, does: signs, turn: 1, name: null, mail: null}
+          - {role: Sales, does: signs, turn: 2, name: Olivia Owner, mail: owner@acme.test}
+          - {role: Accounting, does: gets_a_copy, turn: 3, name: null, mail: null}
+        fields:
+          - {field: Company, role: Customer, kind: text, isNeeded: true, value: null, choices: []}
+          - {field: Address, role: Customer, kind: text, isNeeded: false, value: null, choices: []}
+          - {field: Monthly price, role: Customer, kind: number, isNeeded: true, value: null, choices: []}
+          - {field: Term, role: Customer, kind: choice, isNeeded: true, value: null, choices: [12 months, 24 months]}
+          - {field: Weekend service, role: Customer, kind: yes_no, isNeeded: true, value: "false", choices: []}
+        documents: [Service contract.pdf]
+  send-template:
+    - input:
+        template: Service contract
+        people: [{role: Customer, name: Kim Kunde, mail: kim@kunde.test}, {role: Accounting, name: Eddie Editor, mail: editor@acme.test}]
+        fields: [{field: Company, value: Kunde GmbH}, {field: Term, value: 24 months}, {field: Weekend service, value: "true"}]
+      request: {method: GET, path: /templates, query: {search_text: Service contract, order_by: name, order: asc, count: "100", start_position: "0"}}
+      answer:
+        resultSetSize: "1"
+        startPosition: "0"
+        endPosition: "0"
+        totalSetSize: "1"
+        envelopeTemplates:
+          - templateId: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            uri: /templates/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            name: Service contract
+            shared: "true"
+            description: With a customer
+            created: 2027-02-20T09:00:00.0000000Z
+            lastModified: 2027-02-20T09:00:00.0000000Z
+            emailSubject: Your service contract
+            emailBlurb: Please sign the contract.
+            folderName: Templates
+            owner: {userName: Olivia Owner, userId: 69ec90c1-6a4a-47f4-af68-66568b9cafac, email: owner@acme.test}
+      then:
+        - request: {method: GET, path: /templates/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4, query: {include: "tabs,documents"}}
+          answer:
+            templateId: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            uri: /templates/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+            name: Service contract
+            shared: "true"
+            description: With a customer
+            created: 2027-02-20T09:00:00.0000000Z
+            lastModified: 2027-02-20T09:00:00.0000000Z
+            emailSubject: Your service contract
+            emailBlurb: Please sign the contract.
+            folderName: Templates
+            owner: {userName: Olivia Owner, userId: 69ec90c1-6a4a-47f4-af68-66568b9cafac, email: owner@acme.test}
+            recipients:
+              signers:
+                - name: ""
+                  email: ""
+                  recipientId: "1"
+                  routingOrder: "1"
+                  roleName: Customer
+                  status: created
+                  deliveryMethod: email
+                  recipientType: signer
+                  tabs:
+                    signHereTabs: [{name: SignHere, tabLabel: Sign Here, documentId: "1", recipientId: "1", pageNumber: "1"}]
+                    textTabs:
+                      - {tabLabel: Company, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "true"}
+                      - {tabLabel: Address, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "false"}
+                    numberTabs: [{tabLabel: Monthly price, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "true"}]
+                    listTabs:
+                      - tabLabel: Term
+                        value: ""
+                        documentId: "1"
+                        pageNumber: "1"
+                        locked: "false"
+                        required: "true"
+                        listItems: [{text: 12 months, value: "12"}, {text: 24 months, value: "24"}]
+                    checkboxTabs: [{tabLabel: Weekend service, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "true", selected: "false"}]
+                    dateSignedTabs: [{tabLabel: Date signed, value: "", documentId: "1", pageNumber: "1", locked: "false", required: "true"}]
+                - name: Olivia Owner
+                  email: owner@acme.test
+                  recipientId: "2"
+                  routingOrder: "2"
+                  roleName: Sales
+                  status: created
+                  deliveryMethod: email
+                  recipientType: signer
+                  tabs: {signHereTabs: [{name: SignHere, tabLabel: Sign Here, documentId: "1", recipientId: "2", pageNumber: "1"}]}
+              carbonCopies:
+                - name: ""
+                  email: ""
+                  recipientId: "3"
+                  routingOrder: "3"
+                  roleName: Accounting
+                  status: created
+                  deliveryMethod: email
+                  recipientType: carboncopy
+                  tabs: {}
+              recipientCount: "3"
+              currentRoutingOrder: "1"
+            documents: [{documentId: "1", name: Service contract.pdf, type: content, uri: /envelopes/c8a448bb-6fce-4659-a4fc-8c2b3f18aac4/documents/1, order: "1"}]
+        - request:
+            method: POST
+            path: /envelopes
+            body:
+              templateId: c8a448bb-6fce-4659-a4fc-8c2b3f18aac4
+              templateRoles:
+                - roleName: Customer
+                  name: Kim Kunde
+                  email: kim@kunde.test
+                  tabs:
+                    textTabs: [{tabLabel: Company, value: Kunde GmbH}]
+                    listTabs: [{tabLabel: Term, value: "24"}]
+                    checkboxTabs: [{tabLabel: Weekend service, selected: "true"}]
+                - {roleName: Accounting, name: Eddie Editor, email: editor@acme.test}
+              status: created
+              transactionId: ${run.uuid}
+          status: 201
+          answer:
+            envelopeId: 570b11fe-b3ac-48c6-ac69-741903d9eeb3
+            uri: /envelopes/570b11fe-b3ac-48c6-ac69-741903d9eeb3
+            statusDateTime: 2027-03-22T09:00:00.0000000Z
+            status: created
+          prepares: true
+        - request: {method: PUT, path: /envelopes/570b11fe-b3ac-48c6-ac69-741903d9eeb3, body: {status: sent}}
+          answer: {envelopeId: 570b11fe-b3ac-48c6-ac69-741903d9eeb3}
+      written: {begun: true, envelope: 570b11fe-b3ac-48c6-ac69-741903d9eeb3}
+      output: {envelope: 570b11fe-b3ac-48c6-ac69-741903d9eeb3}
+    - title: "Asked once more after the answer was lost: it has gone out"
+      input:
+        template: 06774d98-b638-4c84-ab99-d34c89b9a134
+        people: [{role: Partner, name: Kim Kunde, mail: kim@kunde.test}]
+        subject: NDA with Kunde
+      known: {begun: true, envelope: cac11be5-b844-4809-a1ec-d47096517592}
+      request: {method: GET, path: /envelopes/cac11be5-b844-4809-a1ec-d47096517592}
+      answer:
+        status: sent
+        emailSubject: NDA with Kunde
+        envelopeId: cac11be5-b844-4809-a1ec-d47096517592
+        createdDateTime: 2027-03-22T09:00:00.0000000Z
+        lastModifiedDateTime: 2027-03-22T09:00:00.0000000Z
+        sentDateTime: 2027-03-22T09:00:00.0000000Z
+        statusChangedDateTime: 2027-03-22T09:00:00.0000000Z
+        expireEnabled: "true"
+        expireDateTime: 2027-07-20T09:00:00.0000000Z
+        expireAfter: "120"
+        sender:
+          userName: Mia Member
+          userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+          accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+          email: member@acme.test
+        purgeState: unpurged
+      takes: [404]
+      output: {envelope: cac11be5-b844-4809-a1ec-d47096517592}
+  void-envelope:
+    - input: {envelope: 344bc8a8-9988-429a-a7c7-b9924aec530b, reason: Wrong price}
+      request: {method: GET, path: /envelopes/344bc8a8-9988-429a-a7c7-b9924aec530b}
+      answer:
+        status: sent
+        emailSubject: Service contract 4712
+        emailBlurb: Please sign until Friday.
+        envelopeId: 344bc8a8-9988-429a-a7c7-b9924aec530b
+        createdDateTime: 2027-03-22T09:00:00.0000000Z
+        lastModifiedDateTime: 2027-03-22T09:00:00.0000000Z
+        sentDateTime: 2027-03-22T09:00:00.0000000Z
+        statusChangedDateTime: 2027-03-22T09:00:00.0000000Z
+        expireEnabled: "true"
+        expireDateTime: 2027-04-05T09:00:00.0000000Z
+        expireAfter: "14"
+        sender:
+          userName: Mia Member
+          userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+          accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+          email: member@acme.test
+        purgeState: unpurged
+      then:
+        - request: {method: PUT, path: /envelopes/344bc8a8-9988-429a-a7c7-b9924aec530b, body: {status: voided, voidedReason: Wrong price}}
+          answer: {envelopeId: 344bc8a8-9988-429a-a7c7-b9924aec530b}
+          repeats: true
+          takes: [400]
+      written: {begun: true}
+      output: {envelope: 344bc8a8-9988-429a-a7c7-b9924aec530b}
+    - title: "Asked once more after the answer was lost: it is voided"
+      input: {envelope: 68f23696-6825-4eb6-a6f8-1a2f55431b26}
+      known: {begun: true}
+      request: {method: GET, path: /envelopes/68f23696-6825-4eb6-a6f8-1a2f55431b26}
+      answer:
+        status: voided
+        emailSubject: Service contract 4711
+        emailBlurb: Please sign.
+        envelopeId: 68f23696-6825-4eb6-a6f8-1a2f55431b26
+        createdDateTime: 2027-03-19T09:00:00.0000000Z
+        lastModifiedDateTime: 2027-03-22T09:00:00.0000000Z
+        deliveredDateTime: 2027-03-19T09:01:00.0000000Z
+        sentDateTime: 2027-03-19T09:00:00.0000000Z
+        voidedDateTime: 2027-03-22T09:00:00.0000000Z
+        voidedReason: The sender has taken it back.
+        statusChangedDateTime: 2027-03-22T09:00:00.0000000Z
+        expireEnabled: "true"
+        expireDateTime: 2027-07-17T09:00:00.0000000Z
+        expireAfter: "120"
+        sender:
+          userName: Mia Member
+          userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+          accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+          email: member@acme.test
+        purgeState: unpurged
+      output: {envelope: 68f23696-6825-4eb6-a6f8-1a2f55431b26}
+starts:
+  envelope-finished:
+    - input: {}
+      event:
+        headers: {x-authorization-digest: HMACSHA256, x-docusign-accountid: f77b15d5-6603-4a53-a5b9-1c6c35e26f84}
+        body:
+          event: envelope-completed
+          apiVersion: v2.1
+          uri: /restapi/v2.1/accounts/f77b15d5-6603-4a53-a5b9-1c6c35e26f84/envelopes/344bc8a8-9988-429a-a7c7-b9924aec530b
+          retryCount: 0
+          configurationId: 10242474
+          generatedDateTime: 2027-03-30T10:20:00.0000000Z
+          data:
+            accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+            userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+            envelopeId: 344bc8a8-9988-429a-a7c7-b9924aec530b
+      ask:
+        request:
+          method: GET
+          path: /envelopes
+          query:
+            from_date: ${run.since}
+            from_to_status: changed
+            status: completed,declined,voided
+            order_by: status_changed
+            order: desc
+            include: recipients
+            count: "100"
+            start_position: "0"
+        answer:
+          resultSetSize: "1"
+          startPosition: "0"
+          endPosition: "0"
+          totalSetSize: "1"
+          envelopes:
+            - status: completed
+              emailSubject: Service contract 4712
+              envelopeId: 344bc8a8-9988-429a-a7c7-b9924aec530b
+              createdDateTime: 2027-03-30T10:20:00.0000000Z
+              lastModifiedDateTime: 2027-03-30T10:20:00.0000000Z
+              deliveredDateTime: 2027-03-30T10:20:00.0000000Z
+              sentDateTime: 2027-03-30T10:20:00.0000000Z
+              completedDateTime: 2027-03-30T10:20:00.0000000Z
+              statusChangedDateTime: 2027-03-30T10:20:00.0000000Z
+              expireEnabled: "true"
+              expireDateTime: 2027-07-28T10:20:00.0000000Z
+              expireAfter: "120"
+              sender:
+                userName: Mia Member
+                userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+                accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+                email: member@acme.test
+              purgeState: unpurged
+              recipients:
+                signers:
+                  - name: Kim Kunde
+                    email: kim@kunde.test
+                    recipientId: "1"
+                    routingOrder: "1"
+                    status: completed
+                    signedDateTime: 2027-03-30T10:20:00.0000000Z
+                    deliveredDateTime: 2027-03-30T10:20:00.0000000Z
+                    sentDateTime: 2027-03-30T10:20:00.0000000Z
+                    deliveryMethod: email
+                    recipientType: signer
+                recipientCount: "1"
+                currentRoutingOrder: "1"
+        nothing: {resultSetSize: "0", startPosition: "0", endPosition: "0", totalSetSize: "0"}
+      output:
+        envelope: 344bc8a8-9988-429a-a7c7-b9924aec530b
+        subject: Service contract 4712
+        state: completed
+        senderMail: member@acme.test
+        sentAt: 2027-03-30T10:20:00Z
+        changedAt: 2027-03-30T10:20:00Z
+        completedAt: 2027-03-30T10:20:00Z
+        reason: null
+        at: 2027-03-30T10:20:00Z
+    - input: {state: declined}
+      event:
+        headers: {x-authorization-digest: HMACSHA256, x-docusign-accountid: f77b15d5-6603-4a53-a5b9-1c6c35e26f84}
+        body:
+          event: envelope-declined
+          apiVersion: v2.1
+          uri: /restapi/v2.1/accounts/f77b15d5-6603-4a53-a5b9-1c6c35e26f84/envelopes/344bc8a8-9988-429a-a7c7-b9924aec530b
+          retryCount: 0
+          configurationId: 10242474
+          generatedDateTime: 2027-03-30T10:20:00.0000000Z
+          data:
+            accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+            userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+            envelopeId: 344bc8a8-9988-429a-a7c7-b9924aec530b
+      ask:
+        request:
+          method: GET
+          path: /envelopes
+          query:
+            from_date: ${run.since}
+            from_to_status: changed
+            status: declined
+            order_by: status_changed
+            order: desc
+            include: recipients
+            count: "100"
+            start_position: "0"
+        answer:
+          resultSetSize: "1"
+          startPosition: "0"
+          endPosition: "0"
+          totalSetSize: "1"
+          envelopes:
+            - status: declined
+              emailSubject: Service contract 4712
+              envelopeId: 344bc8a8-9988-429a-a7c7-b9924aec530b
+              createdDateTime: 2027-03-30T10:20:00.0000000Z
+              lastModifiedDateTime: 2027-03-30T10:20:00.0000000Z
+              deliveredDateTime: 2027-03-30T10:20:00.0000000Z
+              sentDateTime: 2027-03-30T10:20:00.0000000Z
+              declinedDateTime: 2027-03-30T10:20:00.0000000Z
+              statusChangedDateTime: 2027-03-30T10:20:00.0000000Z
+              expireEnabled: "true"
+              expireDateTime: 2027-07-28T10:20:00.0000000Z
+              expireAfter: "120"
+              sender:
+                userName: Mia Member
+                userId: ac71fb1e-6134-4f68-a88e-d3a757528708
+                accountId: f77b15d5-6603-4a53-a5b9-1c6c35e26f84
+                email: member@acme.test
+              purgeState: unpurged
+              recipients:
+                signers:
+                  - name: Kim Kunde
+                    email: kim@kunde.test
+                    recipientId: "1"
+                    routingOrder: "1"
+                    status: declined
+                    deliveredDateTime: 2027-03-30T10:20:00.0000000Z
+                    sentDateTime: 2027-03-30T10:20:00.0000000Z
+                    declinedDateTime: 2027-03-30T10:20:00.0000000Z
+                    declinedReason: Too expensive
+                    deliveryMethod: email
+                    recipientType: signer
+                recipientCount: "1"
+                currentRoutingOrder: "1"
+        nothing: {resultSetSize: "0", startPosition: "0", endPosition: "0", totalSetSize: "0"}
+      output:
+        envelope: 344bc8a8-9988-429a-a7c7-b9924aec530b
+        subject: Service contract 4712
+        state: declined
+        senderMail: member@acme.test
+        sentAt: 2027-03-30T10:20:00Z
+        changedAt: 2027-03-30T10:20:00Z
+        completedAt: null
+        reason: Too expensive
+        at: 2027-03-30T10:20:00Z
+tasks:
+  - {language: en, text: Which contracts are waiting for a signature?, finds: find-envelopes}
+  - {language: en, text: Who still has to sign this contract?, finds: read-envelope}
+  - {language: en, text: Download the signed contract with its certificate, finds: load-documents}
+  - {language: en, text: Send this contract to the customer to be signed, finds: send-for-signing}
+  - {language: en, text: Which templates for contracts are there?, finds: find-templates}
+  - {language: en, text: Which fields does the template have?, finds: read-template}
+  - {language: en, text: Fill the template for the customer and send it to be signed, finds: send-template}
+  - {language: en, text: Void the contract that went out with a wrong price, finds: void-envelope}
+  - {language: de, text: Welche Verträge warten auf eine Unterschrift?, finds: find-envelopes}
+  - {language: de, text: Wer muss diesen Vertrag noch unterschreiben?, finds: read-envelope}
+  - {language: de, text: Lade den unterschriebenen Vertrag mit Zertifikat herunter, finds: load-documents}
+  - {language: de, text: Schick diesen Vertrag dem Kunden zum Unterschreiben, finds: send-for-signing}
+  - {language: de, text: Welche Vertragsvorlagen gibt es?, finds: find-templates}
+  - {language: de, text: Welche Felder hat die Vorlage?, finds: read-template}
+  - {language: de, text: Fülle die Vorlage für den Kunden aus und sende sie zum Unterschreiben, finds: send-template}
+  - {language: de, text: Zieh den Vertrag mit dem falschen Preis zurück, finds: void-envelope}

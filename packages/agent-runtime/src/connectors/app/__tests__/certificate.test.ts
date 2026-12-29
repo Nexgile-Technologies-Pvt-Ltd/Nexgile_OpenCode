@@ -5,6 +5,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { type AppDescription, AppDescriptionSchema } from '@nexgile/agent-connectors/schema'
 import { exampleSettings, setUpPage, settingsText, waysOf } from '@nexgile/agent-connectors/settings'
 import { DEV_ENTRA, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
+import { DEV_DOCUSIGN, docusignUser } from '../../../../../../infra/dev/fake-apps/docusign.ts'
 import { DEV_SALESFORCE } from '../../../../../../infra/dev/fake-apps/salesforce.ts'
 import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
 import { appSettingsProblem, createAppConnector, openApp } from '../index.ts'
@@ -142,6 +143,9 @@ test('the settings name the account where there is one, and nowhere else', () =>
   expect(problem('salesforce', 'key', SITE)).toContain('{ certificate: { client_id: ..., user: ... } }')
   expect(problem('todoist', { certificate: { client_id: 'c' } }, {})).toContain('does not sign in like this')
   expect(openApp({ app: 'people', sign_in: { certificate: { client_id: 'c' } }, fields: tenant }, { people: PEOPLE })?.sign_in).toMatchObject({ oauth: { signed: { as: 'client' } } })
+  // where the rights stand in the signed text, they stand nowhere else
+  const { oauth } = openApp({ app: 'docusign', sign_in: signedInAs(docusignUser('mia'), DEV_DOCUSIGN.clientId), fields: { host: DEV_DOCUSIGN.host, sign_in: DEV_DOCUSIGN.signIn, account: DEV_DOCUSIGN.account } }, APPS)!.sign_in as { oauth: { scope?: string; signed: { claims?: object } } }
+  expect([oauth.scope, oauth.signed.claims]).toEqual([undefined, { scope: 'signature impersonation' }])
 })
 test('the lines to copy and the page to go to', () => {
   expect(waysOf(PEOPLE)).toEqual(['certificate'])

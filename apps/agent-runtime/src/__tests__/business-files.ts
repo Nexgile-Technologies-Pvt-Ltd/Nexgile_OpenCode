@@ -3,6 +3,7 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { entryFromApp } from '@nexgile/agent-spec/apps'
 import { DEV_BOX, DEV_DROPBOX, DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, stripeKey } from '../../../../infra/dev/fake-apps.ts'
 import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
+import { DEV_DOCUSIGN, docusignUser } from '../../../../infra/dev/fake-apps/docusign.ts'
 import { DEV_SAP } from '../../../../infra/dev/fake-apps/sap.ts'
 import { DEV_SUCCESSFACTORS, successfactorsPerson } from '../../../../infra/dev/fake-apps/successfactors.ts'
 import { DEV_WORKDAY, workdayPerson } from '../../../../infra/dev/fake-apps/workday.ts'
@@ -77,6 +78,14 @@ export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
     makes: ['make-folder', { name: '${input.title}', folder: '/Finance/Invoices' }],
     seen: ['find-files', { folder: '/Finance/Invoices' }, 'len(where(${output}, "name", "==", ${input.title})) > 0'],
     count: ({ items }, title) => items.filter((one: any) => one.name.startsWith(title) && one.path.startsWith('/Finance/Invoices/')).length,
+  },
+  docusign: {
+    // it works as Mia, who has agreed over there. A draft that nobody has got is no envelope that went out twice
+    app: 'docusign', settings: { sign_in: { certificate: { client_id: DEV_DOCUSIGN.clientId, user: docusignUser('mia') } }, fields: { host: DEV_DOCUSIGN.host, sign_in: DEV_DOCUSIGN.signIn, account: DEV_DOCUSIGN.account } },
+    key: async (apps) => ((await apps.do('docusign', 'rsa_key')) as { private_key: string }).private_key,
+    makes: ['send-template', { template: 'NDA', people: [{ role: 'Partner', name: 'Kim Kunde', mail: 'kim@kunde.test' }], subject: '${input.title}' }],
+    seen: ['find-envelopes', { words: '${input.title}', state: 'open' }, 'len(where(${output}, "subject", "==", ${input.title})) > 0'],
+    count: ({ mails }, title) => mails.filter((one: any) => one.about === title).length,
   },
 }
 export const BUSINESS_NAMES = Object.keys(BUSINESS)
