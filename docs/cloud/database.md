@@ -2107,6 +2107,9 @@ The base tables:
 - `0562_history_of_long_values.sql` (QAL, [../specs/work-items.md](../specs/work-items.md)) lets `old` and `new` of `work_item_events`,
   `test_case_events` and `test_bug_events` hold 128 KB instead of 4: a reason of 2,000 characters has 6 KB in Japanese, and the names of 100
   criteria up to 10 KB. Expand only: wider checks, added `not valid` and validated afterwards.
+- `0563_views_with_many_filters.sql` (QAL, [../specs/work-items.md](../specs/work-items.md)) lets `query` and `layout` of
+  `spec_saved_views` hold 64 KB instead of 16: 50 values for each filter, or 50 folded groups with long names, did not fit. Expand only:
+  wider checks, added `not valid` and validated afterwards.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

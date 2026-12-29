@@ -581,6 +581,19 @@ describe('saved views (AC3, AC15)', () => {
     expect(actions.map((a: any) => a.action)).toEqual(['specs.view.created', 'specs.view.created', 'specs.view.shared'])
   })
 
+  test('a view with every filter, and as many folded groups as there may be, is saved and answered as it was given', async () => {
+    const p = await aProject()
+    const ids = Array.from({ length: 50 }, () => crypto.randomUUID())
+    const names = (sign: string, chars: number) => Array.from({ length: 50 }, (_, i) => `${i} ${sign.repeat(chars - 3)}`)
+    const query = { label: names('😀', 50), statusId: ids, assignee: ids, phase: ids, specId: ids, parent: ids, id: ids, linkedTo: ids, q: '語'.repeat(200) }
+    const layout = { collapsed: names('😀', 100), columns: [{ id: 'title', width: 320 }] }
+    const made = await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: '語'.repeat(100), kind: 'board', query, layout })
+    expect(made.status).toBe(201)
+    expect([made.body.query, made.body.layout, made.body.outdated]).toEqual([query, layout, false])
+    const changed = await api(P.editor, 'PATCH', `${org()}/views/${made.body.id}`, { query: { ...query, label: names('語', 50) }, layout: { collapsed: names('語', 200) } })
+    expect([changed.status, changed.body.query.label, changed.body.layout]).toEqual([200, names('語', 50), { collapsed: names('語', 200) }])
+  })
+
   test('a stored query that no longer parses is answered outdated, never refused; saving a query fixes it', async () => {
     const p = await aProject()
     const views = `${org()}/spec-projects/${p.id}/views`
