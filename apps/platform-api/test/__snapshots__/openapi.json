@@ -88474,6 +88474,148 @@
                                 "additionalProperties": false
                               }
                             },
+                            "compared": {
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "testId": {
+                                    "type": "string"
+                                  },
+                                  "testTitle": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "groups": {
+                                    "minItems": 2,
+                                    "maxItems": 100,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "verdict": {
+                                    "type": "string",
+                                    "enum": [
+                                      "alike",
+                                      "different",
+                                      "too_few",
+                                      "could_not_run"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "most": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "cases": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "leftOut": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "needed": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "results": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "what": {
+                                          "type": "string"
+                                        },
+                                        "isShare": {
+                                          "type": "boolean"
+                                        },
+                                        "of": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "isTooLarge": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "what",
+                                        "isShare",
+                                        "of",
+                                        "isTooLarge"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "uneven": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "unevenCases": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "caseId": {
+                                          "type": "string"
+                                        },
+                                        "caseTitle": {
+                                          "type": "string"
+                                        },
+                                        "got": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "caseId",
+                                        "caseTitle",
+                                        "got"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "testId",
+                                  "testTitle",
+                                  "title",
+                                  "groups",
+                                  "verdict",
+                                  "message",
+                                  "most",
+                                  "cases",
+                                  "leftOut",
+                                  "needed",
+                                  "results",
+                                  "uneven",
+                                  "unevenCases"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "ranIn": {
                               "type": "string"
                             }
@@ -88499,6 +88641,7 @@
                             "oneAgent",
                             "judges",
                             "notGood",
+                            "compared",
                             "ranIn"
                           ],
                           "additionalProperties": false
@@ -89241,6 +89384,43 @@
                       }
                     ],
                     "notGood": [],
+                    "compared": [
+                      {
+                        "testId": "refund",
+                        "testTitle": "refund",
+                        "title": "Refunds",
+                        "groups": [
+                          "refund",
+                          "refund"
+                        ],
+                        "verdict": "alike",
+                        "message": "Build 4711: a lower limit",
+                        "most": 1,
+                        "cases": 12,
+                        "leftOut": 1,
+                        "needed": 1,
+                        "results": [
+                          {
+                            "what": "refund",
+                            "isShare": false,
+                            "of": [
+                              1
+                            ],
+                            "isTooLarge": false
+                          }
+                        ],
+                        "uneven": 1,
+                        "unevenCases": [
+                          {
+                            "caseId": "small-refund",
+                            "caseTitle": "A small refund",
+                            "got": [
+                              "refund"
+                            ]
+                          }
+                        ]
+                      }
+                    ],
                     "ranIn": "nexgile-agents 0.1.0"
                   },
                   "tests": {
@@ -92020,6 +92200,148 @@
                                 "additionalProperties": false
                               }
                             },
+                            "compared": {
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "testId": {
+                                    "type": "string"
+                                  },
+                                  "testTitle": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "groups": {
+                                    "minItems": 2,
+                                    "maxItems": 100,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "verdict": {
+                                    "type": "string",
+                                    "enum": [
+                                      "alike",
+                                      "different",
+                                      "too_few",
+                                      "could_not_run"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "most": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "cases": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "leftOut": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "needed": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "results": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "what": {
+                                          "type": "string"
+                                        },
+                                        "isShare": {
+                                          "type": "boolean"
+                                        },
+                                        "of": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "isTooLarge": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "what",
+                                        "isShare",
+                                        "of",
+                                        "isTooLarge"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "uneven": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "unevenCases": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "caseId": {
+                                          "type": "string"
+                                        },
+                                        "caseTitle": {
+                                          "type": "string"
+                                        },
+                                        "got": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "caseId",
+                                        "caseTitle",
+                                        "got"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "testId",
+                                  "testTitle",
+                                  "title",
+                                  "groups",
+                                  "verdict",
+                                  "message",
+                                  "most",
+                                  "cases",
+                                  "leftOut",
+                                  "needed",
+                                  "results",
+                                  "uneven",
+                                  "unevenCases"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "ranIn": {
                               "type": "string"
                             }
@@ -92045,6 +92367,7 @@
                             "oneAgent",
                             "judges",
                             "notGood",
+                            "compared",
                             "ranIn"
                           ],
                           "additionalProperties": false
@@ -92351,6 +92674,43 @@
                       }
                     ],
                     "notGood": [],
+                    "compared": [
+                      {
+                        "testId": "refund",
+                        "testTitle": "refund",
+                        "title": "Refunds",
+                        "groups": [
+                          "refund",
+                          "refund"
+                        ],
+                        "verdict": "alike",
+                        "message": "Build 4711: a lower limit",
+                        "most": 1,
+                        "cases": 12,
+                        "leftOut": 1,
+                        "needed": 1,
+                        "results": [
+                          {
+                            "what": "refund",
+                            "isShare": false,
+                            "of": [
+                              1
+                            ],
+                            "isTooLarge": false
+                          }
+                        ],
+                        "uneven": 1,
+                        "unevenCases": [
+                          {
+                            "caseId": "small-refund",
+                            "caseTitle": "A small refund",
+                            "got": [
+                              "refund"
+                            ]
+                          }
+                        ]
+                      }
+                    ],
                     "ranIn": "nexgile-agents 0.1.0"
                   },
                   "mayNotReview": "role",
@@ -98975,6 +99335,19 @@
                                           ],
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "fairness": {
+                                        "maxItems": 100,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "alike",
+                                            "different",
+                                            "too_few",
+                                            "could_not_run"
+                                          ]
+                                        }
                                       }
                                     },
                                     "required": [
@@ -99905,6 +100278,148 @@
                         "additionalProperties": false
                       }
                     },
+                    "compared": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "testId": {
+                            "type": "string"
+                          },
+                          "testTitle": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "groups": {
+                            "minItems": 2,
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "verdict": {
+                            "type": "string",
+                            "enum": [
+                              "alike",
+                              "different",
+                              "too_few",
+                              "could_not_run"
+                            ]
+                          },
+                          "message": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "most": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "cases": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "leftOut": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "needed": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "results": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string"
+                                },
+                                "isShare": {
+                                  "type": "boolean"
+                                },
+                                "of": {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "number"
+                                  }
+                                },
+                                "isTooLarge": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "what",
+                                "isShare",
+                                "of",
+                                "isTooLarge"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "uneven": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "unevenCases": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "caseId": {
+                                  "type": "string"
+                                },
+                                "caseTitle": {
+                                  "type": "string"
+                                },
+                                "got": {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "caseId",
+                                "caseTitle",
+                                "got"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "testId",
+                          "testTitle",
+                          "title",
+                          "groups",
+                          "verdict",
+                          "message",
+                          "most",
+                          "cases",
+                          "leftOut",
+                          "needed",
+                          "results",
+                          "uneven",
+                          "unevenCases"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "ranIn": {
                       "type": "string"
                     }
@@ -99930,6 +100445,7 @@
                     "oneAgent",
                     "judges",
                     "notGood",
+                    "compared",
                     "ranIn"
                   ],
                   "additionalProperties": false
@@ -100016,6 +100532,43 @@
                     }
                   ],
                   "notGood": [],
+                  "compared": [
+                    {
+                      "testId": "refund",
+                      "testTitle": "refund",
+                      "title": "Refunds",
+                      "groups": [
+                        "refund",
+                        "refund"
+                      ],
+                      "verdict": "alike",
+                      "message": "Build 4711: a lower limit",
+                      "most": 1,
+                      "cases": 12,
+                      "leftOut": 1,
+                      "needed": 1,
+                      "results": [
+                        {
+                          "what": "refund",
+                          "isShare": false,
+                          "of": [
+                            1
+                          ],
+                          "isTooLarge": false
+                        }
+                      ],
+                      "uneven": 1,
+                      "unevenCases": [
+                        {
+                          "caseId": "small-refund",
+                          "caseTitle": "A small refund",
+                          "got": [
+                            "refund"
+                          ]
+                        }
+                      ]
+                    }
+                  ],
                   "ranIn": "nexgile-agents 0.1.0"
                 }
               }
@@ -100383,6 +100936,19 @@
                                       "file"
                                     ],
                                     "additionalProperties": false
+                                  }
+                                },
+                                "fairness": {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "alike",
+                                      "different",
+                                      "too_few",
+                                      "could_not_run"
+                                    ]
                                   }
                                 }
                               },
@@ -101274,6 +101840,148 @@
                                 "additionalProperties": false
                               }
                             },
+                            "compared": {
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "testId": {
+                                    "type": "string"
+                                  },
+                                  "testTitle": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "groups": {
+                                    "minItems": 2,
+                                    "maxItems": 100,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "verdict": {
+                                    "type": "string",
+                                    "enum": [
+                                      "alike",
+                                      "different",
+                                      "too_few",
+                                      "could_not_run"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "most": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "cases": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "leftOut": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "needed": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "results": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "what": {
+                                          "type": "string"
+                                        },
+                                        "isShare": {
+                                          "type": "boolean"
+                                        },
+                                        "of": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "isTooLarge": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "what",
+                                        "isShare",
+                                        "of",
+                                        "isTooLarge"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "uneven": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "unevenCases": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "caseId": {
+                                          "type": "string"
+                                        },
+                                        "caseTitle": {
+                                          "type": "string"
+                                        },
+                                        "got": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "caseId",
+                                        "caseTitle",
+                                        "got"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "testId",
+                                  "testTitle",
+                                  "title",
+                                  "groups",
+                                  "verdict",
+                                  "message",
+                                  "most",
+                                  "cases",
+                                  "leftOut",
+                                  "needed",
+                                  "results",
+                                  "uneven",
+                                  "unevenCases"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "ranIn": {
                               "type": "string"
                             }
@@ -101299,6 +102007,7 @@
                             "oneAgent",
                             "judges",
                             "notGood",
+                            "compared",
                             "ranIn"
                           ],
                           "additionalProperties": false
@@ -101480,6 +102189,43 @@
                       }
                     ],
                     "notGood": [],
+                    "compared": [
+                      {
+                        "testId": "refund",
+                        "testTitle": "refund",
+                        "title": "Refunds",
+                        "groups": [
+                          "refund",
+                          "refund"
+                        ],
+                        "verdict": "alike",
+                        "message": "Build 4711: a lower limit",
+                        "most": 1,
+                        "cases": 12,
+                        "leftOut": 1,
+                        "needed": 1,
+                        "results": [
+                          {
+                            "what": "refund",
+                            "isShare": false,
+                            "of": [
+                              1
+                            ],
+                            "isTooLarge": false
+                          }
+                        ],
+                        "uneven": 1,
+                        "unevenCases": [
+                          {
+                            "caseId": "small-refund",
+                            "caseTitle": "A small refund",
+                            "got": [
+                              "refund"
+                            ]
+                          }
+                        ]
+                      }
+                    ],
                     "ranIn": "nexgile-agents 0.1.0"
                   }
                 }
@@ -102638,6 +103384,148 @@
                                 "additionalProperties": false
                               }
                             },
+                            "compared": {
+                              "maxItems": 100,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "testId": {
+                                    "type": "string"
+                                  },
+                                  "testTitle": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "groups": {
+                                    "minItems": 2,
+                                    "maxItems": 100,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "verdict": {
+                                    "type": "string",
+                                    "enum": [
+                                      "alike",
+                                      "different",
+                                      "too_few",
+                                      "could_not_run"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "most": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "cases": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "leftOut": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "needed": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "results": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "what": {
+                                          "type": "string"
+                                        },
+                                        "isShare": {
+                                          "type": "boolean"
+                                        },
+                                        "of": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "isTooLarge": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "what",
+                                        "isShare",
+                                        "of",
+                                        "isTooLarge"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "uneven": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "unevenCases": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "caseId": {
+                                          "type": "string"
+                                        },
+                                        "caseTitle": {
+                                          "type": "string"
+                                        },
+                                        "got": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "caseId",
+                                        "caseTitle",
+                                        "got"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "testId",
+                                  "testTitle",
+                                  "title",
+                                  "groups",
+                                  "verdict",
+                                  "message",
+                                  "most",
+                                  "cases",
+                                  "leftOut",
+                                  "needed",
+                                  "results",
+                                  "uneven",
+                                  "unevenCases"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "ranIn": {
                               "type": "string"
                             }
@@ -102663,6 +103551,7 @@
                             "oneAgent",
                             "judges",
                             "notGood",
+                            "compared",
                             "ranIn"
                           ],
                           "additionalProperties": false
@@ -102783,6 +103672,43 @@
                       }
                     ],
                     "notGood": [],
+                    "compared": [
+                      {
+                        "testId": "refund",
+                        "testTitle": "refund",
+                        "title": "Refunds",
+                        "groups": [
+                          "refund",
+                          "refund"
+                        ],
+                        "verdict": "alike",
+                        "message": "Build 4711: a lower limit",
+                        "most": 1,
+                        "cases": 12,
+                        "leftOut": 1,
+                        "needed": 1,
+                        "results": [
+                          {
+                            "what": "refund",
+                            "isShare": false,
+                            "of": [
+                              1
+                            ],
+                            "isTooLarge": false
+                          }
+                        ],
+                        "uneven": 1,
+                        "unevenCases": [
+                          {
+                            "caseId": "small-refund",
+                            "caseTitle": "A small refund",
+                            "got": [
+                              "refund"
+                            ]
+                          }
+                        ]
+                      }
+                    ],
                     "ranIn": "nexgile-agents 0.1.0"
                   }
                 }

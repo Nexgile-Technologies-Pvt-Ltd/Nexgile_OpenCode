@@ -8,6 +8,7 @@
  * `action`, and its input may be wrong on purpose. The program makes tests of rules and actions itself (`../make-tests`).
  */
 import { z } from 'zod'
+import { AlikeSchema } from './alike.ts'
 import { JudgedSchema } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { TestFileSchema } from './test-files.ts'
@@ -125,6 +126,7 @@ export const ExpectSchema = z
       .optional(),
     judge: list(text({ max: PACKAGE_LIMITS.reason })).describe('Questions for a model, each to be answered with yes. A test with nothing else gets a warning.').optional(),
     judges: list(JudgedSchema).describe('Judges of this package, and checks by a program, of what an agent wrote.').optional(),
+    alike: AlikeSchema.describe('The results are the same for every group of people: the case runs once more for each of them, with a made-up person of the group in it.').optional(),
     other_changes: list(z.strictObject({ connection: IdSchema.describe('The business system in which it happens.'), place: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where in it, such as "invoices.lastSeen".'), reason: ReasonSchema })).describe('Changes that are allowed although no action names them.').optional(),
   })
   .superRefine((value, ctx) => {

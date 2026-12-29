@@ -35,7 +35,7 @@ export interface ReleaseRun {
   levelsFor?: string
 }
 
-export interface TestReleaseOptions extends Omit<RunTestsOptions, 'only' | 'runs' | 'judge' | 'onResult'> {
+export interface TestReleaseOptions extends Omit<RunTestsOptions, 'only' | 'runs' | 'judge' | 'locked' | 'clock' | 'onResult'> {
   package: AgentPackage
   /** The digest of the files of the package. */
   digest: string
@@ -56,6 +56,7 @@ export async function testRelease({ package: pkg, digest, active, benches, locke
   // the active version runs the cases of the new one, and the same judges look at it: its own set may be older. A case that it cannot run is
   // named and not compared
   const tests = Object.fromEntries([...Object.values(pkg.tests), ...locked].map((test) => [test.id, test]))
+  const isLocked = new Set(locked.map(({ id }) => id))
   const parts: PartInput[] = []
   const withLevels: LevelsInput[] = []
   let oneAgent: ReportInput['oneAgent']
@@ -63,7 +64,7 @@ export async function testRelease({ package: pkg, digest, active, benches, locke
     const { bench, judge, reserveFor, levels } = one
     const run = async (version: AgentPackage, cases = tests, isOneAgent = false) => {
       const of: ReleaseRun = { version: version.manifest.version, isBefore: version === active?.package, isOneAgent, reserveFor: reserveFor ?? null, ...(levels && { levelsFor: levels.role }) }
-      return (await runTests(bench, { ...version, tests: cases, judges: pkg.judges }, { ...options, ...(judge && { judge }), runs: rules.runs, onResult: (result) => onResult?.(result, of) })).results
+      return (await runTests(bench, { ...version, tests: cases, judges: pkg.judges }, { ...options, ...(judge && { judge }), locked: isLocked, clock, runs: rules.runs, onResult: (result) => onResult?.(result, of) })).results
     }
     const firstRunAt = clock.now()
     const results = await run(pkg)

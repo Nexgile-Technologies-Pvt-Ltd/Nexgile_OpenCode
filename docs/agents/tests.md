@@ -112,6 +112,7 @@ What can fail, the weightiest first:
 | `answer` | Somebody was asked and the test says nothing about it. Or the test has an answer, and nobody was asked: somebody may have taken the approval out |
 | `state` | The run came to another end |
 | `output` | The output is not as expected |
+| `alike` | One [group of people](fairness-tests.md) was treated differently from another one |
 | `judge` | A [judge](judges.md) found what an agent wrote not good enough, or a model answered a question about the output with no |
 
 **Compare with rules, not with fixed texts.** Ids and times differ in each run: write `"${output.refundId} != ''"`, and `with: { invoiceId: inv-1 }` for the fields that matter. A field that the action does not have would never be found, so the [check of the package](checks.md) refuses it.
@@ -119,6 +120,8 @@ What can fail, the weightiest first:
 **Name a value that the area hides as it is**: the test compares true values, also where the record of the actions and the run hold [a sign](content-checks.md) such as `[iban 1 kfzqt]`. Write a card number or an IBAN without spaces, because this is how a business system gets it. A key or a password stays its sign, here too, and a model that judges gets the input and the output with the signs. Test files hold made-up values only.
 
 **A judge** (`judges`) says how good a text is: whether a letter is complete, keeps to the instructions or is written in German. It gives points with a reason, and it can be a program or a model: [Judges](judges.md).
+
+**Groups of people** (`alike`): the same cases run again with other names, ages and addresses, and the results are compared: [Tests that compare groups](fairness-tests.md).
 
 **A question for a model** (`judge`) is the short form for a question with yes or no, such as "Is the letter polite?". It counts last, and a test with nothing else gets a note. It needs a model for the role `judge` in the settings.
 
@@ -138,6 +141,7 @@ What can fail, the weightiest first:
 | `model_away` | The model did not answer, its key is not accepted, or it has no price. A test that expects `state: failed` has not passed then either: it failed for another reason |
 | `judge_away`, `no_judge` | The same for the model that judges |
 | `judge_is_writer`, `judge_unclear`, `judge_too_long`, `judge_cannot_read` | A judge has no result: [what each word means](judges.md#no-result-is-not-a-bad-one) |
+| `too_few_cases`, `cannot_compare` | [Groups of people](fairness-tests.md#what-the-result-means) were compared in too few cases, or in none |
 | `systems_away`, `system_away`, `systems_differ`, `refused_by_systems` | The systems for tests |
 | `too_slow` | The test was not over after 5 minutes. `--minutes` gives it more |
 | `worker_away`, `worker_differs` | The [worker with your own functions](#your-own-functions) |

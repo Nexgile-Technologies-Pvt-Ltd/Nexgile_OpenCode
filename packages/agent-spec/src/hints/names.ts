@@ -2,7 +2,7 @@
 import { actionOf, appOf, startOf, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
 import { CHAT_STEP } from '../chats/index.ts'
 import { type CalledKind, rangeFrom } from '../others/index.ts'
-import { STEP_KINDS, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
+import { STEP_KINDS, TESTED, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
 import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
 import { isNamed } from './half-written.ts'
 import { isFields } from './json-schema.ts'
@@ -257,6 +257,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'recorded.*.action') return things(here, 'actions')
       if (where === 'others.*.package') return once(callsOf(here).map((call) => ({ name: call.package })))
       if (where === 'others.*.workflow' || where === 'others.*.agent') return once(callsOf(here).flatMap((call) => (call.kind === last && [call.package, ''].includes(beside('package')) ? [{ name: call.id }] : [])))
+      if (/^expect\.alike\.cases\.\*(?:\.test)?$/.test(where)) return things(here, 'tests').filter(({ name }) => name !== textAt(file, ['id']) && TESTED.every((kind) => textAt(here.value('tests', name), [kind]) === textAt(file, [kind])))
       if (where === 'expect.judges.*.judge') return things(here, 'judges')
       if (/^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/.test(where)) return usable(here)
       const workflow = textAt(file, ['workflow'])

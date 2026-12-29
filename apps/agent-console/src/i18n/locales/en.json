@@ -1046,6 +1046,7 @@
   "agents.change.test.at": "Time of the test",
   "agents.change.test.description": "Description",
   "agents.change.test.expect.actions": "Expected action",
+  "agents.change.test.expect.alike": "Whether groups of people are treated alike",
   "agents.change.test.expect.judge": "What a model judges",
   "agents.change.test.expect.judges": "What the judges say",
   "agents.change.test.expect.kept": "What workflows have kept at the end",

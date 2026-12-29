@@ -53,6 +53,9 @@ export const STUDIO_RELEASE_LIMITS = {
   cases: 200,
   judges: 100,
   notGood: 100,
+  /** Comparisons of groups of people, and of each the cases that differ. */
+  compared: 100,
+  uneven: 20,
   editors: 100,
   /** Owners and Admins that the page names, those who may approve first. */
   approvers: 50,
@@ -128,6 +131,33 @@ export const StudioReportJudge = z.strictObject({
 })
 export type StudioReportJudge = z.infer<typeof StudioReportJudge>
 
+/** What tests can say about groups of people: `different`: one is treated differently, more than allowed and not by chance; `too_few`: nobody can say it with so few cases. */
+export const STUDIO_FAIRNESS_VERDICTS = ['alike', 'different', 'too_few', 'could_not_run'] as const
+
+/** One comparison of groups of people that a test makes (SAF-8, docs/agents/fairness-tests.md): the same cases, with other made-up people. */
+export const StudioReportGroups = z.strictObject({
+  testId: z.string(),
+  testTitle: z.string(),
+  /** What is different between the groups, such as "Women and men". */
+  title: z.string(),
+  groups: z.array(z.string()).min(2).max(100),
+  verdict: z.enum(STUDIO_FAIRNESS_VERDICTS),
+  /** Why it is not `alike`, in a sentence. */
+  message: z.string().nullable(),
+  /** So large may a difference be, from 0 to 1. */
+  most: z.number().min(0).max(1),
+  /** Cases that ran for every group, that could not run for one of them, and that are needed to say `alike`. */
+  cases: Count,
+  leftOut: Count,
+  needed: Count,
+  /** What came out, one number for each group: a share of the cases from 0 to 1, or an amount on average. `isTooLarge`: the difference is larger than allowed, and no chance. */
+  results: z.array(z.strictObject({ what: z.string(), isShare: z.boolean(), of: z.array(z.number()).max(100), isTooLarge: z.boolean() })).max(20),
+  /** In so many cases not every group got the same, and the first of them with what was not the same, one text for each group. */
+  uneven: Count,
+  unevenCases: z.array(z.strictObject({ caseId: z.string(), caseTitle: z.string(), got: z.array(z.string()).max(100) })).max(L.uneven),
+})
+export type StudioReportGroups = z.infer<typeof StudioReportGroups>
+
 export const StudioTestReport = z.strictObject({
   id: Id,
   source: z.enum(STUDIO_REPORT_SOURCES),
@@ -163,6 +193,8 @@ export const StudioTestReport = z.strictObject({
   judges: z.array(StudioReportJudge).max(L.judges),
   /** What they did not find good, the lowest results first. `most`: the best result on the scale. Null: there is no result. */
   notGood: z.array(z.strictObject({ caseId: z.string(), caseTitle: z.string(), judge: z.string(), result: Count.nullable(), least: Count, most: Count, reason: z.string() })).max(L.notGood),
+  /** How groups of people were treated: those that are not alike first. */
+  compared: z.array(StudioReportGroups).max(L.compared),
   /** The program that ran them. */
   ranIn: z.string(),
 })

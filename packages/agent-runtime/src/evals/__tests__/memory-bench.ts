@@ -149,8 +149,9 @@ export class MemoryRoom implements Room {
     this.run = runnableOf(pkg, test)
     // its time goes on only when somebody waits for it
     this.clock = { now: () => this.workflows.clock.now(), waitUntil: (until) => this.advanceTo(until) }
-    const when = placesOfAction(pkg.actions['book-refund']!, pkg).find(({ path }) => path.join('.') === 'approval.when')!
-    const checked = checkPlace(when).checked
+    const refund = pkg.actions['book-refund']
+    const when = refund && placesOfAction(refund, pkg).find(({ path }) => path.join('.') === 'approval.when')
+    const checked = when && checkPlace(when).checked
     const needsApproval = (input: JsonObject): boolean => {
       const result = checked?.form === 'expression' ? evaluateCondition(checked.checked, { input }) : null
       return !result?.ok || result.value

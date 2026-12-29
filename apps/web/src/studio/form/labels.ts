@@ -68,7 +68,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
 }
 
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
-const WAYS: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns' }
+const WAYS: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns', origin: 'groups', all: 'cases' }
 
 /** The word for one of several forms: "In money" or "How often" for a limit. */
 export function wayWord(t: TFunction, ids: readonly string[], id: string, path: StepPath): string {
@@ -78,7 +78,7 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
   if (first === 'agent') return wordOf(t, `studio.canvas.kind.${id}`) ?? id
   return wordOf(t, `studio.form.way.${groupOf(ids, path)}.${id}`) ?? id
 }
-const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
+const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('one') && ids.includes('test') ? 'case' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
 /** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3) and with the web (CNX-10), the rows of a file (FIL-3), files in other systems (FIL-5), and questions about tables (DAT-5). */
 export interface NewParts {

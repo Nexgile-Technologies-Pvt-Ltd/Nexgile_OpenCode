@@ -55,6 +55,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^expect\.systems\.\*\.read$/, ['reads']],
   ['tests', /^expect\.actions\.\*\.action$/, ['actions']],
   ['tests', /^expect\.other_changes\.\*\.connection$/, ['connections']],
+  ['tests', /^expect\.alike\.cases\.\*(?:\.test)?$/, ['tests']],
   ['tests', /^expect\.judges\.\*\.judge$/, ['judges']],
   ['tests', /^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/, TOOLS],
   ['judges', /^model$/, ['models']],

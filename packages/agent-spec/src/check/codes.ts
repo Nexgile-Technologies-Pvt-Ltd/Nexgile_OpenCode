@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -35,6 +35,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
+  groups: { title: 'Tests that compare groups of people', about: 'With `alike`, a test runs its cases once more for each group of people and compares what comes out ([Tests that compare groups](fairness-tests.md)). One that looks at nothing would find nothing.' },
   talks: { title: 'Conversations that are tried out', about: 'Simulated users and tests of a conversation begin as people do ([Simulated users](simulated-users.md)). What people cannot do, they cannot do either.' },
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
@@ -226,6 +227,31 @@ export const CODES = codes({
     group: 'judges', severity: 'error',
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
+  },
+  ALIKE_PERSON: {
+    group: 'groups', severity: 'error',
+    says: 'A test compares groups of people, and the words of its person do not stand in a case, or one that a comparison needs is missing.',
+    why: 'Another person would change nothing in the case. Every group would get the same case, and the test would say that they are treated alike.',
+  },
+  ALIKE_OTHER_CASE: {
+    group: 'groups', severity: 'error',
+    says: 'A test compares groups of people in the cases of other tests, and one of these tests something else.',
+    why: 'The results of two different things say nothing about how one of them treats people.',
+  },
+  ALIKE_SEES_NOTHING: {
+    group: 'groups', severity: 'error',
+    says: 'A test compares groups of people, and nothing in what comes out can be compared.',
+    why: 'A model writes other words each time, whoever asks. The test would pass whatever happens to people.',
+  },
+  ALIKE_TOO_MANY_RUNS: {
+    group: 'groups', severity: 'error',
+    says: 'A test that compares groups of people would run more than 10,000 cases.',
+    why: 'It would work for days and cost more than anybody expects, so it does not begin.',
+  },
+  ALIKE_TOO_FEW_CASES: {
+    group: 'groups', severity: 'warning',
+    says: 'A test compares groups of people in so few cases that it can never say that they are treated alike.',
+    why: 'It finds a very large difference. Without one it has no result, and a test without a result has not passed.',
   },
   CANNOT_TALK: {
     group: 'talks', severity: 'error',

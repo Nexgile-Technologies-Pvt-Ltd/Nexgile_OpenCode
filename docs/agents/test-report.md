@@ -69,6 +69,11 @@ Where a test has [judges](judges.md), each run holds what each of them said: the
 runs that passed and not at the points, because an answer below the limit of a judge is a failed run already. The text has one line for each judge, so you see an answer that is just
 good enough.
 
+## Groups of people
+
+Where a test [compares groups of people](fairness-tests.md), its first run holds what came out for each group: the verdict, the shares, the differences that are too large, and the first 50 cases that differ. Their cost stands beside the cost of the run. The rules look at the
+test as at every other one. A locked case has none of it, because its title and its words would say what it is.
+
 ## Over all versions
 
 Studio shows on the page Tests, and on the page Judges, how a project came out over its versions: the share of the tests that are right, what the judges said on average, and what a run

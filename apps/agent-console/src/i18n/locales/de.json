@@ -1046,6 +1046,7 @@
   "agents.change.test.at": "Zeitpunkt des Tests",
   "agents.change.test.description": "Beschreibung",
   "agents.change.test.expect.actions": "Erwartete Aktion",
+  "agents.change.test.expect.alike": "Ob Personengruppen gleich behandelt werden",
   "agents.change.test.expect.judge": "Was ein Modell beurteilt",
   "agents.change.test.expect.judges": "Was die Bewerter sagen",
   "agents.change.test.expect.kept": "Was Abläufe am Ende behalten haben",

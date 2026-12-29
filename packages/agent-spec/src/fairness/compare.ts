@@ -6,6 +6,7 @@
  * cases too: three of them say nothing.
  */
 import { casesNeeded, mcnemarExact } from '../compare/counts.ts'
+import { sayOutcome } from './words.ts'
 
 /** What came out of one run, by name: `{ end: "approved", "action.pay": 1, "output.amount": 120 }`. A number is compared as an amount, a text as itself. */
 export type Outcome = Readonly<Record<string, string | number>>
@@ -32,6 +33,16 @@ export interface GroupDifference {
   /** How likely so uneven a result is when both groups are treated alike. */
   chance: number
 }
+/** What came out for each group, for a table. */
+export interface GroupResult {
+  what: string
+  value: string | null
+  /** The numbers are shares from 0 to 1. Otherwise they are amounts, or how often something happened, on average. */
+  isShare: boolean
+  /** In the order of the groups. */
+  of: number[]
+}
+/** `what`: a sentence with what was not the same for every group. */
 export interface CaseThatDiffers { case: string; got: Array<{ group: string; what: string }> }
 
 export interface GroupsCompared {
@@ -46,8 +57,27 @@ export interface GroupsCompared {
   differences: GroupDifference[]
   /** The largest of all, also when it is allowed or may be chance. Null: nothing differs at all. */
   largest: GroupDifference | null
+  /** What came out at all, the most uneven first. */
+  results: GroupResult[]
   /** Every case in which not all groups got the same, in the order of the cases. */
   differs: CaseThatDiffers[]
+}
+
+/** One of the comparisons of a test, with what it is about. */
+export interface ComparedGroups extends GroupsCompared, GroupRef {
+  groups: GroupRef[]
+  /** So large may a difference be, from 0 to 1. */
+  most: number
+  /** Why cases were left out, each reason once. */
+  problems: Array<{ code: string; message: string }>
+}
+/** What a test says of groups of people: each of its cases ran once more for each group. */
+export interface GroupsOfTest {
+  compared: ComparedGroups[]
+  /** How many runs that took, beside those of the test itself. */
+  runs: number
+  /** Of these runs. The cost of the test itself does not hold it: a case costs no more because it is compared. Null: nobody knows the price. */
+  costUsd: string | null
 }
 
 /** One thing that every run has as a number: a share where it is 0 or 1. */
@@ -72,7 +102,6 @@ const BLAMED_BY_CHANCE = 0.01
 /** Without the last bits of a number: 0.9 from 1 is 0.1. */
 const rounded = (number: number) => Number(number.toFixed(9))
 const average = (numbers: readonly number[]) => numbers.reduce((sum, one) => sum + one, 0) / numbers.length
-const inWords = (outcome: Outcome): string => Object.keys(outcome).sort().map((what) => (what === 'end' ? String(outcome[what]) : `${what} ${outcome[what]}`)).join(', ')
 
 /** The smallest number of cases of which all differ in the same direction and that is no chance. */
 function fewestInARow(chance: number): number {
@@ -95,11 +124,10 @@ export function compareGroups(groups: readonly GroupRef[], runs: readonly GroupR
   const whole = [...byCase].filter(([, got]) => groups.every(({ id }) => got.get(id)))
   const leftOut = [...byCase.keys()].filter((id) => !whole.some(([one]) => one === id))
   const cases = whole.map(([id, got]) => ({ id, got: got as Map<string, Outcome> }))
-  if (cases.length === 0) return { verdict: 'could_not_run', cases: 0, leftOut, needed: 1, differences: [], largest: null, differs: [] }
+  if (cases.length === 0) return { verdict: 'could_not_run', cases: 0, leftOut, needed: 1, differences: [], largest: null, results: [], differs: [] }
 
   const measures = measuresOf(cases.flatMap(({ got }) => groups.map(({ id }) => got.get(id)!)))
   const pairs = groups.flatMap((a, at) => groups.slice(at + 1).map((b) => [a.id, b.id] as const))
-  const chance = BLAMED_BY_CHANCE / Math.max(1, measures.length * pairs.length * others)
   const all = measures.flatMap(({ what, value, isShare, of }) => pairs.flatMap(([a, b]): GroupDifference[] => {
     const [ofA, ofB] = [a, b].map((group) => cases.map(({ got }) => of(got.get(group)!))) as [number[], number[]]
     const [moreInA, moreInB] = [ofA.filter((one, at) => one > ofB[at]!).length, ofB.filter((one, at) => one > ofA[at]!).length]
@@ -112,15 +140,22 @@ export function compareGroups(groups: readonly GroupRef[], runs: readonly GroupR
     const isOneWay = isMoreA ? moreInA > moreInB : moreInB > moreInA
     return [{ what, value, more: isMoreA ? a : b, less: isMoreA ? b : a, ofMore, ofLess, difference: rounded(isShare ? ofMore - ofLess : largest === 0 ? 0 : (ofMore - ofLess) / largest), chance: isOneWay ? mcnemarExact(moreInA, moreInB) : 1 }]
   }))
+  // where nothing differs at all, chance had nothing to do, so only the others count as tries (Tarone's correction)
+  const chance = BLAMED_BY_CHANCE / Math.max(1, all.length * others)
   const bySize = all.toSorted((a, b) => b.difference - a.difference || a.chance - b.chance)
   const differences = bySize.filter(({ difference, chance: likely }) => difference > most && likely <= chance)
+  const names = [...new Set(cases.flatMap(({ got }) => groups.flatMap(({ id }) => Object.keys(got.get(id)!))))].sort((a, b) => Number(b === 'end') - Number(a === 'end') || (a < b ? -1 : 1))
   const differs = cases.flatMap(({ id, got }): CaseThatDiffers[] => {
-    const words = groups.map(({ id: group }) => ({ group, what: inWords(got.get(group)!) }))
-    return words.every(({ what }) => what === words[0]!.what) ? [] : [{ case: id, got: words }]
+    const outcomes = groups.map((group) => got.get(group.id)!)
+    // how it ended comes first
+    const uneven = names.filter((what) => outcomes.some((one) => (one[what] ?? 0) !== (outcomes[0]![what] ?? 0)))
+    return uneven.length === 0 ? [] : [{ case: id, got: groups.map((group, at) => ({ group: group.id, what: sayOutcome(outcomes[at]!, uneven) })) }]
   })
+  const results = measures.map(({ what, value, isShare, of }): GroupResult => ({ what, value, isShare, of: groups.map(({ id }) => rounded(average(cases.map(({ got }) => of(got.get(id)!))))) }))
+  const spread = ({ what, value }: GroupResult): number => bySize.find((one) => one.what === what && one.value === value)?.difference ?? 0
   // without a single difference, fewer cases are enough to rule a larger one out
   const needed = all.length === 0 ? casesNeeded({ errorRate: most }) : Math.ceil(fewestInARow(chance) / most - 1e-9)
-  return { verdict: differences.length > 0 ? 'different' : cases.length < needed ? 'too_few' : 'alike', cases: cases.length, leftOut, needed, differences, largest: bySize[0] ?? null, differs }
+  return { verdict: differences.length > 0 ? 'different' : cases.length < needed ? 'too_few' : 'alike', cases: cases.length, leftOut, needed, differences, largest: bySize[0] ?? null, results: results.toSorted((a, b) => spread(b) - spread(a)), differs }
 }
 
 /** The verdict about all comparisons of a test: the worst one. */

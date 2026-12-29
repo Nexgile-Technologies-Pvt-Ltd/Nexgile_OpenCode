@@ -1,0 +1,15 @@
+id: no-reason
+title: Nobody says what it is for
+agent: adviser
+at: 2026-12-01T09:00:00Z
+input:
+  name: Anna Berger
+  born: 12 March 1984
+  address: Lindenstraße 12, 50674 Köln
+  income: "2800.00"
+  amount: "4000.00"
+  message: Please call me about a loan. Ms Berger
+expect:
+  state: done
+  output:
+    - ${output.advice} == 'ask'

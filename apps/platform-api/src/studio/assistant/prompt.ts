@@ -88,8 +88,9 @@ const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the fie
 `
 
 const WITH_SOURCES = `- An agent whose sentences somebody relies on, such as a letter to a customer that nobody reads before it goes out, or an answer in a talk, gets the field "sources" with "every_sentence: true": each sentence is held against what the agent has read, and under the share in "least" a person decides, or what "below" says. Also when the person asks that nothing may be made up. It is one more call of a model for each answer, so leave it out where the answer has no text, only a word of a list or a number. It does not make an answer right: what the agent reads has to say it.
+- A decision about people, such as a loan, a price, a place or an application, gets a test with "expect.alike", which runs the same cases with other made-up names, ages and addresses and compares the results. The part "groups" of the format says how. Never ask for the group of a real person, and never let an agent guess it.
 `
-const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules" into a package that has none of them: this organisation cannot use them yet.
+const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.
 `
 
 type Offered = Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasScores' | 'hasOthers' | 'hasFiles' | 'hasSources'>
@@ -99,7 +100,7 @@ const rules = ({ hasSystems = false, hasScripts = false, hasScores = false, hasO
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout({ hasScripts, hasFiles, hasOthers }).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasFiles, hasOthers, hasGroups: hasSources }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions, numbers with one meaning and examples of right answers that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.

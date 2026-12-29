@@ -250,6 +250,23 @@ describe('the test report', () => {
     expect(show(report({ oneAgent: { ...oneAgent, outcome: 'not_possible', numbers: null } }))).not.toContain('data-team-and-one')
     expect(show()).not.toContain('data-team-and-one')
   })
+  test('of groups of people: what came out for each group, what is too different, in which cases, and why nobody can say it', () => {
+    const one = {
+      testId: 'same', testTitle: 'The same for <b>all</b>', title: 'Women and men', groups: ['Women', '<i>Men</i>'], verdict: 'different' as const, message: '"Women and men" makes a difference.', most: 0.1, cases: 200, leftOut: 3, needed: 200,
+      results: [{ what: 'the run ended with "declined"', isShare: true, of: [0.624, 0.31], isTooLarge: true }, { what: '"up_to"', isShare: false, of: [1_250.5, 1_300], isTooLarge: false }],
+      uneven: 63, unevenCases: [{ caseId: 'small', caseTitle: 'A small income', got: ['the run ended with "declined"', 'the run ended with "approved"'] }],
+    }
+    const shown = show(report({ compared: [one, { ...one, title: 'How old they are', verdict: 'too_few', message: 'Nobody can say it.', cases: 3, leftOut: 0, results: [], uneven: 0, unevenCases: [] }, { ...one, title: 'Where a name comes from', verdict: 'alike', message: null, cases: 1, leftOut: 1, uneven: 1 }], counts: { cases: 5, must: 1, locked: 1, runs: 5 } }))
+    contains(shown, [
+      'Are groups of people treated alike?', 'Women and men: not treated alike', '“The same for <b>all</b>”: 200 cases ran for every group. A difference of 10% is allowed.', '3 cases could not run for each of them and are left out.',
+      'The run ended with "declined" Too different', 'A small income Women: the run ended with "declined" <i>Men</i>: the run ended with "approved"', '63 cases in which not every group got the same', 'There are more of them. The file of the report names the first 50.',
+      'How old they are: too few cases to say anything', 'Nobody can say it.', 'Where a name comes from: treated alike', 'one case ran for every group', 'One case could not run for each of them and is left out.', 'A comparison that a locked case makes is not here.',
+    ])
+    expect([...shown.matchAll(/<td class="px-2 py-1 text-end align-top">(.*?)<\/td>/g)].slice(0, 4).map(([, cell]) => cell)).toEqual(['62.4%', '31%', '1,250.5', '1,300'])
+    // one that is too different is open, the others are closed
+    expect(shown.match(/<details open=""><summary[^>]*>What came out/g)).toHaveLength(1)
+    expect(show()).not.toContain('data-report-groups')
+  })
   test('that failed: which cases, a locked one only by its number, and an exception only where one can be given', () => {
     const shown = show(BROKEN)
     contains(shown, ['All cases that have to pass passed: no', 'Nothing got worse since the last release: not checked', '2 cases that didn’t pass every time', 'A refund <script>after</script> a year (passed 2 of 5 runs) It has to pass.', 'It said yes.', 'Locked case 3 (passed 0 of 5 runs)', 'Allow an exception from a rule'])

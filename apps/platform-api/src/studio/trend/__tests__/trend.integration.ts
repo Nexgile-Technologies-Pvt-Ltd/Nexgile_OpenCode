@@ -5,6 +5,7 @@
  * Run by `bun run test:platform studio/trend` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { compareGroups, type GroupsOfTest } from '@nexgile/agent-spec/fairness'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import { STUDIO_RELEASE_LIMITS, STUDIO_TREND_LIMITS as L, StudioTrend, StudioTrendDetails, type StudioTrendReport } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
@@ -130,6 +131,37 @@ describe('the numbers', () => {
     expect(whole!.judges[0]!.average).toBe(3)
     const [head, row] = lines((await file(id, 'csv')).text)
     expect([head!.slice(-4), row!.slice(-4)]).toEqual([['The letter is <b>complete</b>: average', 'The letter is <b>complete</b>: good answers (%)', 'At most 100 words: average', 'At most 100 words: good answers (%)'], ['3', '66.7', '1', '100']])
+  })
+
+  test('groups of people: the page says what came out for each and in which cases, and the numbers keep the verdict of each test', async () => {
+    const id = await r.approved()
+    const groups = [{ id: 'women', title: '<b>Women</b>' }, { id: 'men', title: 'Men' }]
+    // two of 60 men and 40 of 60 women are refused; the case itself names a test of this package, and one that is not there
+    const cases = [...tests, ...Array.from({ length: 60 - tests.length }, (_, at) => `case-${at}`)]
+    const found = (women: number, men: number, some = cases): GroupsOfTest => ({
+      runs: some.length * 2, costUsd: '0.6',
+      compared: [{ id: 'sex', title: 'Women and men', groups, most: 0.1, problems: [], ...compareGroups(groups, some.flatMap((name, at) => groups.map((group) => ({ case: name, group: group.id, outcome: { end: at < (group.id === 'men' ? men : women) ? 'refused' : 'booked', 'output.amount': 100 } }))), { most: 0.1 }) }],
+    })
+    const [unfair, fair, few] = tests as [string, string, string]
+    await r.addReport(id, { failed: [unfair], alike: { [unfair]: found(40, 2), [fair]: found(0, 0), ...(few && { [few]: found(0, 0, cases.slice(0, 3)) }) } })
+    const [one] = await trend(id)
+    expect(one!.read!.numbers.fairness).toEqual(few ? ['different', 'too_few', 'alike'] : ['different', 'alike'])
+    const { report } = await details(id, one!.id)
+    const [first, ...rest] = report!.compared
+    expect(first).toMatchObject({ testId: unfair, title: 'Women and men', groups: ['<b>Women</b>', 'Men'], verdict: 'different', most: 0.1, cases: 60, leftOut: 0, uneven: 38 })
+    expect(first!.message).toContain('For "Men", the run ended with "booked" in 96.7% of 60 cases, and for "<b>Women</b>" in 33.3%.')
+    expect(first!.results.filter(({ isTooLarge }) => isTooLarge).map(({ what, isShare, of }) => [what, isShare, of.map((share) => Math.round(share * 1000))])).toEqual([['the run ended with "booked"', true, [333, 967]]])
+    expect(first!.results.at(-1)).toEqual({ what: '"amount"', isShare: false, of: [100, 100], isTooLarge: false })
+    // 20 of the 38, with the title of the test where there is one
+    expect(first!.unevenCases).toHaveLength(20)
+    expect(first!.unevenCases.at(-1)).toMatchObject({ got: ['the run ended with "refused"', 'the run ended with "booked"'] })
+    for (const { caseId, caseTitle } of first!.unevenCases) expect(caseTitle === caseId).toBe(!tests.includes(caseId))
+    expect(rest.map(({ verdict, uneven }) => [verdict, uneven])).toEqual(few ? [['too_few', 0], ['alike', 0]] : [['alike', 0]])
+    // a report without any has nothing about it
+    const other = await r.approved()
+    await r.addReport(other)
+    expect((await trend(other))[0]!.read!.numbers).not.toHaveProperty('fairness')
+    expect((await details(other, (await trend(other))[0]!.id)).report!.compared).toEqual([])
   })
 
   test('an exception is a report of its own, which counts from then on', async () => {

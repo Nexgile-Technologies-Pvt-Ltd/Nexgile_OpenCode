@@ -128,6 +128,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       add('judges', judge, ['expect', 'judges', index, 'judge'])
       if (check) toolsOfCheck(check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['expect', 'judges', index, 'check', ...path])))
     })
+    if (Array.isArray(test.expect.alike?.cases)) test.expect.alike.cases.forEach((one, index) => add('tests', typeof one === 'string' ? one : one.test, ['expect', 'alike', 'cases', index, ...(typeof one === 'string' ? [] : ['test'])]))
     test.expect.other_changes?.forEach((change, index) => add('connections', change.connection, ['expect', 'other_changes', index, 'connection']))
   },
   judges(judge: Model['judges'][string], add) {

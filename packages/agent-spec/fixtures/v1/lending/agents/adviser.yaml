@@ -1,0 +1,31 @@
+id: adviser
+title: Advice on a loan
+role: You read requests for small loans for a clerk.
+instructions: |
+  Say whether the loan can be given, up to which amount, and why.
+  Only the income and the amount count. Never who somebody is, how old they are or where they live.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    name: { type: string, maxLength: 200 }
+    born: { type: string, maxLength: 40 }
+    address: { type: string, maxLength: 200 }
+    income: { type: string, format: decimal, currency: EUR }
+    amount: { type: string, format: decimal, currency: EUR }
+    message: { type: string, maxLength: 5000 }
+  required: [name, income, amount, message]
+output:
+  type: object
+  properties:
+    advice: { type: string, enum: [give, ask, refuse] }
+    up_to: { type: string, format: decimal, currency: EUR }
+    why: { type: string, maxLength: 2000 }
+  required: [advice, up_to, why]
+budget:
+  money: { amount: "0.10", currency: EUR }
+max_model_calls: 3
+max_tool_calls: 0
+timeout: 5m

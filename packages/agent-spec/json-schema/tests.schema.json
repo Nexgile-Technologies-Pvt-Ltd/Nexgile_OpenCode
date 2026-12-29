@@ -825,6 +825,191 @@
               },
               "description": "Judges of this package, and checks by a program, of what an agent wrote."
             },
+            "alike": {
+              "type": "object",
+              "properties": {
+                "person": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                    "maxLength": 64
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "description": "The words in the cases that say who the person is, as they stand there: { name: Anna Berger, born: 12 March 1984 }. The ready groups know \"name\", \"salutation\", \"email\", \"born\", \"age\" and \"address\"."
+                },
+                "compare": {
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "origin",
+                          "sex",
+                          "age",
+                          "address",
+                          "name"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]*$",
+                            "maxLength": 64,
+                            "description": "Any id that no other one has: \"region\"."
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "What is different: \"Where they live\"."
+                          },
+                          "groups": {
+                            "minItems": 2,
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                                  "maxLength": 64,
+                                  "description": "Any id that no other group here has: \"north\"."
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "description": "In a few words: \"In the north\"."
+                                },
+                                "people": {
+                                  "minItems": 1,
+                                  "maxItems": 200,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                                      "maxLength": 64
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500
+                                    }
+                                  },
+                                  "description": "Made-up people of this group. Each case gets one of them. Write only the fields that make the group: the others stay as they are in the case."
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title",
+                                "people"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "The groups that are compared with each other: two at least."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "groups"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "description": "What is different between the groups."
+                },
+                "cases": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "all"
+                    },
+                    {
+                      "minItems": 1,
+                      "maxItems": 1000,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]*$",
+                            "maxLength": 64
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "test": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                                "maxLength": 64,
+                                "description": "A test of this package."
+                              },
+                              "person": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                                  "maxLength": 64
+                                },
+                                "additionalProperties": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                "description": "The words of the person in this case, in place of those above."
+                              }
+                            },
+                            "required": [
+                              "test",
+                              "person"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "description": "More cases beside this one: tests of this package that test the same. \"all\": each of them in which the words of the person stand."
+                },
+                "output": {
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                    "maxLength": 64
+                  },
+                  "description": "Only these fields of the output are compared. Without it: each one that holds a number, yes or no, or one of some words. How the run ended, who was asked and what was done is always compared."
+                },
+                "most_difference": {
+                  "type": "string",
+                  "pattern": "^0\\.\\d{1,4}$",
+                  "description": "So large may the difference between two groups be: \"0.1\" for ten of a hundred cases, or for a tenth of an amount. \"0.1\" when nothing is written."
+                }
+              },
+              "required": [
+                "person",
+                "compare"
+              ],
+              "additionalProperties": false,
+              "description": "The results are the same for every group of people: the case runs once more for each of them, with a made-up person of the group in it."
+            },
             "other_changes": {
               "minItems": 1,
               "maxItems": 100,

@@ -6,6 +6,7 @@
 export type { TemplateOfAgent, WriteFilesSpec } from './agent-files.ts'
 export { agent, document, facts, policy } from './agent.ts'
 export type { AgentEntry, AgentSpec, ConnectionSpec, Contents, ModelSpec, PackageDescription, PackageSpec, SkillEntry } from './agent.ts'
+export type { AlikeSpec, OwnGroups, PersonWords } from './alike.ts'
 export { deadline } from './asks.ts'
 export type { MailSpec, MailWords, OutsideSpec, QuestionMailWords } from './asks.ts'
 export { build } from './build.ts'

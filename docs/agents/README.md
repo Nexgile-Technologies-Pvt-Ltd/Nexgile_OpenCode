@@ -57,6 +57,7 @@ The journeys in [The acceptance](acceptance.md) play all of this from the first 
 | Workflow | The steps of a case, and who does each: a system, an agent, a rule or a person |
 | Package | The map, the workflow, the agents and their tests, as files. A **release** is a package with a number and a signature. It never changes |
 | Judge | Says in a test how good a text of an agent is, with points and a reason: whether a refund letter is complete, or friendly. It is a program or a model, never the one that wrote the text ([Judges](judges.md)) |
+| Test that compares groups | Runs the same cases with other names, ages and addresses, and says whether groups of made-up people are treated alike ([Tests that compare groups](fairness-tests.md)) |
 | Simulated user | Somebody who does not exist. A model plays them and talks with an agent, before real people do ([simulated-users.md](simulated-users.md)) |
 | Area | A part of your company in the Runtime, such as finance. It has its own people, systems and limits |
 | Limit | How much an action may do for a case, a day or an area. Code checks it, never a model |

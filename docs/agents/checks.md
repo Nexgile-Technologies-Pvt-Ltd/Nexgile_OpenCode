@@ -1663,6 +1663,95 @@ The pattern of a judge cannot be read. The test could never have a result.
 
 <!-- end -->
 
+## Tests that compare groups of people
+
+With `alike`, a test runs its cases once more for each group of people and compares what comes out. One that looks at nothing would find
+nothing. The guide is [Tests that compare groups](fairness-tests.md).
+
+<!-- codes: groups -->
+
+### ALIKE_PERSON
+
+A test compares groups of people, and the words of its person do not stand in a case, or one that a comparison needs is missing. Another person would change nothing in the case. Every group would get the same case, and the test would say that they are treated alike.
+
+`tests/same-for-everybody.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - test: large-amount
+-  person: { name: Peter Wegner, salutation: Mr, born: "1971-06-30", address: "Goethestraße 48, 80336 München" }
++  person: { name: Peter Wagner, salutation: Mr, born: "1971-06-30", address: "Goethestraße 48, 80336 München" }
+ - second-loan
+```
+
+- **The check says:** "Peter Wegner" stands nowhere in the case "large-amount", so another person would change nothing there.
+- **Repair:** Write the words exactly as they stand in the case, with "person" of its own beside "test", or take "name" out.
+
+### ALIKE_OTHER_CASE
+
+A test compares groups of people in the cases of other tests, and one of these tests something else. The results of two different things say nothing about how one of them treats people.
+
+`tests/small-income.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: A small income
+-agent: letters
++agent: adviser
+ at: 2026-12-01T09:00:00Z
+```
+
+- **The check says:** The test "small-income" tests the agent "letters", and this one the agent "adviser".
+- **Repair:** Name a test of the agent "adviser", or take the line out.
+
+### ALIKE_SEES_NOTHING
+
+A test compares groups of people, and nothing in what comes out can be compared. A model writes other words each time, whoever asks. The test would pass whatever happens to people.
+
+`tests/same-for-everybody.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - no-reason
+-output: [advice, why]
++output: [advice, up_to]
+ most_difference: "0.5"
+```
+
+- **The check says:** "why" holds words that are different each time, or a list. Nobody can compare them.
+- **Repair:** Write "advice" or "up_to", or take the line out.
+
+### ALIKE_TOO_MANY_RUNS
+
+A test that compares groups of people would run more than 10,000 cases. It would work for days and cost more than anybody expects, so it does not begin.
+
+`tests/same-for-everybody.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - sex
+-- age
+-- name
+-- address
+ - id: part-of-town
+```
+
+- **The check says:** This test would run 10,526 cases. 10,000 are possible.
+- **Repair:** Name fewer cases, or compare fewer groups.
+
+### ALIKE_TOO_FEW_CASES
+
+**A warning.** A test compares groups of people in so few cases that it can never say that they are treated alike. It finds a very large difference. Without one it has no result, and a test without a result has not passed.
+
+`tests/same-for-everybody.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ output: [advice, up_to]
+-most_difference: "0.1"
++most_difference: "0.5"
+```
+
+- **The check says:** The groups are compared in 5 cases. That is too few to say that they are treated alike: 29 are needed, and more when some of them differ.
+- **Repair:** Name more cases under "cases", or write "cases: all".
+
+<!-- end -->
+
 ## Simulated users and conversations
 
 [Simulated users](simulated-users.md) and a test with `talk` begin a conversation as people do. What people cannot do, they cannot do either.

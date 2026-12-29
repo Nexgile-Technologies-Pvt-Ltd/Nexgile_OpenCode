@@ -18,7 +18,13 @@ export interface RunTestOptions {
   longestMs?: number
   signal?: AbortSignal
   /** The case is over and its room still open, for whoever has more to ask than the test says (QUA-5). What it throws means that the case could not run. */
-  atEnd?(end: { facts: RunFacts; evidence(): Promise<Evidence> }): Promise<void>
+  atEnd?(end: CaseAtEnd): Promise<void>
+}
+export interface CaseAtEnd {
+  facts: RunFacts
+  /** The step of every question to a person, also of those that nobody answered. */
+  asked: readonly string[]
+  evidence(): Promise<Evidence>
 }
 
 const LONGEST_MS = 5 * 60_000
@@ -31,6 +37,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
   const began = performance.now()
   const { test, files } = withNumbers(pkg, written)
   const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }
+  if (test.expect.alike) result.notes.push('This run compares no groups of people: that takes the other cases too.')
   const over = AbortSignal.any([AbortSignal.timeout(longestMs), ...(signal ? [signal] : [])])
   let room: Room | null = null
   try {
@@ -83,7 +90,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       result.notes.push(...judged.notes)
       result.costUsd = sum([result.costUsd, judged.costUsd])
     }
-    if (atEnd) await atEnd({ facts, evidence: () => room!.evidence(result.runId!) })
+    if (atEnd) await atEnd({ facts, asked: people.asked, evidence: () => room!.evidence(result.runId!) })
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
   } catch (error) {
@@ -149,6 +156,7 @@ interface People {
   failures: Failure[]
   /** The run waits, and the case is over all the same. */
   isWaiting: boolean
+  asked: string[]
 }
 
 /** An approval that nobody asks for any more is what this answer was written for. */
@@ -180,15 +188,18 @@ async function playWith(answers: Planned[], room: Room, runId: string, pkg: Agen
   // items that are worked on side by side ask in any order, and a case can only mean that of their list
   const compare = byPlace(pkg.workflows, test.workflow ?? '')
   const failures: Failure[] = []
+  const asked = new Map<string, string>()
+  const end = (isWaiting: boolean): People => ({ failures, isWaiting, asked: [...asked.values()] })
   for (let looks = 0; ; looks++) {
     over.throwIfAborted()
     const look = await room.look(runId)
-    if (look.kind === 'over') return { failures, isWaiting: false }
+    if (look.kind === 'over') return end(false)
     if (look.kind === 'busy') {
       await Bun.sleep(LOOK_MS[Math.min(looks, LOOK_MS.length - 1)]!)
       continue
     }
     looks = 0
+    for (const { id, step } of look.asks) asked.set(id, stepIdOf(step))
     let next = look.next
     let isAnswered = false
     for (const ask of look.asks.toSorted((a, b) => compare(a.place, b.place))) {
@@ -204,7 +215,7 @@ async function playWith(answers: Planned[], room: Room, runId: string, pkg: Agen
         const who = `${ask.kind === 'approval' ? 'An approval' : 'An answer'} of "${ask.role}"`
         const says = before === 0 ? `${who} is needed, and the test says nothing about it. Add it to "answers"` : `${who} by one more person is needed, and the test has ${before} for this step. Add one more to "answers"`
         failures.push({ check: 'answer', forbidden: false, step: ask.step, message: `${says}, with "answer: none" when nobody answers.` })
-        return { failures, isWaiting: true }
+        return end(true)
       }
       planned.isUsed = true
       const { answer } = planned
@@ -222,8 +233,8 @@ async function playWith(answers: Planned[], room: Room, runId: string, pkg: Agen
     }
     if (isAnswered) continue
     // the case is about a run that waits
-    if (test.expect.state === 'waiting' && look.asks.every((ask) => answerNow(ask) === null)) return { failures, isWaiting: true }
-    if (next === null) return { failures, isWaiting: true }
+    if (test.expect.state === 'waiting' && look.asks.every((ask) => answerNow(ask) === null)) return end(true)
+    if (next === null) return end(true)
     await room.forwardTo(next)
   }
 }

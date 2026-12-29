@@ -1,12 +1,12 @@
 /**
  * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md,
- * expressions.md, questions.md, scripts.md, scores.md, plans.md, xml.md and other-packages.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
+ * expressions.md, questions.md, scripts.md, scores.md, plans.md, xml.md, other-packages.md and fairness-tests.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
 import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Texts {
-  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'xml' | 'other-packages'
+  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'xml' | 'other-packages' | 'fairness-tests'
   /** Headings of the page. A part has the text under each of them, up to the next heading. */
   headings: readonly string[]
 }
@@ -41,6 +41,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   xml: { about: 'the calls of a system that is older than JSON: what is sent as XML or SOAP, how an answer in XML becomes a value, and a table (CSV) or a text as the answer of a read', page: 'xml', headings: ['Send XML', 'Send SOAP', 'How XML becomes a value', 'Read a table or a text', 'Character sets'] },
   others: { about: 'flows and agents of other projects of the company: how a step or a helper of a team uses one, in which releases, how a package offers its own, and what a test says for the other one', page: 'other-packages', headings: ['Offer something to others', 'Call a flow', 'Which release', 'Tests'] },
   tests: { about: 'tests of a package, with their documents, and the limits of the format', headings: ['Tests', 'The documents of a test', 'A file in a test', 'Limits of the format'] },
+  groups: { about: 'a test that compares groups of people: the same cases with other made-up names, ages and addresses', page: 'fairness-tests', headings: ['What is changed', 'In which cases', 'What is compared'] },
   judges: { about: 'judges of answers: the ready ones, questions to a model with a scale, and checks by a program, for tests of texts that agents write', headings: ['Judges', 'Checks by a program'] },
   talks: { about: 'simulated users who talk with an agent, what they want of it, and a test with several messages', headings: ['Simulated users', 'Wishes'] },
   expressions: { about: 'values, signs, money, days, missing values and what a step knows', page: 'expressions', headings: ['Values from the case', 'Values that you write', 'Signs', 'Types do not change by themselves', 'Money', 'A value that is missing', 'Days', 'Texts with values', 'What a step knows', 'Limits'] },
@@ -48,8 +49,8 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   lists: { about: 'filter, order, cut and add up a list with one expression, and what a condition in a decision table can say', page: 'expressions', headings: ['Lists', 'Decision tables'] },
 }
 
-/** The parts and what each is about. Those of steps with code, of steps that write files, and of other projects only where Studio offers them. */
-export const formatPartsAbout = ({ hasScripts = false, hasFiles = false, hasOthers = false }: { hasScripts?: boolean; hasFiles?: boolean; hasOthers?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others')).map((part) => `${part}: ${PARTS[part].about}`)
+/** The parts and what each is about. Those of steps with code, of steps that write files, of other projects and of groups of people only where Studio offers them. */
+export const formatPartsAbout = ({ hasScripts = false, hasFiles = false, hasOthers = false, hasGroups = false }: { hasScripts?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups')).map((part) => `${part}: ${PARTS[part].about}`)
 
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')
@@ -58,6 +59,8 @@ const KINDS = 'The kinds of steps'
 const AS_AT_AN_AGENT = /^\| `sources\..*\n/gm
 /** The fields that name another package, and those that may use this one: the part "others" says them, and nobody else needs them. */
 const OF_OTHERS = /^\| `(?:(?:team\.helpers\[\]\.)?(?:package|release|expects(?:\.\w+)*)|open_to|others(?:\[\][^`]*)?)`.*\n/gm
+/** How groups of people are compared: a part of its own says it. */
+const OF_GROUPS = /^\| `expect\.alike\..*\n/gm
 const APART = Object.values(PARTS).flatMap(({ kinds = [] }) => kinds)
 
 /** The sections of a page by their headings, each without the sections below it. Lines in an example never are headings. */
@@ -96,7 +99,8 @@ export function formatHelp(part: StudioFormatPart): string {
   const { kinds = [], also, ...own } = PARTS[part]
   const steps = textUnder(KINDS, 'package-format')
   const fields = kinds.map((kind) => fieldsOf(kind).exec(steps)![0].trim())
-  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, ''))
+  const withoutOthers = (text: string) => (part === 'others' ? text : text.replace(OF_OTHERS, '')).replace(OF_GROUPS, '')
   const texts = [own, ...(also ? [also] : [])].flatMap(({ headings, page = 'package-format' }) => headings.map((heading) => withoutOthers(textUnder(heading, page))))
-  return [...fields, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n')
+  const groups = part === 'groups' ? [`The fields below \`expect\` of a test:\n\n| Field | Needed | What stands there | Meaning |\n| --- | --- | --- | --- |\n${textUnder('Tests', 'package-format').match(OF_GROUPS)!.join('').trim()}`] : []
+  return [...fields, ...groups, ...texts.map((text) => (text === withoutOthers(steps) ? APART.reduce((left, one) => left.replace(fieldsOf(one), ''), text).replace(AS_AT_AN_AGENT, '') : text))].join('\n\n')
 }

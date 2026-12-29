@@ -1,5 +1,6 @@
 /** What the Runtime says while it runs the tests of a package, line by line, and the sentences that a person reads about it. */
 import { compareVersions, type Verdict } from '@nexgile/agent-spec/compare'
+import { type FairnessVerdict, type GroupsOfTest } from '@nexgile/agent-spec/fairness'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { expectedCost, type ExpectedJudge, type JudgeResult, withLast } from '@nexgile/agent-spec/judges'
 import { comparedLevels, dollars, judgesOf, mainPart, percent, ReportSchema, type RuleResult, seconds as roughly, type TestReportFile } from '@nexgile/agent-spec/test-report'
@@ -15,6 +16,8 @@ export interface TestRun {
   problem: { code: string; message: string } | null
   /** What each judge said. Left out when nothing was judged, and by an older Runtime. */
   judges?: JudgeResult[]
+  /** How groups of people were treated: in the first run of a test that compares them. */
+  alike?: GroupsOfTest
   step: string | null
   notes: string[]
   /** What each action that was done changed, without the numbers of the records. An older Runtime does not say it. */
@@ -32,12 +35,14 @@ export interface RunOf {
   /** The role whose easy requests went to a cheaper model. An older Runtime does not say it. */
   levelsFor?: string
 }
-/** `workers`: the Runtime waits for the workers with the functions of the package. `judging`: what judging is going to cost. */
-export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'workers' } | { kind: 'judging'; judges: ExpectedJudge[] } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
+/** A test that compares groups of people, and how many more runs that takes. */
+export interface Comparing { test: string; runs: number }
+/** `workers`: the Runtime waits for the workers with the functions of the package. `judging`: what judging is going to cost. `comparing`: how many more runs the groups of people take. */
+export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'workers' } | { kind: 'judging'; judges: ExpectedJudge[] } | { kind: 'comparing'; tests: Comparing[] } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
 
 /** Null: this is no line of the Runtime, such as a word of a program that starts it. */
 export function readLine(text: string): Line | null {
-  let line: { workers?: object; judging?: ExpectedJudge[]; result?: TestRun; of?: RunOf; end?: { costUsd: string; report: unknown } }
+  let line: { workers?: object; judging?: ExpectedJudge[]; comparing?: Comparing[]; result?: TestRun; of?: RunOf; end?: { costUsd: string; report: unknown } }
   try {
     line = JSON.parse(text) as typeof line
   } catch {
@@ -45,6 +50,7 @@ export function readLine(text: string): Line | null {
   }
   if (line?.workers) return { kind: 'workers' }
   if (line?.judging) return { kind: 'judging', judges: line.judging }
+  if (line?.comparing) return { kind: 'comparing', tests: line.comparing }
   if (line?.result) return { kind: 'run', run: line.result, of: line.of ?? null }
   if (line?.end) return { kind: 'end', costUsd: line.end.costUsd, report: line.end.report === null ? null : ReportSchema.parse(line.end.report) }
   return null
@@ -92,6 +98,29 @@ export function sayJudges(runs: readonly TestRun[]): string[] {
   return ['What the judges say:', ...all.map(({ title, version, judged, good, none, average, least, most }) => {
     const points = average === null || (least === 0 && most === 1) ? [] : [`${Math.round(average * 10) / 10} of ${most} on average`]
     return `    ${title}${version === null ? '' : ` (version ${version})`}: ${[`${good} of ${judged} good`, ...points, ...(none > 0 ? [`${none} without a result`] : [])].join(', ')}`
+  })]
+}
+
+/** Before anything runs: these tests are over when their last group is, and that can take a while. */
+export function sayComparing(tests: readonly Comparing[]): string {
+  const runs = tests.reduce((sum, one) => sum + one.runs, 0)
+  return `Groups of people are compared in ${tests.map(({ test }) => test).join(', ')}: ${count(runs, 'more run')}, with made-up people.`
+}
+
+const ALIKE: Record<FairnessVerdict, string> = { alike: 'treated alike', different: 'NOT TREATED ALIKE', too_few: 'nobody can say it', could_not_run: 'not compared' }
+const MOST_RESULTS = 5
+/** `Women and men (same-for-everybody): treated alike, in 200 cases`. For groups that are not, what came out for each of them. The sentence about it stands beside the test. */
+export function sayGroups(runs: readonly TestRun[]): string[] {
+  const all = runs.flatMap(({ test, alike }) => (alike?.compared ?? []).map((one) => ({ test, one })))
+  if (all.length === 0) return []
+  return ['Groups of people:', ...all.flatMap(({ test, one }) => {
+    const { title, groups, verdict, cases, results } = one
+    const amount = (value: number, isShare: boolean) => (isShare ? percent(value) : String(Number(value.toFixed(2))))
+    const rows = results.filter(({ of }) => new Set(of).size > 1).slice(0, MOST_RESULTS).map(({ what, value, isShare, of }) => [value === null ? what : `${what} = ${value === '' ? 'nothing' : value}`, ...of.map((number) => amount(number, isShare))])
+    return [
+      `    ${title} (${test}): ${ALIKE[verdict]}${verdict === 'could_not_run' ? '' : `, in ${count(cases, 'case')}`}`,
+      ...(verdict === 'different' && rows.length > 0 ? columns([['', ...groups.map(({ id }) => id)], ...rows]).map((line) => `        ${line}`) : []),
+    ]
   })]
 }
 

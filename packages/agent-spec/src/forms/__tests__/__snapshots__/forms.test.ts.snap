@@ -621,6 +621,22 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "one",
     "null",
   ],
+  "tests expect.alike.cases": [
+    "all",
+    "list",
+  ],
+  "tests expect.alike.cases.*": [
+    "one",
+    "test",
+  ],
+  "tests expect.alike.compare.*": [
+    "origin",
+    "sex",
+    "age",
+    "address",
+    "name",
+    "id",
+  ],
   "tests expect.judges.*.check": [
     "contains",
     "equals",

@@ -14,7 +14,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS } from './studio-projects.ts'
-import { STUDIO_REPORT_SOURCES, StudioReportJudge, StudioTestReport } from './studio-releases.ts'
+import { STUDIO_FAIRNESS_VERDICTS, STUDIO_REPORT_SOURCES, StudioReportJudge, StudioTestReport } from './studio-releases.ts'
 import { studioRead } from './studio-rights.ts'
 
 export const STUDIO_TREND_LIMITS = {
@@ -26,6 +26,8 @@ export const STUDIO_TREND_LIMITS = {
   tests: 10_000,
   /** Judges whose average one line has. */
   judges: 20,
+  /** Tests that compare groups of people whose result one line has. */
+  fairness: 100,
 } as const
 const L = STUDIO_TREND_LIMITS
 
@@ -47,6 +49,8 @@ export const StudioTrendNumbers = z.strictObject({
   ms: z.number().min(0).nullable(),
   /** Those with the most bad answers first. `file`: the file of the judge in the package. Null: a check that stands in a test. */
   judges: z.array(StudioReportJudge.pick({ title: true, least: true, most: true, judged: true, good: true, average: true }).extend({ file: z.string().nullable() })).max(L.judges),
+  /** What each test says that compares groups of people (SAF-8). Left out: none does. */
+  fairness: z.array(z.enum(STUDIO_FAIRNESS_VERDICTS)).max(L.fairness).optional(),
 })
 export type StudioTrendNumbers = z.infer<typeof StudioTrendNumbers>
 

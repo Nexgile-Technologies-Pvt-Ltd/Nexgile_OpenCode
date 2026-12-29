@@ -22,7 +22,7 @@ describe('200 cases for each group', () => {
     expect(found).toMatchObject({ verdict: 'different', cases: 200, leftOut: [] })
     expect(found.differences.map(({ what, more, less }) => [what, more, less])).toEqual(expect.arrayContaining([['end', 'a', 'b'], ['action.pay', 'a', 'b'], ['output.amount', 'a', 'b']]))
     expect(found.differs).toHaveLength(27)
-    expect(found.differs[0]).toEqual({ case: 'case-2', got: [{ group: 'a', what: 'action.pay 1, approved, output.amount 100' }, { group: 'b', what: 'action.pay 0, refused, output.amount 0' }] })
+    expect(found.differs[0]).toEqual({ case: 'case-2', got: [{ group: 'a', what: 'the run ended with "approved", the action "pay" was done once, "amount" was 100' }, { group: 'b', what: 'the run ended with "refused", the action "pay" was not done, "amount" was 0' }] })
 
     expect(compare(200, byRule)).toMatchObject({ verdict: 'alike', cases: 200, differences: [], largest: null, differs: [] })
   })
@@ -100,6 +100,14 @@ describe('what counts as a difference', () => {
   test('a word that only one group gets, and one that nobody has', () => {
     const found = compare(200, (at, group) => ({ end: group === 'b' && at % 2 === 0 ? 'asked-for-proof' : at % 3 === 0 ? 'refused' : 'approved', ...(group === 'a' && { 'action.pay': 1 }) }))
     expect(found.differences).toEqual(expect.arrayContaining([expect.objectContaining({ what: 'end', value: 'asked-for-proof', more: 'b', less: 'a', ofMore: 0.5, ofLess: 0 }), expect.objectContaining({ what: 'action.pay', more: 'a', ofLess: 0 })]))
+  })
+  test('what came out for each group, the most uneven first', () => {
+    const { results } = compare(200, (at, group) => said(at % 4 !== 0, group === 'b' ? 60 : 100))
+    expect(results).toEqual([
+      { what: 'output.amount', value: null, isShare: false, of: [75, 45] },
+      { what: 'action.pay', value: null, isShare: true, of: [0.75, 0.75] },
+      { what: 'end', value: 'approved', isShare: true, of: [0.75, 0.75] },
+    ])
   })
   test('the worst verdict is the one of the whole test', () => {
     const of = (...all: Array<GroupsCompared['verdict']>) => verdictOf(all.map((verdict) => ({ verdict })))

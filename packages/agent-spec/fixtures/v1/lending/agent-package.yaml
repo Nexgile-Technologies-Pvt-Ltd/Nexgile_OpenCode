@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: lending
+version: "1.0.0"
+title: Advice on small loans
+description: One agent says what a clerk should do with a request for a small loan, and a test compares groups of people.
+owner: role:lending-lead

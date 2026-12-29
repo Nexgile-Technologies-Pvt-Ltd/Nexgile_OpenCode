@@ -12,6 +12,7 @@ import { isGood, JUDGE_ROLE, judgingCost, type ReleaseBench, type ReleaseRun, ru
 import { modelsInOrder, sum } from '@nexgile/agent-runtime/models'
 import { type GivenModelKeys, sentModelKeys } from '@nexgile/agent-runtime/secrets'
 import { readPackage } from '@nexgile/agent-spec/files'
+import { countRuns } from '@nexgile/agent-spec/fairness'
 import { type ExpectedJudge, judgingRoles } from '@nexgile/agent-spec/judges'
 import { oneAgentOf, teamsOf } from '@nexgile/agent-spec/one-agent'
 import { digestPackage, unpackPackage } from '@nexgile/agent-spec/release'
@@ -78,6 +79,8 @@ export type TestLine =
   | { workers: { address: string } }
   /** Before anything runs, when models judge: how many answers each of them gets, and about what one costs. */
   | { judging: ExpectedJudge[] }
+  /** Before anything runs, when tests compare groups of people: how many more runs that takes. A test with such groups is over when all of them are. */
+  | { comparing: Array<{ test: string; runs: number }> }
   /** One run of one test is over. `of`: with `--release`, and for the one agent of `--against`. */
   | { result: TestResult; of?: ReleaseRun }
   /** The last one: every run is over. `costUsd`: of all of them. */
@@ -243,9 +246,14 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
     const judges = await judgingCost(pkg, tests, bench.judgingPrices)
     if (judges.length > 0) say({ judging: judges.map((one) => ({ ...one, answers: one.answers * times })) })
   }
+  /** `times`: so many versions and models run the tests. The groups are compared once, however often a test runs. */
+  const sayComparing = (tests: readonly PackageTest[], times: number) => {
+    const comparing = tests.flatMap((one) => (one.expect.alike ? [{ test: one.id, runs: countRuns(pkg.tests, one) * times }] : []))
+    if (comparing.length > 0) say({ comparing })
+  }
   const costs: string[] = []
   const onResult = (result: TestResult, of?: ReleaseRun) => {
-    costs.push(result.costUsd)
+    costs.push(result.costUsd, ...(result.alike?.costUsd ? [result.alike.costUsd] : []))
     say({ result, ...(of && { of }) })
   }
   const workers = TestWorkers.open({ settings, log, signal })
@@ -257,7 +265,9 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
   const options = { ...(atOnce !== undefined && { atOnce }), ...(longestMs !== undefined && { longestMs }), signal }
   try {
     if (!release) {
-      await sayJudging(only ? only.map((id) => pkg.tests[id]!) : Object.values(pkg.tests), (runs ?? 1) * (alone ? 2 : 1))
+      const chosen = only ? only.map((id) => pkg.tests[id]!) : Object.values(pkg.tests)
+      await sayJudging(chosen, (runs ?? 1) * (alone ? 2 : 1))
+      sayComparing(chosen, 1)
       const each = { ...options, judge: bench.judge, ...(runs !== undefined && { runs }) }
       const report = await runTests(bench, pkg, { ...each, ...(only && { only }), onResult: (result) => onResult(result) })
       const of: ReleaseRun = { version: pkg.manifest.version, isBefore: false, isOneAgent: true, reserveFor: null }
@@ -275,7 +285,9 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
     })
     benches.push(...[...inTheirPlace, ...levelled].map(({ bench }) => bench))
     // both versions run all cases with each model, the new one alone with the levels, and one agent alone with the first model
-    await sayJudging(cases, (runs ?? START_RULES.runs) * ((benches.length - levelled.length) * (before ? 2 : 1) + levelled.length + (teamsOf(pkg).length > 0 ? 1 : 0)))
+    const versions = (benches.length - levelled.length) * (before ? 2 : 1) + levelled.length
+    await sayJudging(cases, (runs ?? START_RULES.runs) * (versions + (teamsOf(pkg).length > 0 ? 1 : 0)))
+    sayComparing(Object.values(pkg.tests), versions)
     const report = await testRelease({
       ...options,
       package: pkg, digest, active: before, locked,

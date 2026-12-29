@@ -12,7 +12,7 @@ describe('what a report comes down to', () => {
   test('a test is right when it passed in every run, and one that never ran is not', () => {
     expect(numbersOf(reportOf([
       { id: 'a', runs: [run('passed'), run('passed')] }, { id: 'b', runs: [run('passed'), run('failed')] }, { id: 'c', runs: [run('could_not_run', null, 0)] }, { id: 'd', runs: [] },
-    ]))).toEqual({ tests: 4, right: 1, runs: 5, rightRuns: 3, costUsd: 0.01, ms: 100, judges: [] })
+    ]))).toEqual({ tests: 4, right: 1, runs: 5, rightRuns: 3, costUsd: 0.01, ms: 100, judges: [], fairness: [] })
   })
   test('the cost is that of a run on average among those with a price, and the time that of the run in the middle', () => {
     const numbers = (runs: ReportRun[]) => numbersOf(reportOf([{ id: 'a', runs }]))

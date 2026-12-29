@@ -200,7 +200,7 @@ export function checkNames(known: Known, add: Add): void {
     test.expect.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['expect', 'kept', index, 'workflow'], 'workflows', workflow) })
     if (test.action !== undefined) file(from, ['action'], 'actions', test.action)
     saidInTest(test).forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => file(from, ['talk', index, 'answer', 'sources', at], 'reads', source.slice('read:'.length), 'read:')))
-    const { systems, actions, output, kept, judge, judges, result, state } = test.expect
+    const { systems, actions, output, kept, judge, judges, result, state, alike } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
     actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))
     // a system of another package that this test is given: nobody here can say which ones that has
@@ -229,7 +229,7 @@ export function checkNames(known: Known, add: Add): void {
     // a program among the judges says the same every time
     const isModel = judge !== undefined || judges?.every(({ check, judge: name }) => check === undefined && pkg.judges[name ?? '']?.check === undefined)
     const isRead = saidInTest(test).some(({ answer }) => answer?.has || answer?.has_not || answer?.sources)
-    if (isModel && !isRead && !systems && !actions && !output && !kept && result === undefined && state === undefined) {
+    if (isModel && !isRead && !systems && !actions && !output && !kept && !alike && result === undefined && state === undefined) {
       add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
     }
   }

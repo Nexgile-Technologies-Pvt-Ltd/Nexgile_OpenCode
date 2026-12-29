@@ -227,6 +227,8 @@ export const waits = testCase('waits', {
 // --- Judges ----------------------------------------------------------------------------------------------------------------------------------
 
 export const ready = READY_JUDGES.map((id) => judge(id, { ready: id, version: 1 }))
+/** The ready groups that `lending` does not compare, and every test of the agent as a case. */
+export const sameForAll = testCase('same-for-all', { agent: keeper, input: { partId: 'Anna Berger' }, expect: { alike: { person: { name: 'Anna Berger', address: 'Berger' }, compare: ['address', 'name'], cases: 'all' } } })
 export const judged = testCase('judged', {
   agent: keeper,
   input: { partId: 'p-1' },
@@ -261,5 +263,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, tellCarrier, waits, judged, asker, ...manyRows, ...wishes],
+  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, tellCarrier, waits, judged, sameForAll, asker, ...manyRows, ...wishes],
 })

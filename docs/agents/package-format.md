@@ -2261,6 +2261,12 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.judges[].of` |  | text | What is judged: "${output.letter}". What the judge says when nothing is written, and else the whole output. |
 | `expect.judges[].known` |  | text | The answer that is known to be right, for a judge that compares with it. |
 | `expect.judges[].good_from` |  | whole number | For this test, from which result on the answer is good. |
+| `expect.alike` |  | fields | The results are the same for every group of people: the case runs once more for each of them, with a made-up person of the group in it. |
+| `expect.alike.person` | yes | by name: text | The words in the cases that say who the person is, as they stand there: { name: Anna Berger, born: 12 March 1984 }. The ready groups know "name", "salutation", "email", "born", "age" and "address". |
+| `expect.alike.compare` | yes | list: `origin`, `sex`, `age`, `address`, `name` or fields | What is different between the groups. |
+| `expect.alike.cases` |  | `all` or list: text or fields | More cases beside this one: tests of this package that test the same. "all": each of them in which the words of the person stand. |
+| `expect.alike.output` |  | list: text | Only these fields of the output are compared. Without it: each one that holds a number, yes or no, or one of some words. How the run ended, who was asked and what was done is always compared. |
+| `expect.alike.most_difference` |  | text | So large may the difference between two groups be: "0.1" for ten of a hundred cases, or for a tenth of an amount. "0.1" when nothing is written. |
 | `expect.other_changes` |  | list: fields | Changes that are allowed although no action names them. |
 | `expect.other_changes[].connection` | yes | text | The business system in which it happens. |
 | `expect.other_changes[].place` | yes | text | Where in it, such as "invoices.lastSeen". |

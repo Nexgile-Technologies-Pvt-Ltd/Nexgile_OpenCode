@@ -11,7 +11,7 @@ test('every part of the guide is there, short enough to be read, without links a
   for (const part of FORMAT_PARTS) {
     const text = formatHelp(part)
     expect([part, text.length > 1_000 && text.length < 15_000, /\]\([^)]*\.md|\]\(#|<!--/.test(text)]).toEqual([part, true, false])
-    expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
+    expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true, hasGroups: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
   }
 })
 
@@ -31,10 +31,11 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
   expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
   expect(kinds(formatHelp('templates'))).toEqual(['write-file'])
-  const all = formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true })
-  expect(formatPartsAbout({ hasFiles: true, hasOthers: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasOthers: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
-  expect(formatPartsAbout({ hasScripts: true, hasFiles: true })).toEqual(all.filter((about) => !about.startsWith('others: ')))
+  const all = formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true, hasGroups: true })
+  expect(formatPartsAbout({ hasFiles: true, hasOthers: true, hasGroups: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasOthers: true, hasGroups: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasGroups: true })).toEqual(all.filter((about) => !about.startsWith('others: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true })).toEqual(all.filter((about) => !about.startsWith('groups: ')))
 })
 
 test('how a flow or an agent of another project is used stands apart, and its fields are not with the other steps and agents', () => {
@@ -45,6 +46,13 @@ test('how a flow or an agent of another project is used stands apart, and its fi
   for (const field of ['team.helpers[].agent', 'team.helpers[].hands_over', 'chat.open_to']) expect(agents).toContain(`| \`${field}\` |`)
   expect(steps).toContain('**`kind: workflow`**')
   expect(steps).toContain('| `workflow` |')
+})
+
+test('how groups of people are compared stands apart, and the part about tests names only the field', () => {
+  const [groups, tests] = [formatHelp('groups'), formatHelp('tests')]
+  for (const field of ['person', 'compare', 'cases', 'output', 'most_difference']) expect([field, groups.includes(`| \`expect.alike.${field}\` |`), tests.includes(`| \`expect.alike.${field}\` |`)]).toEqual([field, true, false])
+  expect(tests).toContain('| `expect.alike` |')
+  expect(groups).toContain('id: part-of-town')
 })
 
 test('the steps with a score stand apart, with what a score means', () => {

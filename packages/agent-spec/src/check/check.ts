@@ -30,6 +30,7 @@ import { checkScores } from './scores.ts'
 import { checkScripts } from './scripts.ts'
 import { checkCalculations } from './calculate.ts'
 import { checkAlwaysRead } from './always-read.ts'
+import { checkAlike } from './alike.ts'
 import { checkAnswerSources } from './answer-sources.ts'
 import { WrittenFiles } from './written-files.ts'
 import { checkLookBack } from './look-back.ts'
@@ -169,6 +170,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   between()
   checkPeople(known, add)
   checkJudges(known, add)
+  checkAlike(known, add)
   checkTitles(known, add)
   checkSecrets(files, known, add, memory)
   checkSigns(files, add, memory)

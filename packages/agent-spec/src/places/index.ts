@@ -705,6 +705,9 @@ function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | un
   }
 }
 
+/** What comes back from the part that a test tests. `unknown`: nobody can say it. */
+export const outputOfTest = (test: PackageTest, known: Known): ExprType => sidesOfTest(test, known).output.type
+
 /** A value that a test writes for one who receives it. */
 interface Filled {
   path: PlacePath

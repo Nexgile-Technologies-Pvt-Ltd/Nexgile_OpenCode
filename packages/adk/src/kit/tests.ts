@@ -1,5 +1,6 @@
 /** The tests of a package in code: one case, what people answer, what goes wrong on purpose, and what has to be true at the end. */
 import type { AgentEntry } from './agent.ts'
+import { alikeIn, type AlikeSpec } from './alike.ts'
 import { dataOf, type Duration, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref, type Role, type Sha256 } from './entry.ts'
 import { conditionText, describing, passedOn, root, touch, type Condition, type FixedOf, type ObjectExpr, type UnknownExpr } from './expr.ts'
@@ -20,7 +21,7 @@ export const TEST_PARTS = {
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
   recorded: ['read', 'action', 'function', 'with', 'gave', 'refused', 'after'],
-  expect: ['result', 'state', 'systems', 'actions', 'output', 'kept', 'judge', 'judges', 'otherChanges'],
+  expect: ['result', 'state', 'systems', 'actions', 'output', 'kept', 'judge', 'judges', 'alike', 'otherChanges'],
   system: ['read', 'with', 'expect', 'within'],
   action: ['action', 'times', 'with'],
   judge: ['judge', 'check', 'of', 'known', 'goodFrom'],
@@ -171,6 +172,8 @@ interface TestBase<I extends Shape> {
     judge?: readonly string[]
     /** Judges of this package, and checks by a program, of what an agent wrote. `known` is the right answer, for a judge that compares with it. */
     judges?: readonly ({ judge: Ref<JudgeEntry>; check?: undefined; of?: Judged; known?: string; goodFrom?: number } | { check: JudgeCheckSpec; judge?: undefined; of?: Judged })[]
+    /** Groups of people are treated alike: the cases run once more for each group, with made-up people, and what comes out is compared. */
+    alike?: AlikeSpec
     /** Changes that are allowed although no expectation names them. */
     otherChanges?: readonly { connection: string; place: string; reason: string }[]
   }
@@ -293,6 +296,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
           const { judge, check, of, known, goodFrom } = one as { judge?: Ref<JudgeEntry>; check?: JudgeCheckSpec; of?: Judged; known?: string; goodFrom?: number }
           return said({ judge: judge === undefined ? undefined : compiler.use(judge, `${where}.judge`, 'judges').id, check: check === undefined ? undefined : checkOf(compiler, check, `${where}.check`), of: judgedText(of, `${where}.of`), known, good_from: goodFrom })
         }),
+        alike: expect.alike && alikeIn(compiler, expect.alike, 'expect.alike'),
         other_changes: expect.otherChanges?.map((change, index) => {
           only(change, `expect.otherChanges[${index}]`, TEST_PARTS.otherChange)
           return { ...change }

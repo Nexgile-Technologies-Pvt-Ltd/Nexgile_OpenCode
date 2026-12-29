@@ -975,6 +975,8 @@ const EXPECT: Shape = {
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has', 'has_not'], like: likeKept, one: guards(), optional: true },
     judge: { as: 'set', one: guards(), optional: true },
     judges: { as: 'items', covers: ['judge', 'check', ...CHECK_FIELDS, 'of', 'known', 'good_from'], like: (item) => String(item.judge ?? own(item.check, 'kind')), one: guards(), optional: true },
+    // another person in the case, or another group, is another question, and nobody can say which one asks for more
+    alike: value(guards(), { ...optional, covers: ['person', 'compare', 'compare.id', 'compare.title', 'compare.groups', 'compare.groups.id', 'compare.groups.title', 'compare.groups.people', 'cases', 'cases.test', 'cases.person', 'output', 'most_difference'] }),
     other_changes: { as: 'items', covers: ['connection', 'place', 'reason'], like: (item) => `${item.connection} ${item.place}`, one: gives('neutral'), optional: true },
   },
 }

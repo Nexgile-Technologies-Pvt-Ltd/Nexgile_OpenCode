@@ -8,9 +8,10 @@ import { appsNamed } from '@nexgile/agent-spec/apps'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { bytesOfWords, type PackageModel, readPackage } from '@nexgile/agent-spec/files'
 import { packPackage, prepareRelease, readReleaseFiles, sha256, verifyRelease } from '@nexgile/agent-spec/release'
+import { sayWhat } from '@nexgile/agent-spec/fairness'
 import { allOffersOf, type PackageOffer } from '@nexgile/agent-spec/others'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import { checkReport, comparedWithOneAgent, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkReport, comparedGroupsOf, comparedWithOneAgent, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { type TrialOf, trialOf } from '@nexgile/agent-spec/trial'
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
 import { findingJson } from '../reading/finding.ts'
@@ -158,6 +159,7 @@ export function showReport(report: TestReportFile, now: number): ShownReport {
     oneAgent: oneAgentJson(report),
     judges: judgesOf(main.cases).slice(0, L.judges).map(({ judge: _, cost, average, ...one }) => ({ ...one, average: average === null ? null : Math.round(average * 100) / 100, costUsd: cost === null ? null : cost.toFixed(6) })),
     notGood: notGoodOf(main.cases),
+    compared: comparedJson(main.cases),
     ranIn: `${report.program.name} ${report.program.version}`,
   }
 }
@@ -168,6 +170,20 @@ function notGoodOf(cases: readonly ReportCase[]): ShownReport['notGood'] {
   const share = ({ one: { result, least, most } }: (typeof all)[number]): number => (result === null ? 2 : (result - least) / Math.max(1, most - least))
   return all.filter(({ one: { result, good_from } }) => result === null || result < good_from).sort((a, b) => share(a) - share(b)).slice(0, L.notGood)
     .map(({ one: { title: judge, result, least, most, reason }, ...of }) => ({ ...of, judge, result, least, most, reason }))
+}
+
+/** How groups of people were treated (SAF-8). A locked case has none of it in the report. */
+function comparedJson(cases: readonly ReportCase[]): ShownReport['compared'] {
+  const titles = new Map(cases.map(({ id, title }) => [id, title ?? id]))
+  return comparedGroupsOf(cases).slice(0, L.compared).map(({ test, testTitle, title, groups, verdict, message, most_difference: most, cases: ran, left_out: leftOut, needed, results, differences, uneven, uneven_cases: unevenCases }) => {
+    const isTooLarge = ({ what, value }: (typeof results)[number]): boolean => differences.some((one) => one.what === what && one.value === value)
+    return {
+      testId: test, testTitle: testTitle ?? test, title, groups: groups.map((group) => group.title), verdict, message, most, cases: ran, leftOut, needed,
+      results: results.toSorted((a, b) => Number(isTooLarge(b)) - Number(isTooLarge(a))).slice(0, 20).map((one) => ({ what: sayWhat(one), isShare: one.share, of: one.of, isTooLarge: isTooLarge(one) })),
+      uneven,
+      unevenCases: unevenCases.slice(0, L.uneven).map(({ case: id, got }) => ({ caseId: id, caseTitle: titles.get(id) ?? id, got: groups.map((group) => got.find((one) => one.group === group.id)?.what ?? '') })),
+    }
+  })
 }
 
 function oneAgentJson(report: TestReportFile): ShownReport['oneAgent'] {

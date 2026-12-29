@@ -209,6 +209,11 @@ export const PACKAGE_LIMITS = {
   personaText: 2_000,
   personaLine: 500,
   personaLines: 20,
+  /** Tests that compare groups of people (SAF-8): what one of them compares, the groups in each of these, the made-up people of a group, the characters of what a case says of one, and all runs of one test. */
+  groupsCompared: 10,
+  wordsOfPerson: 500,
+  peopleOfGroup: 200,
+  runsOfComparison: 10_000,
   /** Notes that people write to each other on the pictures of a package, the characters of one, its answers, and how far it can lie from the corner. */
   notes: 500,
   noteText: 4_000,

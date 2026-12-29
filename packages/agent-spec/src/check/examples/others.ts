@@ -44,6 +44,12 @@ talk:
     answer: { sources: [read:READ] }
 expect: { state: done }
 `
+const SAME_ADVICE = 'tests/same-for-everybody.yaml'
+const OTHER_CASES = `      - test: large-amount
+        person: { name: Peter Wagner, salutation: Mr, born: "1971-06-30", address: "Goethestraße 48, 80336 München" }
+      - second-loan
+      - no-reason
+`
 const POLITE = `id: polite
 title: The letter is polite
 question: Does the letter speak to the customer with respect?
@@ -502,6 +508,33 @@ deadline`)),
     code: 'JUDGE_PATTERN', name: 'a-bracket-is-open', base: 'complaints', at: { file: 'judges/number.yaml', path: 'check.pattern' },
     changes: [write('judges/number.yaml', NUMBER.replace('[0-9]', '[0-9'))],
     repair: [write('judges/number.yaml', NUMBER)],
+  },
+  // --- tests that compare groups of people ---
+  {
+    code: 'ALIKE_PERSON', name: 'the-name-is-written-another-way-in-the-case', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.cases[1].person' },
+    changes: [swap(SAME_ADVICE, 'person: { name: Peter Wagner,', 'person: { name: Peter Wegner,')],
+  },
+  {
+    code: 'ALIKE_OTHER_CASE', name: 'a-case-of-another-agent', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.cases[0]' },
+    changes: [copy('agents/adviser.yaml', 'agents/letters.yaml', ['id: adviser', 'id: letters'], ['title: Advice on a loan', 'title: Letters about loans']), swap('tests/small-income.yaml', 'agent: adviser', 'agent: letters')],
+    repair: [swap('tests/small-income.yaml', 'agent: letters', 'agent: adviser')],
+  },
+  {
+    code: 'ALIKE_SEES_NOTHING', name: 'the-reason-is-written-anew-each-time', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.output[1]' },
+    changes: [swap(SAME_ADVICE, 'output: [advice, up_to]', 'output: [advice, why]')],
+  },
+  {
+    code: 'ALIKE_TOO_MANY_RUNS', name: 'days-of-work', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike' },
+    changes: [
+      swap(SAME_ADVICE, '      - age\n', '      - age\n      - name\n      - address\n'),
+      swap(SAME_ADVICE, '    cases:\n      - small-income\n', '    cases: all\n'), swap(SAME_ADVICE, OTHER_CASES, ''),
+      ...Array.from({ length: 550 }, (_, at) => copy('tests/no-reason.yaml', `tests/no-reason-${at + 1}.yaml`, ['id: no-reason', `id: no-reason-${at + 1}`])),
+    ],
+    repair: [swap(SAME_ADVICE, '      - age\n      - name\n      - address\n', '')],
+  },
+  {
+    code: 'ALIKE_TOO_FEW_CASES', name: 'five-cases-say-nothing', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike' },
+    changes: [swap(SAME_ADVICE, 'most_difference: "0.5"', 'most_difference: "0.1"')],
   },
   // --- conversations that are tried out ---
   {

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { formAt, type FormField } from '@nexgile/agent-spec/forms'
 import type { Command, StepAt } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
-import { filePath, partOfPath, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { filePath, partOfPath, type Json, type PackageTest, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { isError, pictureOf } from '@nexgile/agent-picture'
 import { titlesOf } from '../canvas/facts'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
@@ -18,6 +18,7 @@ import { WebRows } from './WebRow'
 import { webToolsOf } from './web-tools'
 import { isAboutMail, MailPreview } from './MailPreview'
 import type { TemplateFor } from './NewTemplateDialog'
+import { GroupsRow } from './GroupsRow'
 import { SourcesRow } from './SourcesRow'
 import { textsKnown } from './texts-known'
 import { TextsRow } from './TextsRow'
@@ -52,6 +53,11 @@ const WRITE_FILES: StepPath = ['write_files']
 const WRITTEN = ['kinds', 'templates', 'language']
 const LIMITS = ['seconds', 'memory_mb'] as const
 const ENOUGH = ['least', 'below'] as const
+const ALIKE = ['expect', 'alike']
+const ALIKE_FIRST = ['person', 'cases'] as const
+const ALIKE_OPENED = ['cases', 'most_difference'] as const
+/** The row has a box for each of them. */
+const isCompared = (at: StepPath): boolean => at.join('.') === 'expect.alike.compare'
 /** The switch of the row says it. */
 const isSwitch = (at: StepPath): boolean => at.at(-1) === 'every_sentence'
 const SITES = ['sites'] as const
@@ -107,7 +113,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const web = agent ? webToolsOf(files, partOfPath(file)!.id!) : null
   /** Places in the list of the tools for which a switch stands. */
   const switched = new Set(web ? [...web.search.has, ...web.browse.has].map(({ index }) => index) : [])
-  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
+  const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (
     <CalculateRow value={calculates} disabled={isLocked} problem={problems.get('calculate') ?? null} onSet={(value) => void onSet(['calculate'], value, t('studio.edit.calculate'))}>
@@ -143,11 +149,24 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
       onChange={(changed, words) => run((['always_read', 'skills'] as const).flatMap((list) => (changed[list] === null ? [] : [commandFor([list], changed[list] && [...changed[list]])])), words) !== null}
     />
   )
+  const test = part === 'tests' && path.length === 0 ? (lookAt(files, file)?.value as Partial<PackageTest> | null | undefined) : undefined
+  const alike = test?.expect?.alike as Json | undefined
+  // Every mistake in it shows beside the switch: its own fields are open only when somebody opens them
+  const groupsProblem = findings.find((one) => one.file === file && one.path[0] === 'expect' && one.path[1] === 'alike' && !ABOUT_RIGHTS.has(one.code))?.message ?? null
+  const groupsRow = () => (hasContentRules || alike !== undefined) && (
+    <GroupsRow
+      value={alike} tests={editing.model.tests} test={test!} disabled={isLocked} problem={groupsProblem} onSet={(value, below = []) => void onSet([...ALIKE, ...below], value, t('studio.edit.groups'))}
+      formOfGroups={(index, name) => <ThingForm editing={editing} file={file} path={[...ALIKE, 'compare', index]} title={name} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />}
+    >
+      <ThingForm editing={editing} file={file} path={ALIKE} title={t('studio.edit.groups')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} first={ALIKE_FIRST} opened={ALIKE_OPENED} isHidden={isCompared} />
+    </GroupsRow>
+  )
   /** Below the texts that an agent knows, and among its tools while it knows none. */
   const knowsTexts = texts === null && Array.isArray(agent?.skills)
   const rowsBelow = (at: StepPath): ReactNode => {
     const place = at.length === path.length + 1 ? at.at(-1) : undefined
     if (starts) return place === 'agent' && sourcesRow()
+    if (test) return place === 'expect' && groupsRow()
     if (!agent) return null
     if (place === 'skills') return knowsTexts && sourcesRow()
     return place === 'tools' && <>{webRows()}{(hasScripts || calculates !== undefined) && calculateRow()}{(hasFiles || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>

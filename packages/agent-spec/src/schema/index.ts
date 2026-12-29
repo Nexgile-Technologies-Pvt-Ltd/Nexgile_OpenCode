@@ -9,6 +9,7 @@
  */
 export * from './actions.ts'
 export * from './agents.ts'
+export * from './alike.ts'
 export * from './answer-sources.ts'
 export * from './asks.ts'
 export * from './calls.ts'
