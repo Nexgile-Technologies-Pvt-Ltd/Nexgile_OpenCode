@@ -2,11 +2,11 @@
 import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ConnectionSettings, LevelModel, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn } from '@nexgile/agent-runtime/models'
+import { ASKED_WITHIN_MS, DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn } from '@nexgile/agent-runtime/models'
 import { type HeldRules, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
-import { getArea, type LevelsOfMonth, levelsSince, listSettingProposals, modelFacts, type ModelStateRow, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
+import { getArea, type LevelsOfMonth, levelsSince, type KnownModelRow, listModelTroubles, listSettingProposals, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { firstDayOf, monthOf } from '@nexgile/agent-runtime/usage'
 import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
 import { type LevelsRefusal, type ReportNumbers, rolesAtWork } from '@nexgile/agent-spec/test-report'
@@ -46,7 +46,8 @@ export interface ModelOfRole {
   doesNotTake: Array<'temperature' | 'top_p'>
   test: ModelTestRow | null
   isTesting: boolean
-  away: Pick<ModelStateRow, 'reason' | 'since' | 'nextTryAt' | 'message'> | null
+  /** `nextTryAt` null: nobody holds the next call back, so whoever needs it asks. */
+  away: (Pick<KnownModelRow, 'reason' | 'since' | 'message'> & { nextTryAt: Date | null }) | null
   stopped: { by: string | null; reason: string; allowsReserve: boolean } | null
   staysOut: 'not_tested' | 'test_failed' | 'no_price' | null
   /** The rules of the organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
@@ -136,7 +137,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
     store.inArea(area, async (tx) => {
       const { timeZone } = (await getArea(tx))!
       const months = Object.values(choices).some(({ levels }) => levels) ? await levelsSince(tx, { from: firstDayOf(monthOf(dayOf(clock.now(), timeZone))), timeZone }) : new Map<string, LevelsOfMonth>()
-      return { timeZone, months, states: (await modelFacts(tx)).states, proposals: canChange ? await listSettingProposals(tx) : [] }
+      return { timeZone, months, states: await listModelTroubles(tx, new Date(0)), proposals: canChange ? await listSettingProposals(tx) : [] }
     }, 'models.of_area'),
   ])
   const standing = await modelConnections.states(area, known)
@@ -217,7 +218,7 @@ interface RoleParts extends Pick<Runtime, 'modelTests' | 'releases'> {
   users: readonly Release[]
   connections: ModelSettings['connections']
   known: Known
-  states: readonly ModelStateRow[]
+  states: readonly KnownModelRow[]
   stops: readonly OpenStop[]
   allowed: HeldRules['models']
   /** Since when a price that somebody saved counts. */
@@ -238,7 +239,9 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
     const state = known.get(modelTests.digestOf(one, connections, testedAs(role))!) ?? null
     const test = state?.test ?? null
     const stop = stops.find(({ covers, id }) => (covers === 'model' && id === model) || (covers === 'connection' && id === name))
-    const away = states.find((row) => row.connection === name && row.model === model) ?? null
+    // only the list of a role waits between two calls. Without one, what was found out long ago says nothing about now
+    const isHeldBack = (reason: KnownModelRow['reason']): boolean => next.length > 0 && reason !== 'refused' && reason !== 'gone'
+    const away = states.find((row) => row.connection === name && row.model === model && (isHeldBack(row.reason) || Date.now() - row.triedAt.getTime() < ASKED_WITHIN_MS)) ?? null
     const lacking = users.flatMap(({ pkg }) => labelsMissing(pkg, (asks, labels) => (asks === role ? lacksLabels(connection, labels) : [])).map(({ agent, labels }) => ({ package: pkg.manifest.name, agent, why: 'labels' as const, labels })))
     return {
       connection: name, model,
@@ -255,7 +258,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
       test,
       isTesting: state !== null && modelTests.isTesting(state),
-      away: away && { reason: away.reason, since: away.since, nextTryAt: away.nextTryAt, message: away.message },
+      away: away && { reason: away.reason, since: away.since, nextTryAt: isHeldBack(away.reason) ? away.nextTryAt : null, message: away.message },
       stopped: stop ? { by: stop.byName, reason: stop.reason, allowsReserve: stop.allowsReserve } : null,
       // each agent has a limit for its money, so a first one without a price does the work of nobody
       staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,

@@ -64,8 +64,8 @@ const RoleModel = z.object({
   /** Null: it has not been tested with these values yet. */
   test: Test.nullable(),
   isTesting: z.boolean(),
-  /** It does not answer now. */
-  away: z.object({ reason: z.enum(STEP_IN_REASONS), since: Time, nextTryAt: Time, message: z.string() }).nullable(),
+  /** It does not answer now, or an administrator has to repair something: it does not take the key, or its vendor does not have it any more. `nextTryAt` null: whoever needs it asks. */
+  away: z.object({ reason: z.enum([...STEP_IN_REASONS, 'refused', 'gone']), since: Time, nextTryAt: Time.nullable(), message: z.string() }).nullable(),
   /** A person has stopped it, or its connection. */
   stopped: z.object({ by: z.string().nullable(), reason: z.string(), allowsReserve: z.boolean() }).nullable(),
   /** Why it steps in for nobody. Null: nothing speaks against it. Of the first one only `no_price`: then no agent works with it, because each one has a limit for its money. */

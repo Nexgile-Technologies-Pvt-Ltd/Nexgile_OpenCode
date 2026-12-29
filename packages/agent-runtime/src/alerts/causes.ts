@@ -5,9 +5,10 @@
 import type { BudgetToSee } from '../budgets/index.ts'
 import type { ConnectionTest, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf } from '../ledger/index.ts'
+import { ASKED_WITHIN_MS } from '../models/states.ts'
 import { finishedDays, isUnder } from '../quality/numbers.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, getUnknownActions, type KeptTest, listConnections, listConnectionTests, listEndingThings, listLateSchedules, listQualityDays, listSlowRuns, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countQueuedRuns, getUnknownActions, type KeptTest, listConnections, listConnectionTests, listEndingThings, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listWaitingApprovals, sumCostSince,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
 
@@ -22,6 +23,8 @@ export interface Cause {
   found: JsonObject
   /** Since when, where the tables say it. Null: since the alert has seen it. */
   since: Date | null
+  /** Until when somebody knows that it lasts. Left out: until now. */
+  seenUntil?: Date
   /** It is below the limit again, and not by much: what is open stays open, and nothing new begins. */
   isNear?: true
 }
@@ -121,6 +124,8 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { timeZon
         unknown: looked.flatMap(({ name, answers }) => (answers === null ? [{ connection: name }] : [])),
       }
     }
+    case 'model_away':
+      return known((await listModelTroubles(tx, ago(ASKED_WITHIN_MS))).map(({ connection, model, reason, since, triedAt }) => ({ about: { connection, model }, found: { reason }, since, seenUntil: triedAt })))
     case 'approval_waits':
       return known((await listWaitingApprovals(tx)).filter(({ role }) => when.role === undefined || role === when.role).map(({ role, waiting, since }) => ({ about: { role }, found: { waiting, oldest: since.toISOString() }, since })))
     case 'schedule_late':

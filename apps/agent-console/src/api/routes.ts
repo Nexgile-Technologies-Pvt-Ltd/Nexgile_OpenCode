@@ -2891,7 +2891,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "connection_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -10073,9 +10073,9 @@ export interface ApiRoutes {
           } | null
           isTesting: boolean
           away: {
-            reason: "away" | "slow" | "limit"
+            reason: "away" | "slow" | "limit" | "refused" | "gone"
             since: string
-            nextTryAt: string
+            nextTryAt: string | null
             message: string
           } | null
           stopped: {
