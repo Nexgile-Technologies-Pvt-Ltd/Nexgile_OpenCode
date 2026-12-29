@@ -62,6 +62,12 @@ describe('where a line leads to', () => {
     expect(place({ data: { point: 'OP-5' } })).toEqual({ label: 'OP-5', href: '/o/acme/specs/SHOP/open-points/OP-5' })
   })
 
+  test('nowhere for a thing that was deleted before the lines kept names: its page is gone', () => {
+    expect(place({ verb: 'specs.work_item.updated', objectType: 'work_item', objectId: GONE, data: { item: 'SHOP-12' } })).toBeNull()
+    expect(place({ verb: 'specs.test_bug.updated', objectType: 'test_bug', objectId: GONE, data: { bug: 'BUG-3' } })).toEqual({ label: 'BUG-3', href: null })
+    expect(place({ verb: 'specs.work_item.updated', objectType: 'work_item', objectId: GONE, data: { item: 'SHOP-12' }, about: { name: 'Card payment' } })).toEqual({ label: 'SHOP-12 Card payment', href: '/o/acme/specs/SHOP/items/SHOP-12' })
+  })
+
   test('to its document by name, else to its spec, at the phase it is about', () => {
     expect(place({ documentId: REQUIREMENTS, specId: SPEC })).toEqual({ label: 'Checkout — Requirements', href: '/o/acme/specs/SHOP/s/checkout/requirements' })
     expect(place({ documentId: PRODUCT })?.label).toBe('Who buys here')

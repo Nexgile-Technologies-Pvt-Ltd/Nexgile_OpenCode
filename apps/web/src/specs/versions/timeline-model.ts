@@ -157,13 +157,13 @@ export function timelineDocuments(
 }
 
 const numberOf = (key: string) => Number(key.slice(key.lastIndexOf('-') + 1))
-/** Where an entry names something by its key, and the page of that key. */
-const KEYED: ReadonlyArray<[field: string, pattern: RegExp, path: (orgSlug: string, projectKey: string, key: string) => string]> = [
-  ['item', /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/, workItemPath],
-  ['bug', TEST_BUG_KEY_PATTERN, (org, project, key) => testBugPath(org, project, numberOf(key))],
-  ['case', TEST_CASE_KEY_PATTERN, (org, project, key) => testCasePath(org, project, numberOf(key))],
-  ['request', CHANGE_REQUEST_KEY_PATTERN, (org, project, key) => changePath(org, project, numberOf(key))],
-  ['point', OPEN_POINT_KEY_PATTERN, (org, project, key) => openPointPath(org, project, numberOf(key))],
+/** Where an entry names something by its key, the page of that key, and what an entry about the thing itself is of. */
+const KEYED: ReadonlyArray<[field: string, pattern: RegExp, path: (orgSlug: string, projectKey: string, key: string) => string, objectType: string]> = [
+  ['item', /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/, workItemPath, 'work_item'],
+  ['bug', TEST_BUG_KEY_PATTERN, (org, project, key) => testBugPath(org, project, numberOf(key)), 'test_bug'],
+  ['case', TEST_CASE_KEY_PATTERN, (org, project, key) => testCasePath(org, project, numberOf(key)), 'test_case'],
+  ['request', CHANGE_REQUEST_KEY_PATTERN, (org, project, key) => changePath(org, project, numberOf(key)), 'change_request'],
+  ['point', OPEN_POINT_KEY_PATTERN, (org, project, key) => openPointPath(org, project, numberOf(key)), 'open_point'],
 ]
 
 /**
@@ -183,9 +183,13 @@ export function placeOfEntry(
   if (entry.about && (entry.about.isGone || !isText) && !isOfItem) return thingOfEntry(entry, at)
   // what was deleted has no page any more
   if (entry.verb.endsWith('.deleted')) return null
-  for (const [field, pattern, path] of KEYED) {
+  for (const [field, pattern, path, objectType] of KEYED) {
     const key = entry.data[field]
-    if (typeof key === 'string' && pattern.test(key)) return { label: key, href: path(orgSlug, projectKey, key) }
+    if (typeof key !== 'string' || !pattern.test(key)) continue
+    if (entry.objectType !== objectType) return { label: key, href: path(orgSlug, projectKey, key) }
+    // the platform names what is there: a thing without its name was deleted before the lines kept names, and its page is gone. The sentence
+    // about a work item says its key already
+    return objectType === 'work_item' ? null : { label: key, href: null }
   }
   const document = entry.documentId === undefined ? undefined : at.documents.get(entry.documentId)
   if (document) return { label: document.label, href: document.href }
