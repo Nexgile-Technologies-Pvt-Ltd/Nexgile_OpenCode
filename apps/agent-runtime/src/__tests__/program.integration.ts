@@ -202,7 +202,13 @@ describe('the start', () => {
     const database = new URL(t.env.DB_URL!).pathname.slice(1)
     const err: string[] = []
     try {
-      const [{ open }] = await admin`select count(*)::int as open from pg_stat_activity where datname = ${database}`
+      // the programs of the tests before are gone, and the server closes their connections a moment later: those would be room for the engine
+      let open = -1
+      for (let same = 0; same < 10; await Bun.sleep(50)) {
+        const [now] = await admin`select count(*)::int as open from pg_stat_activity where datname = ${database}`
+        same = now.open === open ? same + 1 : 0
+        open = now.open
+      }
       await admin.unsafe(`alter database "${database}" connection limit ${open + 3}`)
       expect(await main(['run', '--settings', path], { out: () => {}, err: (line) => err.push(line) }, t.env)).toBe(1)
       expect(err).toEqual(['The database server takes no more connections (the start of the program).'])
