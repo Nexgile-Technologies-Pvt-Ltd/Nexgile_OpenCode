@@ -17943,6 +17943,7 @@
   "specs.editor.status.offlineStale": "You have changes from {{date}} that were never sent.",
   "specs.editor.status.readOnly": "Read only",
   "specs.editor.status.saved": "Saved",
+  "specs.editor.status.savesItself": "Saved. What you write is saved by itself, a moment later.",
   "specs.editor.status.saving": "Saving…",
   "specs.editor.status.sendStale": "Send them",
   "specs.editor.status.signInAgain": "Sign in again",

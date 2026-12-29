@@ -36,6 +36,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Re
 import { createPortal } from 'react-dom'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from '@/lib/host-toast'
 import { isMac } from '@/lib/platform'
 import * as Y from 'yjs'
 import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
@@ -64,7 +65,7 @@ import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
 import { specPageExtensions } from './extensions'
 import { MODE_LABEL_KEYS, ModePicker, shortcutText } from './ModePicker'
-import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
+import { availableModes, defaultMode, editingWithheldBecause, isSaveShortcut, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, firstHeadingOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
@@ -325,6 +326,21 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [chooseMode, mac, usable])
+
+  // Ctrl+S out of habit: the browser would offer to store the web page as a file, and somebody would think that it holds their work
+  const mayWrite = usable.some((one) => one !== 'viewing')
+  const savedKey = collab.status !== 'synced' ? null : collab.pending > 0 ? 'specs.editor.status.saving' : 'specs.editor.status.savesItself'
+  useEffect(() => {
+    if (!mayWrite) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !isSaveShortcut(event, mac)) return
+      event.preventDefault()
+      // without a connection the line of the page says what becomes of the words
+      if (savedKey && !event.repeat) toast.info(t(savedKey), { id: 'document-saves-itself' })
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [mac, mayWrite, savedKey, t])
 
   const withheld = editingWithheldBecause(facts)
   const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason, usable.includes('suggesting')) : null

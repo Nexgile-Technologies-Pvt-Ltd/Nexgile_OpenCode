@@ -17,7 +17,8 @@ editor is SPC-03's (`apps/web/src/specs/editor/`); the service behind it (SPC-02
   every document turns read-only within 30 seconds and the editor says "Editing is turned off for now, so this
   document is read-only."; once it is back on, people can type again without reloading. Suggestions and comments keep working meanwhile.
 - Edits are saved on the server within a moment. The Markdown copy of the document (what export, agents and
-  `GET …/documents/:id/markdown` read) follows within 2 to 10 seconds.
+  `GET …/documents/:id/markdown` read) follows within 2 to 10 seconds. There is nothing to press: Ctrl+S (Cmd+S on macOS) says
+  "Saved. What you write is saved by itself, a moment later.", where the browser would offer to store the web page as a file.
 
 ## The editor
 

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpecsRole } from '@nexgile/platform-client'
 import { ALLOWED } from '../../__tests__/fixtures'
-import { availableModes, defaultMode, editingWithheldBecause, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from '../modes'
+import { availableModes, defaultMode, editingWithheldBecause, isSaveShortcut, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from '../modes'
 
 const allowedOf = (role: SpecsRole) => ALLOWED[role] as readonly string[]
 
@@ -120,5 +120,27 @@ describe('shortcuts', () => {
     expect(modeOfShortcut(key('KeyV', { metaKey: true, altKey: true }), false)).toBeNull()
     expect(modeOfShortcut(key('KeyV', { ctrlKey: true, altKey: true }), true)).toBeNull()
     expect(modeOfShortcut(key('KeyX', { ctrlKey: true, altKey: true }), false)).toBeNull()
+  })
+})
+
+describe('Ctrl+S', () => {
+  const press = (key: string, code: string, held: Partial<KeyboardEvent> = { ctrlKey: true }) => ({ key, code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...held })
+  test('is the letter of the keyboard, or the key in its place where the letters are of another script', () => {
+    expect(isSaveShortcut(press('s', 'KeyS'), false)).toBe(true)
+    expect(isSaveShortcut(press('S', 'KeyS'), false)).toBe(true)
+    // Dvorak: the S is elsewhere, and the key of the S writes an O
+    expect(isSaveShortcut(press('s', 'Semicolon'), false)).toBe(true)
+    expect(isSaveShortcut(press('o', 'KeyS'), false)).toBe(false)
+    // Russian and Greek
+    expect(isSaveShortcut(press('ы', 'KeyS'), false)).toBe(true)
+    expect(isSaveShortcut(press('σ', 'KeyS'), false)).toBe(true)
+  })
+  test('is Cmd+S on macOS, and nothing with Shift or Alt', () => {
+    expect(isSaveShortcut(press('s', 'KeyS', { metaKey: true }), true)).toBe(true)
+    expect(isSaveShortcut(press('s', 'KeyS'), true)).toBe(false)
+    expect(isSaveShortcut(press('s', 'KeyS', { metaKey: true }), false)).toBe(false)
+    expect(isSaveShortcut(press('s', 'KeyS', { ctrlKey: true, altKey: true }), false)).toBe(false)
+    expect(isSaveShortcut(press('S', 'KeyS', { ctrlKey: true, shiftKey: true }), false)).toBe(false)
+    expect(isSaveShortcut(press('s', 'KeyS', {}), false)).toBe(false)
   })
 })
