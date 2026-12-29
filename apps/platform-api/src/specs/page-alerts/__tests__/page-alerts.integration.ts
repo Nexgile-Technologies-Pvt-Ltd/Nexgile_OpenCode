@@ -23,6 +23,7 @@ import { aComment, aDifference, aSuggestion, type WaitsFor } from '../../home-wa
 import { writeQueued } from '../../feature-designs/store.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { forgetNameInAlerts } from '../privacy.ts'
 import { alertsReader, findAlerts } from '../read.ts'
 import { agreed, aChangedSource, aTestCase, cause, DESIGN, leftAlone, pageOfKind, PLAN, REQUIREMENTS, SPEC_PAGE_KINDS, written, type AlertPage, type SpecPageKind } from './world.ts'
 
@@ -520,6 +521,30 @@ describe('telling the person who looks after the page', () => {
     expect((await told(page)).map((s) => s.payload.count)).toEqual([1, 1, 2])
     // it hides nothing
     expect((await alertsOf(page.requirements, P.viewer)).total).toBe(1)
+  })
+
+  test('when the account of whom they told is deleted, the card says so without the name', async () => {
+    const [kept, many] = [await newPage(await newProject()), await newPage(await newProject())]
+    const kim = await w.signIn(uniqueEmail('kim'))
+    await w.t.admin`update users set display_name = 'Kim Example' where id = ${kim.userId}`
+    await w.t.admin`insert into memberships (org_id, user_id, role) values (${A}, ${kim.userId}, 'editor')`
+    for (const page of [kept, many]) {
+      await cause(w.t.admin, forMia(page), page, 'difference')
+      expect((await w.call(P.viewer, 'POST', path(page.requirements, '/difference/tell'))).status).toBe(200)
+    }
+    await w.t.admin`update spec_alert_answers set told_name = 'Kim Example' where document_id = ${kept.requirements} and answer = 'told'`
+    await w.t.admin`update spec_alert_answers set told_name = 'Mia Member, Kim Example' where document_id = ${many.requirements} and answer = 'told'`
+    const names = async () => Promise.all([kept, many].map(async (page) => one(await alertsOf(page.requirements, P.viewer), 'difference').told?.name))
+    // somebody else is called the same: the card does not say whom of the two it means
+    const twin = await w.signIn(uniqueEmail('twin'))
+    await w.t.admin`update users set display_name = 'Kim Example' where id = ${twin.userId}`
+    await w.t.admin`insert into memberships (org_id, user_id, role) values (${A}, ${twin.userId}, 'viewer')`
+    expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(0)
+    expect(await names()).toEqual(['Kim Example', 'Mia Member, Kim Example'])
+    await w.t.admin`update users set display_name = 'Tom Twin' where id = ${twin.userId}`
+    expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(2)
+    expect(await names()).toEqual([null, 'Mia Member'])
+    expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(0)
   })
 
   test('without somebody who looks after it the Owners and Admins of the project; nobody is told of what is gone', async () => {

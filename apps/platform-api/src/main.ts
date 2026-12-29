@@ -299,6 +299,7 @@ import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerNotificationsDeletionStep } from './notifications/privacy.ts'
 import { registerRuleChecksDeletionStep } from './specs/rule-checks/privacy.ts'
 import { registerCommentsDeletionStep } from './specs/comments-privacy.ts'
+import { registerPageAlertsDeletionStep } from './specs/page-alerts/privacy.ts'
 import { registerQuestionSetsDeletionStep } from './specs/question-sets/privacy.ts'
 import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
 import { registerAccountEmailJob } from './privacy/account-email.ts'
@@ -1156,6 +1157,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRuleChecksDeletionStep()
     registerCommentsDeletionStep()
     registerQuestionSetsDeletionStep()
+    registerPageAlertsDeletionStep()
     // SAG-03: library changes reach running cloud workspaces (skills:syncLibrary); rejected versions go after 30 days
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
     // STU-2: a project of Studio is gone 30 days after somebody deleted it

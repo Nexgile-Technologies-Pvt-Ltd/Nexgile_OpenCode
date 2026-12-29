@@ -131,6 +131,9 @@ export async function hideAlert(tx: OrgTx, said: Said, reason: PageAlertReason, 
   return true
 }
 
+/** So many characters of the names of whom somebody told are kept (told_name). */
+export const TOLD_CHARS = 200
+
 /** The person told somebody. The caller holds `lockAlert`. */
 export const rememberTold = (tx: OrgTx, said: Said, name: string | null): Promise<void> => insert(tx, said, { userId: said.userId, saidBy: null, answer: 'told', until: null, toldName: name })
 
