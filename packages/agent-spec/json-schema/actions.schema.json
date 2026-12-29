@@ -1726,6 +1726,11 @@
                   "minLength": 1,
                   "maxLength": 1000,
                   "description": "Why this was decided. A person reads it at the release."
+                },
+                "only": {
+                  "type": "boolean",
+                  "const": true,
+                  "description": "Nobody else is asked: only the person for whom the run works, when they have the role in \"by\". Nobody else sees what they want before the deadline. A run without such a person asks everybody in \"by\"."
                 }
               },
               "required": [

@@ -299,6 +299,9 @@ const outside: Field = {
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
 
+/** Alone, nobody else looks at the request, and nobody else reads it. So nobody can say which of the two guards more. */
+const ownRequests: RiskRule = (before, after, around) => (before && after && own(before, 'only') !== own(after, 'only') ? 'unclear' : gives('neutral')(before, after, around))
+
 const APPROVAL: Shape = {
   name: 'approval',
   fields: {},
@@ -316,7 +319,7 @@ const APPROVAL: Shape = {
           deadline: time(more(duration)),
           stand_in: value(unclear),
           give_up: giveUp,
-          own: value(gives('neutral'), { ...optional, covers: ['reason'] }),
+          own: value(ownRequests, { ...optional, covers: ['reason', 'only'] }),
           together: value(
             more((a, b) => {
               if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? 1 : -1

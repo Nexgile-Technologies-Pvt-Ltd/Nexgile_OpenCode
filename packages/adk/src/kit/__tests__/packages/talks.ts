@@ -1,9 +1,10 @@
 /** packages/agent-spec/fixtures/v1/talks in TypeScript: the help desk, with simulated users and what they want of it (QUA-4). */
 import { agent, agentPackage, money, policy, simulatedUser, testCase, text, wish, workflow } from '@nexgile/adk'
-import { bookLargeRefund, bookRefund, EMPLOYEE, findRules, HEAD, HELPDESK, HELPDESK_POLICY, refundsWith, returns } from './helpdesk.ts'
+import { bookLargeRefund, EMPLOYEE, findRules, HEAD, HELPDESK, HELPDESK_POLICY, refundsWith, returns, smallRefund } from './helpdesk.ts'
 
-/** Its agent hears who writes to it. */
-const refunds = refundsWith({ knows: ['name', 'email'] })
+/** Its agent hears who writes to it, and a small refund is nobody's but theirs. */
+const bookRefund = smallRefund({ only: true })
+const refunds = refundsWith({ knows: ['name', 'email'] }, bookRefund)
 
 const letters = agent('letters', {
   title: 'Letters',

@@ -1564,6 +1564,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |
 | `together` |  | fields | Several equal ones up to this amount may be decided together. Not possible without this field. |
 | `together.max_amount` | yes | fields | The largest amount of one of them. |
 | `together.max_amount.amount` | yes | text | How much, in quotes: "0.10". |

@@ -2,12 +2,28 @@
 
 from __future__ import annotations
 
-from helpdesk import EMPLOYEE, HEAD, POLICY, book_large_refund, book_refund, find_rules, main, refunds_with, returns
+from helpdesk import EMPLOYEE, HEAD, POLICY, SMALL, book_large_refund, find_rules, main, refunds_with, returns, small_refund
 
-from nexgile_adk import Steps, Value, agent, agent_package, data, form, money, policy, simulated_user, start, testing, wish, workflow
+from nexgile_adk import (
+    Steps,
+    Value,
+    agent,
+    agent_package,
+    approval,
+    data,
+    form,
+    money,
+    policy,
+    simulated_user,
+    start,
+    testing,
+    wish,
+    workflow,
+)
 
-# Its agent hears who writes to it.
-refunds = refunds_with(["name", "email"])
+# Its agent hears who writes to it, and a small refund is nobody's but theirs.
+book_refund = small_refund(approval.alone(SMALL))
+refunds = refunds_with(["name", "email"], book_refund)
 
 letters = agent(
     "letters",

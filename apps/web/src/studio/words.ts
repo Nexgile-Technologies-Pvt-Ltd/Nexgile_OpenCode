@@ -295,7 +295,7 @@ export function approvalWords(t: TFunction, approval: Action['approval']): strin
   ]
   if (outside) sentences.push(t('studio.words.approval.outside', { who: formatList(outsideWords(t, outside, 'action')) }), ...outsideFiles(t, outside, 'action'))
   if (approval.give_up) sentences.push(t('studio.words.approval.giveUp', { time: durationWords(t, approval.give_up) }))
-  if (approval.own) sentences.push(t('studio.words.approval.own', { reason: approval.own.reason }))
+  if (approval.own) sentences.push(t(approval.own.only ? 'studio.words.approval.ownOnly' : 'studio.words.approval.own', { reason: approval.own.reason }))
   if (approval.together) sentences.push(t('studio.words.approval.together', { amount: amountWords(approval.together.max_amount.amount, approval.together.max_amount.currency), reason: approval.together.reason }))
   return sentences
 }

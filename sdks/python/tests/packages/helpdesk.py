@@ -92,19 +92,25 @@ def refund(id: str, title: str, amount: data.Shape, most: str, asks: approval.Ap
     )  # fmt: skip
 
 
-book_refund = refund(
-    "book-refund", "Book a refund", data.decimal("EUR", title="Amount", minimum="0.01", maximum="500.00"), "2000.00",
-    approval.needed(by=EMPLOYEE, deadline="24h", stand_in=LEAD, own="Whoever asks for a small refund answers for it."),
-    "A refund of at most 500 euros is booked by whoever is asked for it.",
-)  # fmt: skip
+def small_refund(own: str | approval.Alone) -> Action:
+    """``own``: why whoever asks for it may say yes themselves, or why nobody else is asked."""
+    return refund(
+        "book-refund", "Book a refund", data.decimal("EUR", title="Amount", minimum="0.01", maximum="500.00"), "2000.00",
+        approval.needed(by=EMPLOYEE, deadline="24h", stand_in=LEAD, own=own),
+        "A refund of at most 500 euros is booked by whoever is asked for it.",
+    )  # fmt: skip
+
+
+SMALL = "Whoever asks for a small refund answers for it."
+book_refund = small_refund(SMALL)
 book_large_refund = refund(
     "book-large-refund", "Book a large refund", data.decimal("EUR", title="Amount", minimum="500.01"), "10000.00",
     approval.needed(by=LEAD, deadline="48h", stand_in=HEAD), "A larger refund needs the yes of the finance lead.",
 )  # fmt: skip
 
 
-def refunds_with(knows: Sequence[Literal["name", "email"]] | None = None) -> Agent:
-    """``knows``: what the agent hears of the person beside their words."""
+def refunds_with(knows: Sequence[Literal["name", "email"]] | None = None, small: Action = book_refund) -> Agent:
+    """``knows``: what the agent hears of the person beside their words. ``small``: the refund that it books by itself."""
     return agent(
         "refunds",
         description="Answers questions about invoices and returns, and books refunds.",
@@ -118,7 +124,7 @@ one action:book-large-refund. Never promise a refund that is not booked.
 """,
         model=main,
         mode="act",
-        tools=[get_invoice, find_rules, book_refund, book_large_refund],
+        tools=[get_invoice, find_rules, small, book_large_refund],
         knows=[invoice],
         output={"answer": data.text(max=5000)},
         chat=chat(

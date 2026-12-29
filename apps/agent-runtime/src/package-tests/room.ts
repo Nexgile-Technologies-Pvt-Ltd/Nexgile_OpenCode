@@ -6,7 +6,7 @@ import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
 import { operationFor } from '@nexgile/agent-runtime/gateway'
-import { type InboxClockwork, StoredCaseFiles } from '@nexgile/agent-runtime/people'
+import { type InboxClockwork, personIn, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, countLevels, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAskedRuns, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
@@ -218,7 +218,7 @@ export class ProgramRoom implements Room {
 
   /** What people were asked and have not answered. */
   private async asks(runs: readonly RunSummary[]): Promise<OpenAsk[]> {
-    const { runtime: { store, questions }, areaId } = this.parts
+    const { runtime: { store, questions, approvals }, areaId } = this.parts
     const found = await store.inArea(areaId, async (tx) => {
       const all: Asked[] = []
       for (const { id } of runs) {
@@ -229,13 +229,17 @@ export class ProgramRoom implements Room {
       return all
     }, 'tests.asks')
     const open = found.filter(({ row }) => row.state === 'open')
+    // whoever decides alone about their own request is asked by their name, and a test knows them by the role that the package names
+    const roles = new Map<string, string>()
     for (const one of open) {
+      const ofRole = one.kind === 'approval' && personIn(one.row.role) !== null ? (await approvals.get(areaId, one.row.id))?.request.people.ofRole : undefined
+      if (ofRole !== undefined) roles.set(one.row.id, ofRole)
       if (one.kind === 'question') one.isOfSystem = (await questions.get(areaId, one.row.id))?.request.system !== undefined
       this.asked.set(one.row.id, one)
     }
     return open.map(({ kind, row, isOfSystem }) => ({
       id: row.id, kind, isOfSystem, title: row.title, step: this.callers.get(row.runId) ?? row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
-      role: row.role === null ? 'the person who was asked' : `role:${row.role}`, standInRole: row.standIn && `role:${row.standIn}`,
+      role: roles.get(row.id) ?? (row.role === null ? 'the person who was asked' : `role:${row.role}`), standInRole: row.standIn && `role:${row.standIn}`,
       peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
     }))
   }
@@ -254,11 +258,13 @@ export class ProgramRoom implements Room {
     return this.before.get(runId) ?? ''
   }
 
-  async answer({ id }: OpenAsk, { role, answer, value, reason }: Parameters<Room['answer']>[1]): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {
+  async answer({ id, role: asRole }: OpenAsk, { role, answer, value, reason }: Parameters<Room['answer']>[1]): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {
     const { runtime: { approvals, questions }, areaId, peopleOf } = this.parts
     const asked = this.asked.get(id)!
     if (role === 'outside') return this.answerFromOutside(asked, { answer, value, reason })
-    const people = (asked.kind === 'question' && asked.row.toPeople) || peopleOf(role.replace(/^role:/, ''))
+    // about their own request the person of the test answers, and not another one with the same role
+    const alone = asked.kind === 'approval' && role === asRole ? personIn(asked.row.role) : null
+    const people = (asked.kind === 'question' && asked.row.toPeople) || (alone === null ? peopleOf(role.replace(/^role:/, '')) : [alone])
     let last = `Nobody has the role "${role}".`
     // an approval can need two, and each of them says it once
     for (const person of people) {

@@ -7,8 +7,10 @@ import type { Problem, RunScope } from './scope.ts'
 
 /** Who is asked, and until when. */
 export interface AskedPeople {
-  /** The role whose people may decide. */
+  /** The role whose people may decide, or `person:<id>` for one person. */
   role: string
+  /** This person was asked alone because it is their own request (`own.only`). The role that the package names, and that they have. */
+  ofRole?: string
   /** Asked at the deadline, when nobody of `role` has answered. */
   standInRole: string | null
   /** When the stand-in is asked. */

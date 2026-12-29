@@ -20,7 +20,7 @@ key: ["${input.invoiceId}"]
 key_sent_as: { header: Idempotency-Key }
 check: { read: get-refund, expect: "${output.status} == 'booked'" }
 limit: { sum_of: "${input.amount}", currency: EUR, max: "2000.00", per: day, for: agent }
-approval: { when: always, by: role:employee, deadline: 24h, stand_in: role:finance-lead, own: { reason: Whoever asks for a small refund answers for it. } }
+approval: { when: always, by: role:employee, deadline: 24h, stand_in: role:finance-lead, own: { reason: Whoever asks for a small refund answers for it., only: true } }
 state: approved
 source: { kind: document, ref: returns.md, quote: "A refund of at most 500 euros is booked by whoever is asked for it." }
 owner: role:finance-head

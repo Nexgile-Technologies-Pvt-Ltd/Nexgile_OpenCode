@@ -1030,8 +1030,8 @@ export interface NeededApproval<I extends Shape> {
   standIn: Role
   /** After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. */
   giveUp?: Duration
-  /** A person may approve what they started themselves, for this reason. */
-  own?: { reason: string }
+  /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
+  own?: { reason: string; only?: true }
   /** Several equal ones up to this amount may be decided together. */
   together?: { maxAmount: Money; reason: string }
   /** The email that says it waits, in your own words. Without it, the email says only that something waits, and where. */

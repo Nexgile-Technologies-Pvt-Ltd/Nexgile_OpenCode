@@ -139,6 +139,74 @@ describe('an action that says for whom it is', () => {
   })
 })
 
+describe('something of their own, about which nobody else decides (#2104)', () => {
+  const OWN = { when: 'always', by: 'role:employee', deadline: '48h', stand_in: 'role:finance-head', own: { reason: 'It is their own order.', only: true } }
+  const withApproval = (approval: object = OWN): void => {
+    const pkg = packageWithPeople()
+    for (const id of ['order', 'order-with-hint']) Object.assign(pkg.actions[id]!, { approval })
+    w.package = pkg
+    w.restart()
+  }
+  const askedFor = async (request: ActionRequest) => {
+    const result = await w.gateway.act(request)
+    if (result.kind !== 'waiting') throw new Error(said(result))
+    const { approvalId } = result
+    const { request: { people } } = (await w.people.approvals.get('finance', approvalId))!
+    return { approvalId, people, heard: await w.people.notices(approvalId) }
+  }
+  const says = async (approvalId: string, person: string) => {
+    const result = await w.people.approvals.decide({ areaId: 'finance', approvalId, person, answer: 'yes', reason: null })
+    return result.kind === 'refused' ? result.problem.code : result.kind
+  }
+
+  test('only they are asked, only they can say yes, and it happens with their yes', async () => {
+    withApproval()
+    const request = order()
+    const { approvalId, people, heard } = await askedFor(request)
+    expect(people).toMatchObject({ role: 'person:sam', ofRole: 'role:employee', standInRole: 'role:finance-head' })
+    // Ada has the role that the package names, Cora is the stand-in, and Otto looks after the area
+    expect(heard).toEqual(['asked sam'])
+    for (const [other, why] of [['ada', 'not_asked'], ['cora', 'not_yet'], ['otto', 'not_asked']] as const) expect([other, await says(approvalId, other)]).toEqual([other, why])
+    expect(w.finance.writes).toHaveLength(0)
+    expect(await says(approvalId, 'sam')).toBe('taken')
+    expect(await w.gateway.act({ ...request, approvalId })).toMatchObject({ kind: 'done' })
+    expect(w.finance.writes).toMatchObject([{ person: SAM }])
+  })
+
+  test('without "only", everybody with the role is asked as before', async () => {
+    withApproval({ ...OWN, own: { reason: 'It is their own order.' } })
+    const { approvalId, people, heard } = await askedFor(order())
+    expect(people).not.toHaveProperty('ofRole')
+    expect([people.role, heard]).toEqual(['role:employee', ['asked ada', 'asked sam']])
+    expect(await says(approvalId, 'ada')).toBe('taken')
+  })
+
+  test('a run that works for nobody, or for somebody without this role, asks everybody with it, so it does not wait for ever', async () => {
+    withApproval()
+    const hint = { tool: { kind: 'action' as const, id: 'order-with-hint' } }
+    // Sam has started it, and not in their own name
+    const ofNobody = await askedFor(order({ ...hint, forPerson: null }))
+    const ofBen = await askedFor(order({ ...hint, forPerson: 'ben' }))
+    for (const { people, heard } of [ofNobody, ofBen]) expect([people.role, heard]).toEqual(['role:employee', ['asked ada', 'asked sam']])
+    expect(await says(ofBen.approvalId, 'ben')).toBe('not_asked')
+  })
+
+  test('in a channel it is whoever has written, and nobody else who reads there', async () => {
+    withApproval()
+    const { approvalId, people, heard } = await askedFor(order({ scope: await messageOf('ada'), forPerson: null }))
+    expect([people.role, heard]).toEqual(['person:ada', ['asked ada']])
+    expect([await says(approvalId, 'sam'), await says(approvalId, 'ada')]).toEqual(['not_asked', 'taken'])
+  })
+
+  test('what a check of the content has found is for somebody else, and still not for everybody', async () => {
+    withApproval()
+    w.content = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, to_system: { ...DEFAULT_CONTENT_POLICY.places.to_system, email: 'ask' } } }
+    const { approvalId, people, heard } = await askedFor(order({}, { note: 'Write to eve@example.com' }))
+    expect([people.role, people.standInRole, heard]).toEqual(['role:finance-head', null, ['asked cora']])
+    expect([await says(approvalId, 'sam'), await says(approvalId, 'cora')]).toEqual(['not_asked', 'taken'])
+  })
+})
+
 describe('in a channel, where the agent works in nobody’s name', () => {
   test('each message is its writer’s: two people, each with an order of their own', async () => {
     const [ofSam, ofAda] = [await messageOf('sam'), await messageOf('ada')]
@@ -163,7 +231,8 @@ describe('in a channel, where the agent works in nobody’s name', () => {
     expect(w.finance.reads.map(({ person }) => person)).toEqual([SAM, ADA])
     w.finance.reads.length = 0
     expect(await w.gateway.act(order({ scope: ofAda, forPerson: null, observationIds: seen }))).toMatchObject({ kind: 'done' })
-    expect(w.finance.reads.filter(({ operation }) => 'query' in operation).map(({ person }) => person)).toEqual([SAM, ADA])
+    // both are read at the same time, and either can be first
+    expect(w.finance.reads.filter(({ operation }) => 'query' in operation).map(({ person }) => person!.id).sort()).toEqual(['ada', 'sam'])
     w.finance.read = read
   })
 

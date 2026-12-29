@@ -59,16 +59,18 @@ const REFUND = {
 } as const
 const INVOICE_ID = text({ title: 'Number of the invoice', minLength: 1, maxLength: 40 })
 
-export const bookRefund = action('book-refund', {
+/** `alone`: nobody else is asked about it, or reads it. */
+export const smallRefund = (alone: { only?: true } = {}) => action('book-refund', {
   ...REFUND,
   title: 'Book a refund',
   input: { invoiceId: INVOICE_ID, amount: decimal({ title: 'Amount', currency: 'EUR', minimum: '0.01', maximum: '500.00' }) },
   key: ({ input }) => [input.invoiceId],
   check: { read: getRefund, expect: ({ output }) => output.status.is('booked') },
   limit: { sumOf: ({ input }) => input.amount, max: money('2000.00', 'EUR'), per: 'day', for: 'agent' },
-  approval: { when: 'always', by: EMPLOYEE, deadline: '24h', standIn: role('finance-lead'), own: { reason: 'Whoever asks for a small refund answers for it.' } },
+  approval: { when: 'always', by: EMPLOYEE, deadline: '24h', standIn: role('finance-lead'), own: { reason: 'Whoever asks for a small refund answers for it.', ...alone } },
   source: { kind: 'document', ref: 'returns.md', quote: 'A refund of at most 500 euros is booked by whoever is asked for it.' },
 })
+export const bookRefund = smallRefund()
 export const bookLargeRefund = action('book-large-refund', {
   ...REFUND,
   title: 'Book a large refund',
@@ -81,7 +83,7 @@ export const bookLargeRefund = action('book-large-refund', {
 })
 
 /** `chat`: what the agent hears of the person beside their words. */
-export const refundsWith = (chat: { knows?: readonly ('name' | 'email')[] } = {}) => agent('refunds', {
+export const refundsWith = (chat: { knows?: readonly ('name' | 'email')[] } = {}, small = bookRefund) => agent('refunds', {
   title: 'Refunds',
   description: 'Answers questions about invoices and returns, and books refunds.',
   role: 'You work at the help desk of the finance team of a shop. You are friendly and exact.',
@@ -93,7 +95,7 @@ one action:book-large-refund. Never promise a refund that is not booked.
 `,
   model: 'main',
   mode: 'act',
-  tools: [getInvoice, findRules, bookRefund, bookLargeRefund],
+  tools: [getInvoice, findRules, small, bookLargeRefund],
   knows: [invoice],
   output: { answer: text({ maxLength: 5000 }) },
   chat: { openTo: [EMPLOYEE], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR'), tokens: 400_000 }, history: { last: 8, older: 'summary', model: 'main' }, ...chat,

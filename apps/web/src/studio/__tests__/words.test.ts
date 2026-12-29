@@ -243,6 +243,7 @@ test('an approval', () => {
     'Who started it may say yes too. The reason: Small team.',
     'Several of up to EUR 50.00 each may be decided together. The reason: Same letter.',
   ])
+  expect(approvalWords(t, { ...needed, own: { reason: 'Their own ticket.', only: true } }).at(-1)).toBe('Whoever it is for says yes alone, and nobody else reads it before the deadline. The reason: Their own ticket.')
   expect(approvalWords(t, { ...needed, when: 'true' })[0]).toBe('finance-lead always has to say yes.')
   expect(approvalWords(t, { when: 'never', reason: 'It only reads.' })).toEqual(['Nobody has to say yes. The reason: It only reads.'])
 })

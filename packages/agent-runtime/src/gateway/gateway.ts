@@ -1003,7 +1003,10 @@ export class Gateway implements ActionGateway {
     const at = (ms: number) => new Date(now + ms).toISOString()
     const deadlineMs = asks ? durationMs(asks.deadline)! : CONTENT_APPROVAL.deadlineMs
     // the owner of the action can say whether documents that nobody approved are good enough for it. What the content check found is for an operator
-    const role = asks?.by ?? (input.raisesApproval || input.checks.length > 0 ? OPERATOR_ROLE : tool.action.owner)
+    // whoever is outside, or asks for themselves, is asked for what the package says, and never for what a check of ours has found
+    const isOwn = isAsked && p.undoes === null && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack
+    const alone = asks?.own?.only ? await this.alone(p, asks.by, isOwn) : null
+    const role = (alone === 'stand-in' ? asks!.stand_in : alone) ?? asks?.by ?? (input.raisesApproval || input.checks.length > 0 ? OPERATOR_ROLE : tool.action.owner)
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }),
@@ -1012,14 +1015,25 @@ export class Gateway implements ActionGateway {
       together: isAsked && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: asks?.own?.reason ?? null, twoPeople: asks?.people === 2,
-      people: { role, standInRole: asks ? (asks.stand_in ?? null) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
+      people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
     }
-    // whoever is outside is asked for what the package says, and never for what a check of ours has found
-    const isOwn = isAsked && p.undoes === null && !input.raisesApproval && input.checks.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack
     const approval = await this.parts.approvals.ask({ ...asking, ...(isOwn && this.words(p, tool, input.shown, new Date(now + deadlineMs), timeZone)) })
     const isOpen = this.waits(approval)
     // A run uses an approval only with its number: then it has heard the decision. A person just asks for the undo again
     return { approvalId: approval.approvalId, digest, isWaiting: isOpen || p.undoes === null }
+  }
+
+  /**
+   * Who is asked for something that only the person themselves decides (`own.only`): they, as `person:<id>`, when they have the role that the
+   * package names. Null: the run works for nobody, or for somebody without this role, so everybody with it is asked. What a check of ours has found
+   * is for somebody else, and not for everybody with a role that all of the company can have.
+   */
+  private async alone({ request: { scope: { areaId, runId }, forPerson } }: Passage, by: string, isOwn: boolean): Promise<`person:${string}` | 'stand-in' | null> {
+    const { facts } = this.parts
+    const id = forPerson ?? (await facts.talkers(areaId, [runId])).get(runId) ?? null
+    const person = id === null ? null : await facts.person(areaId, id)
+    if (!person?.isHere || !person.roles.includes(by.replace(/^role:/, ''))) return null
+    return isOwn ? `person:${id}` : 'stand-in'
   }
 
   /** The email in the words of the package, and whom it asks outside. When a value of them cannot be read, people of the area are asked as always. */

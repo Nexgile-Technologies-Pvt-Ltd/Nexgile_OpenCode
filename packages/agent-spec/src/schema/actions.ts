@@ -60,7 +60,16 @@ export const NeededApprovalSchema = z
     deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
     stand_in: RoleSchema.describe('Who is asked when nobody decided before the deadline.'),
     give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes.').optional(),
-    own: z.strictObject({ reason: ReasonSchema }).describe('A person may approve what they started themselves, for this reason. Not possible without this field.').optional(),
+    own: z
+      .strictObject({
+        reason: ReasonSchema,
+        only: z
+          .literal(true, { error: 'Write "only: true", or leave it out when others with this role decide too.' })
+          .describe('Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by".')
+          .optional(),
+      })
+      .describe('A person may approve what they started themselves, for this reason. Not possible without this field.')
+      .optional(),
     together: z
       .strictObject({ max_amount: MoneySchema.describe('The largest amount of one of them.'), reason: ReasonSchema })
       .describe('Several equal ones up to this amount may be decided together. Not possible without this field.')
@@ -70,6 +79,7 @@ export const NeededApprovalSchema = z
   })
   .superRefine((value, ctx) => {
     mailForOutside(value, ctx)
+    if (value.own?.only && value.people === 2) ctx.addIssue({ code: 'custom', message: 'One person cannot say yes twice. Leave out "people: 2", or "only" when somebody else has to say yes too.', path: ['own', 'only'] })
     if (value.stand_in === value.by) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be another role than the one in "by".', path: ['stand_in'] })
     if (value.give_up !== undefined && durationMs(value.give_up)! <= durationMs(value.deadline)!) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}), or the stand-in has no time.`, path: ['give_up'] })
   })

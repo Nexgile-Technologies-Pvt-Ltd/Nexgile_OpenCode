@@ -43,7 +43,8 @@ approval:
   by: role:employee
   deadline: 24h
   stand_in: role:it-lead
-  own: { reason: Everybody may open a ticket for themselves. The yes shows them the words before somebody reads them. }
+  # nobody else is asked, and nobody else reads what they have written before the ticket is open
+  own: { reason: Everybody may open a ticket for themselves. The yes shows them the words before somebody reads them., only: true }
 state: approved
 source: { kind: document, ref: documents/printers.md, quote: tell the help desk the number on the front of the printer }
 owner: role:it-lead

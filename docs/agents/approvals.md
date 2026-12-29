@@ -28,10 +28,28 @@ The package names a role or a person (`approval.by`), and somebody who stands in
 | Has the role | Yes, until the last end |
 | Stands in | From the deadline on, or earlier when an approver gives it to them |
 | Started the run, or it happens in their name | No, unless the package allows it (`own`) with a reason. The reason is kept with the decision |
+| Has the role, and somebody else wants it for themselves alone (`own.only`) | No, and they do not see it. See below |
 | Said no before and wanted exactly this instead | Never: it is their own request now |
 | Has no role in the area any more, or a closed account | No |
 
 With `people: 2`, two different persons have to say yes. One no is enough for a no.
+
+**What somebody wants for themselves alone.** A help desk asks before it opens a ticket, and everybody in the company has the role `employee`. With `by: role:employee` alone, all of them would get an email about each ticket, and read what a colleague has written. With `only: true` the person themselves is asked, and nobody else:
+
+```yaml
+approval:
+  when: always
+  by: role:employee
+  deadline: 24h
+  stand_in: role:it-lead
+  own: { reason: Everybody may open a ticket for themselves., only: true }
+```
+
+- It is the person in whose name the run works, or who has written in the conversation. They need the role in `by`.
+- Until the deadline no colleague gets an email or a card, finds it in the inbox, or can open its address. The stand-in learns that something can come, and not what. Operators and auditors see it, as they see every case. From the deadline on, or when the person gives it away, the stand-in is asked too.
+- A run that works for nobody, such as one of a schedule, asks everybody in `by`. So does one for somebody without this role. Otherwise nobody could answer.
+- When a check of the Runtime has found something, such as an address in a text that leaves, the stand-in decides and not the person who wrote it.
+- It does not go together with `people: 2`.
 
 ## Time
 
