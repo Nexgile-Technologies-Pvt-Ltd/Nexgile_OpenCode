@@ -13,7 +13,7 @@ import { type Now, whatIsNow } from '../look-again.ts'
 import { hiddenSign } from '../true-values.ts'
 import { maySayYesThere, type AnswersThere } from './settings.ts'
 import { type CardWriter, caseOnCard, fitted, sawOn } from './values.ts'
-import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
+import { askedOnCard, type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 /** The name of the field for the reason, which is also what the event of the chat program has for it. */
 const WHY = 'why'
@@ -76,7 +76,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
   const fromTo = (before: string, after: string): string => say('from_to', { before, now: after })
   return {
     title: titleOf(view, writer),
-    asked: say('asked', { role: roleOnCard(language, (view.you.asStandIn && view.standIn) || view.role) }),
+    asked: askedOnCard(language, view),
     rows: [
       caseOnCard(view.run, writer),
       ...input,

@@ -56,3 +56,9 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
 test('a role of the Runtime has its name, and one of a package is read as words', () => {
   expect([roleName(en, 'approver'), roleName(de, 'role:auditor'), roleName(en, 'finance-lead'), roleName(en, 'constructor')]).toEqual(['“Approver”', '„Prüfung“', '“finance lead”', '“constructor”'])
 })
+
+test('one person who is asked in place of a role is no number (#2104)', () => {
+  const role = 'person:01a2c148-6956-7626-8272-efe6521528eb'
+  expect(en.t('inbox.decide.standIn', { role: roleName(en, role) })).toBe('You stand in for the person who was asked.')
+  expect(de.t('inbox.decide.standIn', { role: roleName(de, role) })).toBe('Sie vertreten die gefragte Person.')
+})

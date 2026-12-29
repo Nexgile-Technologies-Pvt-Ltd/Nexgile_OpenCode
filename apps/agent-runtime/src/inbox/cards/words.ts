@@ -40,6 +40,7 @@ const EN = {
   takes_back: 'An operator wants to take back what was done before. After a yes they can do it once, with exactly these values.',
   taken_back: 'This was done before, and {who} took it back ({at}). If you say yes, it is done once more.',
   stand_in: 'You stand in for {role}.',
+  the_person: 'the person who was asked',
   people: '{needed} people have to say yes. {have} did so far.',
   said_yes: 'You said yes. Another person has to say yes too before it happens.',
   own: 'You started this yourself. You may decide it, because the package says: {reason}',
@@ -140,6 +141,7 @@ const DE: Record<CardWord, string> = {
   takes_back: 'Jemand mit der Rolle „Betrieb“ möchte etwas zurücknehmen, das schon geschehen ist. Nach einem Ja ist das einmal möglich, genau mit diesen Werten.',
   taken_back: 'Das wurde schon einmal ausgeführt, und {who} hat es zurückgenommen ({at}). Wenn Sie zustimmen, geschieht es noch einmal.',
   stand_in: 'Sie vertreten {role}.',
+  the_person: 'die gefragte Person',
   people: '{needed} Personen müssen zustimmen. Bisher haben es {have} getan.',
   said_yes: 'Sie haben zugestimmt. Bevor es geschieht, muss noch jemand zustimmen.',
   own: 'Sie haben das selbst gestartet. Sie dürfen entscheiden, weil das Paket sagt: {reason}',
@@ -235,6 +237,12 @@ const ROLES: Record<string, Record<Language, string>> = {
 }
 /** A role of the Runtime by its name, and one of a package, such as `role:finance-lead`, read as words. */
 export function roleOnCard(language: Language, role: string): string {
+  if (role.startsWith('person:')) return sayOnCard(language, 'the_person')
   const id = role.replace(/^role:/, '')
   return Object.hasOwn(ROLES, id) ? ROLES[id]![language] : id.replaceAll('-', ' ')
+}
+/** `finance lead is asked`. Null: a person is asked and no role, and the card stands in the chat with this person. */
+export function askedOnCard(language: Language, { role, standIn, you }: { role: string | null; standIn: string | null; you: { asStandIn: boolean } }): string | null {
+  const asked = (you.asStandIn && standIn) || role
+  return asked === null || asked.startsWith('person:') ? null : sayOnCard(language, 'asked', { role: roleOnCard(language, asked) })
 }

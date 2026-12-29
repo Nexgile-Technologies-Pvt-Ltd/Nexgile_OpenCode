@@ -6588,6 +6588,7 @@
   "inbox.question.text": "Die Frage",
   "inbox.question.withdrawn": "Der Lauf braucht keine Antwort mehr.",
   "inbox.replaced": "Die Anfrage öffnen, die jetzt gilt",
+  "inbox.role.person": "die gefragte Person",
   "inbox.said": "Was dazu gesagt wurde",
   "inbox.said.answered": "{{who}} hat geantwortet:",
   "inbox.said.asked": "{{who}} hat {{whom}} gefragt:",

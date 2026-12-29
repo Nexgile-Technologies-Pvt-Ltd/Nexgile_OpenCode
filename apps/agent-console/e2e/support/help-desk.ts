@@ -169,6 +169,12 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     await expect(eddie.page.getByRole('main')).toContainText('This does not exist, or you may not see it.')
     await expect(eddie.page.getByRole('main')).not.toContainText(/coffee|Kaffee/)
     await eddie.page.context().close()
+    // Olivia stands in, and hears until the deadline only that something may come
+    const standIn = await company.signIn(mia.page.context().browser()!, 'Olivia Owner')
+    await standIn.page.goto(at(`/areas/it-service/inbox/${ofMia.entries[0].id}`))
+    await expect(standIn.page.getByRole('main')).toContainText(/You stand in for the person who was asked, and see the values when you are asked|Sie vertreten die gefragte Person und sehen die Werte, sobald Sie gefragt sind/)
+    await expect(standIn.page.getByRole('main')).not.toContainText(/coffee|Kaffee|person:/)
+    await standIn.page.context().close()
     await settled(mia.page)
     await press(yes)
     await answered(words.opened)

@@ -12,7 +12,7 @@ import { type QuestionView, questionView } from '../question-view.ts'
 import { hiddenSign } from '../true-values.ts'
 import type { AnswersThere } from './settings.ts'
 import { type CardWriter, caseOnCard, fitted, sawOn } from './values.ts'
-import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
+import { askedOnCard, type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 const MOST_FIELDS = 10
 /** Slack takes no more in one list, and shows no more of a choice. Nobody shall choose what they cannot read. */
@@ -45,7 +45,7 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   const needsConsole: CardWord | null = fields.some(({ kind }) => kind === 'file') ? 'needs_files' : view.connects !== null || isTooLong ? 'needs_console' : null
   const text = await withNamesOfFiles(runtime, areaId, personId, view.text)
   const { card, fits } = fitted({
-    title: written(view.title), asked: view.role === null ? null : say('asked', { role: roleOnCard(writer.language, (view.you.asStandIn && view.standIn) || view.role) }), text: writer.text(text),
+    title: written(view.title), asked: askedOnCard(writer.language, view), text: writer.text(text),
     rows: [...rows, { name: say('until'), value: writer.moment(view.until) }], fields: [],
     notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
   })
