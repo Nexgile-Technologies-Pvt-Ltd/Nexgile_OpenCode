@@ -50,6 +50,13 @@ describe('the last tests', () => {
     expect(said({ ...over, state: 'passed' }, de).words).toMatch(/^Die Tests sind mit diesem Modell bestanden, am .*: 12 von 12 sind richtig\./)
   })
 
+  test('whose report the active release already has leave nothing to do', () => {
+    const passed = last({ ...over, state: 'passed', sameFiles: true })
+    expect(lastText(en, passed, 'Try-out', ZONE, true)).toEqual({ tone: 'good', words: 'The tests passed with this model on 28 December 2026 at 10:45: 12 of 12 are right.', more: null })
+    // those of a newer version wait for its release, whatever the active one has
+    expect(lastText(en, { ...passed, sameFiles: false }, 'Try-out', ZONE, true).words).toEndWith('release it in Studio, then make it active here.')
+  })
+
   test('that ran before another change say nothing good or bad about the model of now', () => {
     for (const state of ['passed', 'failed'] as const) expect(said({ ...over, state, asNow: false })).toMatchObject({ tone: 'waiting', words: expect.stringContaining('before the model was changed again') })
   })

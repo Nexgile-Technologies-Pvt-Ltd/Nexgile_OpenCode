@@ -86,7 +86,7 @@ function OnePackage({ used, isTested, timeZone, places, children }: { used: Used
         )}
         {/* that they have to run again is over then */}
         {isTested && !(havePassed(used) && tests?.again) && <Line said={reportText(texts, used, timeZone)} />}
-        {tests?.last && <Line said={lastText(texts, tests.last, places.find(({ id }) => id === tests.last!.place)?.name ?? tests.last.place, timeZone)} />}
+        {tests?.last && <Line said={lastText(texts, tests.last, places.find(({ id }) => id === tests.last!.place)?.name ?? tests.last.place, timeZone, tests.again === null)} />}
       </div>
       {children}
     </li>
