@@ -151,12 +151,16 @@ export async function startLine(to: string, faults: Fault[] = [], tls?: { cert: 
     return (server.address() as AddressInfo).port
   }
   const stop = async (): Promise<void> => {
+    // a server that is closed already never says 'close' again
+    if (!server.listening) return
     const closed = once(server, 'close')
     server.close()
     for (const socket of open) socket.destroy()
     await closed
   }
-  const port = await listen(0)
+  // Below the numbers that a system gives out by itself (Linux from 32768, the others from 49152): while nobody listens, no program beside gets it.
+  const free = async (tries = 50): Promise<number> => listen(20_000 + Math.floor(Math.random() * 12_000)).catch((error: unknown) => (tries > 0 ? free(tries - 1) : Promise.reject(error)))
+  const port = await free()
   return {
     address: tls ? `https://localhost:${port}` : `http://127.0.0.1:${port}`,
     seen,
