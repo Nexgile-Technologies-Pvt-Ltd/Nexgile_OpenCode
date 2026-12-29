@@ -184,7 +184,7 @@ An agent that [calculates with code](calculate.md) gives files too: its charts a
 
 ## Which version answers
 
-A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays.
+A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays. In a [chat program](channels.md) the chat of a person with the bot is one conversation, so after a new release `new conversation` brings them to it at once.
 
 ## Who sees what
 

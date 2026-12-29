@@ -924,6 +924,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   releaseHeldEvents: { call: (tx) => store.releaseHeldEvents(tx, 'sam-there', at), answer: [] },
   getChannelTalk: { call: (tx) => store.getChannelTalk(tx, THERE), answer: null },
   putChannelTalk: { call: (tx) => store.putChannelTalk(tx, { ...THERE, agent: 'mine', conversation: 'mine', at }), answer: 'refused' },
+  dropChannelTalk: { call: (tx) => store.dropChannelTalk(tx, THERE), answer: undefined },
   addChannelMessage: { call: (tx) => store.addChannelMessage(tx, { id: 'mine', kind: 'teams', place: 'dm', key: 'answer', channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at }), answer: 'refused' },
   takeChannelMessage: { call: (tx) => store.takeChannelMessage(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
   getChannelMessage: { call: (tx) => store.getChannelMessage(tx, 'answer'), answer: null },

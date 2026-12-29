@@ -398,6 +398,11 @@ export async function putChannelTalk(tx: AreaTx, talk: { kind: string; place: st
     on conflict (area_id, kind, place, channel_person_id) do update set agent = excluded.agent, conversation = excluded.conversation, last_at = excluded.last_at`
 }
 
+/** The next question of this person in this place begins a new conversation, and with several agents they choose again. */
+export async function dropChannelTalk(tx: AreaTx, at: { kind: string; place: string; channelPersonId: string }): Promise<void> {
+  await sqlOf(tx)`delete from channel_talks where area_id = ${tx.area} and kind = ${at.kind} and place = ${at.place} and channel_person_id = ${at.channelPersonId}`
+}
+
 // ── what goes out ────────────────────────────────────────────────────────────
 
 export interface NewChannelMessage {

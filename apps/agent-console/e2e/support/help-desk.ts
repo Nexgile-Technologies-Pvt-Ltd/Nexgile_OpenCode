@@ -334,11 +334,17 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
       await hides(text)
       expect(text, `${method} ${path}`).not.toContain(encodeURIComponent(name))
     }
-    // and in Teams
-    const before = (await inTeams('mia')).length
-    await company.tell('say', { person: 'mia', text: WORDS.en.lost })
-    await expect.poll(async () => (await inTeams('mia')).length, { timeout: 45_000 }).toBeGreaterThan(before)
-    await hides((await inTeams('mia')).slice(before).map((one) => one.words).join('\n'))
+    // and in Teams, in the conversation of before and in a new one
+    for (const isNew of [false, true]) {
+      if (isNew) {
+        await company.tell('say', { person: 'mia', text: 'new conversation' })
+        await botSays('mia', 'A new conversation begins with the next thing')
+      }
+      const before = (await inTeams('mia')).length
+      await company.tell('say', { person: 'mia', text: WORDS.en.lost })
+      await expect.poll(async () => (await inTeams('mia')).length, { timeout: 45_000 }).toBeGreaterThan(before)
+      await hides((await inTeams('mia')).slice(before).map((one) => one.words).join('\n'))
+    }
     // whoever may still open it is answered from it
     await company.tell('say', { person: 'olivia', text: WORDS.en.lost })
     await botSays('olivia', 'It locks the laptop within 10 minutes.')

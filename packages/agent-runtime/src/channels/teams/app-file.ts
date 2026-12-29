@@ -31,8 +31,8 @@ export interface AppFile {
 }
 
 const TEXTS = {
-  en: { short: 'Ask the AI agents of your company', full: (company: string) => `Ask the agents of ${company} in a chat, in a group or in a channel. An answer is written by an AI agent and names its sources. What is for you alone comes to you alone. Each agent sees only what you may see.`, stop: 'Ends the answer that is being written' },
-  de: { short: 'Fragen Sie die KI-Agenten Ihrer Firma', full: (company: string) => `Fragen Sie die Agenten von ${company} in einem Chat, in einer Gruppe oder in einem Kanal. Eine Antwort schreibt ein KI-Agent, und er nennt seine Quellen. Was nur für Sie ist, kommt nur zu Ihnen. Jeder Agent sieht nur, was Sie sehen dürfen.`, stop: 'Beendet die Antwort, die gerade geschrieben wird' },
+  en: { short: 'Ask the AI agents of your company', full: (company: string) => `Ask the agents of ${company} in a chat, in a group or in a channel. An answer is written by an AI agent and names its sources. What is for you alone comes to you alone. Each agent sees only what you may see.`, stop: 'Ends the answer that is being written', anew: 'The next question has nothing to do with the ones before' },
+  de: { short: 'Fragen Sie die KI-Agenten Ihrer Firma', full: (company: string) => `Fragen Sie die Agenten von ${company} in einem Chat, in einer Gruppe oder in einem Kanal. Eine Antwort schreibt ein KI-Agent, und er nennt seine Quellen. Was nur für Sie ist, kommt nur zu Ihnen. Jeder Agent sieht nur, was Sie sehen dürfen.`, stop: 'Beendet die Antwort, die gerade geschrieben wird', anew: 'Die nächste Frage hat mit den bisherigen nichts zu tun' },
 }
 
 /** A letter is not cut in two. */
@@ -54,7 +54,7 @@ export function manifestOf({ appId, name, company, colour, address, knowsPeople,
     localizationInfo: { defaultLanguageTag: 'en', additionalLanguages: [{ languageTag: 'de', file: 'de.json' }] },
     defaultInstallScope: 'personal', defaultGroupCapability: { team: 'bot', groupchat: 'bot' },
     // whether the bot answers in a channel is a setting here, and needs no other file
-    bots: [{ botId: appId.toLowerCase(), scopes: SCOPES, supportsFiles: true, isNotificationOnly: false, commandLists: [{ scopes: SCOPES, commands: [{ title: 'stop', description: en.stop }] }] }],
+    bots: [{ botId: appId.toLowerCase(), scopes: SCOPES, supportsFiles: true, isNotificationOnly: false, commandLists: [{ scopes: SCOPES, commands: [{ title: 'stop', description: en.stop }, { title: 'new conversation', description: en.anew }] }] }],
     validDomains: [new URL(address).host],
     ...((knowsPeople || at >= FILES_FROM) && { webApplicationInfo: { id: appId.toLowerCase(), ...(knowsPeople && { resource: `api://botid-${appId.toLowerCase()}` }) } }),
     ...(at >= FILES_FROM && { authorization: FILES }),
@@ -63,7 +63,7 @@ export function manifestOf({ appId, name, company, colour, address, knowsPeople,
 
 export function appFile(app: AppFile): Uint8Array {
   const { de } = TEXTS
-  const texts = { $schema: `${SCHEMAS}/MicrosoftTeams.Localization.schema.json`, 'name.short': atMost(app.name, 30), 'name.full': atMost(app.name, 100), 'description.short': de.short, 'description.full': de.full(app.company), 'bots[0].commandLists[0].commands[0].description': de.stop }
+  const texts = { $schema: `${SCHEMAS}/MicrosoftTeams.Localization.schema.json`, 'name.short': atMost(app.name, 30), 'name.full': atMost(app.name, 100), 'description.short': de.short, 'description.full': de.full(app.company), 'bots[0].commandLists[0].commands[0].description': de.stop, 'bots[0].commandLists[0].commands[1].title': 'neues Gespräch', 'bots[0].commandLists[0].commands[1].description': de.anew }
   const written = (value: object) => new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`)
   const ink = [255, 255, 255] as const
   return zipSync({

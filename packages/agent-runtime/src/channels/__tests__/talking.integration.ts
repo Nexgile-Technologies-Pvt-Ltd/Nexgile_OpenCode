@@ -287,6 +287,51 @@ describe('Stop', () => {
   })
 })
 
+describe('a new conversation', () => {
+  const asked = () => w.talks.said.map(({ text, conversation }) => [text, conversation])
+
+  test.each(['new conversation', ' New  chat. ', '/new', 'Neues Gespräch', 'neue Unterhaltung!'])('"%s" begins one with the next question, and is not handed to the agent', async (words) => {
+    await w.link('ada')
+    await w.write({ text: 'Was it paid?' })
+    await w.write({ text: 'And the other one?' })
+    await w.write({ text: words })
+    expect(here()).toEqual(['A new conversation begins with the next thing that you write here. The one before stays in the Console.'])
+    await w.write({ text: 'My laptop is lost' })
+    await w.write({ text: 'What now?' })
+    expect(asked()).toEqual([['Was it paid?', null], ['And the other one?', 'talk-1'], ['My laptop is lost', null], ['What now?', 'talk-3']])
+  })
+
+  test('"new" alone, or with more words, can be an answer and goes to the agent', async () => {
+    await w.link('ada')
+    await w.write({ text: 'I need a laptop' })
+    for (const text of ['new', 'neu', 'A new conversation with my boss is due', 'new conversation about laptops']) await w.write({ text })
+    expect(asked().slice(1)).toEqual([['new', 'talk-1'], ['neu', 'talk-1'], ['A new conversation with my boss is due', 'talk-1'], ['new conversation about laptops', 'talk-1']])
+  })
+
+  test('the answer that is on its way still comes, and the words of one person change nothing for another one in the same place', async () => {
+    await w.link('ada')
+    await w.link('ben', { person: { id: 'T1/bo', name: 'Bo' } })
+    await w.write({ text: 'Is it late?', place: GROUP, person: { id: 'T1/bo', name: 'Bo' } })
+    await w.write({ text: 'Was it paid?', place: GROUP })
+    await w.write({ text: 'new conversation', place: GROUP })
+    w.talks.now('It was paid.', { kind: 'done' })
+    await later()
+    expect(w.chat.in(GROUP.id).filter((text) => text.includes('It was paid.'))).toHaveLength(1)
+    await w.write({ text: 'Really?', place: GROUP })
+    await w.write({ text: 'How late?', place: GROUP, person: { id: 'T1/bo', name: 'Bo' } })
+    expect(asked().slice(2)).toEqual([['Really?', null], ['How late?', 'talk-1']])
+  })
+
+  test('before there was any, and with a file beside the words', async () => {
+    await w.link('ada')
+    await w.write({ text: 'new conversation' })
+    expect(here()).toEqual(['A new conversation begins with the next thing that you write here. The one before stays in the Console.'])
+    w.chat.there.set('a', new Uint8Array(3))
+    await w.write({ text: 'new conversation', files: [{ name: 'a.txt', type: 'text/plain', size: 3, ref: 'a' }] })
+    expect(asked()).toEqual([['new conversation', null]])
+  })
+})
+
 describe('a question is changed or deleted', () => {
   test('while the agent works: it is asked anew, and the answer grows where the old one stood', async () => {
     await w.link('ada')

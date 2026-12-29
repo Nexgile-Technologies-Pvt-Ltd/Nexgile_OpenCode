@@ -20,7 +20,7 @@ Where the chat program and the Console have the same sign-in service, the compan
 | --- | --- |
 | In a chat with the bot alone | The answer there, with everything that you may see |
 | In a group or a channel | The answer there, when it rests only on what everybody in the area may see. When it needs your own rights, it comes to you alone, and the group reads that it did |
-| Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one |
+| Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one, until you write `new conversation` |
 
 Before others, a search in the [documents of your company](knowledge-bases.md) finds only what everybody may read. Ask in the chat with the bot alone for what only you may.
 
@@ -31,6 +31,7 @@ Before others, a search in the [documents of your company](knowledge-bases.md) f
 | You want to | Do this |
 | --- | --- |
 | Stop an answer | Press **Stop** under it, or write `stop` and nothing else (`stopp`, `halt` and `abbrechen` work too). What is there stays, and says that it was stopped. Only whoever asked can stop it |
+| Talk about something else | Write `new conversation` or `/new` and nothing else (`neues Gespräch` and `/neu` work too). The next question begins a new conversation: the agent knows nothing of what was said before, the active release answers, and where several agents answer you choose again. The conversation before stays in the Console |
 | Repair your question | Change your message while the agent still works: it begins anew with the new words. After the answer, a change does nothing |
 | Take your question back | Delete your message while the agent still works: what it wrote so far goes too |
 | Give it a file | Send it with your question. A file that cannot be opened is named, and nothing is asked without it |
