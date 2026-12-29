@@ -18,7 +18,7 @@
  * newer than its last version; like an unnamed `auto` version it is not written when the newest version holds the text
  * already. Every version keeps `upto_update_id`, the last stored editing update its text covers (moved on when later
  * updates left the text as it was), so a freeze sees which documents have no newer edit without loading them. It also keeps
- * `text_at`, when its text was written (migration 0560): an automatic version is saved minutes later, and a restore to a point in
+ * `text_at`, when its text was written (migration 0561): an automatic version is saved minutes later, and a restore to a point in
  * time asks what the text was then.
  */
 import type { OrgTx } from '@nexgile/db'

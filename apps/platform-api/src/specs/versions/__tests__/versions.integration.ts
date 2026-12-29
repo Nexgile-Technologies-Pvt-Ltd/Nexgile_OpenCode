@@ -1066,7 +1066,7 @@ describe('a point in time is about when a text was written, not when its version
     expect(res.status).toBe(200)
     await until(() => textOf(ana, doc).includes('Kept text. Typed in time.') && !textOf(ana, doc).includes('too late'), 'the text of that time')
 
-    // a version of before migration 0560 counts by when it was saved
+    // a version of before migration 0561 counts by when it was saved
     await w.t.admin`update spec_document_versions set text_at = null where id = ${saved!.id}`
     expect((await previewed(at)).documents.find((d) => d.documentId === doc.id)!.version?.id).not.toBe(saved!.id)
     expect((await previewed(new Date(Date.parse(saved!.createdAt) + 1).toISOString())).documents.find((d) => d.documentId === doc.id)!.version?.id).toBe(saved!.id)

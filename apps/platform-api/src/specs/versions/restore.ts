@@ -344,7 +344,7 @@ interface PlanItem {
 /**
  * Each live document of the spec with the text it had at `at`: the latest version whose text was written by then. An automatic version is saved
  * minutes after its last word, so by the time it was saved a text of just before `at` would count as later (#1865). A version of before
- * migration 0560, and a text that never changed since it came, count by when they were saved.
+ * migration 0561, and a text that never changed since it came, count by when they were saved.
  */
 async function plan(tx: OrgTx, specId: string, at: Date, viewer: string | null = null): Promise<PlanItem[]> {
   const rows = await tx.named('specs.versions.restore_to.plan')<{ documentId: string; versionId: string | null }>`
