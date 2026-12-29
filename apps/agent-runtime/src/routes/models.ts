@@ -15,6 +15,7 @@ import { type ModelOfRole, MOST_NOT_FOR, rolesOfArea } from '../models-of-area.t
 import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
+import { type LastTests as LastTestsOfRole, placesFor, studioForTests } from '../tests-again.ts'
 import { ChangedBy, namesIn } from './people.ts'
 
 /** So long the answer waits for the end of a test. A model may think longer, and then the page asks again. */
@@ -138,6 +139,47 @@ const Connection = z.object({
   waits: z.object({ by: ChangedBy, at: Time, reason: z.string() }).nullable(),
 })
 
+const LastTests = z.object({
+  id: z.string(),
+  /** `not_run`: `why` says why, and `message` in a sentence when there is one. */
+  state: z.enum(['waiting', 'running', 'passed', 'failed', 'not_run']),
+  by: ChangedBy,
+  at: Time,
+  endedAt: Time.nullable(),
+  /** The area for tests. */
+  place: z.string(),
+  /** The version that ran: the newest one of the project in Studio. Null: none did. */
+  version: z.string().nullable(),
+  /** It has the very files of the release that is active here. */
+  sameFiles: z.boolean().nullable(),
+  /** They ran with the model and the values that this role has now. */
+  asNow: z.boolean().nullable(),
+  tests: z.number().nullable(),
+  right: z.number().nullable(),
+  why: z.string().nullable(),
+  message: z.string().nullable(),
+})
+/** An active release whose agents or steps ask this role. */
+const UsedBy = z.object({
+  package: z.string(),
+  title: z.string(),
+  version: z.string(),
+  /** Up to 50. Empty: steps of its workflows ask the model by themselves. */
+  agents: z.array(z.object({ id: z.string(), title: z.string() })),
+  moreAgents: z.boolean(),
+  /** Null: this area is one for tests, and its releases need no test report. */
+  tests: z
+    .object({
+      /** When the tests of its report ran. Null: it has none that can be read. */
+      at: Time.nullable(),
+      /** Why they have to run again. Null: they say what they said. `was`: the model with which they ran. */
+      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
+      /** The last ones that somebody started from here. */
+      last: LastTests.nullable(),
+    })
+    .nullable(),
+})
+
 const Role = z.object({
   role: z.string(),
   /** It writes texts, so it can have a list, and temperature and top-p. The one that makes vectors for the search cannot. */
@@ -147,6 +189,7 @@ const Role = z.object({
   /** Their ids, up to 200. Two packages can have one of the same name. */
   agentIds: z.array(z.string()),
   packages: z.array(z.string()),
+  usedBy: z.array(UsedBy),
   /** What these agents ask for together: the first model needs all of them. */
   labels: z.array(z.string()),
   thinking: z.enum(['off', 'low', 'medium', 'high']),
@@ -176,6 +219,10 @@ const Role = z.object({
     .nullable(),
 })
 
+function shownLast({ askedBy, askedAt, testedVersion, testedDigest: _, testsRight, version: __, ...last }: LastTestsOfRole, names: ReadonlyMap<string, string>): z.input<typeof LastTests> {
+  return { ...last, by: { id: askedBy, name: names.get(askedBy) ?? null }, at: askedAt, version: testedVersion, right: testsRight }
+}
+
 /** What the test asks is the same for all: only what says which model it is, and how it works. */
 const Tested = modelChoice.pick({ connection: true, model: true, knownAs: true, prices: true, contextTokens: true, maxOutputTokens: true, thinking: true, temperature: true, topP: true, sees: true })
 
@@ -184,6 +231,18 @@ const TestAnswer = z.object({
   state: z.enum(['over', 'running']),
   test: Test.nullable(),
 })
+/** Why tests were not started, for people. */
+const NOT_STARTED: Record<string, string> = {
+  none: 'The settings of this Runtime name no Studio. Run the tests with "nexgile-agents test", and put the report into a release.',
+  not_taken: 'The settings of this Runtime take no tests from Studio. Its administrator can add "tests" to "studio.orders".',
+  not_connected: 'This Runtime is not connected with Studio. Its administrator pairs it.',
+  tests_running: 'The tests of this package run already.',
+  package_unknown: 'No project in Studio has this package.',
+  no_place: 'The tests cannot run in this area for tests.',
+  studio_too_old: 'This Studio cannot start tests for a Runtime yet.',
+  studio_off: 'Studio does not start tests for a Runtime now.',
+  studio_away: 'Studio did not answer. Try again in a moment.',
+}
 /** A model on this machine is read from its files first. */
 const LONGEST_SEARCH_MS = 120_000
 /** What a model of a search says when it is only away for now. */
@@ -218,20 +277,24 @@ export const modelRoutes = [
       /** The labels that each model of this area needs. */
       labels: z.array(z.string()),
       roles: z.array(Role),
+      /** Whether tests can be started from here (`models.run_tests`), and in which areas for tests by this person. `none`: the settings name no Studio. `not_taken`: they take no tests from it. */
+      tests: z.object({ studio: z.enum(['on', 'none', 'not_taken', 'not_connected']), places: z.array(z.object({ id: z.string(), name: z.string() })) }),
     }),
-    async handle({ runtime, area }) {
+    async handle({ runtime, area, caller }) {
       // another copy of the Runtime may have made a change a moment ago
       await runtime.areaSettings.look()
-      const { roles, connections, newOnes, ...found } = await rolesOfArea(runtime, area)
-      const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, levels, setting }) => [...[...models, ...(levels ? [levels.easy, levels.hard, levels.decides] : [])].flatMap((one) => one?.test?.byId ?? []), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
+      const [{ roles, connections, newOnes, ...found }, studio] = [await rolesOfArea(runtime, area), await studioForTests(runtime)]
+      const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, levels, setting, usedBy }) => [...usedBy.flatMap(({ tests }) => tests?.last?.askedBy ?? []), ...[...models, ...(levels ? [levels.easy, levels.hard, levels.decides] : [])].flatMap((one) => one?.test?.byId ?? []), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
       const said = <T extends { by: string }>(one: T | null | undefined) => (one ? { ...one, by: { id: one.by, name: names.get(one.by) ?? null } } : null)
       const shownModel = <T extends Pick<ModelOfRole, 'test' | 'notFor'>>({ test, notFor, ...model }: T) => ({ ...model, test: test && shownTest(test, names), notFor: notFor.slice(0, MOST_NOT_FOR), moreNotFor: notFor.length > MOST_NOT_FOR })
       return {
         ...found,
         connections: connections.map(({ change, waits, ...one }) => ({ ...one, change: said(change), waits: said(waits) })),
         newOnes: newOnes.map((one) => said(one)!),
-        roles: roles.map(({ models, levels, setting, ...role }) => ({
+        tests: { studio, places: placesFor(runtime, caller) },
+        roles: roles.map(({ models, levels, setting, usedBy, ...role }) => ({
           ...role,
+          usedBy: usedBy.map(({ agents, tests, ...one }) => ({ ...one, agents: agents.slice(0, MOST_NOT_FOR), moreAgents: agents.length > MOST_NOT_FOR, tests: tests && { ...tests, last: tests.last && shownLast(tests.last, names) } })),
           setting: setting && { ...setting, change: said(setting.change), waits: said(setting.waits) },
           models: models.map(shownModel),
           levels: levels && { ...levels, easy: shownModel(levels.easy), hard: levels.hard && shownModel(levels.hard), decides: levels.decides && shownModel(levels.decides) },
@@ -260,6 +323,43 @@ export const modelRoutes = [
       }
       runtime.log.info('model_test_asked', { area, connection: body.connection, model: body.model, by: id })
       return endOf(runtime, area, body, 'writes', () => runtime.modelTests.test(area, body, id))
+    },
+  }),
+  route({
+    id: 'models.run_tests',
+    method: 'POST',
+    path: '/api/v1/areas/:area/models/release-tests',
+    feature: 'models',
+    who: { kind: 'roles', roles: ['operator', 'administrator'] },
+    summary: 'Starts the tests of a package again, with the models that this area has now: Studio orders them for the newest version of its project, they run in the area for tests `place` of this Runtime, and the report goes to Studio. Nothing here changes by itself: a release with the new report does.',
+    body: z.strictObject({
+      package: z.string().min(1).max(100),
+      /** An area for tests in which the person is an operator or an administrator. */
+      place: z.string().min(1).max(100),
+    }),
+    status: 201,
+    errors: ['conflict'],
+    answer: LastTests.pick({ id: true, state: true, by: true, at: true, place: true }),
+    async handle({ runtime, area, caller, body }) {
+      const { id: by, kind } = actorOf(caller)
+      const active = (await runtime.releases.activeReleases(area)).find(({ pkg }) => pkg.manifest.name === body.package)
+      if (!active) throw new HttpError('not_found', 'No release of this package is active in this area.')
+      if (runtime.settings.areas.find(({ id }) => id === area)?.forTests) throw new HttpError('conflict', 'This is an area for tests. Its releases need no test report.', { reason: 'for_tests' })
+      if (!placesFor(runtime, caller).some(({ id }) => id === body.place)) {
+        throw new HttpError('bad_request', 'The tests cannot run there.', { fields: [{ field: 'place', message: 'is no area for tests in which you are an operator or an administrator' }] })
+      }
+      const studio = await studioForTests(runtime)
+      const { name, version } = active.pkg.manifest
+      const asked = studio === 'on' ? await runtime.wantedTests.ask(area, { release: { package: name, version, digest: active.digest }, place: body.place, by }) : { kind: 'refused' as const, why: studio, message: null }
+      if (asked.kind === 'refused') {
+        const { why, message } = asked
+        runtime.log.info('tests_not_started', { area, package: name, why })
+        // also when Studio is away: a page that hears `unavailable` believes that this Runtime is
+        throw new HttpError('conflict', message ?? (Object.hasOwn(NOT_STARTED, why) ? NOT_STARTED[why]! : `Studio did not start the tests: ${why}.`), { reason: why })
+      }
+      runtime.log.info('tests_asked', { area, package: name, tests: asked.asked.id, place: body.place, by, kind })
+      const { id, state, askedAt, place } = asked.asked
+      return { id, state, at: askedAt, place, by: { id: by, name: (await namesIn(runtime, area, [by])).get(by) ?? null } }
     },
   }),
   route({

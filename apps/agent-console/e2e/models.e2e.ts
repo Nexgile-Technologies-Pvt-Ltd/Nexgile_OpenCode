@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { become, studioOfModels } from './support/studio-of-models.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
@@ -471,6 +472,142 @@ test('where two people have to agree, the second one reads it too, in German', a
   } finally {
     await another.close()
   }
+})
+
+const usedBy = (page: Page) => role(page).getByRole('region', { name: 'Used by' })
+
+test('after a change of the model the page says whose tests have to run again, starts them, and says how they ended', async ({ context, browser, bench }) => {
+  await bench.tell('testedBookings', { area: 'trivet', models: ['large'] })
+  let me = { id: '', name: 'Adam Admin' }
+  const studio = await studioOfModels(context, 'trivet', () => me)
+  const { page, id } = await open(bench, context, 'trivet')
+  me = { ...me, id }
+  await expect(usedBy(page)).toContainText(/Bookings 1\.0\.\d+/)
+  await expect(usedBy(page)).toContainText(/Tested on \d+ \w+ 20\d\d with this model and these values\./)
+  await expect(usedBy(page).getByRole('button', { name: 'Run the tests again' })).toHaveCount(0)
+  await usedBy(page).getByText('7 agents').click()
+  await expect(usedBy(page).getByRole('listitem').filter({ hasText: /^Reader number/ })).toHaveCount(5)
+
+  await role(page).getByRole('slider', { name: /^Temperature/ }).press('ArrowRight')
+  await save(page, 'Warmer')
+  await expect(usedBy(page)).toContainText('this model worked with other values.')
+  await handle(page, 3).press('Home')
+  await save(page, 'The cheap one first')
+  await expect(usedBy(page)).toContainText(/Its tests have to run again: on .* they ran with large\./)
+  await expect(usedBy(page)).toContainText('What is active now goes on working. The next release needs tests with the model that stands here.')
+  await expectAccessible(page)
+
+  // with the keyboard alone, and what is not saved is named
+  await role(page).getByRole('slider', { name: /^Temperature/ }).press('ArrowRight')
+  await usedBy(page).getByRole('button', { name: 'Run the tests again' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toContainText('Your changes on this page are not saved yet, so the tests run without them.')
+  await expect(dialog(page)).toContainText('They run in the area for tests “Sandbox”.')
+  await expect(dialog(page)).toContainText('which costs money')
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(usedBy(page).getByRole('button', { name: 'Run the tests again' })).toBeFocused()
+  expect(studio.asked).toEqual([])
+  await role(page).getByRole('button', { name: 'Throw the change away' }).click()
+
+  await usedBy(page).getByRole('button', { name: 'Run the tests again' }).press('Enter')
+  await expect(dialog(page)).not.toContainText('are not saved yet')
+  await dialog(page).getByRole('button', { name: 'Run the tests' }).press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await hears(page, 'The tests are started.')
+  await expect(usedBy(page).getByRole('heading', { name: 'Used by' })).toBeFocused()
+  expect(studio.asked).toEqual([{ package: 'bookings', place: 'sandbox' }])
+  await expect(usedBy(page)).toContainText(/Adam Admin started the tests on .*They begin in a moment\./)
+  await expect(usedBy(page).getByRole('button', { name: 'Run the tests again' })).toHaveCount(0)
+
+  // it comes to the page by itself, sooner than usual
+  become(studio, { state: 'running' })
+  await expect(usedBy(page)).toContainText('The tests run in “Sandbox”.', { timeout: 15_000 })
+  become(studio, { state: 'passed', endedAt: new Date().toISOString(), version: '2.0.0', tests: 12, right: 12, asNow: true, sameFiles: false })
+  await expect(usedBy(page)).toContainText('12 of 12 are right. They ran with version 2.0.0 of the project: release it in Studio, then make it active here.', { timeout: 15_000 })
+  await expect(usedBy(page)).not.toContainText('have to run again')
+  await expect(usedBy(page).getByRole('button', { name: 'Run the tests again' })).toHaveCount(0)
+  await expectAccessible(page)
+
+  // another administrator of an area without tests, an auditor who only looks
+  studio.last = null
+  studio.tests = { studio: 'on', places: [] }
+  await page.reload()
+  await expect(usedBy(page)).toContainText('you need to be an operator or an administrator of an area for tests')
+  await expect(usedBy(page).getByRole('button')).toHaveCount(0)
+  const others = await browser.newContext()
+  await studioOfModels(others, 'trivet', () => me)
+  const auditor = await open(bench, others, 'trivet', { name: 'Olga', roles: ['auditor'] })
+  await expect(usedBy(auditor.page)).toContainText('Its tests have to run again')
+  await expect(usedBy(auditor.page).getByRole('button')).toHaveCount(0)
+  expect((await auditor.api('POST', 'models/release-tests', { package: 'bookings', place: 'sandbox' })).status()).toBe(403)
+  await others.close()
+})
+
+test('where this Runtime runs no tests for Studio the page says so; and why the tests did not start, or did not run, has its words in German too', async ({ context, bench }) => {
+  await bench.tell('testedBookings', { area: 'billet', models: ['large'] })
+  const { page: real } = await open(bench, context, 'billet')
+  await handle(real, 3).press('Home')
+  await save(real, 'The cheap one first')
+  // this Runtime takes no tests from Studio
+  await expect(usedBy(real)).toContainText('they ran with large.')
+  await expect(usedBy(real)).toContainText('This Runtime runs no tests for Studio. Start them in Studio, on another Runtime.')
+  await expect(usedBy(real).getByRole('button')).toHaveCount(0)
+  await expectAccessible(real)
+  await real.close()
+
+  const studio = await studioOfModels(context, 'billet', () => ({ id: 'somebody', name: 'Zoë 🧾 <b>' }))
+  studio.tests.places.push({ id: 'second', name: `Zweiter ${'Donaudampfschifffahrt'.repeat(4)}` })
+  const { page } = await open(bench, context, 'billet')
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  const block = role(page, 'main').or(main(page).getByRole('region', { name: 'Rolle „main“' })).getByRole('region', { name: 'Wer damit arbeitet' })
+  await expect(block).toContainText('Die Tests müssen noch einmal laufen: Am')
+  await block.getByRole('button', { name: 'Tests noch einmal laufen lassen' }).click()
+  await dialog(page).getByRole('combobox', { name: 'In welchem Bereich für Tests' }).selectOption('second')
+  for (const [reason, words] of [
+    ['tests_running', 'Die Tests dieses Pakets laufen schon.'],
+    ['package_unknown', 'Kein Projekt in Studio hat dieses Paket.'],
+    ['no_place', 'Studio kann die Tests dort nicht ausführen.'],
+    ['studio_away', 'Studio antwortet nicht.'],
+    ['studio_too_old', 'Dieses Studio ist zu alt'],
+  ] as const) {
+    studio.refuses = { reason, message: 'The Runtime <b>belongs</b> to another unit.' }
+    await dialog(page).getByRole('button', { name: 'Tests starten' }).click()
+    await expect(dialog(page).getByRole('alert')).toContainText(words)
+  }
+  await fits(page)
+  await expectAccessible(page)
+  // the choice is still there
+  studio.refuses = null
+  await dialog(page).getByRole('button', { name: 'Tests starten' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(studio.asked.at(-1)).toEqual({ package: 'bookings', place: 'second' })
+  become(studio, { state: 'not_run', endedAt: new Date().toISOString(), why: 'could_not_run', message: 'The login may not make a <b>database</b>.' })
+  await page.reload()
+  await expect(block).toContainText(/Die Tests vom .* sind nicht gelaufen\. The login may not make a <b>database<\/b>\./)
+  await expect(block.getByText('The login may not')).toHaveAttribute('lang', 'en')
+  become(studio, { state: 'failed', why: null, message: null, version: '2.0.0', tests: 12, right: 9, asNow: true, sameFiles: false })
+  await page.reload()
+  await expect(block).toContainText('9 von 12 sind richtig. Der Bericht in Studio sagt, warum.')
+  await expect(block.getByRole('button', { name: 'Tests noch einmal laufen lassen' })).toBeVisible()
+
+  // long names, a thousand packages, a phone
+  const name = `Überweisungen <b>مراجعة</b> 🧾 ${'Donaudampfschifffahrt'.repeat(8)}`
+  const agents = Array.from({ length: 40 }, (_, at) => ({ id: `agent-${at}`, title: `${at} ${name}` }))
+  studio.usedBy = Array.from({ length: 1000 }, (_, at) => ({ package: `package-${at}`, title: `${at} ${name}`, version: `1.0.${at}-${'x'.repeat(100)}`, agents, moreAgents: true, tests: { at: new Date().toISOString(), again: at === 999 ? { why: 'other_model', was: name, message: null } : null, last: null } }))
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.reload()
+    await expect(block.locator(':scope > ul > li')).toHaveCount(10)
+    // what has to be done stands first
+    await expect(block.locator(':scope > ul > li').first()).toContainText('999 Überweisungen <b>')
+    await block.getByText('Mehr als 40 Agenten').first().click()
+    await fits(page)
+    await expectAccessible(page)
+  }
+  await block.getByRole('button', { name: '990 weitere zeigen' }).click()
+  await expect(block.locator(':scope > ul > li')).toHaveCount(20)
 })
 
 test('who may see it and who may change it, asked of the page and of the routes', async ({ context, browser, bench }) => {

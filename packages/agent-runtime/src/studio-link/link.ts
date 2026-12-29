@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkOrderKind, type StudioLinkRelease, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkCase, type StudioLinkDay, type StudioLinkNews, type StudioLinkOrderKind, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -520,6 +520,18 @@ export class StudioLink {
       }
       await pause(clock, wait, signal).catch(() => {})
     }
+  }
+
+  /** Asks for the tests of a package. Null: this Runtime is not connected, or Studio does not know it any more. */
+  async askTests(wanted: StudioLinkTestsWanted): Promise<StudioLinkTestsTaken | null> {
+    const link = await this.open()
+    return link && link.row.refused === null ? link.client.askTests(wanted, this.over.signal) : null
+  }
+
+  /** Whether this Runtime has a Studio that listens to it. */
+  async isConnected(): Promise<boolean> {
+    const link = await this.open()
+    return link !== null && link.row.refused === null
   }
 
   // ── what people hear of it ─────────────────────────────────────────────────

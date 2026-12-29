@@ -7,7 +7,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -57,6 +57,12 @@ export class MadeUpStudio {
   readonly agents = new Map<string, StudioLinkAgent[]>()
   /** False: it is older than the message about agents. */
   knowsAgents = true
+  /** Tests that somebody at a Runtime wants again, each time that one came. */
+  readonly testsWanted: StudioLinkTestsWanted[] = []
+  /** The newest version of the project of a package. It is ordered for whoever wants its tests. Without one no project has the package. */
+  readonly projects = new Map<string, Uint8Array>()
+  /** What it says to one in place of ordering them. `older`: it knows no such message. `lost`: it orders them, and its answer does not arrive. */
+  saysToTests: StudioLinkTestsTaken | 'older' | 'lost' | null = null
   /** Tests out of real cases, each time that one came. */
   readonly cases: StudioLinkCase[] = []
   /** What it says to one: null takes it, a word does not. `older`: it knows no such message. */
@@ -215,6 +221,15 @@ export class MadeUpStudio {
       this.cases.push(JSON.parse(body) as StudioLinkCase)
       await Bun.sleep(this.casesTakeMs())
       return Response.json({ problem: this.saysToCases })
+    }
+    if (path === `${LINK}/tests` && this.saysToTests !== 'older') {
+      const wanted = JSON.parse(body) as StudioLinkTestsWanted
+      this.testsWanted.push(wanted)
+      if (this.saysToTests !== null && this.saysToTests !== 'lost') return Response.json(this.saysToTests)
+      const draft = this.projects.get(wanted.package)
+      if (!draft) return Response.json({ problem: 'package_unknown' })
+      if (!this.waiting.has(wanted.id)) this.order({ do: 'tests', id: wanted.id, link: 1, area: wanted.area, tests: null, times: 1 }, draft)
+      return this.saysToTests === 'lost' ? new Response(null, { status: 502 }) : Response.json({ problem: null })
     }
     const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders|content-rules)\/([^/]+)(?:\/(package|answer|progress|files\/[^/]+))?$/.exec(path) ?? []
     if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')

@@ -7214,7 +7214,7 @@ export const AUDIT_ACTIONS = {
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
     details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'fields', 'text', 'simulate', 'classify', 'groups', 'improve']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, a model that says how sure it is of marked cases (`classify`), a look into a test database (`tables`), the question which fields the company has in a system (`fields`), or a round of simulated users (`simulate`).',
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests (also when somebody at the Runtime asked for them, and then the actor is the system `studio-link`), a judge that looks at marked answers, a model that says how sure it is of marked cases (`classify`), a look into a test database (`tables`), the question which fields the company has in a system (`fields`), or a round of simulated users (`simulate`).',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {

@@ -39,7 +39,7 @@ import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
-import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
+import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
@@ -145,6 +145,8 @@ export interface Runtime {
   readonly models: ModelClient
   /** Whether each model of a list can do the work, before anybody needs it. */
   readonly modelTests: ModelTests
+  /** The tests of releases that somebody wants again, because the area has other models now (CNX-2). */
+  readonly wantedTests: WantedTests
   /** The connections to models that an administrator sets up on a page, with their keys. */
   readonly modelConnections: ModelConnections
   /** The servers that check texts and actions for the company: how long they take, and a try. */
