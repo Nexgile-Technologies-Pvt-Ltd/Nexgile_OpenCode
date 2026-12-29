@@ -32,6 +32,7 @@ import { nameProps } from '../../shell/display'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { hostNameKey } from '../../shell/git-host-name'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { ShellLink } from '../../shell/ShellLink'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { hasRoute } from '../../account/AccountLayout'
@@ -50,6 +51,7 @@ import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useWayBack } from '../components/WayBack'
 import { formatNumber } from '../../format'
 import { formatDate } from '../format'
+import { settingsPath } from '../registry'
 import type { SettingsProblem } from '../settings-errors'
 import { METHOD_KEYS } from './azure-devops-model'
 import { AzureDevOpsDialog } from './AzureDevOpsDialog'
@@ -71,7 +73,7 @@ const SYNC_REREADS_MS = [SYNC_REREAD_MS, 12_000]
 /** The server is asked once a person stops typing for this long. */
 const SEARCH_PAUSE_MS = 250
 /** How often the connections are read again while one goes through a relay, which can stop and come back at any time. */
-const RELAYED_REREAD_MS = 30_000
+const REREAD_MS = 30_000
 
 /** The hosts that are connected in a dialog of this page, each while its switch is on: the words of what it says of them. */
 const HOSTS = {
@@ -134,19 +136,20 @@ export default function GitPage() {
     }
   }, [org.orgId, round])
 
-  // How a relay does changes while nobody does anything here. A read that a change on this page overtook is dropped
-  const relayed = installations?.some(i => i.connection?.relay) ?? false
+  // How a relay does changes while nobody does anything here, and so does an empty page: somebody else connects the code (QAL-1).
+  // A read that a change on this page overtook is dropped
+  const isWaiting = installations?.length === 0 || (installations?.some(i => i.connection?.relay) ?? false)
   const latest = useRef(installations)
   latest.current = installations
   usePeriodicRefresh(() => {
     const before = latest.current
-    if (!relayed || connecting || removing || hooksOf) return
+    if (!isWaiting || connecting || removing || hooksOf) return
     platform.call('git.installations.list', { params: { orgId: org.orgId } }).then(
       answer => setInstallations(items => (items === before ? answer.items : items)),
       // the next one may come through; what is shown stays
       () => {},
     )
-  }, RELAYED_REREAD_MS)
+  }, REREAD_MS)
 
   /** The cards again, without a word when it fails: what is shown stays. */
   const refreshCards = useCallback(() => {
@@ -235,6 +238,12 @@ export default function GitPage() {
           <div data-git-empty="">
             <ListEmpty icon={BookOpen} title={t('cloud.github.installations.none')}>
               {canManage ? t('web.settings.git.connectHelp') : t('web.settings.git.askAdmin')}
+              {canManage && !handed && !org.personal && (
+                <span className="mt-3 block" data-git-ask-colleague="">
+                  {t('web.settings.git.askColleague')}{' '}
+                  <ShellLink href={settingsPath(org.slug, 'setup', '#git')} className="inline-flex min-h-6 items-center font-semibold text-accent underline underline-offset-2 pointer-coarse:min-h-11">{t('web.settings.git.askColleagueLink')}</ShellLink>
+                </span>
+              )}
             </ListEmpty>
           </div>
         </SettingsCard>

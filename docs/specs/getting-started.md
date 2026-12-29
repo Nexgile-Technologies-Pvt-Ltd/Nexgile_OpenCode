@@ -487,7 +487,8 @@ Three quiet ways stand below the field:
 - **Bring documents** takes files; the agent reads them and proposes the pages they need, one card for each.
 
 **More choices** opens the form of [the next section](#create-a-spec). Your words stay in this browser until the page is made, for 60 days
-at most. The address holds the chat, so a reload and a second tab show the same card.
+at most. The address holds the chat, so a reload and a second tab show the same card. When you leave without an answer to the card, it is
+there again the next time you open **New change**; **Say another change** under it gives you an empty field.
 
 Without an AI provider, or when an administrator switched the agent off, **Write it myself** is the main button, and one line says who can
 change that. A commenter who opens the page reads who can give them the role Editor.

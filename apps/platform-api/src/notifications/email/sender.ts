@@ -7,7 +7,8 @@
  *
  * 1. checks it again: the address is not suppressed; for a person, they are still a member, their address is still
  *    their verified primary address, email is still on for the type, and they may still see the resource; for an
- *    invitation, it is still open with the same token. A row that fails a check ends `cancelled` (or `suppressed`);
+ *    invitation, it is still open with the same token; for an agent's suggestions, at least one still waits. A row
+ *    that fails a check ends `cancelled` (or `suppressed`);
  * 2. applies the limits: 3 invitation emails per address a day (a fourth is `cancelled`, `daily_invitation_limit`),
  *    20 emails per person an hour (the rest join their next digest), 1,000 per organisation an hour (the rest wait),
  *    and `PLATFORM_EMAIL_MAX_PER_MINUTE` for the deployment. The messages to people who wrote feedback (FDB-3) are at most
@@ -249,6 +250,13 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       // the theme came back, or the person's address was deleted since
       const may = await mayStillTell(tx, (data as NotificationPayload<'feedback.live'>).toldId, row.to_address)
       if (!may.ok) return { ok: false, status: 'cancelled', reason: may.reason }
+    }
+    if (type === 'specs.suggestion.proposed' && (data as NotificationPayload<typeof type>).reason === 'proposed') {
+      // the email tells of all that was suggested there in its window: somebody has decided the last one since (QAL-1)
+      const { documentId } = data as NotificationPayload<typeof type>
+      const [waiting] = await tx.named('email.suggestions_waiting')<{ id: string }>`
+        select id from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId}::uuid and status = 'pending' and source <> 'person' limit 1`
+      if (!waiting) return { ok: false, status: 'cancelled', reason: 'suggestions_decided' }
     }
     if (type === 'setup.step_ending') {
       // taken back, finished, or given 7 more days since

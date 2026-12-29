@@ -34,6 +34,10 @@ describe('the bar of a document', () => {
   })
   test('with one button of its own keeps the first of the others', () => {
     expect(inBar(drawn({ ...OWN, buttons: OWN.buttons.slice(0, 1) }))).toEqual(['PDF', 'Connections'])
+    // QAL-1: a page that is made to be sent to somebody has Share there, and one whose reader may not share it loses nothing
+    expect(inBar(drawn({ ...OWN, buttons: OWN.buttons.slice(0, 1), ahead: 'share' }))).toEqual(['PDF', 'Share'])
+    expect(inBar(drawn({ ...OWN, buttons: OWN.buttons.slice(0, 1), ahead: 'somewhere' }))).toEqual(['PDF', 'Connections'])
+    expect(inBar(drawn({ ...OWN, ahead: 'share' }))).toEqual(['PDF', 'This is right'])
   })
 })
 

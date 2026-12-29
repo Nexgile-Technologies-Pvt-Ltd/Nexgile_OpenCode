@@ -60,7 +60,7 @@ async function downloaded(page: Page, press: () => Promise<void>): Promise<{ nam
   return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) }
 }
 
-test('PGE-7, the normal way: made for the product, corrected, its PDF on one page, said to be right, and brought up to date', async ({ browser, specsTeam }) => {
+test('PGE-7, the normal way: made for the product, corrected, its PDF on one page, said to be right, and brought up to date', async ({ page: owner, browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [...SHOP_TEAM])
   const s = await summaryShop(team)
@@ -129,6 +129,15 @@ test('PGE-7, the normal way: made for the product, corrected, its PDF on one pag
   await expect(bar.state).toHaveText(RIGHT, { timeout: 20_000 })
   await expect(bar.said).toHaveText(en('specs.summary.saidRight'))
   await expect(bar.right).toHaveCount(0)
+  // it is made to be sent to somebody: whoever may share it has Share in the bar now, which does not offer a summary of the summary
+  const share = (at: Page) => at.locator('.frame-page-bar').getByRole('button', { name: en('specs.shares.action'), exact: true })
+  await expect(share(page)).toHaveCount(0)
+  await openSummary(owner, s, (await list()).items[0]!.name)
+  await share(owner).click()
+  await expect(owner.getByRole('dialog')).toContainText(en('specs.shares.dialog.description'))
+  await expect(owner.locator('[data-share-one-page]')).toHaveCount(0)
+  await owner.keyboard.press('Escape')
+  await expect(owner.getByRole('dialog')).toHaveCount(0)
   await reloadShown(page, team, ready(page))
   await expect(bar.state).toHaveText(RIGHT, { timeout: 20_000 })
   await showTab(page, 'connections')

@@ -61,6 +61,8 @@ While a summary is open, the tab **Agent** offers **Shorter** and **For the boar
 
 ## Send it
 
+Once it is right, **Share** stands in the bar beside **PDF** for whoever may share it: the person you choose gets a message with the link.
+
 **PDF** makes a file of exactly one page: Letter where your browser says that you print on it, as in the United States, else A4. **Download
 as Word or PDF** in the menu asks for the paper, and **Copy as text** is for an email. While the page is a draft
 the file says so in its header. A text that you made longer than one page holds is not cut: the file is refused, and you shorten the text or

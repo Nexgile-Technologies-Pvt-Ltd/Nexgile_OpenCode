@@ -749,6 +749,29 @@ describe('corner cases', () => {
     await s.close()
   })
 
+  test('QAL-1: an answer whose tries to write all failed says how many there were; one that wrote something, wrote nothing at all, or did not end well does not', async () => {
+    const played = async (steps: Array<[string, 'done' | 'failed']>, end: 'done' | 'error' = 'done') => {
+      const chatId = await newChat(P.editor)
+      const s = await openStream(P.editor, chatId)
+      const a = await ask(P.editor, chatId)
+      for (const [i, [tool, state]] of steps.entries()) {
+        a.turn.push(starts(`s${i + 1}`, tool))
+        a.turn.push(ends(`s${i + 1}`, state))
+      }
+      a.turn.push(end === 'done' ? { kind: 'done', text: 'It is on the page.', usage } : { kind: 'error', error: 'turn_failed', usage })
+      await until(() => has(s, 'done') || has(s, 'error'), Boolean, 'the end')
+      const m = await messageOf(P.editor, a)
+      const sent = s.events.findLast((e) => e.event === 'done')?.data.message as AgentChatMessage | undefined
+      if (end === 'done') expect(sent?.nothingWritten).toBe(m.nothingWritten!)
+      await s.close()
+      return m.nothingWritten
+    }
+    expect(await played([['search_specs', 'done'], ['suggest_spec_change', 'failed'], ['propose_document', 'failed']])).toBe(2)
+    expect(await played([['suggest_spec_change', 'failed'], ['suggest_spec_change', 'done']])).toBeUndefined()
+    expect(await played([['search_specs', 'failed'], ['get_work_item', 'failed']])).toBeUndefined()
+    expect(await played([['suggest_spec_change', 'failed']], 'error')).toBeUndefined()
+  })
+
   test('500 calls at once: the first 400 are kept, all are counted, and the list is written once for each change that a page can see', async () => {
     const chatId = await newChat(P.editor)
     const a = await ask(P.editor, chatId)

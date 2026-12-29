@@ -663,11 +663,11 @@ describe('payloads', () => {
     const data = SAMPLE_PAYLOADS['specs.document.shared']
     const full = renderEmail('specs.document.shared', data, ctxRecording().ctx)
     expect(full.subject).toBe('Sam Rivera shared “Sign-in links: Requirements” with you')
-    expect(full.text).toContain('You can read this document. You see nothing else of its project.')
+    expect(full.text).toContain('You can read this document. Nothing else of the work it belongs to is open to you.')
     expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/shared/${data.documentId}`)
     // somebody with a role on the project opens the page itself
     const member = renderEmail('specs.document.shared', { ...data, role: null }, ctxRecording().ctx)
-    expect(member.text).toContain('It opens in its project, where you have a role.')
+    expect(member.text).toContain('You already work there, so it opens in its usual place.')
     expect(member.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/s/sign-in-links/requirements`)
     const minimal = renderEmail('specs.document.shared', data, ctxRecording({ detail: 'minimal' }).ctx)
     expect(minimal.html + minimal.text + minimal.subject).not.toContain(data.title)

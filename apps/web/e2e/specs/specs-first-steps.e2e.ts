@@ -658,6 +658,14 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   const note = editorContent(page).locator('[data-type="raw-block"]')
   await expect(note).toHaveAttribute('data-comment', 'true')
   await expect(note).toContainText(en('specs.editor.rawBlock.comment'))
+  // it reads as a note, without the marks of a comment, until somebody writes in it
+  const marks = note.locator('.spec-comment-mark')
+  await expect(marks).toHaveCount(2)
+  for (const mark of await marks.all()) await expect(mark).toBeHidden()
+  await expect(note).toContainText('Numbered checkbox tasks')
+  await note.locator('code').click()
+  await expect(marks).toHaveCount(0)
+  expect(await note.locator('code').evaluate((code: HTMLElement) => code.innerText)).toMatch(/^<!--[\s\S]*-->$/)
   // with the first task it has done its work
   await editorContent(page).click()
   await page.keyboard.press('ControlOrMeta+End')

@@ -21,6 +21,8 @@ import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
 import { changeFlag } from '../../flags/store.ts'
+import { createEmailSender } from '../../notifications/email/sender.ts'
+import { MemoryEmailProvider } from '../../notifications/email/providers/memory.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../server.ts'
 import { applyServerChange, ServerChangeStoredError, startCollab, type CollabService } from '../collab/index.ts'
 import { setActiveCollabService } from '../collab/service.ts'
@@ -1155,6 +1157,37 @@ describe('notifications', () => {
     w.clock.now += 10 * 60_000
     await createSuggestion(agentEnv(), agentOf('run_notify'), A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 003.' } } })
     expect(await notificationsOf('specs.suggestion.proposed', doc.id)).toHaveLength(rows.length * 2)
+  })
+
+  test('the email about them goes out ten minutes later, and not once every one of them was decided (QAL-1)', async () => {
+    const mailbox = new MemoryEmailProvider()
+    const due = new Date(w.clock.now + 11 * 60_000)
+    const send = () =>
+      createEmailSender({
+        db: w.t.db, provider: mailbox, authorizer: w.deps.authorizer, decryptForOrg: (tx, x, v) => w.deps.keys.decryptForOrg(tx, x, v), auditSink: w.deps.auditSink, log: w.deps.logger,
+        from: 'Nexgile <no-reply@nexgile.test>', replyTo: null, publicUrl: w.config.publicUrl, maxPerMinute: 6000, now: () => due,
+      }).run()
+    const outcome = async (documentId: string) =>
+      [...((await w.t.admin`select o.status, o.last_error as reason from email_outbox o join notifications n on n.id = any(o.notification_ids) where o.template = 'specs.suggestion.proposed' and n.payload ->> 'documentId' = ${documentId}`) as Array<{ status: string; reason: string | null }>)]
+    const suggest = (documentId: string, exact: string) => createSuggestion(agentEnv(), agentOf('run_mail'), A, documentId, { kind: 'delete', anchor: { quote: { exact } } })
+    const person: SuggestionActor = { userId: P.owner.userId, source: 'person' }
+    await w.t.admin`update email_outbox set status = 'cancelled' where status = 'pending'`
+    const [settled, open] = [await newDoc(items(3).join(' ')), await newDoc(items(3).join(' '))]
+    for (const doc of [settled, open]) {
+      const made = [await suggest(doc.id, 'Item 000.'), await suggest(doc.id, 'Item 001.')]
+      await decideSuggestion(env, person, A, made[0]!.id, 'accept')
+      if (doc === settled) await decideSuggestion(env, person, A, made[1]!.id, 'reject')
+      // one of a colleague is no reason for the email about the agent's
+      await createSuggestion(env, { userId: P.commenter.userId, source: 'person' }, A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 002.' } } })
+    }
+    await w.t.admin`update email_outbox set created_at = ${new Date(w.clock.now)} where status = 'pending'`
+    // a person's first one that is dropped lets the others of its digest wait for the next run of the job
+    for (let run = 0; run < 3; run++) await send()
+    const [decided, waits] = [await outcome(settled.id), await outcome(open.id)]
+    expect(decided.length).toBeGreaterThan(0)
+    expect(new Set(decided.map((one) => `${one.status} ${one.reason}`))).toEqual(new Set(['cancelled suggestions_decided']))
+    expect(waits.length).toBe(decided.length)
+    expect(new Set(waits.map((one) => one.status))).toEqual(new Set(['sent']))
   })
 })
 

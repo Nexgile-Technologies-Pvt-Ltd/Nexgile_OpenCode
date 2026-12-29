@@ -69,6 +69,8 @@ or status proposals that a person accepts or rejects. The editor side is
   many were skipped. A bulk accept also leaves out an agent's suggestion that someone else typed in after it was proposed
   ([suggestions.md](suggestions.md#the-suggestions-panel)).
 - Everyone who has the document open sees the suggestions arrive, as with any suggestion.
+- A job that failed, was stopped or was refused leaves nothing behind: it folds into one line once the text of the page changes, and is
+  gone when the page is approved.
 
 ## Limits and what you see
 

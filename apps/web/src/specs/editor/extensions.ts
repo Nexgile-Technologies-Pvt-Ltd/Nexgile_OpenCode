@@ -53,6 +53,7 @@ import { lineStartPlugin } from './line-start'
 import { startNotePlugin } from './start-note'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
+import { commentMarksPlugin } from './comment-marks'
 import { createTextBlockView } from './nodes/RawBlockView'
 import { createSourceBlockView } from './nodes/SourceBlockView'
 import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
@@ -487,6 +488,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
       return [
         // the note on how tasks are written shows until the plan has one (`start-note.ts`)
         ...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t), startNotePlugin()] : []),
+        // a comment reads as a note, without its marks, until the caret is in it (`comment-marks.ts`)
+        commentMarksPlugin(),
         // SPC-08: the checks' underlines (empty until the checks run) and Insert EARS criterion's `/`. They are the
         // editor's own from the start: a plugin added later recreates every plugin view, and the co-editing binding's
         // redraws the whole document.

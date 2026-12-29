@@ -177,12 +177,12 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
 }
 
 /**
- * The question of an answer that failed, to put back into the box: the newest one, when nothing came after it. Null when
+ * The question of an answer that failed, or that wrote nothing of what it was to write, to put back into the box: the newest one, when nothing came after it. Null when
  * there is nothing to ask again: answers to a card are given on the card, and one that was canceled was not wanted.
  */
 export function questionToAskAgain(messages: readonly AgentChatMessage[], answerId: string): AgentChatMessage | null {
   const answer = messages.at(-1)
-  if (!answer || answer.id !== answerId || answer.role !== 'agent' || answer.status !== 'failed' || answer.errorCode === 'feature_disabled' || answer.summary) return null
+  if (!answer || answer.id !== answerId || answer.role !== 'agent' || (answer.status !== 'failed' && !answer.nothingWritten) || answer.errorCode === 'feature_disabled' || answer.summary) return null
   const asked = messages.findLast((m) => m.role === 'person' && !m.steeredInto)
   return asked && asked.status === 'done' && !asked.answers ? asked : null
 }

@@ -33,6 +33,7 @@ import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useLastRead } from '../hooks/useLastRead'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { docChangesHref, projectDocPath, projectOfPath } from '../paths'
+import { SHARE_ACTION_ID } from '../shares'
 import { askForUpdate, openOrMakeSummary, useSummaryAgent, type SummaryPlace } from './ask-agent'
 import { areSourcesAsShown, changedSources, CHANGED_MEANWHILE, dayWords, summaryProblem, UPDATE_ENTRY, type SummaryOf } from './model'
 import { openOnePage } from './open-page'
@@ -181,6 +182,7 @@ function Summary({ ctx, place, summary, onSay, onReload }: SummaryProps) {
         : []),
       ...(mayConfirm && !right ? [{ id: 'one-page-right', label: t('specs.summary.right'), primary: true, data: { 'data-one-page-right': '' } as const, onSelect: confirm }] : []),
     ],
+    ahead: SHARE_ACTION_ID,
   })
   return (
     <>
