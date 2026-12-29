@@ -150,6 +150,30 @@ describe('the box in the item', () => {
     // while it is at work the step can still come right
     expect(box(cloudRun({ steps }))).not.toContain('data-trouble')
   })
+  test('what nobody could look at before the change was ready is said in words, not only by a sign (QAL-1)', () => {
+    const steps = [
+      step('plan', 'not_possible', { reason: 'no_plan' }), step('build', 'done'), step('check', 'done'),
+      step('tests', 'not_possible', { reason: 'tests_unread' }), step('try', 'not_possible', { reason: 'not_started', summary: 'Nobody has said how it starts.' }), step('pull_request', 'done'),
+    ]
+    const unchecked = (html: string) => [...html.matchAll(/data-run-unchecked="(\w+)"/g)].map(([, name]) => name)
+    const html = box(finishedRun({ steps }))
+    expect(unchecked(html)).toEqual(['tests', 'try'])
+    expect(text(html)).toContain('Tests: Tests ran, but how many passed could not be read.')
+    expect(text(html)).toContain('Tries it out: The application could not be started, so only the tests ran.')
+    // It was built, and nothing failed
+    expect(html).not.toContain('data-trouble')
+    // With one that failed, both are said
+    const both = box(finishedRun({ steps: steps.map((s) => (s.step === 'tests' ? step('tests', 'failed', { reason: 'tests_failed', numbers: { failed: 2, total: 22, passed: 20 } }) : s)) }))
+    expect(unchecked(both)).toEqual(['try'])
+    expect(text(both)).toContain('Tests: 2 of 22 tests failed.')
+    // A step that this project does not have, one that is over, and a run that is still at work say nothing
+    expect(unchecked(box(finishedRun({ steps: [step('build', 'done'), step('try', 'not_possible', { reason: 'not_set_up' }), step('pull_request', 'done')] })))).toEqual([])
+    expect(unchecked(box(finishedRun()))).toEqual([])
+    expect(unchecked(box(cloudRun({ steps })))).toEqual([])
+    // Without a reason of the platform it still says that it was not possible
+    const bare = box(finishedRun({ steps: [step('build', 'done'), step('check', 'not_possible'), step('pull_request', 'done')] }))
+    expect(text(/<p[^>]*data-run-unchecked="check"[^>]*>.*?<\/p>/.exec(bare)?.[0] ?? '')).toBe('Second agent checks: not possible')
+  })
   test('the runs before it are links to their pages, also those without steps', () => {
     const old = cloudRun({ id: '00000000-0000-4000-8000-00000000cc02', steps: [], status: 'failed', errorCode: 'thread_failed' })
     const html = box([cloudRun(), old])

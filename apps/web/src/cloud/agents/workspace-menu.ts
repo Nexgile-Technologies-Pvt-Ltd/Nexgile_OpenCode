@@ -56,12 +56,14 @@ export function workspaceMenuItems(items: readonly Workspace[], options: Pick<Wo
 
 /**
  * Why Cowork has no workspace to show yet, for the person: theirs starts with their first message, or again
- * with the next one, this server cannot run one, they have others to choose from, or nobody has shared one with them.
+ * with the next one, this server cannot run one, they have others to choose from, they may create one, or nobody
+ * has shared one with them.
  */
-function withoutWorkspaceKey(personal: Pick<Workspace, 'cowork' | 'lastActiveAt'> | null, items: readonly Workspace[]): string {
+function withoutWorkspaceKey(personal: Pick<Workspace, 'cowork' | 'lastActiveAt'> | null, items: readonly Workspace[], mayCreate: boolean): string {
   if (personal && !personal.cowork?.canRun) return 'cloud.cowork.noRunnerHere'
   if (personal) return personal.lastActiveAt ? 'cloud.cowork.stopped' : 'cloud.cowork.firstMessage'
-  return items.some(ws => workspaceActions(ws).includes('open')) ? 'cloud.cowork.chooseWorkspace' : 'cloud.agents.empty.descriptionNoCreate'
+  if (items.some(ws => workspaceActions(ws).includes('open'))) return 'cloud.cowork.chooseWorkspace'
+  return mayCreate ? 'cloud.cowork.createWorkspace' : 'cloud.agents.empty.descriptionNoCreate'
 }
 
 export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspaceMenu {
@@ -84,7 +86,7 @@ export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspac
   }
   const { notRunning } = options
   return {
-    ...(notRunning ? { withoutWorkspace: () => words(withoutWorkspaceKey(notRunning.personal, store.getSnapshot().items)) } : {}),
+    ...(notRunning ? { withoutWorkspace: () => words(withoutWorkspaceKey(notRunning.personal, store.getSnapshot().items, !!newHref)) } : {}),
     useItems() {
       const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
       const current = items.find(ws => ws.id === options.currentId)

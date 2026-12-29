@@ -92,6 +92,12 @@ describe('createWorkspaceMenu', () => {
     // Shared while the page is open
     store.upsert(workspace({ myAccess: 'viewer' }))
     expect(none.withoutWorkspace?.()).toBe('[cloud.cowork.chooseWorkspace]')
+    // Whoever may create a workspace is told how, not whom to ask
+    const alone = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
+    const saidTo = (role: 'owner' | 'admin' | 'editor' | 'viewer') =>
+      createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role, currentId: null, notRunning: { personal: null }, store: alone, translate }).withoutWorkspace?.()
+    for (const role of ['owner', 'admin', 'editor'] as const) expect(saidTo(role)).toBe('[cloud.cowork.createWorkspace]')
+    expect(saidTo('viewer')).toBe('[cloud.agents.empty.descriptionNoCreate]')
     // A workspace that runs has nothing to explain
     expect(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: 'w1', store, translate }).withoutWorkspace).toBeUndefined()
   })

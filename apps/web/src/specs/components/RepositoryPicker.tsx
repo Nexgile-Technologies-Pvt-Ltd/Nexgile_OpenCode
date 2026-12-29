@@ -139,7 +139,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const [choices, setChoices] = useState<Choices>({ status: 'loading' })
   const [round, setRound] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
-  // said beside the form: the list is far above it, out of sight
+  // said beside the form, which stands below a list that can be long
   const [connectedName, setConnectedName] = useState<string | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
   const connectedRef = useRef<HTMLDivElement>(null)
@@ -305,11 +305,6 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         />
       )}
       <RepairUnread org={org} repositories={hosted} />
-      {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
-      {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
-      {/* RPO-12: who owns the code, and who that is here */}
-      {connected.status === 'ready' && connected.items.length > 0 && <CodeOwnersSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
-      {connected.status === 'ready' && withCodePage.length > 0 && <CodePagesSetting orgId={org.orgId} projectId={project.id} repositories={withCodePage} client={client} />}
       {choices.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.repositories.loadingChoices')} />}
       {choices.status === 'error' && <SpecsProblemNotice problem={specsProblem(choices.error)} onRetry={() => setRound(n => n + 1)} />}
       {choices.status === 'ready' && !noInstallation && (
@@ -332,13 +327,19 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         />
       )}
       {connectedName && (
-        // the sections of a connected repository come in above it, one after the other
+        // the list above it grows
         <div ref={connectedRef}>
           <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })} {goOn}</Notice>
         </div>
       )}
       {/* DFT-6: whether somebody should be told when it and the documents say different things */}
       <NewChecksOffer client={client} org={org} project={project} at="repositories" level={3} of={connected.items.map(r => r.id).join(' ')} />
+      {/* What can be set for the code comes after it was connected: what was said and asked about it stays beside its list */}
+      {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
+      {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
+      {/* RPO-12: who owns the code, and who that is here */}
+      {connected.status === 'ready' && connected.items.length > 0 && <CodeOwnersSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
+      {connected.status === 'ready' && withCodePage.length > 0 && <CodePagesSetting orgId={org.orgId} projectId={project.id} repositories={withCodePage} client={client} />}
       {/* SCP-9: a new repository, made from one of the organisation's templates */}
       {choices.status === 'ready' && !noInstallation && (
         <NewRepository
