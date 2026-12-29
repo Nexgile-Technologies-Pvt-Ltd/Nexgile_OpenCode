@@ -9698,6 +9698,7 @@
   "usage.people": "All people",
   "usage.people.closed": "What each person has used is shown to administrators and auditors of the area.",
   "usage.people.off": "This area does not say what one person has used. All people are one line, and it is not kept who it was.",
+  "usage.perRun": "{{amount}} a run",
   "usage.program": "{{name}} (program)",
   "usage.programs": "For programs",
   "usage.programs.address": "The address of this report",

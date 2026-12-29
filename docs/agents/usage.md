@@ -57,7 +57,7 @@ A run that a step starts has the cost centre of the run at the top. A program th
 
 **Somebody who has left** becomes a number, such as "Gone: person 41", in all months: at once when an administrator says that the person [has left](runtime.md#when-somebody-leaves), and within an hour when their account was closed. Nobody can say later who it was. The sums stay as they are.
 
-A report has no text of a case, no name of a customer and no run.
+A report has no text of a case, no name of a customer and no run. Each line of the page says what a run cost on average, and what the same line cost in the month before.
 
 ## The file
 

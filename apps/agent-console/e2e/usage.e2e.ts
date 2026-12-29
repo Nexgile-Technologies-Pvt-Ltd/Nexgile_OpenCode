@@ -80,6 +80,9 @@ test('a month by agent, workflow, model, person and cost centre: each adds up to
   await expect(row(page, 'Mia Member')).toContainText(`${shortMonth(monthsAgo(1))}: 2.50`)
   await main(page).getByRole('combobox', { name: 'Month' }).selectOption({ label: longMonth(monthsAgo(1)) })
   await expect(row(page, 'Gone: person 41')).toContainText('0.40')
+  // what one run costs on average, wherever there were several
+  await expect(row(page, 'Gone: person 41')).toContainText('0.20 a run')
+  await expect(row(page, 'Mia Member')).toContainText('0.625 a run')
   await expect(page).toHaveURL(new RegExp(`month=${monthsAgo(1)}&by=person$`))
   await expect(table(page).getByText(shortMonth(monthsAgo(2)))).toHaveCount(0)
   await page.goBack()

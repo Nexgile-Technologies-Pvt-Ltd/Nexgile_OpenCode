@@ -224,6 +224,7 @@ function Numbers({ sums, before }: { sums: Pick<Report['total'], 'runs' | 'token
       </Cell>
       <Cell of="usd" className="whitespace-nowrap tabular-nums sm:text-end">
         <span className="font-semibold">{usdIn(language, sums.costUsd)}</span>
+        {sums.runs > 1 && <span className="block text-label-sm text-secondary">{t('usage.perRun', { amount: usdIn(language, String(Number(sums.costUsd) / sums.runs)) })}</span>}
         {before && <span className="block text-label-sm text-secondary">{t('usage.before', { month: shortMonthIn(language, before.month), amount: usdIn(language, before.costUsd) })}</span>}
       </Cell>
     </>

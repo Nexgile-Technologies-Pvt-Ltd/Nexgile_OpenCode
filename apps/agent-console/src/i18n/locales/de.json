@@ -9698,6 +9698,7 @@
   "usage.people": "Alle Personen",
   "usage.people.closed": "Was eine einzelne Person verbraucht hat, sehen Administratoren und Prüfer des Bereichs.",
   "usage.people.off": "Dieser Bereich sagt nicht, was eine Person verbraucht hat. Alle Personen sind eine Zeile, und es wird nicht aufbewahrt, wer es war.",
+  "usage.perRun": "{{amount}} je Lauf",
   "usage.program": "{{name}} (Programm)",
   "usage.programs": "Für Programme",
   "usage.programs.address": "Die Adresse dieses Berichts",
