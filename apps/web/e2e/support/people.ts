@@ -85,6 +85,13 @@ interface CachedSignIn {
   cookies: StoredCookie[]
 }
 
+/**
+ * How long a sign-in serves the tests of a run. Sensitive actions ask for a recent one (`requireRecentAuth`: making the
+ * key that signs releases, 15 minutes), so a run longer than that signs people in again before a test begins, instead
+ * of failing its last tests with "Sign in again to continue".
+ */
+const SERVES_MS = 5 * 60_000
+
 const cacheFile = (email: string) => join(AUTH_DIR, `${email.toLowerCase().replace(/[^a-z0-9@._+-]/g, '_')}.json`)
 
 function readCache(email: string): StoredCookie[] | null {
@@ -92,7 +99,8 @@ function readCache(email: string): StoredCookie[] | null {
   if (!existsSync(file)) return null
   try {
     const cached = JSON.parse(readFileSync(file, 'utf8')) as CachedSignIn
-    return cached.runId === RUN_ID() && Array.isArray(cached.cookies) && cached.cookies.length > 0 ? cached.cookies : null
+    if (cached.runId !== RUN_ID() || !(Date.now() - Date.parse(cached.savedAt) < SERVES_MS)) return null
+    return Array.isArray(cached.cookies) && cached.cookies.length > 0 ? cached.cookies : null
   } catch {
     return null
   }
