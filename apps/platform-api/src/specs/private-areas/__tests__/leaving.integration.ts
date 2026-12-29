@@ -283,7 +283,7 @@ describe('until the next run, the area of an account that is deleted', () => {
           p.A,
           (tx) => tx.named('test.private_area.seen')<{ name: string }>`
             select t.name from unnest(${`{${tables.map((x) => x.name).join(',')}}`}::text[]) as t(name)
-            where query_to_xml(format('select 1 as there from %I where project_id = %L limit 1', t.name, ${area}::text), false, true, '')::text like '%there%' order by 1`,
+            where query_to_xml(format('select 1 as there from %I where project_id = %L limit 1', t.name, ${area}::text), false, true, '')::text like '%there%' order by t.name collate "C"`,
           opts,
         )
       ).map((row) => row.name)
