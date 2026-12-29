@@ -12,6 +12,7 @@ import { lengthOf } from './checked.ts'
 import { knownValues } from './hidden.ts'
 import { asksOther } from './others.ts'
 import { notReadable, StepProblem } from './problems.ts'
+import { ruleDecidedBy } from './rule-decided.ts'
 import { type Done, OVERDUE, type Read, type Work } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
 
@@ -111,7 +112,7 @@ async function scoreByRule(run: WorkflowRun, { step, name, frame }: Work<Improve
     const says = known.hide(result.output)
     await run.services.record.append({
       scope: run.scope, eventKey: `rule.decided:${key}`, actor: run.actor,
-      event: { type: 'rule.decided', v: 1, step: name.key, rule, by: checked.way.by as 'expressions' | 'table', row: result.row ?? null, person: null, input, output: says },
+      event: ruleDecidedBy(checked, { step: name.key, rule }, input, result, known.hide),
     })
     return { says }
   })

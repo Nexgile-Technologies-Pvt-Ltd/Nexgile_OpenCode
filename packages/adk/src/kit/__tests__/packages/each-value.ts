@@ -5,8 +5,8 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, judge, kept, link, list, money, number, object, otherAgent, read, role, rule, sql, testCase, time, wish, workflow } from '@nexgile/adk'
-import type { ColumnSpec, Language } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, judge, kept, link, list, money, number, object, otherAgent, read, role, rule, sql, testCase, text, time, wish, workflow } from '@nexgile/adk'
+import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
@@ -119,6 +119,19 @@ export const mayOrder = rule('may-order', {
   ...OWNED,
   source: [FOUND, { kind: 'person', ref: 'The lead of the store' }],
 })
+
+/** The ways of a table in which several rows may fit that the package `delays` does not write, and what is more important as a number, as yes and no, and as a text. */
+const COUNT = { count: 'integer' } as const
+const some = <const O extends Shape>(id: string, output: O, table: NonNullable<RuleSpec<typeof COUNT, O>['table']>) => rule(id, { input: COUNT, output, table, state: 'approved', ...OWNED, source: FOUND })
+export const manyRows = [
+  some('open-any', { yes: 'boolean' }, { fits: 'any', rows: [{ id: 'few', when: { count: { atMost: 9 } }, then: { yes: true } }, { id: 'one', when: { count: 1 }, then: { yes: true } }] }),
+  some('least', { most: 'integer' }, { fits: 'smallest', rows: [{ id: 'few', when: { count: { atMost: 9 } }, then: { most: 2 } }, { id: 'all', when: {}, then: { most: 5 } }] }),
+  some('labels', { labels: list('text') }, { fits: 'list', rows: [{ id: 'few', when: { count: { atMost: 9 } }, then: { labels: 'few' } }, { id: 'all', when: {}, then: { labels: 'part' } }] }),
+  some('shelf', { shelf: 'integer', cold: 'boolean', side: text({ oneOf: ['left', 'right'] }) }, {
+    fits: 'priority', order: { shelf: [2, 1], cold: [true, false], side: ['right', 'left'] },
+    rows: [{ id: 'few', when: { count: { atMost: 9 } }, then: { shelf: 1, cold: true, side: 'left' } }, { id: 'all', when: {}, then: { shelf: 2, cold: false, side: 'right' } }],
+  }),
+]
 
 const COMMON = {
   object: part,
@@ -248,5 +261,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, tellCarrier, waits, judged, asker, ...wishes],
+  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, tellCarrier, waits, judged, asker, ...manyRows, ...wishes],
 })

@@ -762,6 +762,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tables.spelling.*': 'apps/web/src/studio/tables/table-words.ts',
   'studio.tables.state.*': 'apps/web/src/studio/tables/TableEditor.tsx',
   'studio.tables.written.*': 'apps/web/src/studio/tables/Findings.tsx',
+  'studio.tables.ways.*': 'apps/web/src/studio/tables/ways.ts',
   'studio.tests.wrong.*': 'apps/web/src/studio/tests/parts.tsx',
   'studio.tests.kinds.*': 'apps/web/src/studio/tests/SetForm.tsx',
   'studio.tests.sets.tests.*': 'apps/web/src/studio/tests/Overview.tsx',

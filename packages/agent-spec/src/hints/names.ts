@@ -58,6 +58,16 @@ function startIn(here: Here, trigger: ProblemPath): { app: AppFacts; start: AppS
   return { app, start: startOf(app, { start, version }), versions: (Object.hasOwn(app.starts, start) ? app.starts[start]! : []).map((one) => one.version) }
 }
 
+/** What a row of a decision table gives, as far as the file says it: of a rule that gives a list, one item, and nothing where the rows are counted (`givesOf`). */
+function givenByRow(rule: Fields): unknown {
+  const [fits, output] = [textAt(rule, ['table', 'fits']), at(rule, ['output'])]
+  if (fits === 'count') return {}
+  const [list, another] = fits.startsWith('list') ? Object.entries(fieldsAt(output, ['properties'])) : []
+  if (!list || another) return output
+  const items = fieldsAt(list[1], ['items'])
+  return textAt(items, ['type']) === 'object' ? items : { properties: { [list[0]]: items }, required: [list[0]] }
+}
+
 /** The fields of an input or an output (`ObjectData`). */
 function fieldsOf(shape: unknown): Name[] {
   const required = listAt(shape, ['required'])
@@ -316,7 +326,8 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'actions': return where === 'check.with' ? inputOf(here, 'reads', textAt(file, ['check', 'read'])) : where === 'call.values' ? valuesOfCall(here) : null
     case 'rules':
       if (where === 'table.rows.*.when') return fieldsOf(at(file, ['input']))
-      return where === 'expressions' || where === 'table.rows.*.then' || where === 'table.otherwise' ? fieldsOf(at(file, ['output'])) : null
+      if (where === 'table.rows.*.then' || where === 'table.otherwise' || where === 'table.order') return fieldsOf(givenByRow(fieldsAt(file, [])))
+      return where === 'expressions' ? fieldsOf(at(file, ['output'])) : null
     case 'tests': {
       if (where === 'start') return connections(here)
       if (where === 'expect.systems.*.with') return inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read']))

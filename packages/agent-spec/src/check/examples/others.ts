@@ -534,6 +534,21 @@ deadline`)),
     changes: [swap(REFUND_RULE, 'when: { status: paid, amount: { more: "5000.00" } }', 'when: { status: paid, amount: { at_least: "5000.00" } }')],
   },
   {
+    code: 'TABLE_ROWS_OVERLAP', name: 'rows-that-may-both-fit-do-not-say-the-same', base: 'delays', at: { file: 'ontology/rules/delay-level.yaml', path: 'table.rows[1]' },
+    changes: [swap('ontology/rules/delay-level.yaml', `  fits: priority
+  order: { level: [now, today, later] }`, '  fits: any'), swap('ontology/rules/delay-level.yaml', `    - id: everything-else
+      when: {}`, `    - id: everything-else
+      when: { points: { less: 20 }, key_account: false }`), swap('ontology/rules/delay-level.yaml', 'when: { points: { at_least: 20 } }', 'when: { points: { at_least: 20, less: 60 } }')],
+    repair: [swap('ontology/rules/delay-level.yaml', 'when: { key_account: true }', 'when: { key_account: true, points: { less: 60 } }')],
+  },
+  {
+    code: 'TABLE_ROWS_OVERLAP', name: 'two-amounts-in-different-currencies', base: 'delays', at: { file: 'ontology/rules/delay-credit.yaml', path: 'table.rows[2]' },
+    changes: [swap('ontology/rules/delay-credit.yaml', `    - id: late
+      when: { days_late: { at_least: 3 } }`, `    - id: late
+      when: { days_late: { at_least: 3, less: 10 } }`), swap('ontology/rules/delay-credit.yaml', 'then: { credit: "50.00", currency: EUR }', 'then: { credit: "50.00", currency: USD }')],
+    repair: [swap('ontology/rules/delay-credit.yaml', 'currency: USD', 'currency: EUR')],
+  },
+  {
     code: 'TABLE_ROW_NEVER_REACHED', name: 'the-row-above-takes-it-all', base: 'refund', at: { file: REFUND_RULE, path: 'table.rows[1]' },
     changes: [
       swap(REFUND_RULE, `    - id: paid

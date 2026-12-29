@@ -5,8 +5,8 @@
  */
 import { partsOfResult } from '@nexgile/agent-spec/data-step'
 import { checkExpression, checkValue, type ExprReference } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, agentOfStep, BY_MODEL, type DataSchema, listsInside, type ObjectData, type Step, type StepKind, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject, KeptEvent } from '../contracts/index.ts'
+import { type AgentPackage, agentOfStep, BY_MODEL, type DataSchema, listsInside, type ObjectData, type Rule, type Step, type StepKind, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
+import type { Json, JsonObject, KeptEvent, RunEvent } from '../contracts/index.ts'
 
 export interface Said {
   /** The title of the field, or its name in words. */
@@ -101,6 +101,12 @@ export function said(value: Json | undefined, schema?: DataSchema, beside: JsonO
   return cut(typeof money === 'string' ? `${value} ${money}` : String(value))
 }
 const cut = (text: string): string => (text.length <= MOST_LETTERS ? text : `${text.slice(0, MOST_LETTERS).toWellFormed()}…`)
+/** What the business map says about the row that decided, or about those that did it together. */
+function noteOf(rule: Rule | undefined, event: Extract<RunEvent, { type: 'rule.decided' }>): string | null {
+  const rows = event.row === null && event.v === 2 ? new Set(event.rows) : new Set([event.row])
+  const notes = (rule?.table?.rows ?? []).flatMap(({ id, note }) => (note !== undefined && rows.has(id) ? [note] : []))
+  return notes.length === 0 ? null : notes.join(' ')
+}
 const own = <T>(all: Readonly<Record<string, T>> | undefined, name: string): T | undefined => (all !== undefined && Object.hasOwn(all, name) ? all[name] : undefined)
 const nameOf = (name: string, schema: DataSchema | ObjectData | undefined): string => (schema?.type === 'object' ? own(schema.properties, name)?.title : undefined) ?? inWords(name)
 const allSaid = (values: Json, schema: ObjectData | undefined): Said[] =>
@@ -174,7 +180,7 @@ export class DecisionReader {
         if (event.person !== null) this.took(event.person)
         this.because(placeOf(event.step), {
           kind: 'rule', at, title: rule?.title ?? inWords(event.rule), description: rule?.description ?? null, role: event.by === 'person' ? (rule?.decided_by ?? null) : null,
-          note: rule?.table?.rows.find(({ id }) => id === event.row)?.note ?? null, said: allSaid(event.output, rule?.output),
+          note: noteOf(rule, event), said: allSaid(event.output, rule?.output),
         })
         for (const [name, value] of Object.entries(event.input)) {
           const from = this.sourcesOf(step?.kind === 'rule' ? own(step.with, name) : undefined)

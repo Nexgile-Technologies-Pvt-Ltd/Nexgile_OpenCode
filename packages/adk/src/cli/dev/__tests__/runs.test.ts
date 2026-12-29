@@ -248,3 +248,26 @@ test('a program that people wrote and one of an agent are told in words, with wh
     'INV-1: done',
   ])
 })
+
+test('a rule is told with the row that decided, with all rows that fit, and without one', async () => {
+  const decided = (more: object) => ({ type: 'rule.decided', step: 'points', rule: 'delay-points', by: 'table', person: null, ...more })
+  const events = [
+    began({}),
+    decided({ v: 1, row: 'late' }),
+    decided({ v: 1, row: null, by: 'decisions' }),
+    decided({ v: 2, row: 'late', rows: ['late'] }),
+    decided({ v: 2, row: null, rows: ['late', 'very-late'] }),
+    decided({ v: 2, row: null, rows: ['late'] }),
+    decided({ v: 2, row: null, rows: [] }),
+    { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
+  ]
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'plan', parent: null, state: 'done', events }]), (line) => lines.push(line), new Map(), () => {})
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  while (lines.length < events.length) await Bun.sleep(5)
+  stop.abort()
+  await following
+  const says = lines.slice(1, -1).map((line) => line.slice('INV-1 points: the rule delay-points says'.length))
+  expect(says).toEqual([' with the row late', '', ' with the row late', ' with the rows late, very-late', ' with the row late', ' without a row that fits'])
+})

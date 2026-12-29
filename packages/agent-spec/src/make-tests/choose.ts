@@ -26,14 +26,18 @@ export interface Chosen {
   notes: string[]
   /** Whether everything that can come out was looked for. */
   isComplete: boolean
-  /** One case for each mark, the first one that was found. */
+  /** One case for each mark, the first one that was found. Where a mark has parts, one for each part. */
   bases: ReadonlyMap<string, Case>
+  /** The parts of all marks that came out. */
+  seen: ReadonlySet<string>
 }
 
 export interface Choice {
   fields: readonly Field[]
   points: readonly (readonly Point[])[]
   decide: Decide
+  /** What a mark consists of, such as each row of a table in which several fit. One case for each part is enough, because their combinations are many. The mark itself without it. */
+  partsOf?: (mark: string) => readonly string[]
   /** What should come out at least once, and for each field the points that can lead there. Null: any. */
   wanted?: ReadonlyArray<{ mark: string; may: ReadonlyArray<readonly Point[] | null> }>
   /** The mark of the case in which a missing or wrong value is tried. The first case without it. */
@@ -73,6 +77,7 @@ class Chooser {
   private readonly known = new Map<string, string>()
   private readonly cases = new Map<string, Case>()
   private readonly bases = new Map<string, Case>()
+  private readonly seen = new Set<string>()
   private readonly notes: string[] = []
   private readonly most: number
   private left: number
@@ -95,7 +100,7 @@ class Chooser {
     if (!this.isFull) this.combine()
     if (this.isFull) this.notes.push(`Not every case is here: this has more edges than fit into ${this.choice.most} cases.`)
     if (this.left <= 0) this.notes.push('This is so large that not every edge was looked for.')
-    return { cases: [...this.cases.values()], notes: this.notes, isComplete: !this.isFull && this.left > 0, bases: this.bases }
+    return { cases: [...this.cases.values()], notes: this.notes, isComplete: !this.isFull && this.left > 0, bases: this.bases, seen: this.seen }
   }
 
   private key = (points: readonly Point[]): string => JSON.stringify(points.map(({ value }) => (value === MISSING ? [] : value)))
@@ -131,17 +136,20 @@ class Chooser {
   private findBases(): void {
     const note = (points: readonly Point[]): string | null => {
       const mark = this.markOf(points)
-      if (mark !== null && !this.bases.has(mark)) this.bases.set(mark, { points: [...points], mark })
+      if (mark === null) return mark
+      const parts = this.choice.partsOf?.(mark) ?? [mark]
+      if (parts.some((part) => !this.seen.has(part))) this.bases.set(mark, { points: [...points], mark })
+      for (const part of parts) this.seen.add(part)
       return mark
     }
     const fitting = this.points.map((_, index) => this.fitting(index))
     const first = fitting.map((points, index) => points[0] ?? this.points[index]![0]!)
     note(first)
     for (const { mark, may } of this.choice.wanted ?? []) {
-      if (this.bases.has(mark)) continue
+      if (this.seen.has(mark)) continue
       const from = may.map((points, index) => points ?? fitting[index]!)
       if (from.some((points) => points.length === 0)) continue
-      for (const points of combinations(from, TRIES)) if (note(points) === mark) break
+      for (const points of combinations(from, TRIES)) if (note(points) === null || this.seen.has(mark)) break
       if (this.bases.size > this.most) return
     }
     for (const points of combinations(fitting, TRIES)) if (note(points) === null) return

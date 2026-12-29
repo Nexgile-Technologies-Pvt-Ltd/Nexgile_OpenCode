@@ -17,7 +17,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, systems that speak XML, and places that keep files. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 /** A skill with every field that one can have. What else its package has, the others have too. */
 const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
@@ -198,6 +198,9 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a browser does something else', ofWeb({ browse: '${input.question}', steps: '${input.steps}' }), ofWeb({ browse: '${input.question}', steps: '${input.others}' }))
   const rule = (way: Partial<Rule>) => versionOf({ rules: { r: { ...whole.rules['may-close'], table: undefined, ...way } as Rule } })
   yield pair('a rule for one more field', rule({ expressions: { a: 'true' } }), rule({ expressions: { a: 'true', b: 'true' } }))
+  const table = (more: object) => versionOf({ rules: { r: { ...whole.rules['may-close'], expressions: undefined, output: { type: 'object', properties: { level: { type: 'string', enum: ['low', 'high'] } } }, table: { rows: [{ id: 'one', when: {}, then: { level: 'low' } }], ...more } } as Rule } })
+  yield pair('the most important row decides', table({ fits: 'first' }), table({ fits: 'priority', order: { level: ['high', 'low'] } }))
+  yield pair('the upper row decides', table({ fits: 'priority', order: { level: ['high', 'low'] } }), table({ fits: 'first' }))
   yield pair('a person decides no more', rule({ decided_by: 'role:a' }), rule({ expressions: { a: 'true' } }))
   const tested = (one: Partial<PackageTest>) => versionOf({ tests: { t: { ...whole.tests['one-agent'], workflow: undefined, agent: undefined, ...one } as PackageTest } })
   yield pair('a test of an agent', tested({ workflow: 'w' }), tested({ agent: 'a' }))

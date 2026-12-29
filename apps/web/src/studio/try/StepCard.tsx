@@ -18,6 +18,7 @@ import { dollars } from '../runtimes/runtime-words'
 import { isSending, useFileDesk, useIsNotHere, useKeptFiles } from '../given/kept-files'
 import { withNames } from '../given/given'
 import { OFF } from '../not-now'
+import { ruleWords } from '../row-words'
 import { SUMMARY } from '../tests/parts'
 import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
@@ -140,7 +141,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
         const words = wordsOfRule(model, rule.rule)
         return (
           <div key={index} className="flex min-w-0 flex-col gap-1" data-step-rule={rule.rule}>
-            <p dir="auto" className="font-medium wrap-anywhere">{t(rule.by === 'person' ? 'studio.try.step.rulePerson' : rule.row === null ? 'studio.try.step.rule' : rule.row === 'otherwise' ? 'studio.try.step.ruleOtherwise' : 'studio.try.step.ruleRow', { rule: words.title, row: rule.row })}</p>
+            <p dir="auto" className="font-medium wrap-anywhere">{ruleWords(t, words.title, rule)}</p>
             {step.kind !== 'rule' && <p dir="auto" className="text-secondary wrap-anywhere">{lineOf(t, rule.output, words.output)}</p>}
           </div>
         )

@@ -182,7 +182,10 @@ export const StudioPastUnusable = z.strictObject({ place: Count, code: z.enum(ST
 export type StudioPastUnusable = z.infer<typeof StudioPastUnusable>
 
 /** What the rule of the newest version decides, when that is not what was decided then. */
-export const StudioRuleDiffers = z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), message: z.string().nullable() })
+/** Of a table in which each row that fits has a part in the result: the first of those that did. */
+const Rows = z.array(z.string()).max(20).optional()
+
+export const StudioRuleDiffers = z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, message: z.string().nullable() })
 export type StudioRuleDiffers = z.infer<typeof StudioRuleDiffers>
 
 export const StudioPastSample = z.strictObject({
@@ -298,7 +301,7 @@ export const StudioTestCase = z.strictObject({
   note: z.string(),
   addedAt: Timestamp,
   /** Of a rule, in the newest version: what it decides, and whether this is what the test expects (null for an open case). */
-  now: z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), result: z.enum(['passed', 'failed', 'could_not_run']).nullable(), message: z.string().nullable() }).nullable(),
+  now: z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, result: z.enum(['passed', 'failed', 'could_not_run']).nullable(), message: z.string().nullable() }).nullable(),
 })
 export type StudioTestCase = z.infer<typeof StudioTestCase>
 

@@ -1,7 +1,7 @@
 /** What the check of a decision table found, in words (STU-9). A row is named by its number, as it stands on the page, and by its id. */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
-import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { hasOrder, type DataSchema, type Fits } from '@nexgile/agent-spec/schema'
 import { readCondition, writeResult, type Cases, type NeverReached, type Spelling, type TableColumn } from '@nexgile/agent-spec/tables'
 import { formatList } from '../../format'
 import { bound, cell, dataType } from '../changes/values'
@@ -41,9 +41,11 @@ export function exampleWords(columns: readonly TableColumn[], { when, example }:
   return (telling.length > 0 ? telling : fields).map(([name, value]) => `${titleOf(columns, name)} ${writeResult(value, inputOf(columns, name)?.schema ?? { type: 'string' })}`).join(', ')
 }
 
-export function neverWords(t: TFunction, columns: readonly TableColumn[], numbers: RowNumbers, { row, why }: NeverReached): string {
+/** `fits`: a row above takes the cases of another one, or a more important one does. */
+export function neverWords(t: TFunction, columns: readonly TableColumn[], numbers: RowNumbers, { row, why }: NeverReached, fits: Fits = 'first'): string {
   const name = rowWords(t, numbers, row)
   if (why.kind === 'impossible') return t('studio.tables.never.impossible', { row: name, field: titleOf(columns, why.field) })
+  if (hasOrder(fits)) return why.by.length > 0 ? t('studio.tables.never.lessImportant', { row: name, rows: formatList(why.by.map((one) => rowWords(t, numbers, one))) }) : t('studio.tables.never.lessImportantTogether', { row: name })
   return why.by.length > 0 ? t('studio.tables.never.above', { row: name, rows: formatList(why.by.map((one) => rowWords(t, numbers, one))) }) : t('studio.tables.never.together', { row: name })
 }
 

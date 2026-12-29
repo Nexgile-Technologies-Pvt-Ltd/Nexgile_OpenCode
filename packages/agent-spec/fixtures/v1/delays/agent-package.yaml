@@ -1,0 +1,7 @@
+# Six decision tables in which several rows may fit: a sum, the most important one, two lists, the largest amount, and a number of rows.
+format: nexgile.agents/v1
+name: delays
+version: "1.0.0"
+title: What to do about a late delivery
+description: A delivery is late. Tables say how bad that is, who hears of it, why, and how much the customer gets back.
+owner: role:dispatch-lead

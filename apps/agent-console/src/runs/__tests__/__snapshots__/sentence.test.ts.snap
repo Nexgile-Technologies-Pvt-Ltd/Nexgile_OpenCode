@@ -544,6 +544,52 @@ exports[`every event has a sentence in every language en 1`] = `
     Version: refund 1.4.0"
 ,
   
+"rule.decided: No row of the rule “delay-points” fitted.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: One row of the rule “delay-points” fitted: “late”.
+    (plain)
+    What each row gave: late 10
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 rows of the rule “delay-points” fitted: “late” and “very-late”.
+    (plain)
+    What each row gave: late 10 · very-late 10
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 12 rows of the rule “delay-points” fitted: “row-1”, “row-2”, “row-3”, “row-4”, “row-5”, “row-6”, “row-7”, “row-8”, and 4 more.
+    (plain)
+    What each row gave: row-1 10 · row-2 10 · row-3 10 · row-4 10 · row-5 10 · row-6 10 · row-7 10 · row-8 10
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “delay-points” decided by its row “late”.
+    (plain)
+    Fitted too: “very-late”
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 rows of the rule “delay-points” fitted: “late” and “very-late”.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
 "memory.used: “Letter reader” looked into its memory, which is empty.
     (plain)
     With: words letters
@@ -2756,6 +2802,52 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: allowed ja
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Keine Zeile der Regel „delay-points“ passte.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Eine Zeile der Regel „delay-points“ passte: „late“.
+    (plain)
+    Was jede Zeile ergab: late 10
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 Zeilen der Regel „delay-points“ passten: „late“ und „very-late“.
+    (plain)
+    Was jede Zeile ergab: late 10 · very-late 10
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 12 Zeilen der Regel „delay-points“ passten: „row-1“, „row-2“, „row-3“, „row-4“, „row-5“, „row-6“, „row-7“, „row-8“ und 4 weitere.
+    (plain)
+    Was jede Zeile ergab: row-1 10 · row-2 10 · row-3 10 · row-4 10 · row-5 10 · row-6 10 · row-7 10 · row-8 10
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „delay-points“ hat mit ihrer Zeile „late“ entschieden.
+    (plain)
+    Passten auch: „very-late“
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 Zeilen der Regel „delay-points“ passten: „late“ und „very-late“.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
     Version: refund 1.4.0"
 ,
   

@@ -38,7 +38,8 @@ export type RunEvent =
   | StepsTaken
   | AnswersPinned
   | HelperAsked
-  | RuleDecided
+  | RuleDecided1
+  | RuleDecided2
   | AnswerScored
   | PlanMade
   | JobAsked
@@ -455,18 +456,29 @@ interface HelperAsked {
 }
 
 /** A rule of the package decided something. Which version of the rule it was says the release of the run. */
-interface RuleDecided {
+interface RuleDecided1 {
   type: 'rule.decided'
   v: 1
   step: string
   rule: string
   by: 'expressions' | 'table' | 'person'
-  /** The row of the table that decided, or `otherwise`. Null when no table decided. */
+  /** The row of the table that decided, or `otherwise`. Null when no table decided, and when several rows did it together. */
   row: string | null
   /** Who decided, for a rule that a person decides. */
   person: string | null
   input: JsonObject
   output: JsonObject
+}
+
+/** Newer: a table in which several rows may fit. */
+interface RuleDecided2 extends Omit<RuleDecided1, 'v' | 'by' | 'person'> {
+  v: 2
+  by: 'table'
+  person: null
+  /** Those that did, in the order in which they count. */
+  rows: string[]
+  /** What each of them gave, where the output does not show it: the numbers of a sum. Null for a list and for a number of rows. */
+  gives: JsonObject[] | null
 }
 
 /** What one judge said about an answer, on its own scale. */
@@ -1283,7 +1295,7 @@ export const RUN_EVENTS = {
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],
-  'rule.decided': [1],
+  'rule.decided': [1, 2],
   'answer.scored': [1],
   'plan.made': [1],
   'job.asked': [1],

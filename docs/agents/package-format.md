@@ -1342,13 +1342,14 @@ valid: { from: 2027-01-01, until: 2027-12-31 }
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | What the rule decides. |
 | `expressions` |  | by name: text | For each field of the output its expression: { allowed: "decimal(${input.amount}) &lt;= 500" }. |
 | `table` |  | fields | A decision table. |
-| `table.fits` |  | `one`, `first` | "one": exactly one row fits, and two are an error. "first": the first row that fits. "one" when nothing is written. |
+| `table.fits` |  | `one`, `any`, `first`, `priority`, `list`, `list_by_row`, `list_by_priority`, `sum`, `count`, `smallest`, `largest` | What happens when several rows fit. "one": exactly one row fits, and two are an error. "any": all of them give the same. "first": the first row that fits. "priority": the one with the most important output, as "order" says. "list": a list of what they give, "list_by_row" in the order of the rows, "list_by_priority" the most important first. "sum", "smallest" and "largest": one number out of theirs. "count": how many they are. "one" when nothing is written. |
+| `table.order` |  | by name: list: text or `true`, `false` or whole number | For "priority" and "list_by_priority": the values of a result, the most important first. With several results, the one further left counts first. |
 | `table.rows` | yes | list: fields | The rows, from top to bottom. |
 | `table.rows[].id` | yes | text | The name of the row, so that a run can say which one decided. |
 | `table.rows[].when` | yes | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | For each input that matters its condition. All of them have to be true. |
-| `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. |
+| `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
 | `table.rows[].note` |  | text | A sentence about this row for people. |
-| `table.otherwise` |  | by name: any value | The output when no row fits. Without it, that is an error. |
+| `table.otherwise` |  | by name: any value | What a row would give when no row fits. Without it, that is an error, an empty list, or 0. |
 | `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
 
 <!-- end -->

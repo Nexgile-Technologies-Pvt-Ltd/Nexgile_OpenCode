@@ -1,0 +1,30 @@
+id: delay-signs
+title: How many signs of a serious delay there are
+input:
+  type: object
+  properties:
+    days_late: { type: integer, title: Days late, minimum: 0 }
+    orders: { type: integer, title: Orders that wait, minimum: 0 }
+    key_account: { type: boolean, title: Key account }
+  required: [days_late, orders, key_account]
+output:
+  type: object
+  properties:
+    signs: { type: integer, title: Signs, minimum: 0 }
+  required: [signs]
+table:
+  fits: count
+  rows:
+    - id: very-late
+      when: { days_late: { at_least: 10 } }
+      then: {}
+    - id: many-orders
+      when: { orders: { at_least: 5 } }
+      then: {}
+    - id: key-account
+      when: { key_account: true }
+      then: {}
+state: approved
+source: { kind: document, ref: delays.xlsx, place: "sheet 6" }
+owner: role:dispatch-lead
+valid: { from: 2028-01-01, until: null }

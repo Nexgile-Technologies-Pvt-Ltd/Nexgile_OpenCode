@@ -44,6 +44,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'plan.told', v: 1, step: 'offer', person: 'person-4', words: 'Ada Example needs P-2 no more.' },
   { type: 'plan.ended', v: 1, step: 'offer', version: 3, stopped: 'enough', complete: false, missing: ['Nobody knows the size that Ada Example wants.'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
+  { type: 'rule.decided', v: 2, step: 'points', rule: 'delay-points', by: 'table', row: null, rows: ['late', 'very-late'], gives: [{ points: 10, about: 'Ada Example' }, { points: 30, about: 'Ada Example' }], person: null, input: { customer: 'Ada Example', days_late: 12 }, output: { points: 40, about: 'Ada Example' } },
   {
     type: 'answer.scored', v: 1, step: 'better', number: 2, round: 1, answer: { letter: 'Dear Ada Example, …' }, score: '3.8', most: '5', reason: 'The letter to Ada Example names no date.',
     judges: [{ judge: 'good-letter', result: 4, least: 0, most: 5, reason: 'The letter to Ada Example names no date.' }],

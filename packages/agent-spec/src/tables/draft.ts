@@ -6,13 +6,14 @@
  */
 import type { Json } from '../expr/index.ts'
 import type { DataSchema } from '../schema/data.ts'
+import { type Fits, givesOf, hasOrder, rowOf } from '../schema/fits.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { type Cell, type Row, RowSchema, type Rule, type Table } from '../schema/rules.ts'
 import { guessWriting } from '../make-tests/past/read-cell.ts'
 import { asSeen, nameOfSign, strangeIn } from '../signs/index.ts'
 import { numbersIn, readCondition, readResult, writeCondition, writeResult, type Writing } from './cell-text.ts'
 import { type CheckedRule, checkRule, type RuleProblem } from './rule.ts'
-import { columnsIn, columnsOf, newNames, sidesOf, type TableColumn, withNames } from './columns.ts'
+import { columnsIn, columnsOf, newNames, type Scalar, sidesOf, type TableColumn, type Whole, withNames } from './columns.ts'
 import { checkTable, type TableCheck, type TableCheckOptions } from './table-check.ts'
 
 export interface DraftRow {
@@ -25,12 +26,14 @@ export interface DraftRow {
 }
 
 export interface TableDraft {
-  fits: 'one' | 'first'
+  fits: Fits
   rows: readonly DraftRow[]
   /** The results in all other cases, one text for each column. Null when the table has none. */
   otherwise: readonly string[] | null
   /** What the columns are now, when somebody changed them. Without it, they are those of the rule in the file. */
   columns?: readonly TableColumn[]
+  /** The list, or the number of rows, that the rule gives. It is there beside `columns`; without it, it is that of the file. */
+  whole?: Whole
 }
 
 type RuleHead = Pick<Rule, 'id' | 'input' | 'output'>
@@ -67,7 +70,8 @@ export interface DraftCheck {
   table: Table | null
   mistakes: CellMistake[]
   /** What is wrong with the table as a whole: it decides nothing, it has no rows, or too many. */
-  problem: 'no_results' | 'no_rows' | 'too_many_rows' | null
+  /** `not_one_number`: only one number, or day, can come out of all rows. `may_be_nothing`: it can be null. `no_order`: nobody said what is more important. */
+  problem: 'no_results' | 'no_rows' | 'too_many_rows' | 'not_one_number' | 'may_be_nothing' | 'no_order' | null
   /** The overlaps, the gaps and the rows that are never reached. Of a row with a mistake, the cells that are right count. */
   check: TableCheck
   /** To try the table with a case. Null while there is a mistake. */
@@ -99,7 +103,8 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: Table
   const mistakes: CellMistake[] = []
   const before = new Map((file.table?.rows ?? []).map((row) => [row.id, row]))
   /** The columns whose cells mean the same as in the file. In one of another type, each text is read again. */
-  const kept = new Set(columns.filter(({ kind, name, schema }) => isSameType(own(file[kind].properties, name), schema)))
+  const sides = { input: file.input, output: rowOf(file) }
+  const kept = new Set(columns.filter(({ kind, name, schema }) => isSameType(own(sides[kind].properties, name), schema)))
   const seen = new Map<string, number>()
 
   const results = (cells: readonly string[], row: CellMistake['row'], old: Row['then'] | undefined): Row['then'] => {
@@ -150,14 +155,20 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: Table
     }
     return made
   })
-  const otherwise = draft.otherwise ? results(draft.otherwise, 'otherwise', file.table?.otherwise) : null
+  const otherwise = draft.otherwise && draft.fits !== 'count' ? results(draft.otherwise, 'otherwise', file.table?.otherwise) : null
+  const order: Record<string, Scalar[]> = {}
+  if (hasOrder(draft.fits)) for (const { kind, name, order: values } of columns) if (kind === 'output' && values && values.length > 0) order[name] = [...values]
   const table: Table = {
-    ...(draft.fits === 'first' || rule.table?.fits !== undefined ? { fits: draft.fits } : {}),
+    ...(draft.fits !== 'one' || rule.table?.fits !== undefined ? { fits: draft.fits } : {}),
+    ...(Object.keys(order).length > 0 && { order: inOrderOf(file.table?.order, order) }),
     rows,
     ...(otherwise && { otherwise }),
   }
   const { id } = rule
-  const problem = columns.every(({ kind }) => kind === 'input') ? 'no_results' : rows.length === 0 ? 'no_rows' : rows.length > PACKAGE_LIMITS.rows ? 'too_many_rows' : null
+  const given = givesOf({ output, table })
+  const problem = draft.fits !== 'count' && columns.every(({ kind }) => kind === 'input') ? 'no_results'
+    : 'problem' in given ? (given.why === 'nullable' ? 'may_be_nothing' : 'not_one_number')
+    : hasOrder(draft.fits) && !table.order ? 'no_order' : rows.length === 0 ? 'no_rows' : rows.length > PACKAGE_LIMITS.rows ? 'too_many_rows' : null
   // a table that is far too long would keep the page busy, and no rule can have it
   const judged: Table = problem === 'too_many_rows' ? { ...table, rows: [] } : table
   const { errors, warnings, checked } = checkRule({ id, input, output, table: judged })
@@ -177,7 +188,7 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: Table
     })
   }
   const isRight = problem === null && mistakes.every(({ severity }) => severity !== 'error')
-  const check = checkTable({ input, table: judged }, options)
+  const check = checkTable({ input, output, table: judged }, options)
   // a condition that nobody could read is a mistake already, and none that calculates
   const wrong = new Set(mistakes.flatMap(({ row, column }) => (typeof row === 'number' && typeof column === 'number' ? [`${rows[row]!.id} ${columns[column]!.name}`] : [])))
   const unknown = check.unknown.filter(({ row, field }) => !wrong.has(`${row} ${field}`))

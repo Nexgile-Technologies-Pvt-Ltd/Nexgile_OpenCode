@@ -7,7 +7,7 @@ import { agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
-import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question } from '../contracts/index.ts'
@@ -231,7 +231,7 @@ export class TrySteps {
         return
       }
       case 'rule.decided':
-        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, output: shown(event.output, L.toolValueBytes) })
+        return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, ...(event.v === 2 && { rows: { first: event.rows.slice(0, MOST_ROWS_SAID).map((row) => row.slice(0, 300)), count: event.rows.length } }), output: shown(event.output, L.toolValueBytes) })
       case 'answer.scored':
         return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: event.reason.slice(0, L.text), output: shown(event.answer, L.toolValueBytes) })
       case 'memory.used':

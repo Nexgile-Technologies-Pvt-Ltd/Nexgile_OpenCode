@@ -28,7 +28,7 @@ const FILE = `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" 
 
 describe('what the page says about a DMN file', () => {
   test('each thing that is not the same here is said before the table opens', () => {
-    const page = words(readDmn(FILE))
+    const page = words(readDmn(FILE, { oneRow: true }))
     for (const sentence of [
       'The file has one table that can be opened.', 'Discount 22 rows, 4 columns', 'In the file, several rows may fit', 'It needs the decision Customer kind. A workflow has to ask for it first', 'The file calculates Amount (a + b).',
       'Since has a type that no column here has (time).', 'The values that percent can have were not understood (one, two).', 'why is empty in 22 rows. The result is optional here.', 'The result of percent in all other cases was not understood (x).',

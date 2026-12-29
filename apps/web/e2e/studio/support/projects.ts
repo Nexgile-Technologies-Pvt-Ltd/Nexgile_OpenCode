@@ -15,7 +15,7 @@ export interface TextFile {
 }
 
 /** The files of an example of the package format (packages/agent-spec/fixtures/v1). */
-export const example = (name: 'refund' | 'everything' | 'offer' | 'tasks' | 'orders' | 'bulk-order' | 'notes' | 'deliveries' | 'parcels' | 'incoming-letters' | 'helpdesk' | 'supplier-claims' | 'figures' | 'complaints' | 'opening-hours' | 'credit-check' | 'new-offer' | 'parts-offer'): TextFile[] => filesOf('packages/agent-spec/fixtures/v1', name)
+export const example = (name: 'refund' | 'everything' | 'offer' | 'tasks' | 'orders' | 'bulk-order' | 'notes' | 'deliveries' | 'parcels' | 'incoming-letters' | 'helpdesk' | 'supplier-claims' | 'figures' | 'complaints' | 'opening-hours' | 'credit-check' | 'new-offer' | 'parts-offer' | 'delays'): TextFile[] => filesOf('packages/agent-spec/fixtures/v1', name)
 /** A package that a real Runtime can run on the made-up business systems. */
 export const runnableExample = (name: 'refund' | 'helpdesk'): TextFile[] => filesOf('packages/agent-runtime/examples', name)
 

@@ -335,12 +335,12 @@ export const CODES = codes({
   },
   TABLE_ROWS_OVERLAP: {
     group: 'tables', severity: 'warning',
-    says: 'Two rows of a decision table fit the same case, and exactly one may.',
-    why: 'A run with such a case stops with an error, because the table does not say which of the two decides.',
+    says: 'Two rows of a decision table fit the same case, and the table does not say what comes out then: only one may fit, or what the two give does not go together.',
+    why: 'A run with such a case stops with an error.',
   },
   TABLE_ROW_NEVER_REACHED: {
     group: 'tables', severity: 'warning',
-    says: 'A row of a decision table never decides anything: nothing fits its conditions, or the rows above it take all its cases.',
+    says: 'A row of a decision table never decides anything: nothing fits its conditions, or rows above it, or more important ones, take all its cases.',
     why: 'Somebody wrote this row for a reason, and the rule does not do what they think.',
   },
 

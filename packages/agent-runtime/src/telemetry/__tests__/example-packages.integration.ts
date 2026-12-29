@@ -176,8 +176,9 @@ describe('the example packages', () => {
     // no Runtime gets, skills with files, a table in a file, letters and tables that are written as files, files that go to a system and come from one, over HTTP and in folders, what tables mean, a region for models, which is a line of the settings, MCP servers and an agent of another platform, which are connections, and freight, whose systems speak XML over HTTP. `knowledge` reads documents of a knowledge base and `orders` gives data another
     // form: both are reads and steps like those here, and the script of `deliveries` is one like that of `everything`. `offer` asks somebody outside: people/__tests__/outside.integration.ts has that
     // `credit-check` and `new-offer`, which calls it, have only kinds of steps that are here
+    // `delays` has only steps with a rule, and `refund` has these too
     // `figures` asks a database, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` and the plan of `parts-offer` are told as those of `everything` are
-    const others = ['bulk-order', 'claims', 'contract-changes', 'credit-check', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'region', 'sales', 'servers', 'signed-contract', 'supplier-claims', 'talks', 'tasks']
+    const others = ['bulk-order', 'claims', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'region', 'sales', 'servers', 'signed-contract', 'supplier-claims', 'talks', 'tasks']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 

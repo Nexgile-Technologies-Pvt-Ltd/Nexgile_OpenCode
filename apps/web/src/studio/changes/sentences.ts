@@ -128,6 +128,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('step.retry.errors', { as: v.word('errors') }),
   ...all('step.state test.expect.state', { as: v.word('end') }),
   ...all('table.fits', { as: v.word('fits') }),
+  ...all('table.order', { as: v.importance }),
   ...all('trigger.proof', { as: v.word('proof') }),
   ...all('trigger.when_missed', { as: v.word('missed') }),
   // actions

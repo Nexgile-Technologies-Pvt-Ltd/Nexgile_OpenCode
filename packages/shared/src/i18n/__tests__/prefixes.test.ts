@@ -344,6 +344,7 @@ describe("prefix registry", () => {
       "studio.tables.problem.*": "apps/web/src/studio/tables/Findings.tsx",
       "studio.tables.spelling.*": "apps/web/src/studio/tables/table-words.ts",
       "studio.tables.state.*": "apps/web/src/studio/tables/TableEditor.tsx",
+      "studio.tables.ways.*": "apps/web/src/studio/tables/ways.ts",
       "studio.tables.written.*": "apps/web/src/studio/tables/Findings.tsx",
       "studio.tests.wrong.*": "apps/web/src/studio/tests/parts.tsx",
       "studio.tests.kinds.*": "apps/web/src/studio/tests/SetForm.tsx",

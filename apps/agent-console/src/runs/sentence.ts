@@ -2,7 +2,7 @@
  * One sentence for each event of a run, made by code and never by a model. A sentence says what happened, to what and by whom. The values
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
-import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { ContentFinding, HarmFinding, Json, JsonObject, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { onWeb } from '../chat/source-place.ts'
 import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
 import { kindName } from '../files/words.ts'
@@ -46,6 +46,9 @@ type Said = ReadonlyArray<Fact | null | Fact[]>
 
 /** So many steps that a run has taken over have their names in its story. The picture and the steps have all of them. */
 const MOST_TAKEN = 8
+
+/** What a row of a sum gives is one number, and needs no name of its field. */
+const onlyOne = (gives: JsonObject | undefined): Json => (gives === undefined ? null : Object.keys(gives).length === 1 ? Object.values(gives)[0]! : gives)
 
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
@@ -237,10 +240,18 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const rule = words.rule(event.rule)
       const values = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output), words.version()]
       if (event.by === 'person') return say('plain', sentence('runs.story.rulePerson', { who: words.person(event.person ?? ''), rule }), ...values)
+      if (event.v === 2 && event.row === null) {
+        const { rows, gives } = event
+        const each = gives == null ? null : fact('runs.fact.rowsGave', Object.fromEntries(rows.map((row, at) => [row, onlyOne(gives[at])])))
+        const names = [...rows.slice(0, MOST_TAKEN).map(words.quoted, words), ...(rows.length > MOST_TAKEN ? [words.t('runs.story.taken.more', { count: rows.length - MOST_TAKEN })] : [])]
+        return say('plain', rows.length === 0 ? sentence('runs.story.ruleNoRow', { rule }) : sentence('runs.story.ruleRows', { rule, count: rows.length, rows: words.list(names) }), each, ...values)
+      }
       if (event.row === OTHERWISE) return say('plain', sentence('runs.story.ruleOtherwise', { rule }), ...values)
       if (event.row === null) return say('plain', sentence('runs.story.ruleDecided', { rule }), ...values)
       const note = nameIn(nameIn(words.names.rules, event.rule)?.notes ?? {}, event.row)
       const row = words.quoted(event.row)
+      const beside = event.v === 2 ? event.rows.filter((one) => one !== event.row) : []
+      if (beside.length > 0) values.unshift({ label: words.t('runs.fact.rowsBeside'), values: [{ name: '', value: words.list(beside.map((one) => words.quoted(one))) }] })
       return say('plain', note ? sentence('runs.story.ruleNote', { rule, row, note }) : sentence('runs.story.ruleRow', { rule, row }), ...values)
     }
     case 'kept.found': {

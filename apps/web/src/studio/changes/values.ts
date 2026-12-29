@@ -311,6 +311,10 @@ export const order: Phrase = (value, say) => {
     : columns.map((one) => say.t('studio.changes.value.orderColumn', { column: raw(fieldsOf(one).column), direction: word('direction')(fieldsOf(one).direction, say) })).join(', ')
 }
 
+/** Which values of the results are more important, the most important first: "level: now, today, later". */
+export const importance: Phrase = (value, say) =>
+  Object.entries(fieldsOf(value)).map(([field, values]) => say.t('studio.changes.value.importance', { field, values: itemsOf(values).map((one) => any(one, say)).join(', ') })).join('; ')
+
 // --- The business map -------------------------------------------------------------------------------------------------------------------
 
 export const approved: Phrase = (value, say) => {

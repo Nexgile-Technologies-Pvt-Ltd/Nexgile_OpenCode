@@ -4,7 +4,7 @@
  */
 import { checkExpression, evaluate, typeOfData, writeReference, type CheckedExpression, type Expr, type ExprType, type Reference } from '../expr/index.ts'
 import type { Place, PlaceCheck } from '../places/index.ts'
-import { filePath, type ProblemPath, type Rule } from '../schema/index.ts'
+import { filePath, givesOf, type ProblemPath, type Rule } from '../schema/index.ts'
 import { HERE, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -110,7 +110,7 @@ export class Conditions implements Truths {
     let fields = this.ofRule.get(rule)
     if (!fields) this.ofRule.set(rule, (fields = new Map()))
     if (fields.has(field)) return fields.get(field)!
-    const possible = rule.table ? ofTable(rule.table, field) : this.ofExpression(rule, field)
+    const possible = rule.table ? ofTable(rule, rule.table, field) : this.ofExpression(rule, field)
     fields.set(field, possible)
     return possible
   }
@@ -139,8 +139,10 @@ function asks(expr: Expr): boolean {
   }
 }
 
-/** The values that the rows of a table give to a field, when each of them is a fixed value. */
-function ofTable(table: NonNullable<Rule['table']>, field: string): Possible {
+/** The values that the rows of a table give to a field, when each of them is a fixed value. What is made out of several rows stands in none of them. */
+function ofTable(rule: Rule, table: NonNullable<Rule['table']>, field: string): Possible {
+  const gives = givesOf(rule)
+  if ('why' in gives || gives.as === 'list' || gives.as === 'count' || (table.fits === 'sum' && gives.as === 'value' && gives.name === field)) return null
   const values = new Set<Value>()
   for (const then of [...table.rows.map((row) => row.then), ...(table.otherwise ? [table.otherwise] : [])]) {
     const value = Object.hasOwn(then, field) ? then[field] : undefined

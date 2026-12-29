@@ -105617,6 +105617,13 @@
                                       "null"
                                     ]
                                   },
+                                  "rows": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
                                   "result": {
                                     "anyOf": [
                                       {
@@ -106442,6 +106449,13 @@
                                               "string",
                                               "null"
                                             ]
+                                          },
+                                          "rows": {
+                                            "maxItems": 20,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
                                           },
                                           "message": {
                                             "type": [

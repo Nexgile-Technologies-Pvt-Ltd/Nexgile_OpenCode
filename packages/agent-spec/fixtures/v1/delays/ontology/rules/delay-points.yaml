@@ -1,0 +1,35 @@
+id: delay-points
+title: How bad the delay is
+description: Each thing that makes a delay worse gives points. All of them count together.
+input:
+  type: object
+  properties:
+    days_late: { type: integer, title: Days late, minimum: 0 }
+    orders: { type: integer, title: Orders that wait, minimum: 0 }
+    key_account: { type: boolean, title: Key account }
+  required: [days_late, orders, key_account]
+output:
+  type: object
+  properties:
+    points: { type: integer, title: Points }
+  required: [points]
+table:
+  fits: sum
+  rows:
+    - id: late
+      when: { days_late: { at_least: 3 } }
+      then: { points: 10 }
+    - id: very-late
+      when: { days_late: { at_least: 10 } }
+      then: { points: 30 }
+      note: With the points of the row above, 40.
+    - id: many-orders
+      when: { orders: { at_least: 5 } }
+      then: { points: 20 }
+    - id: key-account
+      when: { key_account: true }
+      then: { points: 25 }
+state: approved
+source: { kind: document, ref: delays.xlsx, place: "sheet 1" }
+owner: role:dispatch-lead
+valid: { from: 2028-01-01, until: null }

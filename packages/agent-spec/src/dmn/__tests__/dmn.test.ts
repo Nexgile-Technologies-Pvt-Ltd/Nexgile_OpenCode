@@ -3,11 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { isDeepStrictEqual } from 'node:util'
 import type { Rule } from '../../schema/rules.ts'
 import type { ObjectData } from '../../schema/data.ts'
-import { checkRule, columnsOf, readDraft } from '../../tables/index.ts'
+import { checkRule, columnsOf, evaluateRule, readDraft, sidesOf } from '../../tables/index.ts'
 import { cellOf, readLiteral, readTests, resultOf } from '../feel.ts'
 import { type DmnTable, readDmn, writeDmn } from '../index.ts'
 import { attributeOf, readXml } from '../../xml/read.ts'
-import { madeUp, ruleOf } from './made-up.ts'
+import { madeUp, madeUpTogether, ruleOf } from './made-up.ts'
 
 const EMPTY = { id: 'x', input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } } as const
 const read = (text: string | Uint8Array) => {
@@ -41,6 +41,19 @@ describe('a table that is written and read again', () => {
       const found = { title: back.title, description: back.description, columns: back.draft.columns, table: got.table && { fits: 'one', ...got.table }, mistakes: got.mistakes.filter(({ severity }) => severity === 'error'), notes: back.notes, id: back.id }
       const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown
       if (!isDeepStrictEqual(plain(found), plain(wanted))) expect({ seed, text, ...(plain(found) as object) }).toEqual({ seed, text, ...(plain(wanted) as object) })
+    }
+  }, 60_000)
+
+  test('and with each way in which several rows may fit: 1,800 of them, with their list, their order and their currency', () => {
+    const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown
+    for (let seed = 1; seed <= 1_800; seed++) {
+      const rule = madeUpTogether(seed)
+      const { text } = writeDmn(rule)
+      const back = only(text)
+      const { table, mistakes, problem } = tableOf(back)
+      const wanted = plain({ title: rule.title, id: rule.id, input: rule.input, output: rule.output, table: rule.table, problem: null, mistakes: [], notes: [] })
+      const found = plain({ title: back.title, id: back.id, ...sidesOf(EMPTY, back.draft), table, problem, mistakes: mistakes.filter(({ severity }) => severity === 'error'), notes: back.notes })
+      if (!isDeepStrictEqual(found, wanted)) expect({ seed, text, ...(found as object) }).toEqual({ seed, text, ...(wanted as object) })
     }
   }, 60_000)
 
@@ -101,11 +114,11 @@ describe('a table of another program', () => {
       <businessKnowledgeModel id="b" name="Instalment"><encapsulatedLogic/></businessKnowledgeModel>`))
     expect(left).toEqual([{ title: 'Risk Category', why: 'no_table', text: 'literalExpression' }, { title: 'Instalment', why: 'no_table', text: 'businessKnowledgeModel' }])
     const [offer] = tables as [DmnTable]
-    expect(offer.notes).toEqual([{ about: 'any' }, { about: 'asks', decisions: ['Risk Category'] }])
+    expect(offer.notes).toEqual([{ about: 'asks', decisions: ['Risk Category'] }])
     expect(offer.draft.columns.map(({ name, schema }) => [name, schema])).toEqual([
       ['riskCategory', { type: 'string', enum: ['LOW', 'HIGH'], title: 'Risk Category' }], ['applicantAge', { type: 'string', format: 'decimal', minimum: '0', maximum: '120', title: 'Applicant.Age' }], ['loanOffer', { type: 'boolean', title: 'Loan Offer' }],
     ] as never)
-    expect([offer.draft.fits, offer.draft.otherwise, offer.draft.rows[0]!.cells]).toEqual(['first', ['', '', 'no'], ['LOW', '>= 18', 'yes']])
+    expect([offer.draft.fits, offer.draft.otherwise, offer.draft.rows[0]!.cells]).toEqual(['any', ['', '', 'no'], ['LOW', '>= 18', 'yes']])
     expect(tableOf(offer).table).not.toBeNull()
   })
 
@@ -122,6 +135,97 @@ describe('a table of another program', () => {
     const twice = only(decision(`<decisionTable>${input({ says: 'age', type: 'number', label: 'From' })}${input({ says: 'age', type: 'number', label: 'To' })}${input({ says: 'income - costs', type: 'number', label: 'Left over' })}<output name="r" typeRef="string"/>${rows([['&gt; 1', '&lt; 5', '-', '"a"']], 3)}</decisionTable>`))
     expect(twice.notes).toEqual([{ about: 'twice', column: 'To', text: 'age' }, { about: 'calculated', column: 'Left over', text: 'income - costs' }])
     expect(twice.draft.columns.map(({ name }) => name)).toEqual(['age', 'age2', 'leftOver', 'r'])
+  })
+})
+
+describe('the ways of DMN in which several rows fit, from a table of another program', () => {
+  const RUN = { id: 'run-1', caseId: 'case-1', startedAt: '2028-05-04T09:30:00Z', timeZone: 'Europe/Berlin' }
+  /** The points for a delay: 12 days fit the rows 1 and 2, and 40 days all three. */
+  const points = (policy: string, { output = '<output name="points" typeRef="number"/>', gives = ['10', '30', '20'] } = {}) =>
+    decision(`<decisionTable ${policy}>${input({ says: 'days', type: 'integer' })}${output}${rows([['&gt;= 3', gives[0]!], ['&gt;= 7', gives[1]!], ['&gt;= 30', gives[2]!]])}</decisionTable>`)
+  const decide = (text: string, days: number) => {
+    const { checked, problem, mistakes } = tableOf(only(text))
+    if (!checked) return problem ?? mistakes[0]!.message
+    const result = evaluateRule(checked, { days }, RUN)
+    return result.ok ? result.output : result.code
+  }
+  const ORDER = '<output name="points" typeRef="number"><outputValues><text>30, 20, 10</text></outputValues></output>'
+  const [collect, sum, count, least, most] = ['hitPolicy="COLLECT"', ...['SUM', 'COUNT', 'MIN', 'MAX'].map((one) => `hitPolicy="COLLECT" aggregation="${one}"`)] as [string, string, string, string, string]
+
+  test('each gives what the standard says', () => {
+    expect([decide(points('hitPolicy="UNIQUE"'), 5), decide(points('hitPolicy="UNIQUE"'), 12)]).toEqual([{ points: '10' }, 'several_rows'])
+    expect([decide(points('hitPolicy="ANY"', { gives: ['10', '10', '20'] }), 12), decide(points('hitPolicy="ANY"', { gives: ['10', '10', '20'] }), 40)]).toEqual([{ points: '10' }, 'several_rows'])
+    expect(decide(points('hitPolicy="FIRST"'), 40)).toEqual({ points: '10' })
+    expect(decide(points('hitPolicy="PRIORITY"', { output: ORDER }), 40)).toEqual({ points: '30' })
+    expect(decide(points('hitPolicy="OUTPUT ORDER"', { output: ORDER }), 40)).toEqual({ points: ['30', '20', '10'] })
+    expect(decide(points('hitPolicy="RULE ORDER"'), 40)).toEqual({ points: ['10', '30', '20'] })
+    expect(decide(points(collect), 40)).toEqual({ points: ['10', '30', '20'] })
+    expect([decide(points(sum), 40), decide(points(sum), 1)]).toEqual([{ points: '60' }, { points: '0' }])
+    expect([decide(points(count), 40), decide(points(count), 1)]).toEqual([{ points: 3 }, { points: 0 }])
+    expect([decide(points(least), 40), decide(points(most), 40)]).toEqual([{ points: '10' }, { points: '30' }])
+  })
+
+  test('the policy is read in the way that programs write it', () => {
+    for (const policy of ['RULE_ORDER', 'rule order', ' RULE ORDER ']) expect(only(points(`hitPolicy="${policy}"`)).draft.fits).toBe('list_by_row')
+    expect(only(points('')).draft.fits).toBe('one')
+    // an operator counts with COLLECT alone
+    expect(only(points('hitPolicy="FIRST" aggregation="SUM"')).draft.fits).toBe('first')
+  })
+
+  test('for a place that knows only tables in which one row decides, the others are left out, and ANY is the first row that fits', () => {
+    const read = (attributes: string) => {
+      const got = readDmn(points(attributes), { oneRow: true })
+      return got.ok ? [...got.tables.map(({ draft, notes }) => [draft.fits, notes]), ...got.left.map(({ why, text }) => [why, text])] : got
+    }
+    expect(read('hitPolicy="UNIQUE"')).toEqual([['one', []]])
+    expect(read('hitPolicy="FIRST"')).toEqual([['first', []]])
+    expect(read('hitPolicy="ANY"')).toEqual([['first', [{ about: 'any' }]]])
+    for (const [attributes, text] of [['hitPolicy="PRIORITY"', 'PRIORITY'], ['hitPolicy="RULE ORDER"', 'RULE ORDER'], ['hitPolicy="OUTPUT ORDER"', 'OUTPUT ORDER'], [collect, 'COLLECT'], [sum, 'COLLECT SUM'], [count, 'COLLECT COUNT']] as const) expect(read(attributes)).toEqual([['policy', text]])
+  })
+
+  test('what is more important stands in the values of the result, from left to right', () => {
+    expect(only(points('hitPolicy="PRIORITY"', { output: ORDER })).draft.columns.at(-1)!.order).toEqual(['30', '20', '10'])
+    // without them nobody has said it, and the table waits for a person
+    expect(decide(points('hitPolicy="PRIORITY"'), 40)).toBe('no_order')
+    expect(tableOf(only(points('hitPolicy="OUTPUT ORDER"'))).table).toBeNull()
+    // a row gives a value that has no place in the order
+    const { table, mistakes } = tableOf(only(points('hitPolicy="PRIORITY"', { output: ORDER.replace(', 10', '') })))
+    expect([table, mistakes[0]]).toEqual([null, expect.objectContaining({ row: 0, column: 1, severity: 'error' })] as never)
+    // a range of values is no order
+    expect(only(points('hitPolicy="PRIORITY"', { output: ORDER.replace('30, 20, 10', '[1..50]') })).draft.columns.at(-1)!.order).toBeUndefined()
+  })
+
+  test('rows that are counted: what each gives stands in its note, and the file says so', () => {
+    const found = only(points(count, { output: '<output label="Signs of fraud" name="sign" typeRef="string"/>', gives: ['"late"', '"later"', '"lost"'] }))
+    expect(found.notes).toEqual([{ about: 'counted', column: 'Signs of fraud' }])
+    expect([found.draft.columns.map(({ name }) => name), found.draft.whole, found.draft.rows.map(({ cells, note }) => [...cells, note])]).toEqual([['days'], { name: 'signsOfFraud', schema: { type: 'integer', minimum: 0, title: 'Signs of fraud' }, isRequired: true }, [['>= 3', 'Signs of fraud: "late"'], ['>= 7', 'Signs of fraud: "later"'], ['>= 30', 'Signs of fraud: "lost"']]])
+  })
+
+  test('several results of a list are one item, under the name of the decision', () => {
+    const { draft } = only(decision(`<decisionTable hitPolicy="COLLECT">${input({ says: 'x', type: 'string' })}<output name="who" typeRef="string"/><output name="days" typeRef="integer"/>${rows([['-', '"Ada"', '2'], ['"a"', '"Bo"', '3']])}</decisionTable>`, '<variable name="People to ask"/>'))
+    expect(sidesOf(EMPTY, draft).output).toEqual({ type: 'object', properties: { peopleToAsk: { type: 'array', items: { type: 'object', properties: { who: { type: 'string' }, days: { type: 'integer' } }, required: ['who', 'days'] } } }, required: ['peopleToAsk'] } as never)
+  })
+
+  test('texts cannot be added up, and nobody makes numbers of them', () => {
+    expect(decide(points(sum, { output: '<output name="points" typeRef="string"/>', gives: ['"a"', '"b"', '"c"'] }), 40)).toBe('not_one_number')
+    expect(decide(points(most, { output: '<output name="until" typeRef="date"/>', gives: ['date("2027-01-01")', 'date("2028-01-01")', 'date("2026-01-01")'] }), 40)).toEqual({ until: '2028-01-01' })
+  })
+
+  test('what this Studio writes says the policy, the operator and the order in the words of the standard', () => {
+    const head = (fits: string, more: object, then: Record<string, unknown>, output: object) => writeDmn(ruleOf({ input: { type: 'object', properties: {} }, output, table: { fits, ...more, rows: [{ id: 'a', when: {}, then }] } } as never)).text
+    const number = { type: 'object', properties: { n: { type: 'integer' } }, required: ['n'] }
+    expect(head('sum', {}, { n: 1 }, number)).toContain('hitPolicy="COLLECT" aggregation="SUM"')
+    expect(head('smallest', {}, { n: 1 }, number)).toContain('aggregation="MIN"')
+    expect(head('largest', {}, { n: 1 }, number)).toContain('aggregation="MAX"')
+    expect(head('count', {}, {}, number)).toContain('aggregation="COUNT"')
+    expect(head('any', {}, { n: 1 }, number)).toContain('hitPolicy="ANY"')
+    const level = { type: 'object', properties: { level: { type: 'string', enum: ['low', 'high', 'other'] } }, required: ['level'] }
+    const text = head('priority', { order: { level: ['high', 'low'] } }, { level: 'low' }, level)
+    expect(text).toContain('hitPolicy="PRIORITY"')
+    // DMN wants every value there. The ones that Studio does not order stand behind the others
+    expect(text).toContain('<outputValues><text>&quot;high&quot;, &quot;low&quot;, &quot;other&quot;</text></outputValues>')
+    const list = { type: 'object', properties: { all: { type: 'array', items: { type: 'integer' } } }, required: ['all'] }
+    expect(['list', 'list_by_row', 'list_by_priority'].map((fits) => /hitPolicy="([^"]*)"/.exec(head(fits, fits === 'list_by_priority' ? { order: { all: [1] } } : {}, { all: 1 }, list))?.[1])).toEqual(['COLLECT', 'RULE ORDER', 'OUTPUT ORDER'])
   })
 })
 
@@ -160,8 +264,13 @@ describe('what is not understood', () => {
     expect(tableOf(found).table).toBeNull()
   })
 
-  test.each([['COLLECT', 'COLLECT'], ['COLLECT" aggregation="SUM', 'COLLECT SUM'], ['RULE ORDER', 'RULE ORDER'], ['OUTPUT ORDER', 'OUTPUT ORDER'], ['PRIORITY', 'PRIORITY'], ['LAST', 'LAST']])('a table that joins its rows with %s is left out as a whole', (policy, text) => {
+  test.each([['LAST', 'LAST'], ['COLLECT" aggregation="AVG', 'COLLECT AVG'], ['COLLECT" aggregation="LIST', 'COLLECT LIST']])('a table that joins its rows with %s, which DMN does not know, is left out as a whole', (policy, text) => {
     expect(read(simple({ says: 'x' }, ['"a"'], `hitPolicy="${policy}"`))).toEqual({ ok: true, tables: [], left: [{ title: 'Discount', why: 'policy', text }] })
+  })
+
+  test.each(['SUM', 'MIN', 'MAX', 'COUNT'])('%s of rows with two results: DMN takes one number, so nobody guesses which', (operator) => {
+    const text = decision(`<decisionTable hitPolicy="COLLECT" aggregation="${operator}">${input({ says: 'x', type: 'string' })}<output name="a" typeRef="number"/><output name="b" typeRef="number"/>${rows([['-', '1', '2']])}</decisionTable>`)
+    expect(read(text)).toEqual({ ok: true, tables: [], left: [{ title: 'Discount', why: 'policy', text: `COLLECT ${operator}` }] })
   })
 
   test('a row with too few cells, no rows, no results and 1,001 rows', () => {

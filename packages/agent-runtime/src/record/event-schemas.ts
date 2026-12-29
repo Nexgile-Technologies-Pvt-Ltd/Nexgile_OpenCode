@@ -8,6 +8,7 @@
  * later. Who decided, when and by which rule is never marked: it stays as long as the record.
  */
 
+import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
@@ -244,6 +245,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       by: z.enum(['expressions', 'table', 'person']),
       row: name.nullable(),
       person: name.nullable(),
+      input: personal(jsonObject),
+      output: personal(jsonObject),
+    }),
+    2: z.strictObject({
+      type: z.literal('rule.decided'),
+      v: v2,
+      step: name,
+      rule: name,
+      by: z.literal('table'),
+      row: name.nullable(),
+      rows: z.array(name).max(PACKAGE_LIMITS.rows),
+      gives: personal(z.array(jsonObject).max(PACKAGE_LIMITS.rows).nullable()),
+      person: z.null(),
       input: personal(jsonObject),
       output: personal(jsonObject),
     }),

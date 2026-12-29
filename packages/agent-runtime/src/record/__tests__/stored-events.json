@@ -2146,6 +2146,33 @@
       },
       "private": "AAGce/JRMLTaOQHboxeusw2EmMDVSQX/bkFRmqbPv7ftZtVu9YIfNuvmJGkjEY0t2gNz5rjGtOclpi5Qwkn11f4nXCHI7tzShvY4Kp8X3mbNfMcmudK4CIiQxQ==",
       "digest": "3e1494e6d062637f8152a01c6e3541996d6f7ca607dde3234806cd23b11fe735"
+    },
+    {
+      "number": 84,
+      "key": "example-84",
+      "at": "2026-12-04T10:01:24.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "rule.decided",
+      "v": 2,
+      "previousDigest": "3e1494e6d062637f8152a01c6e3541996d6f7ca607dde3234806cd23b11fe735",
+      "details": {
+        "type": "rule.decided",
+        "v": 2,
+        "step": "points",
+        "rule": "delay-points",
+        "by": "table",
+        "row": null,
+        "rows": [
+          "late",
+          "very-late"
+        ],
+        "person": null
+      },
+      "private": "AAGjZhpBcn+DJgPfXo+enOtX/QQK4/U6Ok3b3ShFZmVPRGnzvvHlf750LU0TEolDru2+sPsYuZeMRL6MsixSmycor7JwfQt8A6RF0WuZphk+77/K0+HMnGrv5/1cMHRrb+ZSM7a+5ZDpe3gibsnHkPu7RkjFfewJnJ8y87wOOWmtYYpTrMlgh947t3Bq2lE2DzXJSF9AG4A96y5wkmpuz2IP5HCJVtN+Lq6gGww0qdiZ9vs75/0O1umUgQPjSna34SMM3mXryYxPS2npJm1vfw==",
+      "digest": "d663fd87b179e378d9756e5eb47b23557a8650355c98c99046e73aabbc61aff0"
     }
   ]
 }

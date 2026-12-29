@@ -431,7 +431,8 @@ const TABLE: Shape = {
   name: 'table',
   fields: {
     fits: value(unclear, absent('one')),
-    rows: { as: 'things', by: 'id', shape: ROW, one: unclear, ordered: (table) => table.fits === 'first', moved: unclear },
+    order: value(unclear, optional),
+    rows: { as: 'things', by: 'id', shape: ROW, one: unclear, ordered: (table) => table.fits === 'first' || table.fits === 'list_by_row', moved: unclear },
     otherwise: value(unclear, { ...optional }),
   },
 }

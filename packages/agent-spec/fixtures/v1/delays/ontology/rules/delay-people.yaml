@@ -1,0 +1,30 @@
+id: delay-people
+title: Who hears of a delay
+input:
+  type: object
+  properties:
+    days_late: { type: integer, title: Days late, minimum: 0 }
+    orders: { type: integer, title: Orders that wait, minimum: 0 }
+    key_account: { type: boolean, title: Key account }
+  required: [days_late, orders, key_account]
+output:
+  type: object
+  properties:
+    people: { type: array, title: People, items: { type: string } }
+  required: [people]
+table:
+  fits: list_by_row
+  rows:
+    - id: dispatch
+      when: {}
+      then: { people: The dispatch }
+    - id: sales
+      when: { key_account: true }
+      then: { people: The sales person of the customer }
+    - id: planning
+      when: { orders: { at_least: 5 } }
+      then: { people: The planning }
+state: approved
+source: { kind: document, ref: delays.xlsx, place: "sheet 4" }
+owner: role:dispatch-lead
+valid: { from: 2028-01-01, until: null }

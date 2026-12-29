@@ -28,6 +28,7 @@ import { stopThatCounts } from './next.ts'
 import { aboveOther, asksOther, broughtByOther, failedThere, isOther, lookedAtByOther, MOST_LEVELS, nameOfCalled, otherFor, tooDeep, whenThereIsRoom } from './others.ts'
 import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
+import { personDecided, ruleDecidedBy } from './rule-decided.ts'
 import { classify, improve, rank } from './scores.ts'
 import { plan } from './plans.ts'
 import { tooLarge } from './size.ts'
@@ -552,10 +553,9 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
       await mayDecide()
       await mustFit(run, input, checked.rule.input, `the rule "${step.rule}"`)
     }
-    const decided = (output: Json, person: string | null) => ruleDecided(run, work, { by: 'person', row: null, person, input: (input as { value: JsonObject }).value, output: output as JsonObject })
+    const decided = (output: Json, person: string | null) => ruleDecided(run, work, personDecided({ step: work.name.key, rule: step.rule }, person, (input as { value: JsonObject }).value, output as JsonObject))
     return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS }, { mayAsk, decided })
   }
-  const { by } = checked.way
   const done = await run.first(work, input, async () => {
     await mayDecide()
     const { value, rests } = input as Extract<typeof input, { value: unknown }>
@@ -564,7 +564,7 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
     const result = evaluateRule(checked, known.value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone }, known.hides)
     if (!result.ok) throw new StepProblem(result.code, result.message)
     const output = known.hide(result.output)
-    await ruleDecided(run, work, { by, row: result.row ?? null, person: null, input: value, output })
+    await ruleDecided(run, work, ruleDecidedBy(checked, { step: work.name.key, rule: step.rule }, value, result, known.hide))
     return run.writeDone(work, output, rests)
   })
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
@@ -642,10 +642,8 @@ async function hashKeysOf({ start, scope, services: { hashKeys } }: WorkflowRun,
 export const madeUpHashKey = (name: string): Uint8Array => new TextEncoder().encode(`test:${name}`)
 
 /** Which rule decided, by which row and with what, so that a person can see later why something was allowed. */
-async function ruleDecided(run: WorkflowRun, { step, name }: Work<RuleStep>, decided: Omit<Extract<RunEvent, { type: 'rule.decided' }>, 'type' | 'v' | 'step' | 'rule'>): Promise<void> {
-  await run.services.record.append({
-    scope: run.scope, eventKey: `rule.decided:${name.key}:${name.retries}`, actor: run.actor, event: { type: 'rule.decided', v: 1, step: name.key, rule: step.rule, ...decided },
-  })
+async function ruleDecided(run: WorkflowRun, { name }: Work<RuleStep>, event: Extract<RunEvent, { type: 'rule.decided' }>): Promise<void> {
+  await run.services.record.append({ scope: run.scope, eventKey: `rule.decided:${name.key}:${name.retries}`, actor: run.actor, event })
 }
 
 async function askPerson(

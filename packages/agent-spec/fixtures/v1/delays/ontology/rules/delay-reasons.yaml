@@ -1,0 +1,42 @@
+id: delay-reasons
+title: Why it matters, the most important reason first
+input:
+  type: object
+  properties:
+    days_late: { type: integer, title: Days late, minimum: 0 }
+    orders: { type: integer, title: Orders that wait, minimum: 0 }
+    key_account: { type: boolean, title: Key account }
+  required: [days_late, orders, key_account]
+output:
+  type: object
+  properties:
+    reasons:
+      type: array
+      title: Reasons
+      items:
+        type: object
+        properties:
+          weight: { type: string, title: Weight, enum: [high, middle, low] }
+          reason: { type: string, title: Reason }
+        required: [weight, reason]
+  required: [reasons]
+table:
+  fits: list_by_priority
+  order: { weight: [high, middle, low] }
+  rows:
+    - id: many-orders
+      when: { orders: { at_least: 5 } }
+      then: { weight: middle, reason: "${input.orders} orders wait for it." }
+    - id: late
+      when: { days_late: { at_least: 1, less: 10 } }
+      then: { weight: low, reason: It is late. }
+    - id: very-late
+      when: { days_late: { at_least: 10 } }
+      then: { weight: high, reason: It is ten days late or more. }
+    - id: key-account
+      when: { key_account: true }
+      then: { weight: high, reason: The customer is a key account. }
+state: approved
+source: { kind: document, ref: delays.xlsx, place: "sheet 3" }
+owner: role:dispatch-lead
+valid: { from: 2028-01-01, until: null }

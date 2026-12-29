@@ -182,10 +182,10 @@ function wordsOr(how: Lines | undefined, value: Json, say: Speaker, all: Fields)
   return [v.any(value, say)]
 }
 
-/** What holds when no row fits, and whether one row or the first one decides. */
+/** What holds when no row fits, and what happens when several of them do. */
 function tableEnd(value: Json, say: Speaker): string[] {
-  const { otherwise, fits } = fieldsOf(value)
-  return [...(otherwise === undefined ? [] : [say.t('studio.map.say.otherwise', { value: v.any(otherwise, say) })]), v.word('fits')(fits ?? 'one', say)]
+  const { otherwise, fits, order } = fieldsOf(value)
+  return [...(otherwise === undefined ? [] : [say.t('studio.map.say.otherwise', { value: v.any(otherwise, say) })]), v.word('fits')(fits ?? 'one', say), ...(order === undefined ? [] : [say.t('studio.map.say.importance', { value: v.importance(order, say) })])]
 }
 
 export const kindWord = (t: TFunction, kind: StudioMapKind): string => t(`studio.map.kind.${kind}`)

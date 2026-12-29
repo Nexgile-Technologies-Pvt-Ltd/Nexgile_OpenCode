@@ -1,15 +1,22 @@
 /** What is said about a decision table beside it (STU-9): cells that are not right, cases without a row, rows that overlap or never decide. */
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { CircleCheck } from 'lucide-react'
+import type { Json } from '@nexgile/agent-spec/expr'
+import { givesList, takesAll, type Fits } from '@nexgile/agent-spec/schema'
 import type { BothChanged, CellMistake, Cases, TableColumn, TableDraft, Writing } from '@nexgile/agent-spec/tables'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
 import { useFirstNew } from '../first-new'
+import { numberWords } from '../words'
 import type { TableFindings } from './checking'
 import { otherwiseRowOf, textAt } from './edits'
 import type { Place } from './keys'
 import { casesWords, exampleWords, neverWords, numbersOf, rowWords, spellingWords } from './table-words'
+
+/** Why two rows that fit the same case are named. */
+const OVERLAPS = { one: 'studio.tables.findings.overlaps', any: 'studio.tables.findings.overlapsDiffer', priority: 'studio.tables.findings.overlapsEqual' } as Partial<Record<Fits, 'studio.tables.findings.overlaps' | 'studio.tables.findings.overlapsDiffer' | 'studio.tables.findings.overlapsEqual'>>
 
 /** Nobody reads more of them at once. */
 const MOST_SHOWN = 20
@@ -38,10 +45,12 @@ export function Findings({ columns, draft, findings, mayEdit, onGo, onAddRow, on
   const empty = mistakes.filter(({ code, column }) => code === 'empty' && typeof column === 'number' && columns[column]?.kind === 'input')
   const unclear = mistakes.filter(({ code }) => code === 'unclear')
   const typesOf = new Set(unclear.map(({ column }) => (typeof column === 'number' && isDay(columns[column]!) ? 'days' : 'decimal')))
-  const isRight = mistakes.length === 0 && problem === null && check.overlaps.length === 0 && check.gaps.length === 0 && check.never.length === 0 && check.spellings.length === 0
+  const hasAll = takesAll(draft.fits)
+  const isRight = mistakes.length === 0 && problem === null && check.overlaps.length === 0 && (check.gaps.length === 0 || check.emptyGives !== null) && check.never.length === 0 && check.spellings.length === 0
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {isRight && <p className="flex items-start gap-2 rounded-lg bg-sunken px-3 py-2 text-secondary [&>svg]:mt-0.5 [&>svg]:text-[color:var(--success-text)]" data-table-right=""><CircleCheck aria-hidden="true" className="size-4 shrink-0" />{t(check.unknown.length > 0 || !check.isFinished ? 'studio.tables.findings.noneFound' : draft.fits === 'one' && !draft.otherwise ? 'studio.tables.findings.none' : 'studio.tables.findings.noneFirst')}</p>}
+      {isRight && <p className="flex items-start gap-2 rounded-lg bg-sunken px-3 py-2 text-secondary [&>svg]:mt-0.5 [&>svg]:text-[color:var(--success-text)]" data-table-right=""><CircleCheck aria-hidden="true" className="size-4 shrink-0" />{t(check.unknown.length > 0 || !check.isFinished ? 'studio.tables.findings.noneFound' : draft.fits === 'one' && !draft.otherwise ? 'studio.tables.findings.none' : check.gaps.length > 0 ? 'studio.tables.findings.noneFound' : 'studio.tables.findings.noneFirst')}</p>}
+      {hasAll && problem === null && draft.fits !== 'any' && <p data-table-together="">{t('studio.tables.findings.mayOverlap')}</p>}
       {problem !== null && <p className="font-medium text-destructive" data-table-problem={problem}>{t(`studio.tables.problem.${problem}`)}</p>}
       {mistakes.length > 0 && (
         <Group title={t('studio.tables.findings.mistakes', { count: mistakes.filter(({ severity }) => severity === 'error').length || mistakes.length })} name="mistakes">
@@ -58,6 +67,7 @@ export function Findings({ columns, draft, findings, mayEdit, onGo, onAddRow, on
       {/* Without rows, every case is a hole: that is said above */}
       {problem === null && check.gaps.length > 0 && (
         <Group title={t('studio.tables.findings.gaps')} name="gaps">
+          {check.emptyGives && <p dir="auto" data-empty-gives="">{emptyWords(t, draft, check.emptyGives)}</p>}
           <List items={check.gaps}>
             {(gap, index) => (
               <li key={index} className={ITEM} data-gap={index}>
@@ -70,13 +80,13 @@ export function Findings({ columns, draft, findings, mayEdit, onGo, onAddRow, on
         </Group>
       )}
       {check.overlaps.length > 0 && (
-        <Group title={t('studio.tables.findings.overlaps')} name="overlaps">
+        <Group title={t(OVERLAPS[draft.fits] ?? 'studio.tables.findings.overlapsCurrency')} name="overlaps">
           <List items={check.overlaps}>
             {(overlap, index) => (
               <li key={index} className={ITEM} data-overlap={overlap.rows.join(' ')}>
                 <p dir="auto">
                   {t('studio.tables.findings.overlap', { one: rowWords(t, numbers, overlap.rows[0]), other: rowWords(t, numbers, overlap.rows[1]), cases: casesWords(t, columns, overlap), example: exampleWords(columns, overlap) })}
-                  {overlap.isSame && ` ${t('studio.tables.findings.sameResult')}`}
+                  {overlap.isSame && draft.fits === 'one' && ` ${t('studio.tables.findings.sameResult')}`}
                 </p>
                 <span className="flex flex-wrap gap-x-4">{overlap.rows.map((id) => <button key={id} type="button" onClick={() => goTo(id)} className={LINK}>{t('studio.tables.findings.goTo', { row: rowWords(t, numbers, id) })}</button>)}</span>
               </li>
@@ -90,7 +100,7 @@ export function Findings({ columns, draft, findings, mayEdit, onGo, onAddRow, on
           <List items={check.never}>
             {(one) => (
               <li key={one.row} className={ITEM} data-never={one.row}>
-                <p dir="auto">{neverWords(t, columns, numbers, one)}</p>
+                <p dir="auto">{neverWords(t, columns, numbers, one, draft.fits)}</p>
                 <button type="button" onClick={() => goTo(one.row, one.why.kind === 'impossible' ? one.why.field : undefined)} className={LINK}>{t('studio.tables.findings.goTo', { row: rowWords(t, numbers, one.row) })}</button>
               </li>
             )}
@@ -106,6 +116,14 @@ export function Findings({ columns, draft, findings, mayEdit, onGo, onAddRow, on
       {!check.isFinished && <p className="text-secondary" data-table-unfinished="">{t('studio.tables.findings.unfinished')}</p>}
     </div>
   )
+}
+
+/** What the table gives when no row fits: "The result is then 0." */
+function emptyWords(t: TFunction, { fits }: TableDraft, gives: Readonly<Record<string, Json>>): string {
+  const [[, value] = []] = Object.entries(gives)
+  if (value === undefined) return t('studio.tables.findings.thenNothing')
+  if (givesList(fits)) return t('studio.tables.findings.thenEmpty')
+  return t('studio.tables.findings.thenNumber', { value: numberWords(value as string | number) })
 }
 
 const isDay = ({ schema }: TableColumn): boolean => schema.type === 'string' && (schema.format === 'date' || schema.format === 'date-time')

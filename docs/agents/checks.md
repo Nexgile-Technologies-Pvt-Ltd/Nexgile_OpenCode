@@ -876,7 +876,7 @@ At most five findings of each kind are said for one table. The [page of the tabl
 
 ### TABLE_ROWS_OVERLAP
 
-**A warning.** Two rows of a decision table fit the same case, and exactly one may. A run with such a case stops with an error, because the table does not say which of the two decides.
+**A warning.** Two rows of a decision table fit the same case, and the table does not say what comes out then: only one may fit, or what the two give does not go together. A run with such a case stops with an error.
 
 `ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
 
@@ -892,7 +892,7 @@ At most five findings of each kind are said for one table. The [page of the tabl
 
 ### TABLE_ROW_NEVER_REACHED
 
-**A warning.** A row of a decision table never decides anything: nothing fits its conditions, or the rows above it take all its cases. Somebody wrote this row for a reason, and the rule does not do what they think.
+**A warning.** A row of a decision table never decides anything: nothing fits its conditions, or rows above it, or more important ones, take all its cases. Somebody wrote this row for a reason, and the rule does not do what they think.
 
 `ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
 

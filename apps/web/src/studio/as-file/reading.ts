@@ -16,8 +16,8 @@ import { STUDIO_COMPARISON_LIMITS, type StudioChange, type StudioComparison } fr
 import { answerFor } from '../code/checking'
 
 export type Question =
-  /** `timeZone`: where the person is, for the times of a drawing. */
-  | { do: 'open'; name: string; bytes: Uint8Array; timeZone: string }
+  /** `timeZone`: where the person is, for the times of a drawing. `oneRow`: only decision tables in which one row decides. */
+  | { do: 'open'; name: string; bytes: Uint8Array; timeZone: string; oneRow: boolean }
   /** The files of the project are those of the worker, and none for a new project. */
   | { do: 'judge'; after: PackageFiles }
 
@@ -52,10 +52,10 @@ export const MOST_SHOWN = 200
 /** Sentences of a comparison that stand in a dialog. The rest is counted, and the page of versions has all of them. */
 export const MOST_CHANGES = 300
 
-export function open(files: PackageFiles, { name, bytes, timeZone }: Extract<Question, { do: 'open' }>): Opened {
+export function open(files: PackageFiles, { name, bytes, timeZone, oneRow }: Extract<Question, { do: 'open' }>): Opened {
   const taken = takeIn(name, bytes)
   if (!taken.ok || taken.kind === 'package') return taken
-  if (taken.kind === 'dmn') return { ok: true, kind: 'dmn', found: readDmn(taken.bytes) }
+  if (taken.kind === 'dmn') return { ok: true, kind: 'dmn', found: readDmn(taken.bytes, { oneRow }) }
   const workflows = [...files.keys()].flatMap((path) => {
     const place = partOfPath(path)
     return place?.part === 'workflows' && place.id !== undefined ? [place.id] : []

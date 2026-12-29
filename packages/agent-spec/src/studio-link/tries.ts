@@ -7,6 +7,9 @@ import { JOB_STATES } from '../plans/index.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { ID_PATTERN } from '../schema/text.ts'
 
+/** So many rows of a table are named that decided together. */
+export const MOST_ROWS_SAID = 20
+
 export const TRY_LIMITS = {
   /** The input and the output of a step, as JSON. What is longer comes as its beginning. */
   valueBytes: 100 * 1024,
@@ -188,6 +191,8 @@ export const TryStep = z.object({
     by: z.enum(['expressions', 'table', 'person']),
     /** The row of the table that decided, or `otherwise`. */
     row: z.string().max(300).nullable(),
+    /** Of a table in which several rows may fit: the first ones of those that did, and how many they are. */
+    rows: z.object({ first: z.array(z.string().max(300)).max(MOST_ROWS_SAID), count: z.int().min(0) }).optional(),
     output: TryValue,
   })),
   /** How an agent used what it remembers from one case for the next one. A Runtime from before #1773 does not say it. */

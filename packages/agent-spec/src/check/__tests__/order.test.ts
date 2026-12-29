@@ -165,4 +165,25 @@ valid: { from: 2027-01-01, until: null }
     expect(check(steps, '', { 'ontology/rules/ex.yaml': rule('1 > 2') })).toEqual(['CONDITION_NEVER_TRUE steps[1].when'])
     expect(check(steps, '', { 'ontology/rules/ex.yaml': rule("${input.kind} == 'red'") })).toEqual([])
   })
+
+  test('tables: what one row gives is known, and a sum of several rows stands in none of them', () => {
+    const rule = (id: string, fits: string, amounts: string[]) => `id: ${id}
+title: ${id}
+input: { type: object, properties: { days: { type: integer } }, required: [days] }
+output: { type: object, properties: { amount: { type: string, format: decimal } }, required: [amount] }
+table:
+  fits: ${fits}
+  rows:
+${amounts.map((amount, row) => `    - { id: row-${row}, when: { days: { at_least: ${row} } }, then: { amount: "${amount}" } }\n`).join('')}  otherwise: { amount: "0.00" }
+state: approved
+source: { kind: person, ref: Cora }
+owner: role:head
+valid: { from: 2027-01-01, until: null }
+`
+    const asks = (id: string) => `  - { id: ${id}, title: ${id}, kind: rule, rule: ${id}, with: { days: 3 } }`
+    const steps = [asks('fees'), asks('limits'), `  - ${ask('a', ', when: "${steps.fees.output.amount} == ${steps.limits.output.amount}"')}`].join('\n')
+    const said = (fits: string) => check(steps, '', { 'ontology/rules/fees.yaml': rule('fees', fits, ['10.00', '20.00']), 'ontology/rules/limits.yaml': rule('limits', 'first', ['30.00', '30.00']).replace('otherwise: { amount: "0.00" }', 'otherwise: { amount: "30.00" }') })
+    expect(said('largest').filter((one) => one.startsWith('CONDITION'))).toEqual(['CONDITION_NEVER_TRUE steps[2].when'])
+    expect(said('sum').filter((one) => one.startsWith('CONDITION'))).toEqual([])
+  })
 })
