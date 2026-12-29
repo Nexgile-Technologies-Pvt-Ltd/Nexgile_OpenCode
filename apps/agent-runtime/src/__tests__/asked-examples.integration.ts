@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { exampleFiles } from '@nexgile/agent-runtime/releases/testing'
 import { figureExampleFiles } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
-import { asker, figuresClock, figuresIn, FiguresWorld } from './figures-world.ts'
+import { asker, asks, figuresClock, figuresIn, FiguresWorld } from './figures-world.ts'
 import type { Heard, Says, Talker } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
@@ -143,6 +143,12 @@ describe('an example that no longer fits', () => {
       await figuresIn(program, { change: { version: `1.${version++}.0`, add: { ...files, [path]: JSON.stringify(changed) } } })
       const { patterns } = await ask(lena, 'Which customers bought the most last year?')
       expect([JSON.stringify(change), patterns.includes(FIRST)]).toEqual([JSON.stringify(change), false])
+      // the same query without the example follows nothing that is in use, and nobody is told that it did
+      const { query } = JSON.parse(files[path]!) as { query: string }
+      world.desk.script = asks(query)
+      const { event, view } = await ask(lena, 'And now with a query of your own')
+      world.desk.script = follow
+      expect([JSON.stringify(change), names(view).length, event!.example, view.query.example]).toEqual([JSON.stringify(change), 10, undefined, undefined])
     }
   })
 })
