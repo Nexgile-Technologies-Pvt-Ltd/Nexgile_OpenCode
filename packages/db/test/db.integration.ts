@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Tx } from '../src/db.ts'
 import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
+import { COPY_LOOK_MS } from '../src/pool.ts'
 import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
 import { testDb, waitFor } from './helpers.ts'
 
@@ -190,6 +191,57 @@ describe('outage', () => {
       await db.close()
     }
   }, 15_000)
+
+  test('a server whose place another one has taken answers and takes no changes: every pool leaves it, and says so', async () => {
+    const own = new SQL(t.url, { max: 1 })
+    const name = new URL(t.url).pathname.slice(1)
+    // Each connection that begins now is one to the copy, and stays one after the name of the database leads to the new server
+    const copy = async (work: () => Promise<void>) => {
+      await own.unsafe(`alter database "${name}" set default_transaction_read_only = on`)
+      try {
+        await work()
+      } finally {
+        await own.begin(async (sql) => {
+          await sql`set transaction read write`
+          await sql.unsafe(`alter database "${name}" reset default_transaction_read_only`)
+        })
+      }
+    }
+    const replaced: string[] = []
+    const observer = { onPoolReplaced: (pool: string, why: string) => replaced.push(`${pool} ${why}`) }
+    const open: Array<Awaited<ReturnType<typeof createDb>>> = []
+    const write = (db: (typeof open)[number]) => db.withOrg(ORG_A.id, (tx) => tx.sql`update organizations set name = name where id = ${ORG_A.id}`).then(() => 'written', (err: unknown) => err)
+    try {
+      let refused: unknown
+      await copy(async () => {
+        for (const _ of ['writes', 'reads']) open.push(await createDb({ url: t.url, env: 'test', poolMax: 2, observer }))
+        for (const db of open) {
+          await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)
+          await db.system('db.server_stats', (tx) => tx.sql`select 1`)
+          await db.ping()
+        }
+        // a pool that is younger would lead to the same server again
+        refused = await write(open[0]!)
+        expect(refused).toBeInstanceOf(DbUnavailableError)
+        expect(refused).toMatchObject({ reason: 'connection', message: 'The database takes no changes now', maybeDone: false })
+        expect(replaced).toEqual([])
+        await Bun.sleep(COPY_LOOK_MS)
+      })
+      const [writes, reads] = open as [(typeof open)[number], (typeof open)[number]]
+      expect(await write(writes)).toBeInstanceOf(DbUnavailableError)
+      expect(replaced.splice(0)).toEqual(['app no_changes', 'system no_changes', 'ping no_changes'])
+      expect(await write(writes)).toBe('written')
+      // an instance that only reads hears it from its readiness check
+      await reads.ping()
+      expect(replaced.splice(0).sort()).toEqual(['app no_changes', 'ping no_changes', 'system no_changes'])
+      expect(await write(reads)).toBe('written')
+      for (const db of open) await db.ping()
+      expect(replaced).toEqual([])
+    } finally {
+      await Promise.all(open.map((db) => db.close()))
+      await own.close()
+    }
+  }, 20_000)
 
   test('a statement that the server ends itself, and time between two statements, are no silence', async () => {
     const replaced: string[] = []

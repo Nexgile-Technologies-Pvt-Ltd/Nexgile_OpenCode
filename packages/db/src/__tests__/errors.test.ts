@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, mapDbError, sqlState } from '../errors.ts'
+import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
 import { inetOrNull, AUDIT_ACTION } from '../audit-writer.ts'
 
 const pgError = (errno: string) => Object.assign(new Error(`pg ${errno}`), { errno })
@@ -32,6 +32,10 @@ describe('database errors', () => {
     expect(lost.reason).toBe('connection')
     const unique = pgError('23505')
     expect(mapDbError(unique, 'q')).toBe(unique)
+    // the copy of another server: whoever asks again finds the new one
+    const copy = mapDbError(pgError('25006'), 'q')
+    expect(copy).toMatchObject({ name: 'DbUnavailableError', reason: 'connection', message: 'The database takes no changes now', queryName: 'q' })
+    expect([copy, pgError('25006'), lost, unique, null].map(takesNoChanges)).toEqual([true, true, false, false, false])
     const timeout = new DbPoolTimeoutError('q', 5000)
     expect(mapDbError(timeout, 'other')).toBe(timeout)
     expect(isDbUnavailable(timeout)).toBe(true)

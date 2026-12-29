@@ -91,10 +91,17 @@ export function isConnectionError(err: unknown): boolean {
   return !!state && (state.startsWith('08') || state === '57P01' || state === '57P02' || state === '57P03' || state === '53300' || state === '25P03')
 }
 
+/**
+ * True when the server takes no changes (25006 read_only_sql_transaction): another one has taken its place and it is the copy now, or its
+ * provider has stopped all changes because its disk is nearly full.
+ */
+export const takesNoChanges = (err: unknown): boolean => sqlState(err instanceof DbUnavailableError ? err.cause : err) === '25006'
+
 /** Map a driver error to the typed errors above; other errors (constraint, RLS, syntax) pass through unchanged. */
 export function mapDbError(err: unknown, queryName: string): unknown {
   if (err instanceof DbUnavailableError) return err
   if (sqlState(err) === '57014') return new DbStatementTimeoutError(queryName, err)
   if (isConnectionError(err)) return new DbUnavailableError('connection', 'The database connection failed', queryName, { cause: err })
+  if (takesNoChanges(err)) return new DbUnavailableError('connection', 'The database takes no changes now', queryName, { cause: err })
   return err
 }

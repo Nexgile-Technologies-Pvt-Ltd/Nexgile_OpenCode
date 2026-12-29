@@ -30,6 +30,10 @@ that never closed them: the instance gave them up 20 s later and took new ones b
 `ping`, or `listen` for the connection that hears notifications). Many of them without a failover point at the
 network between platform-api and the database.
 
+With `why` `no_changes` the server refuses every change: a failover has made it the standby, and the instance takes new
+connections every 5 s until they lead to the new primary. When these lines go on for minutes, the name of the database still
+leads to the standby, or the provider has stopped all changes because the disk is nearly full.
+
 It does not by itself mean data was lost: whether a failover lost the last transactions depends on the managed
 database's replication (OPS-02's settings); `verify-db` of [docs/cloud/backups.md](../cloud/backups.md) checks the tables.
 

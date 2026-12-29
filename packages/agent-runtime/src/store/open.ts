@@ -13,7 +13,7 @@ import { resolve } from 'node:path'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations, type AppliedMigration, type MigrationEvent } from '@nexgile/db/src/migrate.ts'
 import { letGoPart } from '@nexgile/db/src/let-go.ts'
-import { ANSWER_GRACE_MS, orSilent, ReplaceablePool, type SilenceWatch } from '@nexgile/db/src/pool.ts'
+import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from '@nexgile/db/src/pool.ts'
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
 import { vectorAdvice } from '@nexgile/db/src/vector.ts'
 import { createFragmentTag, createSqlTag, type FragmentTag, isTemplateStrings, type QueryObserver, type SqlTag } from '@nexgile/db/src/sql-tag.ts'
@@ -297,6 +297,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
   const { statementTimeoutMs = 15_000, silenceMs = statementTimeoutMs + ANSWER_GRACE_MS } = options
   const pool = new ReplaceablePool(options.url, { max: connections, idleTimeout: 60, connectionTimeout: 5, maxLifetime: 1800 })
   const pingPool = new ReplaceablePool(options.url, { max: 1, idleTimeout: 60, connectionTimeout: 2 })
+  ReplaceablePool.together(pool, pingPool)
   const gate = new PoolGate(connections, options.acquireTimeoutMs ?? ACQUIRE_TIMEOUT_MS, (inUse, waiting) => options.observer?.onPool?.(inUse, waiting))
   const { objects } = options
   const storeId = crypto.randomUUID()
@@ -305,10 +306,10 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
   let closed = false
 
   /** Asks for the health check, on a connection of its own. */
-  async function ping<T>(name: string, question: (sql: SQL) => PromiseLike<unknown>): Promise<T> {
+  async function beside<T>(name: string, ask: () => Promise<T>): Promise<T> {
     if (closed) throw new StoreError('closed', 'The store is closed.')
     try {
-      return (await orSilent(pingPool, PING_SILENCE_MS, name, (sql, watch) => watch.ask(question(sql)))) as T
+      return await ask()
     } catch (err) {
       throw storeError(err, name)
     }
@@ -415,10 +416,11 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
       return loadValue(objects, assertAreaId(area), kept)
     },
     async ping() {
-      await ping('ping', (sql) => sql`select 1`)
+      await beside('ping', () => askWhetherThere(pingPool, PING_SILENCE_MS, 'ping'))
     },
     async time() {
-      const [row] = await ping<[{ at: number }]>('time', (sql) => sql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as at`)
+      const question = (sql: SQL) => sql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as at`
+      const [row] = await beside('time', () => orSilent(pingPool, PING_SILENCE_MS, 'time', async (sql, watch) => (await watch.ask(question(sql))) as [{ at: number }]))
       return new Date(row.at)
     },
     async close() {

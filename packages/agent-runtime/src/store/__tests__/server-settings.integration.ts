@@ -157,8 +157,8 @@ test('while the database changes over, the machine that takes no changes any mor
         await tx`set transaction read write`
         await tx.unsafe(`do $$ begin execute format('alter database %I set default_transaction_read_only = ${to}', current_database()); end $$`)
       })
-      // it holds for new connections
-      await owner`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()`
+      // it holds for new connections. Those that lead to the machine of before stay there, and nobody ends them
+      if (to === 'on') await owner`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()`
     } finally {
       await owner.close()
     }
@@ -186,6 +186,12 @@ test('while the database changes over, the machine that takes no changes any mor
   } finally {
     await turn('off')
   }
-  await afterTheCut(write)
+  // it leaves the machine of before by itself
+  for (const began = performance.now(); ; await Bun.sleep(100)) {
+    const problem = await write().then(() => null, (err: unknown) => err)
+    if (problem === null) break
+    expect(problem).toMatchObject({ code: 'unreachable' })
+    expect(performance.now() - began).toBeLessThan(8_000)
+  }
   expect(await keyOf()).toBe('key-3')
 })

@@ -2470,6 +2470,10 @@ Channels in use:
   timeout (20 s in all) ends as `DbUnavailableError`, and the whole pool is replaced: `db_pool_replaced` with `pool`
   `app`, `system` or `ping` (`listen` for the listening connection). Transactions of the old pool that still get answers have 15 s to end
   (`packages/db/src/pool.ts`).
+- A server whose place another one has taken often comes back as its copy: it answers questions and refuses each change (SQLSTATE `25006`).
+  The name of the database leads to the new server a little later, and a connection that was made in between would stay at the copy until it
+  is 30 minutes old. So the first refused change, or the next question of the readiness check, replaces every pool: `db_pool_replaced` with
+  `why` `no_changes`. While the name still leads to the copy, that happens every 5 s. The change itself ends as `DbUnavailableError`.
 - An instance whose machine is gone closes nothing either, and PostgreSQL by itself keeps what its transactions have locked for two hours
   or more. So the first transaction of each connection tells the server to look for a sign of life (`packages/db/src/let-go.ts`): the locks
   of a lost machine are free after about 25 s. The server also ends a transaction that is silent for 60 s, because its process stands

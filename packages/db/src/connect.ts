@@ -24,7 +24,7 @@ import { letGoPart, staySilent } from './let-go.ts'
 import { createListener } from './listen.ts'
 import { inTransaction } from './open.ts'
 import { PoolGate } from './pool-gate.ts'
-import { ANSWER_GRACE_MS, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
+import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
@@ -126,10 +126,11 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
 
   const poolOptions = { max: poolMax, idleTimeout: 30, connectionTimeout: 5, maxLifetime: 1800 }
   const observer = options.observer
-  const appPool = new ReplaceablePool(appUrl, poolOptions, () => observer?.onPoolReplaced?.('app'))
-  const systemPool = new ReplaceablePool(systemUrl, poolOptions, () => observer?.onPoolReplaced?.('system'))
-  const pingPool = new ReplaceablePool(appUrl, { max: 1, idleTimeout: 60, connectionTimeout: 2 }, () => observer?.onPoolReplaced?.('ping'))
-  const listener = createListener(appUrl, { ...options.listenCheck, onReplaced: () => observer?.onPoolReplaced?.('listen') })
+  const appPool = new ReplaceablePool(appUrl, poolOptions, (why) => observer?.onPoolReplaced?.('app', why))
+  const systemPool = new ReplaceablePool(systemUrl, poolOptions, (why) => observer?.onPoolReplaced?.('system', why))
+  const pingPool = new ReplaceablePool(appUrl, { max: 1, idleTimeout: 60, connectionTimeout: 2 }, (why) => observer?.onPoolReplaced?.('ping', why))
+  ReplaceablePool.together(appPool, systemPool, pingPool)
+  const listener = createListener(appUrl, { ...options.listenCheck, onReplaced: () => observer?.onPoolReplaced?.('listen', 'silent') })
   const appGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('app', inUse, waiting))
   const systemGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('system', inUse, waiting))
   let closed = false
@@ -344,7 +345,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     },
     async ping() {
       try {
-        await orSilent(pingPool, PING_SILENCE_MS, 'ping', async (sql, watch) => watch.ask(sql`select 1`))
+        await askWhetherThere(pingPool, PING_SILENCE_MS, 'ping')
       } catch (err) {
         throw mapDbError(err, 'ping')
       }

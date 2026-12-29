@@ -2,7 +2,7 @@
  * What can go wrong between the Runtime and its database, as one error with a code. The message says what to do and holds
  * no address, no password and no value of a row: PostgreSQL's own message can quote a row, so it is only the `cause`.
  */
-import { DbUnavailableError, isConnectionError, sqlState } from '@nexgile/db/src/errors.ts'
+import { DbUnavailableError, isConnectionError, sqlState, takesNoChanges } from '@nexgile/db/src/errors.ts'
 
 export type StoreProblem =
   /** Every connection of the pool is in use, and none became free in time. Or the server has not enough memory, locks or connections now. */
@@ -74,6 +74,8 @@ export const isCertificateCode = (code: unknown): boolean => typeof code === 'st
 /** `err` as a StoreError. Errors that are not the database's pass through unchanged. `work` names the transaction. */
 export function storeError(err: unknown, work: string): unknown {
   if (err instanceof StoreError) return err
+  // another machine has taken its place, and this one takes no changes any more
+  if (takesNoChanges(err)) return new StoreError('unreachable', `The database takes no changes now (${work}).`, { cause: err })
   if (err instanceof DbUnavailableError) {
     if (err.reason === 'pool_timeout') return new StoreError('busy', `Every connection to the database is in use (${work}). Raise the number of connections, or look for work that holds one too long.`, { cause: err })
     if (err.reason === 'statement_timeout') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
@@ -94,8 +96,6 @@ export function storeError(err: unknown, work: string): unknown {
   if (state === '40001' || state === '40P01' || state === '55P03') return new StoreError('busy', `Other work in the database was in the way (${work}). Nothing was written.`, { cause: err })
   // 58000 system_error, 58030 io_error, 58P01 undefined_file: what is under the server
   if (state.startsWith('58')) return new StoreError('unreachable', `The disk or the system under the database gives errors (${work}).`, { cause: err })
-  // 25006 read_only_sql_transaction: another machine has taken its place, and this one takes no changes any more
-  if (state === '25006') return new StoreError('unreachable', `The database takes no changes now (${work}).`, { cause: err })
   // 28000, 28P01: no such login or a wrong password; 3D000: no such database
   if (state.startsWith('28')) return new StoreError('login_refused', 'The database refuses the login: its name or its password is wrong, or it may not come from here.', { cause: err })
   if (state === '3D000') return new StoreError('login_refused', 'The server has no database of this name.', { cause: err })

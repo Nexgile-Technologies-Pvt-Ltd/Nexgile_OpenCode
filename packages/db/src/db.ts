@@ -3,6 +3,7 @@
  * so row-level security only shows that organisation's rows. Cross-organisation access exists only as `system()`
  * with a named task, listed with its reason in apps/platform-api/src/SYSTEM_DB_USES.md.
  */
+import type { WhyReplaced } from './pool.ts'
 import type { FragmentTag, SqlTag } from './sql-tag.ts'
 
 export interface Tx {
@@ -137,7 +138,7 @@ export interface Db {
   /** `pg_notify`; inside a transaction use `tx.sql\`select pg_notify(...)\`` so it is sent only on commit. */
   notify(channel: NotifyChannel, payload: string): Promise<void>
   listen(channel: NotifyChannel, onPayload: (payload: string) => void, opts?: ListenOptions): Promise<{ unlisten(): Promise<void> }>
-  /** `select 1` on a connection of its own, for the readiness check. */
+  /** One question on a connection of its own, for the readiness check. */
   ping(): Promise<void>
   close(): Promise<void>
 }
@@ -147,6 +148,6 @@ export interface DbObserver {
   onQuery?(name: string, durationMs: number, failed: boolean): void
   onSystemAccess?(task: SystemTask): void
   onPool?(pool: 'app' | 'system', inUse: number, waiting: number): void
-  /** The database was silent for too long on one of its connections, so the pool got new ones. */
-  onPoolReplaced?(pool: 'app' | 'system' | 'ping' | 'listen'): void
+  /** The database was silent for too long on one of its connections, or takes no changes any more, so the pool got new ones. */
+  onPoolReplaced?(pool: 'app' | 'system' | 'ping' | 'listen', why: WhyReplaced): void
 }

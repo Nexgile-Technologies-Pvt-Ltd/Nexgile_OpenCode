@@ -426,6 +426,26 @@ describe('a database that is there and does not let the engine write', () => {
       for (const runId of runs) await engine.forget(runId)
     }), 60_000)
 
+  test('another server takes its place, and nobody ends the connections to the old one, which takes no changes: the runs go on at the new one', () =>
+    withLogin(async (engine, alter, user) => {
+      const runs = ids('moved', 10)
+      engine.register('trial@1', here('moved'))
+      await engine.open()
+      for (const runId of runs) await engine.start({ runId, program: 'trial@1', input: { rounds: 2, stepMs: 100 } })
+      await until(async () => (await world.sql`select 1 from trial_steps where run_id like 'moved-%' limit 20`).length === 20)
+      await alter('set default_transaction_read_only = on')
+      await Bun.sleep(1500)
+      const toTheOld = (await world.sql`select pid, backend_start::text as began from pg_stat_activity where usename = ${user}`) as Array<{ pid: number; began: string }>
+      expect(toTheOld.length).toBeGreaterThan(0)
+      await alter('reset default_transaction_read_only', { ends: false })
+      await answering(engine, () => until(() => ended(runs), { withinMs: 30_000, what: () => world.counts() }))
+      expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [], interrupted: 0 })
+      // none of them is left, also none that only reads or holds a lock there
+      const left = async () => ((await world.sql`select pid, backend_start::text as began, query from pg_stat_activity where usename = ${user}`) as typeof toTheOld).filter((one) => toTheOld.some(({ pid, began }) => pid === one.pid && began === one.began))
+      await until(async () => (await left()).length === 0, { withinMs: 15_000, what: left })
+      for (const runId of runs) await engine.forget(runId)
+    }), 60_000)
+
   /** For a while, every table of the engine and of its library answers a change with this error of PostgreSQL, or only those of the engine. */
   async function refusingFor(ms: number, code: string, message: string, work: (refuse: () => Promise<void>) => Promise<void>, schemas = 'agent_engine, agent_engine_dbos'): Promise<void> {
     await world.sql.unsafe(`
@@ -542,15 +562,15 @@ describe('a database that is there and does not let the engine write', () => {
 })
 
 /** An engine with a login of its own, and a way to change what the login may do from now on. */
-async function withLogin(work: (engine: PostgresEngine, alter: (how: string) => Promise<void>) => Promise<void>): Promise<void> {
+async function withLogin(work: (engine: PostgresEngine, alter: (how: string, options?: { ends: boolean }) => Promise<void>, user: string) => Promise<void>): Promise<void> {
   const user = `engine_${crypto.randomUUID().slice(0, 8)}`
   await world.sql.unsafe(`create role ${user} login password 'test' in role ${PROGRAM_ROLE}`)
   const engine = world.engine({ databaseUrl: withCredentials(world.url, { user, password: 'test' }), workerId: user })
   try {
-    await work(engine, async (how) => {
+    await work(engine, async (how, { ends } = { ends: true }) => {
       await world.sql.unsafe(`alter role ${user} ${how}`)
-      await world.sql`select pg_terminate_backend(pid) from pg_stat_activity where usename = ${user}`
-    })
+      if (ends) await world.sql`select pg_terminate_backend(pid) from pg_stat_activity where usename = ${user}`
+    }, user)
   } finally {
     await engine.close()
     await world.sql.unsafe(`drop role ${user}`)

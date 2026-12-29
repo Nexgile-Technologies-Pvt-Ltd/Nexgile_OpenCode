@@ -71,8 +71,13 @@ describe('db observer', () => {
 
   test('a pool that was replaced is an error line with its name', () => {
     const { logger, entries } = createCapturingLogger()
-    createDbObserver(createDbMetrics(new MetricsRegistry()), logger).onPoolReplaced!('app')
-    expect(entries()).toEqual([expect.objectContaining({ level: 'error', event: 'db_pool_replaced', pool: 'app' })])
+    const observer = createDbObserver(createDbMetrics(new MetricsRegistry()), logger)
+    observer.onPoolReplaced!('app', 'silent')
+    observer.onPoolReplaced!('system', 'no_changes')
+    expect(entries()).toEqual([
+      expect.objectContaining({ level: 'error', event: 'db_pool_replaced', pool: 'app', why: 'silent', msg: 'The database went silent on an open connection; the pool has new connections' }),
+      expect.objectContaining({ level: 'error', event: 'db_pool_replaced', pool: 'system', why: 'no_changes', msg: 'The database takes no changes, as the copy of another server does; the pool has new connections' }),
+    ])
   })
 })
 
