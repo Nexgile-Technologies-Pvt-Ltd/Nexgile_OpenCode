@@ -431,10 +431,13 @@ test('100 users, 200 wishes and a full round: on the page within a second, and f
     for (let count = 0; count < 20; count++) {
       await page.goto(testsPath(org, project))
       await page.locator('[data-to-simulate]').waitFor()
-      const before = Date.now()
-      await page.locator('[data-to-simulate]').click()
-      await part(page, 'talk').and(page.locator('[data-ready]')).waitFor()
-      all.push(Date.now() - before)
+      // By the clock of the page: Playwright's own click takes up to half a second in Firefox before anything is pressed
+      all.push(await page.evaluate(async () => {
+        const start = performance.now()
+        document.querySelector<HTMLElement>('[data-to-simulate]')!.click()
+        while (!document.querySelector('[data-simulate-part="talk"][data-ready]')) await new Promise(requestAnimationFrame)
+        return Math.round(performance.now() - start)
+      }))
     }
     return all
   })

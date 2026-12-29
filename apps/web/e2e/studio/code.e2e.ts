@@ -133,7 +133,8 @@ const YOUNGER = '  - { id: reshape, title: Reshape, kind: data, after: [compute]
 const KEPT = 'kept: { rounds: { schema: { type: integer }, begin: 0, keep: 30d } }\n'
 
 test('each kind of step: what is written in the text is in the picture, and what the picture changes is in the text', async ({ page, org }) => {
-  test.setTimeout(150_000)
+  // Every kind once in the text, and a page for each: 100 seconds in Firefox on a machine with nothing else to do
+  test.setTimeout(300_000)
   expect(EACH_KIND.map(([kind]) => kind)).toEqual([...STEP_KINDS])
   const EVERYTHING = 'workflows/everything.yaml'
   const files = example('everything').map((file) => (file.path === EVERYTHING ? { ...file, content: file.content.replace('\nsteps:\n', `\n${KEPT}steps:\n`).replace('  - { id: over,', `${YOUNGER}  - { id: over,`) } : file))

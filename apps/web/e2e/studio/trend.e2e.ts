@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { StudioTrend, StudioTrendReport } from '@nexgile/platform-client'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -288,21 +289,27 @@ test('500 reports are drawn in under a second, 1,000 are on the page and searche
   const { reports } = await trendOf(page.request, org, project)
   let count = 500
   await page.route(/\/test-reports$/, (route) => route.fulfill({ json: many(reports, count) }))
-  for (count of [500, 1_000]) {
-    const times: number[] = []
-    for (let round = 0; round < 12; round++) {
-      await page.goto(`${testsPath(org, project, { page: 'proposed' })}`)
-      await page.locator('[data-tests-back]').waitFor()
-      times.push(await page.evaluate(async () => {
-        const start = performance.now()
-        document.querySelector<HTMLElement>('[data-tests-back]')!.click()
-        while (!document.querySelector('[data-trend-line] path')) await new Promise(requestAnimationFrame)
-        return performance.now() - start
-      }))
+  const { value: slowest } = await alone(async () => {
+    const found: Record<number, number> = {}
+    for (count of [500, 1_000]) {
+      const times: number[] = []
+      for (let round = 0; round < 12; round++) {
+        await page.goto(`${testsPath(org, project, { page: 'proposed' })}`)
+        await page.locator('[data-tests-back]').waitFor()
+        times.push(await page.evaluate(async () => {
+          const start = performance.now()
+          document.querySelector<HTMLElement>('[data-tests-back]')!.click()
+          while (!document.querySelector('[data-trend-line] path')) await new Promise(requestAnimationFrame)
+          return performance.now() - start
+        }))
+      }
+      found[count] = Math.max(...times)
     }
-    const p95 = times.toSorted((a, b) => a - b)[11]!
-    console.log(`${count} reports: the slowest of 12 ${Math.round(p95)} ms`)
-    expect(p95).toBeLessThan(1_000)
+    return found
+  })
+  for (const [drawn, ms] of Object.entries(slowest)) {
+    console.log(`${drawn} reports: the slowest of 12 ${Math.round(ms)} ms`)
+    expect(ms, `${drawn} reports`).toBeLessThan(1_000)
   }
   await page.getByLabel('Versions', { exact: true }).selectOption({ label: 'All 1,000' })
   await expect(page).toHaveURL(/last=all/)
