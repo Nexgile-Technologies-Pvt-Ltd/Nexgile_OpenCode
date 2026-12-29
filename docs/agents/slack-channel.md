@@ -95,7 +95,7 @@ The app file for this comes from `GET /api/v1/areas/<area>/channels/slack/app-fi
 
 ## What the app may do
 
-These are all its rights, and each is used. It has no right to read a channel by itself: it hears only a message that names it.
+These are all its rights, and each is used. It has no right to read a channel by itself: it hears only a message that names it. When agents and workflows shall also write by themselves into channels, [a connection can sign in as this bot](message-systems.md#one-bot-for-the-channel-and-the-connection), and some actions need a right more.
 
 | Right | For |
 | --- | --- |

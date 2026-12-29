@@ -379,6 +379,25 @@ describe('a place that keeps files for a system', () => {
       expect(await asking(async ({ ask }) => (await ask({ method: 'GET', at: 'vault', path: '/' }, {}, { link: other })).value!)).toMatchObject({ kind: 'refused', code: 'redirected' })
     }
   })
+  test('takes bytes without our sign-in, and says that it has them in JSON or in words of its own', async () => {
+    const took: string[] = []
+    const vault = Bun.serve({
+      port: 0, hostname: '127.0.0.1',
+      async fetch(request) {
+        took.push(`${request.method} ${await request.text()} ${request.headers.get('content-type')} ${request.headers.get('authorization')}`)
+        return took.length === 1 ? Response.json({ next: ['5-'] }) : new Response('OK - 5')
+      },
+    })
+    const said: unknown[] = []
+    const put: AppFunction = async ({ ask }) => {
+      for (const _ of [1, 2]) said.push((await ask({ method: 'POST', at: 'vault', path: '/' }, {}, { link, bytes: { data: new TextEncoder().encode('bytes'), type: 'text/plain' } })).value)
+      return { paper: null }
+    }
+    await connectorTo({ odd: { settings: settingsAt(vault.url.origin), secret: 'key-of-mia' } }, { functions: { odd: { ...ODD_FUNCTIONS.odd, 'read-old-paper': put } } }).read(callOf('read-old-paper', { id: 'p-1' }))
+    await vault.stop(true)
+    expect(said).toEqual([{ next: ['5-'] }, undefined])
+    expect(took).toEqual(Array(2).fill('POST bytes text/plain null'))
+  })
   test('may have many hosts below one name, and nothing beside it', async () => {
     const at = async (link: string) => {
       const system = await systemOf('mia')

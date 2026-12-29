@@ -181,6 +181,7 @@ const OF_SITES: FormWords = { ...OF_SERVICE, field: (place) => AT_SITES[place] ?
 /** Of a ready connection. What only its system has a name for, its description says (`../connections/app-form.ts`). */
 export const WAYS_OF_APP: Readonly<Record<SignInWay, Words>> = {
   key: words('connect.way.app.key', 'connect.way.app.key.more'),
+  channel: words('connect.way.app.channel', 'connect.way.app.channel.more'),
   program: words('connect.way.app.program', 'connect.way.app.program.more'),
   certificate: words('connect.way.app.certificate', 'connect.way.app.certificate.more'),
   area: words('connect.way.app.area', 'connect.way.app.area.more'),

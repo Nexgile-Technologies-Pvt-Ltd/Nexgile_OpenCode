@@ -7,6 +7,7 @@
  * https://docs.slack.dev/messaging/formatting-message-text
  */
 import { createHash } from 'node:crypto'
+import { forSlack } from '@nexgile/agent-connectors/messages'
 import { fieldId } from '../calls.ts'
 import type { AskCard, Button, CardField, HomePage, Message } from '../channel.ts'
 import { addressIn, elsewhere, markdownLinks, namedIn, plainText } from '../markdown.ts'
@@ -27,7 +28,7 @@ const MOST_AGENTS = 30
 const MOST_WAITING = 10
 
 /** A text that no program reads for a sign: neither a person nor a whole channel is called by it. */
-export const escaped = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+export const escaped = forSlack
 /** `<!channel>` and `<@U123>` call people. Nothing says that they do not in a Markdown block, so a sign without a width stands in them. */
 const CALLS = /<(?=!(?:channel|here|everyone|subteam\^|date\^)|@[UW][A-Z0-9]|#[CG][A-Z0-9])/g
 /** Never in the middle of a letter. Slack does not say what it counts, so it is the larger one of the two ways. */
