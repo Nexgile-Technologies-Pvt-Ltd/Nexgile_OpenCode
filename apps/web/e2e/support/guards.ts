@@ -117,6 +117,13 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Firefox reports the connection of a document that a navigation cut off as an error',
   },
   {
+    // The same in WebKit: it writes an error when the page itself closes a connection that is not open yet, as the page
+    // of a document does when it is left at once. What the server refuses or the network loses, it says in other words
+    // ("Unexpected response code", "The network connection was lost."), which stay caught.
+    pattern: /^WebSocket connection to 'wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/collab\?[^\s']+' failed: WebSocket is closed before the connection is established\.$/,
+    reason: 'WebKit reports the connection of a document that the page closed before it was open as an error',
+  },
+  {
     // The same in WebKit, in its words for a cancelled `fetch` above: an event stream of the app that a navigation
     // cut off (a test opening the next page while the last one still listened) is reported as an uncaught
     // "EventSource cannot load … due to access control checks", although the stream is same-origin and the next page

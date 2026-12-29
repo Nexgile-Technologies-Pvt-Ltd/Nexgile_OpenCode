@@ -12,6 +12,7 @@
  */
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { LISTS } from '../steady-place'
 import { keepPlaces } from './router'
 
 /** How far down a list was. What is not in the window has only about its height (`content-visibility`), so the numbers of pixels alone would not do. */
@@ -36,7 +37,6 @@ interface Kept {
 const KEY = 'nexgile.studio.places'
 /** So many entries of the history are kept, the last ones. */
 const MOST = 50
-const LISTS = 'main, [data-keeps-place]'
 
 let known: Map<string, Kept> | null = null
 function entries(): Map<string, Kept> {

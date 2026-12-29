@@ -11,6 +11,7 @@
  */
 import type { Page, Route } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
@@ -214,7 +215,7 @@ test('what others did while a laptop had no network shows once it is back, witho
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const { page, consoleGuard } = team.owner
   // what the pages ask for while there is no network
-  consoleGuard.allow(/ERR_INTERNET_DISCONNECTED/)
+  consoleGuard.allow(OFFLINE_ERRORS)
   const others = clientOf(team, team.people[EDITOR])
   const params = { orgId: team.orgId, projectId: project.id }
   const work = await others.call('specs.workItems.create', { params, body: { title: 'Print the label' } })

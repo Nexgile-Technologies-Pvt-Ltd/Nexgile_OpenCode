@@ -148,6 +148,21 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(3)
   })
 
+  it('allows WebKit\'s report of a document\'s connection that its page closed before it was open, not of one that was refused or lost', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const address = 'ws://localhost:5180/api/v1/orgs/01a2c2b8-cbbc-7100-97f8-15a6ce91ca88/collab?ticket=6sT6ojHyCBQ5V-3YowQo&documentId=01a2c2b8-eac4-709e-9584-fb6bd6636a46'
+    const said = (words: string, to = address) => message('error', `WebSocket connection to '${to}' failed: ${words}`)
+    const closed = 'WebSocket is closed before the connection is established.'
+    p.emit('console', said(closed))
+    expect(guard.problems()).toEqual([])
+    p.emit('console', said('Unexpected response code: 403'))
+    p.emit('console', said('The network connection was lost.'))
+    p.emit('console', said(closed, address.replace('localhost:5180', 'evil.example')))
+    p.emit('console', said(closed, address.replace('collab?', 'terminal?')))
+    expect(guard.problems()).toHaveLength(4)
+  })
+
   it('allows WebKit\'s report of an app event stream a navigation cut off, not of another site or another error (#829)', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)

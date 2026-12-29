@@ -50,18 +50,50 @@ const TASKS = `# Implementation Plan
 The end
 `
 
+/** What stands in the page that a program finds, however the browser writes a colour, a space or the style of a block: Safari puts one of its own around each block that goes to another site. */
+interface Found {
+  html: string
+  text: string
+  lists: [start: string | null, items: number][]
+  marked: string[]
+  links: [href: string | null, words: string][]
+  tables: (string | null)[]
+  /** The cells at the right, by their style and by the attribute that older programs read, with what is bold in them. */
+  right: [words: string, bold: string][]
+  code: [language: string, code: string][]
+  lines: [indent: string, words: string][]
+  /** Attributes and classes that only our own page knows. */
+  ours: string[]
+}
+
 /** What another program finds on the clipboard: a page of its own, which reads a paste. */
-async function elsewhere(page: Page): Promise<{ html: string; text: string }> {
+async function elsewhere(page: Page): Promise<Found> {
   const other = await page.context().newPage()
   await other.setContent('<div contenteditable style="height:200px"></div>')
   await other.evaluate(() => document.addEventListener('paste', (event) => {
     event.preventDefault()
-    document.body.dataset.pasted = JSON.stringify({ html: event.clipboardData!.getData('text/html'), text: event.clipboardData!.getData('text/plain').replace(/\r\n/g, '\n') })
+    const html = event.clipboardData!.getData('text/html')
+    const { body } = new DOMParser().parseFromString(html, 'text/html')
+    const all = <T extends HTMLElement>(which: string) => Array.from(body.querySelectorAll<T>(which))
+    const words = (element: Element) => element.textContent.replace(/\u00a0/g, ' ')
+    const found: Found = {
+      html,
+      text: event.clipboardData!.getData('text/plain').replace(/\r\n/g, '\n'),
+      lists: all('ol').map((list) => [list.getAttribute('start'), list.querySelectorAll(':scope > li').length]),
+      marked: all('span').filter((span) => span.style.backgroundColor === 'rgb(255, 242, 168)').map(words),
+      links: all('a').map((link) => [link.getAttribute('href'), words(link)]),
+      tables: all('table').map((table) => table.getAttribute('border')),
+      right: all<HTMLTableCellElement>('td').filter((cell) => cell.style.textAlign === 'right' && cell.align === 'right').map((cell) => [words(cell), Array.from(cell.querySelectorAll('strong'), words).join()]),
+      code: all('pre > code').map((code) => [code.className, words(code)]),
+      lines: all('p').map((line) => [line.style.marginLeft, words(line)]),
+      ours: all('*').flatMap((one) => [...one.getAttributeNames().filter((name) => name.startsWith('data-')), ...Array.from(one.classList).filter((name) => !/^(?:language-|Apple-converted-space$)/.test(name))]),
+    }
+    document.body.dataset.pasted = JSON.stringify(found)
   }))
   await other.locator('div').click()
   await other.keyboard.press('ControlOrMeta+v')
   await expect(other.locator('body[data-pasted]')).toBeAttached()
-  const pasted = JSON.parse((await other.locator('body').getAttribute('data-pasted'))!) as { html: string; text: string }
+  const pasted = JSON.parse((await other.locator('body').getAttribute('data-pasted'))!) as Found
   await other.close()
   await page.bringToFront()
   return pasted
@@ -98,22 +130,23 @@ test('a part of a document arrives in another program as it is seen, in another 
   // from the second criterion on: it keeps its number
   await selectFrom(page, 'WHEN the basket', 'select 2;')
   await page.keyboard.press('ControlOrMeta+c')
-  const { html, text } = await elsewhere(page)
-  expect(text).toBe('2. WHEN the basket is older than 21 days THE SYSTEM SHALL ~~keep~~ empty it, see the contract.\n3. WHEN it is empty THE SYSTEM SHALL say so, as the design and an old page have it.\n\nField\tRule\nAmount\tmore than 0\nSign | x\tany\n\nselect 1;\nselect 2;')
-  expect(html).toContain('<ol start="2"><li>')
-  expect(html).toContain('<span style="background-color:#fff2a8">older</span>')
-  expect(html).toContain('<a href="https://example.com/contract">the contract</a>')
-  expect(html).toContain('<table border="1"')
-  expect(html).toMatch(/text-align:right" align="right">more than <strong>0<\/strong>/)
-  expect(html).toContain('<pre><code class="language-sql">select 1;\nselect 2;</code></pre>')
-  expect(html).toMatch(new RegExp(`<a href="${stack.web}/o/[^"]*">the design</a>`))
-  expect(html).toContain('and an old page have')
-  expect(html).not.toMatch(/data-|class="(?!language)|spec-/)
+  const found = await elsewhere(page)
+  expect(found.text).toBe('2. WHEN the basket is older than 21 days THE SYSTEM SHALL ~~keep~~ empty it, see the contract.\n3. WHEN it is empty THE SYSTEM SHALL say so, as the design and an old page have it.\n\nField\tRule\nAmount\tmore than 0\nSign | x\tany\n\nselect 1;\nselect 2;')
+  expect(found.lists).toEqual([['2', 2]])
+  expect(found.marked).toEqual(['older'])
+  // a link of the document that leads nowhere is its words
+  expect(found.links).toEqual([['https://example.com/contract', 'the contract'], [expect.stringMatching(new RegExp(`^${stack.web}/o/`)), 'the design']])
+  expect(found.lines.map(([, words]) => words)).toContainEqual(expect.stringContaining('and an old page have'))
+  expect(found.tables).toEqual(['1'])
+  expect(found.right).toEqual([['more than 0', '0'], ['any', '']])
+  expect(found.code).toEqual([['language-sql', 'select 1;\nselect 2;']])
+  expect(found.ours).toEqual([])
+  expect(found.html).not.toMatch(/data-|spec-/)
 
   // the words of one line are those words
   await selectText(page, 'older')
   await page.keyboard.press('ControlOrMeta+c')
-  expect(await elsewhere(page)).toEqual({ html: expect.stringContaining('older'), text: 'older' })
+  expect(await elsewhere(page)).toMatchObject({ html: expect.stringContaining('older'), text: 'older', marked: ['older'] })
 
   // in another document it is what it was, and one Undo takes it out
   await selectFrom(page, 'Acceptance Criteria', 'select 2;')
@@ -148,8 +181,7 @@ test('a plan: box and number of each task; a cut puts the same on the clipboard,
   await page.keyboard.press('ControlOrMeta+c')
   const copied = await elsewhere(page)
   expect(copied.text).toBe(text)
-  expect(copied.html).toMatch(/<p style="[^"]*">☐ 1\. Set up the basket<\/p><p style="[^"]*24px">• Make the table<\/p>/)
-  expect(copied.html).toMatch(/☑ 2\. Merge two baskets<\/p><p style="[^"]*24px">☐ 2\.1 Write a test \(optional\)<\/p>/)
+  expect(copied.lines).toEqual([['0px', '☐ 1. Set up the basket'], ['24px', '• Make the table'], ['24px', '• Requirements: 1.1, 1.2'], ['0px', '☑ 2. Merge two baskets'], ['24px', '☐ 2.1 Write a test (optional)']])
   await page.keyboard.press('ControlOrMeta+x')
   expect((await elsewhere(page)).text).toBe(text)
   await expect(editorContent(page)).not.toContainText('Merge two baskets')

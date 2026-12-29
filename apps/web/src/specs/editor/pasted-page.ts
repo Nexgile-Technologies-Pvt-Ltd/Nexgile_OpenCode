@@ -14,6 +14,8 @@
  * - **Headings and lists of Word on the web**, which are paragraphs with a role and a list of its own for each item, and the lists of
  *   Slack, which are one after the other with a depth.
  * - **Confluence and Jira**: a date and the title of an expand are no text there but attributes, and tasks have a state.
+ * - **A space is a space.** A browser writes the space beside a bold word or a link as one that does not break, in an element of its own.
+ *   ProseMirror takes back what the same browser wrote, not what came from another one (Safari, Mail and Notes on a Mac, read by Chrome).
  * - A formula of a web page is there twice (KaTeX); its source is taken once. Quotation marks that a browser draws (`<q>`), the caption of a
  *   table, the terms of a list of definitions and the text somebody marked keep what they say.
  */
@@ -377,6 +379,11 @@ export function tidyPage(html: string, into: ListAround | 'table' = null): TidyP
     }
   }
 
+  // Safari and the programs of a Mac name it, for one space or several; Chrome's has no name and is always one
+  for (const space of body.querySelectorAll('span.Apple-converted-space')) if (isBlank(space.textContent)) space.replaceWith(space.textContent.replace(/\u00a0/g, ' '))
+  for (const space of body.querySelectorAll('span')) if (space.attributes.length === 0 && space.childElementCount === 0 && space.textContent === '\u00a0') space.replaceWith(' ')
+  // the words before and after such a space are one text again: the sign of a line is read with it below
+  body.normalize()
   for (const end of body.querySelectorAll('.EOP')) if (isBlank(end.textContent)) end.remove()
   for (const heading of body.querySelectorAll('p[role="heading"][aria-level]')) rename(heading, `h${Math.max(1, Math.min(6, Number(heading.getAttribute('aria-level')) || 1))}`)
   nestLists(body)

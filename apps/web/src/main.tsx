@@ -34,6 +34,7 @@ import { installFinger } from './finger'
 import { installPressAfterDrag } from './press-after-drag'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
+import { installSteadyPlaces } from './steady-place'
 import { installStrayFiles } from './stray-files'
 import { installWholeNames } from './printing'
 import { serverNow } from './server-clock'
@@ -72,6 +73,7 @@ const cleanupPressAfterDrag = installPressAfterDrag()
 const cleanupPressFocus = installPressFocus()
 const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
+const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTranslated = installTranslatedPage()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupWholeNames = installWholeNames()
@@ -86,6 +88,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
+if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)

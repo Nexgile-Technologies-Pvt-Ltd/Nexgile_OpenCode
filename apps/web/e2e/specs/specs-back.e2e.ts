@@ -196,6 +196,8 @@ test('what was deleted: back in the list with its filter, never at "not found"',
     const { items: files } = await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId: shop.project.id }, query: { limit: 100 } })
     const file = files.find((one) => one.folderId !== null)!
     const other = files.find((one) => one.folderId !== null && one.folderId !== file.folderId)!
+    // where a browser draws slowly, the page hears that the file is gone and asks about it once more before it is left
+    team.owner.consoleGuard.allow(/\/documents\/[^/]+\/(?:comment-threads|knowledge-note)(?:\?|$)/)
     const erase = async () => {
       await barAction(page, 'Delete')
       await page.locator('[data-knowledge-delete-confirm]').click()

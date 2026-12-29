@@ -424,3 +424,6 @@ html {
 :root[data-motion="reduced"] [data-sonner-toast][data-type="error"] {
   transition: none !important;
 }
+
+/* Safari: `steady-place.ts` holds the row that somebody reads, where the browser's own way forgets it */
+html[data-steady-places] :is(main, [data-keeps-place]) { overflow-anchor: none; }
