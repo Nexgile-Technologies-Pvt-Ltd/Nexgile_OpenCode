@@ -101,6 +101,14 @@ RUN --mount=type=secret,id=extra_ca,required=false \
       *) echo "SEARCH_MODEL is none or granite, not $SEARCH_MODEL" >&2; exit 1 ;; \
     esac
 
+# The same packages without what no program loads (#2098): their tests, the TypeScript that they were made of, their builds for a browser. The
+# other stages keep all of them, because the pages are built from some and the notices read their licences.
+FROM deps AS packages
+COPY infra/agent-runtime/trim-packages.ts /trim/
+# From /: the settings of Bun in /app are for tests
+WORKDIR /trim
+RUN bun trim-packages.ts /app/node_modules
+
 # The pages of the Console. Its tools stay in this stage.
 FROM deps AS console
 RUN --mount=type=secret,id=extra_ca,required=false \
@@ -157,7 +165,7 @@ RUN set -eu; \
     printf '#!/bin/sh\nexec bun --no-env-file --config=/app/program.toml /app/apps/agent-runtime/src/main.ts "$@"\n' > /usr/local/bin/nexgile-agent-runtime; \
     chmod 755 /usr/local/bin/nexgile-agent-runtime; \
     install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-agents
-COPY --from=deps /app/node_modules /app/node_modules
+COPY --from=packages /app/node_modules /app/node_modules
 # Set by the builder: amd64 or arm64
 ARG TARGETARCH
 COPY --from=deps /onnxruntime/${TARGETARCH}/ /app/node_modules/onnxruntime-node/bin/napi-v6/linux/

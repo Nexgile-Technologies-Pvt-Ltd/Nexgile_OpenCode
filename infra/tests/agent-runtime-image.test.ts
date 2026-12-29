@@ -35,7 +35,7 @@ describe(FILE, () => {
     expect(from[0]).toStartWith('--platform=$BUILDPLATFORM ')
     // the model of the search by meaning is two files that a new package does not change: its stage starts from the image itself (#1994)
     expect(from[1]).toBe(from[0].replace(/ AS deps$/, ' AS search-model'))
-    expect(from.slice(2, -1)).toEqual(['deps AS console', 'deps AS notices'])
+    expect(from.slice(2, -1)).toEqual(['deps AS packages', 'deps AS console', 'deps AS notices'])
     // a package with a program of one processor inside would run on that one only
     expect(text).toContain('--omit=optional')
     expect(text.match(/--ignore-scripts/g)).toHaveLength(3)
@@ -131,6 +131,23 @@ areas:
     const packages = docker('run', '--rm', ...platform, '--entrypoint', 'grep', IMAGE, '^Package: ', `${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt`).stdout
     for (const one of ['pg', 'zod', '@dbos-inc/dbos-sdk', 'react', 'react-dom']) expect(packages).toMatch(new RegExp(`^Package: ${one}$`, 'm'))
   }, 60_000)
+
+  const HERE = join(ROOT, 'infra/agent-runtime')
+  test('#2098: every npm package that the program names loads, also those for one vendor of models or one kind of database', () => {
+    const run = docker('run', '--rm', ...platform, '--network', 'none', '--entrypoint', 'bun', '-v', `${join(HERE, 'load-packages.ts')}:/load/load-packages.ts:ro`, IMAGE, '--no-env-file', '--config=/app/program.toml', '/load/load-packages.ts')
+    expect([run.status, run.stderr]).toEqual([0, ''])
+    const { loaded, failed } = JSON.parse(run.stdout) as { loaded: string[]; failed: unknown[] }
+    expect(failed).toEqual([])
+    expect(loaded).toEqual(expect.arrayContaining(['@hyzyla/pdfium', '@cedar-policy/cedar-wasm/nodejs', 'heic-decode', 'mammoth', 'tedious', '@earendil-works/pi-ai/api/openai-completions', '@earendil-works/pi-ai/api/bedrock-converse-stream']))
+  }, 120_000)
+
+  test('#2098: it reads PDFs, photos, scans, letters and mails with the packages that are left: the tests of the readers, run in the image', () => {
+    const folders = ['packages/file-readers/src/__tests__', 'packages/text-recognition/src/__tests__', 'packages/agent-runtime/src/recognition/__tests__']
+    const files = ['0/convert-docx', '0/convert-html', '0/convert-message', '0/office-pdf', '1/picture', '2/page-reader'].map((one) => `./${folders[Number(one[0])]}${one.slice(1)}.test.ts`)
+    const run = docker('run', '--rm', ...platform, '--network', 'none', '--entrypoint', 'bun', '-w', '/app', ...folders.flatMap((one) => ['-v', `${join(ROOT, one)}:/app/${one}:ro`]), IMAGE, '--config=/app/program.toml', 'test', '--timeout', '60000', ...files)
+    expect([run.status, run.stderr.split('\n').filter((line) => /^\(fail\)|^error/.test(line))]).toEqual([0, []])
+    expect(run.stderr).toContain(`across ${files.length} files`)
+  }, 300_000)
 
   test('takes over neither code nor settings from the folder that it is started in', () => {
     const other = join(folder, 'other')
