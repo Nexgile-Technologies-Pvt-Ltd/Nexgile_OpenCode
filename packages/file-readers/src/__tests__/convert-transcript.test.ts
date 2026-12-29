@@ -86,7 +86,7 @@ describe('times', () => {
 
   test('what a rolling caption shows again is there once', () => {
     expect(vtt('00:00:00.000 --> 00:00:02.000', 'so the first', '', '00:00:02.000 --> 00:00:02.010', 'so the first', '', '00:00:02.010 --> 00:00:04.000', 'so the first', 'question<00:00:02.500><c> is</c>', '', '00:00:04.000 --> 00:00:06.000', 'question is', 'the fee', '', '00:00:30.000 --> 00:00:31.000', 'the fee')).toBe(
-      '## 00:00:00\n\nso the first question is the fee the fee\n',
+      '## 00:00:00\n\nso the first question is the fee\n\n## 00:00:30\n\nthe fee\n',
     )
   })
 })
@@ -184,6 +184,35 @@ describe('who said a sentence, and when', () => {
     expect(saidIn('100:00:01 Anna', 'x', 'x')).toMatchObject({ speaker: 'Anna', second: 360_001 })
   })
 
+  test('a block has one time for all of it: the place of the words says about when they were said, rather too early than too late', () => {
+    const before = 'We talked about the shop for quite some time before anybody came to the point. '.repeat(8)
+    const text = `${before}Refund within 14 days.\n\nAnd then the coffee.`
+    const at = (quote: string, next?: number, of = text) => saidIn('00:10:00', of, quote, next)!.second
+    // 632 letters are 37 seconds of somebody who speaks fast
+    expect([at('Refund within 14 days.'), at('And then the coffee.'), at('We talked about the shop')]).toEqual([637, 638, 600])
+    expect(saidIn('00:10:00 Anna', text, 'Refund within 14 days.')).toEqual({ speaker: 'Anna', second: 637, words: 'Refund within 14 days.' })
+    // never in the next block, nor longer than a block may last
+    expect([at('Refund within 14 days.', 630), at('Refund within 14 days.', 601), at('Refund within 14 days.', 9000)]).toEqual([629, 600, 637])
+    expect(at('The end.', undefined, `${'x'.repeat(5000)} The end.`)).toBe(720)
+    // it goes on in the next block; words nobody said, no words, and a text that is gone: the time of the block
+    expect(at('Refund within 14 days. And then the coffee. It was cold, and nobody drank it.')).toBe(637)
+    expect([at('We never said this.'), at(''), saidIn('00:10:00', null, 'Refund within 14 days.')!.second]).toEqual([600, 600, 600])
+    // a sign of Chinese is a syllable: 98 of them are not said in five seconds
+    expect(at('十四天内退款。', undefined, `${'我们谈了很久。'.repeat(14)}十四天内退款。`)).toBe(617)
+  })
+
+  test('after a pause the words get a time of their own', () => {
+    const talk = (...lines: SpokenLine[]) => headings(transcriptMarkdown(lines))
+    // nobody is named, and one voice alone: line() lasts a second
+    expect(talk(line(5, null, 'Good morning.'), line(15, null, 'Prices.'), line(26, null, 'Without tax.'), line(30, null, 'Yes.'))).toEqual(['## 00:00:05', '## 00:00:26'])
+    expect(talk(line(5, 'Anna', 'Good morning.'), line(40, 'Anna', 'Prices.'))).toEqual(['## 00:00:05 Anna', '## 00:00:40 Anna'])
+    // a line that is still being said is no pause, and neither is one of which only the beginning is known
+    expect(talk({ start: 5, end: 30, speaker: null, text: 'A long word.' }, line(31, null, 'Yes.'))).toEqual(['## 00:00:05'])
+    expect(talk({ start: 5, end: 5, speaker: null, text: 'We talked about the shop for quite some time. '.repeat(6) }, line(30, null, 'Yes.'))).toEqual(['## 00:00:05'])
+    // two voices share their block all the same: question and answer stay together, and each turn has its time
+    expect(transcriptMarkdown([line(5, 'Anna', 'How long?'), line(40, 'Ben', '14 days.'), line(70, 'Ben', 'No longer.')])).toBe('## 00:00:05 Anna, Ben\n\n**Anna** (00:00:05): How long?\n\n**Ben** (00:00:40): 14 days.\n\n**Ben** (00:01:10): No longer.\n')
+  })
+
   test('words over two turns begin in the first; a turn that was cut in two is one', () => {
     const over = 'How long may it stay before the customer has to bring it back to us?'
     const text = `**Anna** (00:00:02): Hello.\n\n**Ben** (00:00:05): Now. ${over}\n\nAnd what does that cost?\n\n**Anna** (00:00:09): Nothing.`
@@ -205,6 +234,8 @@ describe('who said a sentence, and when', () => {
       [756, 'Ben', false, '14 days, & **30** for members. No longer.'],
       [760, null, false, 'Hm.'],
     ])
+    // whether the time is the line's own, or the one of the whole block
+    expect([talk!, alone!, nobody!].map((b) => shownLines(b.heading, b.text)!.map((l) => l.isOfBlock))).toEqual([[false, false, false], [true], [true]])
     // one voice, whose turn has two paragraphs; nobody who is named; a voice that is not known among others
     expect(words('00:20:10 Anna', 'First this.\n\nThen that.')).toEqual([[1210, 'Anna', false, 'First this.'], [1210, 'Anna', true, 'Then that.']])
     expect(words('00:20:10', 'Somebody said it.')).toEqual([[1210, null, false, 'Somebody said it.']])

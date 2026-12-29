@@ -181,9 +181,14 @@ export function decidedIn(text: string, points: readonly MeetingPoint[]): Decide
   return spans
 }
 
+/** Whether what was said at `second` is in this line. In a block that has one time for all of it, `second` may be later than the line's. */
+export const isAtLine = (line: ShownLine, second: number | null, blockBegins: BlockAt): boolean => second !== null && (line.isOfBlock ? blockBegins(second) : second) === line.second
+/** The second at which the block begins in which something is said at this one; null before the first. */
+export type BlockAt = (second: number) => number | null
+
 /** The points whose words are said in this line. A sentence that goes on in the next turn belongs to the line in which it begins. */
-export function pointsAtLine(line: ShownLine, words: string, points: readonly MeetingPoint[]): MeetingPoint[] {
-  return points.filter((p) => p.second === line.second && (words.includes(p.quote) || (!line.isGoingOn && (p.quote.startsWith(words) || words.includes(p.quote.slice(0, 40))))))
+export function pointsAtLine(line: ShownLine, words: string, points: readonly MeetingPoint[], blockBegins: BlockAt): MeetingPoint[] {
+  return points.filter((p) => isAtLine(line, p.second, blockBegins) && (words.includes(p.quote) || (!line.isGoingOn && (p.quote.startsWith(words) || words.includes(p.quote.slice(0, 40))))))
 }
 
 /** A line with this much around the words of a decision is not marked as a whole: its words are. */

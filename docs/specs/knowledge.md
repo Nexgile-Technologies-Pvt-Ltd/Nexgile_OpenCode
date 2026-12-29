@@ -1068,7 +1068,7 @@ address that the form shows, the app that you download there, and [the guide](co
 **A transcript** that Teams, Zoom or another program wrote (`.vtt` or `.srt`) is a file like any other. Its text says who spoke
 and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaffold?` A search result names the time, so
 that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
-question.
+question. After nobody has spoken for 10 seconds, the words that follow get a time of their own.
 
 The transcripts of Teams, Zoom and Google Meet can also [come by themselves](meetings-arrive.md) (KNW-6), of the meetings that you choose.
 
@@ -1131,7 +1131,9 @@ down, a note, and a picture with a description (KNW-4). It says what was decided
   became something.
 - **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it
   says "a participant", also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
-- **Where nobody is named** in a transcript, the minute is the one at which its paragraph begins.
+- **Where nobody is named** in a transcript, or one person speaks for a long time, the text has a time for each paragraph only. The
+  minute of a decision is worked out from the place of its words in the paragraph, rather a few seconds too early than too late, so
+  that you hear the sentence from its beginning.
 - **A file for named people**: only they see the cards. What you suggest from it is for everybody who can read the page, and the panel says so
   before you press. A file in **Only you** has to be published first.
 - **It makes mistakes.** The agent leaves out what rests on words that nobody said, and says how many it left out. Read the words
