@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SQL } from 'bun'
 import * as index from '../index.ts'
 import { DbStatementTimeoutError, DbUnavailableError } from '../errors.ts'
-import { createSqlTag, isTemplateStrings, QUERY_NAME } from '../sql-tag.ts'
+import { createFragmentTag, createSqlTag, isTemplateStrings, QUERY_NAME } from '../sql-tag.ts'
 
 /** A stand-in for Bun's SQL: records what it is called with. */
 function fakeRaw(result: unknown = [{ x: 1 }]) {
@@ -64,6 +64,28 @@ describe('createSqlTag', () => {
     expect(fragment).toEqual({ helper: [{ name: 'a' }, 'name'] } as never)
     expect(calls).toHaveLength(1)
     expect(() => (sql as unknown as (h: object, ...c: unknown[]) => unknown)({ name: 'a' }, 1)).toThrow('column names must be strings')
+  })
+
+  test('half of an emoji becomes U+FFFD in every parameter, and nothing else is touched', () => {
+    const { raw, calls } = fakeRaw()
+    const sql = createSqlTag(raw, 'test.query')
+    const half = '👍👍'.slice(0, 3)
+    const [day, bytes, helper] = [new Date(0), new Uint8Array([1]), Object.assign(Object.create({ kept: true }) as object, { half })]
+    void sql`select ${half}, ${{ v: [half, { [half]: half, day, n: 1, no: null }] }}, ${day}, ${bytes}, ${helper}`
+    const [, text, json, ...others] = calls[0]!
+    expect(text).toBe('👍\ufffd')
+    expect(json).toEqual({ v: ['👍\ufffd', { '👍\ufffd': '👍\ufffd', day, n: 1, no: null }] })
+    expect(others).toEqual([day, bytes, helper])
+    for (const [i, other] of [day, bytes, helper].entries()) expect(others[i]).toBe(other)
+    // rows of an insert, and the values of a fragment
+    sql([{ name: half }], 'name')
+    expect(calls[1]).toEqual([[{ name: '👍\ufffd' }], 'name'])
+    void createFragmentTag(raw)`x = ${{ half }}`
+    expect(calls[2]![1]).toEqual({ half: '👍\ufffd' })
+    // what is whole is passed on as it is, not as a copy
+    const list = [{ name: '👍' }]
+    sql(list, 'name')
+    expect(calls[3]![0]).toBe(list)
   })
 
   test('the observer gets the name, a duration and the outcome', async () => {

@@ -650,7 +650,7 @@ describe('a rule that the code does not do today (QAL-2)', () => {
     expect(await markOf(f)).toBeNull()
   })
 
-  test('while the project has a guest: they read that the code does something else, not what, and so does the bug', async () => {
+  test('while the project has a guest: they read that the code does something else, not what nor where, and so does the bug', async () => {
     const f = await aFeature()
     const p = await raised(f)
     const number = await difference(f, 'code_wrong')
@@ -663,6 +663,12 @@ describe('a rule that the code does not do today (QAL-2)', () => {
     expect(bug.description).toContain('The code does something else today.')
     expect(bug.description).toContain(`The place in the code is at [${p.key}](`)
     for (const code of ['rounds up', 'octo/shop', 'src/']) expect(bug.description).not.toContain(code)
+    // a check that read the code asks: a side says what it found, and to members where
+    const [found, where] = ['A check against the code on 2026-12-23 says: “It rounds down.”', '(src/fees.ts:16, commit d1a8e5ad860b)']
+    const asked = await raised(await aFeature(), { sides: [said(`${found} ${where}`)] })
+    expect((await get(asked.number)).point.sides[0]!.says).toBe(`${found} ${where}`)
+    expect((await get(asked.number, guest)).point.sides[0]).toMatchObject({ readable: true, says: found })
+    expect(JSON.stringify((await w.call(guest, 'GET', `${base()}?limit=100`)).body)).not.toContain('src/')
     await w.t.admin`delete from org_guest_grants where guest_id = ${guestId}`
     await w.t.admin`delete from org_guests where id = ${guestId}`
   })

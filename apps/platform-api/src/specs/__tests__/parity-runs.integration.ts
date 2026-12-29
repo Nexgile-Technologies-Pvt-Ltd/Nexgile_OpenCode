@@ -221,6 +221,10 @@ describe('a run comes in', () => {
     const five = await Promise.all(Array.from({ length: 5 }, () => send(P.editor, p2, csv(lines), { day: '2026-12-20' })))
     expect(five.map((a) => good<ImportedRun>(a, 201).already).sort()).toEqual([false, true, true, true, true])
     expect((await read(p2)).runsInAll).toBe(1)
+    // a program that cuts its texts to a length may end one in the middle of an emoji
+    const p3 = await aPlan()
+    const cut = JSON.stringify([{ case: 'INV-1', field: 'Note', old: 'Paid 👍', new: 'Paid 👍'.slice(0, -1) }])
+    for (const already of [false, true]) expect(good<ImportedRun>(await send(P.editor, p3, cut, { day: '2026-12-20', type: 'application/json' }), 201).already).toBe(already)
 
     const other = await send(P.editor, p, csv([['INV-1', 'Total', '5', '6']]), { day: '2026-12-20' })
     expect(reasonOf(other)).toEqual([409, 'parity_run_exists'])

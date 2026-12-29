@@ -17,6 +17,9 @@ export const BIDI_CONTROLS_MESSAGE = 'must not contain bidirectional control cha
 export const noBidiControls = (value: string): boolean => !BIDI_CONTROLS.test(value)
 /** A name without them, for one that nobody typed: a file's own, a cell of an import, a customer's words. */
 export const withoutBidiControls = (value: string): string => value.replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+/** For names: a line break or an escape sign in one breaks lists, mails and files that hold it. */
+export const isOneLine = (value: string): boolean => !/\p{Cc}/u.test(value)
+export const ONE_LINE_MESSAGE = 'must be one line, without control characters'
 
 export const Id = z.uuid()
 

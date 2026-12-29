@@ -41,6 +41,7 @@ import { readsCode } from '../authz.ts'
 import { sayTodayOfPoints } from '../code-today/pages.ts'
 import { sourcesFor, type SourceReader, type SourceRow } from '../requirement-sources.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
+import { withoutPlace } from '../said-of-code.ts'
 import { bugsOf, evidenceKeys, evidenceOf, isOtherSinceKept, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
 import { oddityStage, placeJson, placesOfPoints, testsOfPoints } from './oddity-rows.ts'
 
@@ -280,7 +281,7 @@ async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: string, rows
           ...side,
           readable: true,
           // a comment's words are read now; other sources keep the words of the day they were named
-          says: r.kind === 'comment' ? s.quote : r.quote,
+          says: r.kind === 'comment' ? s.quote : seesCode || r.quote === null ? r.quote : withoutPlace(r.quote),
           name: s.name,
           fileId: s.fileId,
           fileVersion: s.fileVersion,

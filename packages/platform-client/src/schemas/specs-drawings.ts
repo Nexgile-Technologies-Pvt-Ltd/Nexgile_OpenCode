@@ -27,7 +27,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
 import { HTML_REACHES_MAX } from './specs-attachments.ts'
 
 export const DRAWING_KINDS = ['clickable', 'slides'] as const
@@ -57,7 +57,7 @@ export const DRAWINGS_LIMITS = {
 } as const
 
 const Line = (max: number) =>
-  z.string().trim().min(1).max(max).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).refine((v) => !/[\r\n\0]/.test(v), { message: 'must be one line' })
+  z.string().trim().min(1).max(max).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).refine(isOneLine, { message: ONE_LINE_MESSAGE })
 const CriterionId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/, { message: 'must be the id of a requirement or a criterion, such as 1.2' })
 const Person = z.strictObject({ id: Id, name: z.string().max(200).nullable() }).nullable()
 

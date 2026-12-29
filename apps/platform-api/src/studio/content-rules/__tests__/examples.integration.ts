@@ -91,6 +91,13 @@ describe('written, changed and deleted', () => {
     expect((await s.examples()).examples).toHaveLength(2)
   })
 
+  test('an emoji is one character, up to the longest text there is', async () => {
+    const text = '🎉'.repeat(L.exampleChars)
+    const { id } = await s.example({ ...BIRTH, text, hidden: [] })
+    expect((await send(A.admin, 'PUT', `/${id}`, { revision: 1, example: { ...FULL, ...BIRTH, text: `${text.slice(2)}!`, hidden: [] } })).status).toBe(200)
+    expect((await send(A.admin, 'POST', '', { ...FULL, ...BIRTH, text: `${text}!`, hidden: [] })).status).toBe(400)
+  })
+
   test('two people change one: the second one sees what the first one wrote, and a second press changes nothing', async () => {
     const { id } = await s.example(BIRTH)
     const change = (revision: number, over: object, who = A.admin) => send(who, 'PUT', `/${id}`, { revision, example: { ...FULL, ...BIRTH, ...over } })

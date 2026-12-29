@@ -275,6 +275,23 @@ describe('input validation', () => {
     expect(seen).toEqual([{ id: 'a\ufffd', name: 'cut \ufffd' }])
   })
 
+  test('a text in which nothing can be seen is an empty one: a name of it is refused, on its field', async () => {
+    const seen: unknown[] = []
+    const name = defineRoute({ id: 'things.name', method: 'PUT', path: '/api/v1/name', body: z.strictObject({ name: z.string().trim().min(1), note: z.string().optional() }), response: z.strictObject({}), auth: 'public', scope: 'none', errors: [] })
+    const t = buildTestApp({ routes: { 'things.name': name }, handlers: { 'things.name': publicHandler({ handle: async (_ctx: unknown, input: { body: unknown }) => (seen.push(input.body), {}) } as never) } })
+    const send = (body: unknown) => t.request('/api/v1/name', { method: 'PUT', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
+    // a zero-width space, a joiner, the blank letter of Hangul, an empty Braille cell, a soft hyphen, a sign for the direction
+    for (const blank of ['\u200b', ' \u200b\u00a0', '\u2060 \u200d', '\u3164', '\u2800', '\u00ad', '\u200f']) {
+      const res = await send({ name: blank })
+      expect([res.status, ((await res.json()) as { error: { details: Array<{ path: string }> } }).error.details.map((d) => d.path)]).toEqual([400, ['body.name']])
+    }
+    // beside something that can be seen they stay, and so do plain spaces
+    const kept = ['\u200bName', '❤\ufe0f', '👩\u200d💻', 'co\u00adoperate']
+    for (const some of kept) expect((await send({ name: some, note: ' ' })).status).toBe(200)
+    expect((await send({ name: 'a', note: '\u200b' })).status).toBe(200)
+    expect(seen).toEqual([...kept.map((some) => ({ name: some, note: ' ' })), { name: 'a', note: '' }])
+  })
+
   test('a body that is not UTF-8 answers 400 bad_request', async () => {
     const res = await app().request('/api/v1/things', { method: 'POST', body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]), headers: { 'Content-Type': 'application/json' } })
     expect(res.status).toBe(400)
