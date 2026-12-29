@@ -2280,6 +2280,13 @@ server has none, and fail in CI if they would be.
   `locked_until` to `now() + PLATFORM_JOBS_LOCK_SECONDS`, and the worker extends the lock every third of that while
   the handler runs. A worker that dies leaves the job `running`. The job is claimed again with the next attempt when
   its lock passes, or marked `dead` when that was its last attempt.
+- Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
+  kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
+  jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs
+  without an organisation (the platform's own) take their turn like one. When nobody else waits, one organisation gets
+  every place. A worker claims at most half of its places at once, so the next claim sees what the first one took. A
+  claim reads every due job, without a lock, and keeps the first few: about 2 ms with a short queue, 15 ms with 15,000
+  due jobs, 50 ms with 60,000.
 - A handler that throws is retried after `min(2^attempts × 10 s, 1 h)`. After `max_attempts` (default 8) the job is
   `dead`. `last_error` is stored after `redactSecretsInText`, cut to 2,000 characters. The worker logs `job_failed`
   (kind, id, attempt) and `job_dead` at the last attempt.
