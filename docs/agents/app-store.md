@@ -169,8 +169,9 @@ DeepSeek:
 | deepseek-flash, each case three times in a row | 271 of 275 | 0.08 US dollars |
 | deepseek-v4-pro, once | 274 of 275 | 0.31 US dollars |
 
-Each project passed at least 9 of 10 cases with both. What did not pass was made clearer afterwards, in the instruction of the agent or in the test, and those four projects passed again six times and more. No run did an action that its
-test does not allow. A model still answers differently from time to time: of a hundred cases, expect one or two that need a second look.
+In these runs each project passed at least 9 of 10 cases with both. What did not pass, here or in later repeats, was made clearer in the instruction of the agent or in the test. One of these cases did something that its test does
+not allow: it opened a work order for a broken bench although nobody had said where the bench is. The five projects concerned then passed every case six times in a row with deepseek-flash. A model still answers differently from time to
+time: of a hundred cases, expect one or two that need a second look.
 
 Before you use a project, run its tests with **your** model, on the page **Tests** of the project or with [`nexgile-agents test`](tests.md), and read what the agents wrote. Developers of Nexgile run all of them at once:
 
