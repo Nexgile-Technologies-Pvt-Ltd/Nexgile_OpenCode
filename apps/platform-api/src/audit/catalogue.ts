@@ -7218,6 +7218,18 @@ export const AUDIT_ACTIONS = {
     description: 'A person opened the trial in their browser. What they do in it is in the record of the trial itself.',
     sample: {},
   },
+  'studio.trial.release_sent': {
+    targetType: 'studio_trial',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest }),
+    description: 'A person sent a release that was signed to the trial of the organisation, where it is installed and activated (HST-2).',
+    sample: { projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', releaseId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', version: '1.0.0', digest: SAMPLE_RELEASE_DIGEST },
+  },
+  'studio.trial.release_active': {
+    targetType: 'studio_trial',
+    details: z.strictObject({ releaseId: Uuid, version: ReleaseNumber, digest: ReleaseDigest }),
+    description: 'A release that a person sent to the trial is active there, and the made-up systems that it needs answer.',
+    sample: { releaseId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', version: '1.0.0', digest: SAMPLE_RELEASE_DIGEST },
+  },
   'studio.trial.end_asked': {
     targetType: 'studio_trial',
     details: z.strictObject({}),

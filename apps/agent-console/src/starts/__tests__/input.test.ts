@@ -1,8 +1,11 @@
 /** What a person writes into the form of a start, and what the Runtime gets of it. */
+import { filesOfReady, READY_IDS } from '@nexgile/agent-spec/app-store'
+import { readPackage } from '@nexgile/agent-spec/files'
 import { checkData, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { groupOf, isValid, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
+import { examplesOf } from '@nexgile/agent-spec/trial'
 import { describe, expect, test } from 'bun:test'
-import { exampleOf, fieldOf, filesIn, inputOf, keysBelow, listOf, ownOf, placeFor, placesOf, rowsOf, takesFiles, type Draft } from '../input.ts'
+import { draftOf, exampleOf, fieldOf, filesIn, inputOf, keysBelow, listOf, ownOf, placeFor, placesOf, rowsOf, takesFiles, type Draft } from '../input.ts'
 
 const TEXT = { type: 'string' } as const
 const CUSTOMER: ObjectData = { type: 'object', title: 'Customer', properties: { id: TEXT, mail: { type: 'string', format: 'email' } }, required: ['id'] }
@@ -198,5 +201,40 @@ describe('a problem', () => {
   test('has the limits of its field for the sentence', () => {
     const limited = placesOf(form({ parts: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'integer', minimum: 1 } } }), { parts: ['7'] })
     expect([limited.get('parts'), limited.get('parts.0')]).toMatchObject([{ least: '2', most: '4' }, { kind: 'integer', least: '1', most: null }])
+  })
+})
+
+describe('an example that fills the form in', () => {
+  test('of every ready project: what goes to the Runtime is the example', async () => {
+    let looked = 0
+    for (const id of READY_IDS) {
+      const opened = readPackage(await filesOfReady(id))
+      if (!opened.ok) throw new Error(id)
+      const pkg = opened.package.model
+      for (const { workflow, input } of examplesOf(pkg).examples) {
+        const schema = pkg.workflows[workflow]!.input
+        expect({ id, ...inputOf(schema, draftOf(schema, input)) }).toEqual({ id, input, unclear: [], files: new Map() })
+        looked++
+      }
+    }
+    expect(looked).toBeGreaterThan(READY_IDS.length)
+  })
+
+  test('each kind of field, and what stands empty stays empty', () => {
+    const schema = {
+      type: 'object', required: ['on', 'rows', 'none'],
+      properties: {
+        on: { type: 'boolean' }, off: { type: 'boolean' }, count: { type: 'integer' }, price: { type: 'string', format: 'decimal' }, at: { type: 'string', format: 'date-time' }, day: { type: 'string', format: 'date' },
+        none: { type: 'string', nullable: true }, level: { type: 'integer', enum: [1, 2] }, tags: { type: 'array', items: { type: 'string', enum: ['a', 'b', 'c'] } },
+        rows: { type: 'array', items: { type: 'object', required: ['sku'], properties: { sku: { type: 'string' }, constructor: { type: 'string' } } } },
+      },
+    } as unknown as ObjectData
+    const input: Record<string, unknown> = { on: true, off: false, count: -3, price: '12.500', at: '2027-01-15T09:30:20.000Z', day: '2027-01-15', none: null, level: 2, tags: ['a', 'c'], rows: [{ sku: 'x' }, { sku: 'y', constructor: 'z' }] }
+    const { input: again, unclear } = inputOf(schema, draftOf(schema, input))
+    expect(unclear).toEqual([])
+    // the same number, written so that nobody takes it for a thousand
+    expect(again).toEqual({ ...input, price: '12.5000' })
+    expect(inputOf(schema, draftOf(schema, { on: false, rows: [], none: null, more: 'x' })).input).toEqual({ on: false, rows: [], none: null })
+    expect(draftOf(schema, null)).toBeUndefined()
   })
 })

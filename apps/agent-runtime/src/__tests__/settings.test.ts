@@ -696,6 +696,14 @@ describe('the business systems of an area', () => {
     expect(JSON.stringify(all)).not.toContain('hidden-word')
   })
 
+  test('an area for tests goes without some, and no other area does', () => {
+    const leaves = (names: string, forTests = true) => withThem((text) => `    connectionsLeftOut: ${names}\n${forTests ? '    forTests: true\n' : ''}${text}`)
+    expect(read(leaves('[erp, warehouse]')).areas.map(({ connectionsLeftOut }) => connectionsLeftOut)).toEqual([['erp', 'warehouse'], []])
+    expect(problems(leaves('[erp]', false))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut', message: expect.stringContaining('only for an area with "forTests: true"') }])
+    expect(problems(leaves('[erp, ledger]'))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut.1', message: 'is also under "connections"' }])
+    expect(problems(leaves('[Ledger]'))).toMatchObject([{ field: 'areas.finance.connectionsLeftOut.0', message: 'is not the name of a connection' }])
+  })
+
   const field = 'areas.finance.connections'
   const testIs = (value: string): [string, string] => ['        secret: { env: LEDGER_KEY }\n', `        secret: { env: LEDGER_KEY }\n        test: ${value}\n`]
   test.each<[string, string, string, string, string]>([

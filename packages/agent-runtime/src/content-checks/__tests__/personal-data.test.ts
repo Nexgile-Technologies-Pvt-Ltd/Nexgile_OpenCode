@@ -110,6 +110,12 @@ describe('in the checks', () => {
     expect(await hiddenIn({ customer: { firstName: 'Rosa', last_name: 'Winter' }, season: 'Winter' })).toBe('{"customer":{"firstName":"[person 1 kfzqt]","last_name":"[person 2 kfzqt]"},"season":"Winter"}')
   })
 
+  test('a word behind "account" or "user" is no user name, also where the sentence ends', async () => {
+    const plain = 'Find the new account yourself. Ask the user first... Der Benutzer wartet. Does the account exist?'
+    expect((await all(plain)).value as string).toBe(plain)
+    expect((await all('The user jnguyen17. Der Benutzer petra_z- ist weg.')).value as string).toBe('The user [user 1 kfzqt]. Der Benutzer [user 2 kfzqt]- ist weg.')
+  })
+
   test('the word that says what a value is may be the name of its field, also for a number', async () => {
     const { value } = await all({ order: 12345678, passport_number: 12345678, dateOfBirth: '1980-05-04', deliveredAt: '1980-05-04', client: { ip: '1.2.3.4', version: '1.2.3.4' } })
     expect(value as Json).toEqual({ order: 12345678, passport_number: '[passport 1 kfzqt]', dateOfBirth: '[birthdate 1 kfzqt]', deliveredAt: '1980-05-04', client: { ip: '[ip 1 kfzqt]', version: '1.2.3.4' } })

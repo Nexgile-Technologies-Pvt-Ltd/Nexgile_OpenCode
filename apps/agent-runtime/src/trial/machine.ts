@@ -3,7 +3,7 @@
  * alone. docs/agents/trial-runtime-operators.md says how the platform makes and ends such machines.
  *
  * It answers at once, and says how far it is (gate.ts). What has to stay between two machines is on the volume: the database, the files, and the keys that the first one
- * made. What the platform gives this machine alone is in one file, which it reads once. When anything here fails, the program ends, and the platform makes a new machine.
+ * made. A release that Studio sends to the trial is installed here with everything that it needs (releases.ts). What the platform gives this machine alone is in one file, which it reads once. When anything here fails, the program ends, and the platform makes a new machine.
  */
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -18,11 +18,21 @@ import { studioCommand } from '../studio-command.ts'
 import { VERSION } from '../version.ts'
 import { type Passwords, prepareDatabase, type Server, startServer } from './database.ts'
 import { createGate, OWN_PATHS, type State } from './gate.ts'
+import { type SendAnswer, type SendRelease, type Sent, SentFile, sendRelease, type WantedSystem, wantedOf } from './releases.ts'
 import { CLIENT_ID, ENV, trialSettings } from './settings.ts'
 import { newSigningKey, TrialSignIn } from './sign-in.ts'
 
 /** What the platform tells this machine alone (`TrialKeys` of apps/platform-api/src/studio/hosted/keys.ts). */
 const Given = z.object({ door: z.string().min(32), models: z.string().min(32), code: z.string().nullable() })
+
+/** The made-up systems on this machine, beside the Runtime (infra/trial/systems.ts). */
+export interface SystemsBeside {
+  /**
+   * A connection to each of them, as the settings have it, and its secret. What it gave before is over: each one begins anew. They keep nothing, so the next machine of the trial begins
+   * anew too.
+   */
+  connect(wanted: readonly WantedSystem[]): Promise<Array<{ name: string; connection: object; secret: string }>>
+}
 
 export interface MachineOf {
   given: z.infer<typeof Given>
@@ -35,8 +45,7 @@ export interface MachineOf {
   /** The platform's way to see that a machine lives. Null: it has none. */
   healthPort: number | null
   database: { bin: string } | { adminUrl: string; name: string }
-  /** The made-up systems on this machine, and the key of the one that the packages use. */
-  business: { url: string; key: string }
+  beside: SystemsBeside
   program?: ProgramOptions
 }
 
@@ -59,7 +68,7 @@ const Env = z.object({
 })
 
 /** What the platform has set for this machine. */
-export async function readMachine(env: Record<string, string | undefined>, business: MachineOf['business']): Promise<MachineOf> {
+export async function readMachine(env: Record<string, string | undefined>, beside: SystemsBeside): Promise<MachineOf> {
   const read = Env.parse(env)
   const { NEXGILE_RPC_TLS_CERT: cert, NEXGILE_RPC_TLS_KEY: key, NEXGILE_TRIAL_DATABASE_URL: adminUrl, NEXGILE_TRIAL_DATABASE_NAME: name } = read
   return {
@@ -71,7 +80,7 @@ export async function readMachine(env: Record<string, string | undefined>, busin
     listen: cert && key ? { host: read.NEXGILE_RPC_HOST, port: read.NEXGILE_RPC_PORT, tls: { cert: await readFile(cert, 'utf8'), key: await readFile(key, 'utf8') } } : { host: '127.0.0.1', port: read.NEXGILE_RPC_PORT },
     healthPort: read.NEXGILE_HEALTH_PORT ?? null,
     database: adminUrl && name ? { adminUrl, name } : { bin: read.NEXGILE_TRIAL_POSTGRES },
-    business,
+    beside,
   }
 }
 
@@ -121,15 +130,61 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
   const keys = await keptKeys(folder)
   const state: State = { database: false, answers: false, version: VERSION }
   const signIn = new TrialSignIn({ issuer: `${address}${OWN_PATHS}/sign-in`, redirectUri: `${address}/sign-in/callback`, clientId: CLIENT_ID, clientSecret: keys.client, key: keys.signing, now: Date.now })
+  const file = new SentFile(folder)
+  let sent = await file.read()
   let program: Program | null = null
+  /** While the Runtime starts once more, whoever comes waits a moment. */
+  let isChanging = false
   let server: Server | null = null
+  const ending = new AbortController()
   const gate = Bun.serve({
     hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
-    fetch: createGate({ doorKey: given.door, state, signIn, runtime: () => (state.answers ? (program?.url ?? null) : null) }),
+    fetch: createGate({ doorKey: given.door, state, signIn, runtime: () => (state.answers && !isChanging ? (program?.url ?? null) : null), send }),
   })
   const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })
-  const ending = new AbortController()
   const broken = Promise.withResolvers<number>()
+  const env = { ...process.env, [ENV.encryption]: keys.encryption, [ENV.client]: keys.client, [ENV.models]: given.models }
+
+  /** The Runtime, with everything that was sent to it. */
+  const startRuntime = async (now: Sent) => {
+    const { systems, ...holds } = wantedOf(now)
+    const beside = await of.beside.connect(systems)
+    const secrets = Object.fromEntries(beside.map(({ secret }, i) => [`TRIAL_SYSTEM_${i}`, secret]))
+    const connections = Object.fromEntries(beside.map(({ name, connection }, i) => [name, { ...connection, secret: { env: `TRIAL_SYSTEM_${i}` } }]))
+    const all = { ...env, ...secrets }
+    const settings = parseSettings(trialSettings({ address, port: freePort(), studio: of.studio, models: of.models }, { ...holds, connections, keys: now.keys }), { folder, env: all })
+    program = await startProgram(settings, { log, env: all, fetch: signIn.fetch, signal: ending.signal, ...of.program })
+    return { settings, env: all }
+  }
+
+  /** What was wrong with new settings is wrong once: with those from before it goes on. */
+  const change = async (next: Sent): Promise<void> => {
+    const before = sent
+    isChanging = true
+    try {
+      await program!.stop()
+      await startRuntime(next).catch(async (err: unknown) => {
+        log.error('trial_not_changed', errorWords(err))
+        await startRuntime(before)
+        throw err
+      })
+      sent = next
+      await file.write(next)
+      log.info('trial_changed', { packages: next.packages.length })
+    } finally {
+      isChanging = false
+    }
+  }
+  // one after the other: the second one finds what the first one brought
+  let sending: Promise<unknown> = Promise.resolve()
+  function send(asked: z.infer<typeof SendRelease>): Promise<SendAnswer> {
+    const mine = sending.then(() => ready).then(() => sendRelease({ program: () => program!, sent: () => sent, change }, asked, ending.signal)).catch((err: unknown): SendAnswer => {
+      log.error('trial_not_sent', errorWords(err))
+      return { ok: false, why: 'failed', message: 'Something in the trial did not work.' }
+    })
+    sending = mine
+    return mine
+  }
 
   const start = async (): Promise<void> => {
     if ('bin' in of.database) {
@@ -139,14 +194,13 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     const { url, ownerUrl } = 'bin' in of.database ? await prepareDatabase(server!.adminUrl, 'trial', keys.passwords) : await prepareDatabase(of.database.adminUrl, of.database.name, keys.passwords)
     state.database = true
     log.info('trial_database')
-    const env = { ...process.env, [ENV.database]: url, [ENV.owner]: ownerUrl, [ENV.encryption]: keys.encryption, [ENV.client]: keys.client, [ENV.models]: given.models, [ENV.ledgerly]: of.business.key }
-    const settings = parseSettings(trialSettings({ address, port: freePort(), studio: of.studio, models: of.models, business: of.business.url }), { folder, env })
-    program = await startProgram(settings, { log, env, fetch: signIn.fetch, signal: ending.signal, ...of.program })
+    Object.assign(env, { [ENV.database]: url, [ENV.owner]: ownerUrl })
+    const { settings, env: all } = await startRuntime(sent)
     state.answers = true
     log.info('trial_answers')
     if (given.code !== null) {
       const said: string[] = []
-      const failed = await studioCommand({ what: 'pair', code: given.code, by: 'trial' }, settings, { out: () => {}, err: (line) => said.push(line) }, env)
+      const failed = await studioCommand({ what: 'pair', code: given.code, by: 'trial' }, settings, { out: () => {}, err: (line) => said.push(line) }, all)
       // it was started once more with a code that it has used
       if (failed && !said.some((line) => line.startsWith('This Runtime is connected already'))) throw new NotConnected(said.join(' '))
     }
@@ -161,6 +215,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     async stop() {
       ending.abort()
       await ready.catch(() => {})
+      await sending
       state.answers = false
       await program?.stop()
       await server?.stop()
@@ -170,8 +225,8 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
 }
 
 /** Runs until it is told to stop, or something of it ends; the answer is the exit code. */
-export async function runMachine(env: Record<string, string | undefined>, business: MachineOf['business'], log: Log, told: AbortSignal, onPort: (port: number) => void = () => {}): Promise<number> {
-  const machine = await startMachine(await readMachine(env, business), log)
+export async function runMachine(env: Record<string, string | undefined>, beside: SystemsBeside, log: Log, told: AbortSignal, onPort: (port: number) => void = () => {}): Promise<number> {
+  const machine = await startMachine(await readMachine(env, beside), log)
   onPort(machine.port)
   const over = new Promise<null>((resolve) => (told.aborted ? resolve(null) : told.addEventListener('abort', () => resolve(null), { once: true })))
   const why = await Promise.race([

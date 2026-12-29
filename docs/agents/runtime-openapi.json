@@ -83711,6 +83711,33 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "examples": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "input": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "input"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -83725,7 +83752,8 @@
                     "input",
                     "needsPerson",
                     "isInYourName",
-                    "files"
+                    "files",
+                    "examples"
                   ],
                   "additionalProperties": false
                 }

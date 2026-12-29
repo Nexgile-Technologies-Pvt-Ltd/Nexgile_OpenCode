@@ -186,9 +186,10 @@ export const setToldAt = (tx: OrgTx, me: string, trial: Held, at: Date): Promise
 
 export const setProof = (tx: OrgTx, me: string, trial: Held, proof: TrialProof): Promise<TrialRow> => change(tx, me, trial, 'set_proof', tx.fragment`proof = ${JSON.stringify(proof)}::text::jsonb`)
 
-/** Passes and calls go with it; its Runtime was taken out before. */
+/** Passes, calls and what was sent to it go with it; its Runtime was taken out before. */
 export async function setEnded(tx: OrgTx, me: string, trial: Held, proof: TrialProof, at: Date): Promise<TrialRow> {
   await tx.named('studio.trials.drop_passes')`delete from studio_trial_passes where org_id = ${tx.orgId} and trial_id = ${trial.id}`
+  await tx.named('studio.trials.drop_releases')`delete from studio_trial_releases where org_id = ${tx.orgId} and trial_id = ${trial.id}`
   await tx.named('studio.trials.settle_calls')`
     with gone as (delete from studio_trial_calls where org_id = ${tx.orgId} and trial_id = ${trial.id} returning usd)
     update studio_trials set spent_usd = spent_usd + (select coalesce(sum(usd), 0) from gone) where org_id = ${tx.orgId} and id = ${trial.id}`
@@ -198,9 +199,11 @@ export async function setEnded(tx: OrgTx, me: string, trial: Held, proof: TrialP
 /** Looked at once more after the end. */
 export const countLook = (tx: OrgTx, me: string, trial: Held): Promise<TrialRow> => change(tx, me, trial, 'count_look', tx.fragment`tries = tries + 1`)
 
-/** When it is looked at again. A person who asked for something in the meantime does not wait for it. */
+/** When it is looked at again. A person who asked for something in the meantime does not wait for it, also not for a release that they sent. */
 export async function setNext(tx: OrgTx, me: string, trial: Held, next: Date | null): Promise<void> {
-  await tx.named('studio.trials.set_next')`update studio_trials set next_at = ${next} where org_id = ${tx.orgId} and id = ${trial.id} and state = ${trial.state} and held_by = ${me}`
+  await tx.named('studio.trials.set_next')`
+    update studio_trials set next_at = case when state = 'ready' then least(${next}::timestamptz, (select min(s.next_at) from studio_trial_releases s where s.org_id = studio_trials.org_id and s.trial_id = studio_trials.id)) else ${next}::timestamptz end
+    where org_id = ${tx.orgId} and id = ${trial.id} and state = ${trial.state} and held_by = ${me}`
 }
 
 /** Its organisation is not there any more, or it is shut. */

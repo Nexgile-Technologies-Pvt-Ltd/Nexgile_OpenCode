@@ -437,8 +437,10 @@ const AT = /(?<![\p{L}\p{N}._%+@/-])@[\p{L}\p{N}_](?:[\p{L}\p{N}_.-]{1,62}[\p{L}
 
 function* userNamesIn(text: string, isWord: (word: string) => boolean): Generator<Place> {
   for (const match of text.matchAll(USER_LABEL)) {
-    const { mark, value } = match.groups as { mark: string; value: string }
-    const start = match.index + match[0].length - value.length
+    const { mark, value: whole } = match.groups as { mark: string; value: string }
+    const start = match.index + match[0].length - whole.length
+    // the full stop belongs to the sentence: `find the account yourself.`
+    const value = whole.replace(/[.-]+$/, '')
     const isOdd = /[\p{N}_]|\p{L}\.\p{L}/u.test(value)
     // behind a colon it is what the label says; in a sentence it has to look like no word: `Benutzer jnguyen17 kann sich nicht anmelden`
     if (/[:=]/.test(mark) ? isWord(value) && !isOdd : !isOdd && (isWord(value) || LARGE.test(value))) continue

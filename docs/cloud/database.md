@@ -2034,6 +2034,8 @@ The base tables:
   and which numbers the Runtime keeps back, `studio_runtimes` which it keeps back now. Expand only.
 - `0526_studio_orders_by_runtime.sql` (CNX-2, [../agents/models.md](../agents/models.md#whose-tests-have-to-run-again)) adds `by_runtime` to
   `studio_runtime_orders`: somebody at a Runtime asked for these tests, so nobody of the organisation started them. Expand only.
+- `0527_studio_trial_releases.sql` (HST-2, [a release in the trial](../agents/trial-runtime.md#from-a-release-to-the-first-answer)) adds `studio_trial_releases`: which
+  release somebody sent to the trial, how far it is there, and what it needs. It goes with the trial, the release and the project. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
