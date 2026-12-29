@@ -33,7 +33,7 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   automation_call: { ...every('automation_call'), kind: 'automation_call', action: 'decide', title: 'Read what people say', byAgent: true, runId: ID(9), tool: 'triage_feedback', test: false, expiresAt: '2026-12-26T12:00:00.000Z' },
   question_set: { ...every('question_set'), kind: 'question_set', action: 'answer', title: 'Before we build the basket', dueOn: '2026-12-24', setId: ID(9), waiting: 4 },
   rule_check: { ...every('rule_check'), kind: 'rule_check', action: 'answer', waiting: 3 },
-  rule_sample: { ...every('rule_sample'), kind: 'rule_sample', action: 'answer', title: 'The old till', systemId: ID(9), waiting: 38 },
+  rule_sample: { ...every('rule_sample'), kind: 'rule_sample', action: 'answer', title: 'The old till', systemId: ID(9), waiting: 38, size: 61 },
   expert_question: { ...every('expert_question'), kind: 'expert_question', action: 'answer', waiting: 2, toRead: 0 },
   restricted_text: { ...every('restricted_text'), kind: 'restricted_text', action: 'decide', person: null, waiting: 1 },
   contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
@@ -62,7 +62,7 @@ describe('the words of a line', () => {
     automation_call: ['Automation', 'Read what people say', 'Triage feedback items', 'Decide'],
     question_set: ['Questions', 'Before we build the basket', 'Eddie Editor asked 3 hours ago · 4 questions · Due Dec 24, 2026', 'Answer'],
     rule_check: ['Rules', '3 rules', 'Eddie Editor asked 3 hours ago · Are they right?', 'Answer'],
-    rule_sample: ['Rules', '38 rules of a sample', 'Eddie Editor asked 3 hours ago · From the old system “The old till”', 'Answer'],
+    rule_sample: ['Rules', '38 of the 61 rules of a sample', 'Eddie Editor asked 3 hours ago · From the old system “The old till”', 'Answer'],
     expert_question: ['Question', '2 questions', 'Eddie Editor asked 3 hours ago', 'Answer'],
     restricted_text: ['Restricted', '1 text', 'Written for you 3 hours ago, from files that not everybody may read', 'Decide'],
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
@@ -94,6 +94,10 @@ describe('the words of a line', () => {
     })
   }
 
+  test('a sample of which nothing is graded, and one of a server that does not say how large it is: only what waits', () => {
+    const title = (over: object) => waitTitle({ ...WAITS.rule_sample, ...over } as ProjectWait, en)
+    expect([title({ waiting: 40, size: 40 }), title({ size: undefined }), title({ waiting: 1, size: 61 }), title({ waiting: 1_200, size: 2_400 })]).toEqual(['40 rules of a sample', '38 rules of a sample', '1 of the 61 rules of a sample', '1,200 of the 2,400 rules of a sample'])
+  })
   test('what is wrong with a passage is the chip of its comment; of two documents that differ the chip does not speak of code', () => {
     expect(chipOf({ ...WAITS.comment, finding: 'unclear' })).toEqual({ finding: 'unclear' })
     expect(chipOf({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }, { kind: 'design', value: null }] })).toEqual({ key: CHIP_KEYS.difference, tone: 'differs' })

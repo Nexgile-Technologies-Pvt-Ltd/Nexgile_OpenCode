@@ -69,14 +69,14 @@ export async function repositoriesOfSystem(tx: OrgTx, projectId: string, systemI
   return (await repositoriesOf(tx, systemId)).map((r) => r.id)
 }
 
-export async function samplesView(tx: OrgTx, projectId: string, userId: string, query: { system: string; sample?: string | undefined }): Promise<RuleSampleView> {
+export async function samplesView(tx: OrgTx, projectId: string, userId: string, query: { system: string; sample?: string | undefined }, at: Date): Promise<RuleSampleView> {
   const { project, viewer } = await placeOf(tx, projectId, userId)
   const samples = await samplesOf(tx, projectId, await repositoriesOfSystem(tx, projectId, query.system), L.samples)
   const shown = query.sample === undefined ? samples[0] : samples.find((s) => s.id === query.sample)
   if (query.sample !== undefined && !shown) throw new ApiError('not_found')
   return {
     samples: await sampleHeads(tx, samples),
-    sample: shown ? await sampleJson(tx, project, await sampleNow(tx, shown), viewer) : null,
+    sample: shown ? await sampleJson(tx, project, await sampleNow(tx, shown), viewer, at) : null,
     allowed: [...(viewer.mayDraw ? (['draw'] as const) : []), ...(viewer.mayGrade ? (['grade'] as const) : [])],
   }
 }
@@ -109,7 +109,7 @@ export async function createSample(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsC
   await said(tx, env.events, actor, { id, projectId, number }, 'drawn', { rules: first, people: asked.length })
   const sample = await sampleOf(tx, projectId, id)
   await notifyAsked(tx, env, sample, body.systemId, actor.userId, asked)
-  return sampleJson(tx, project, await sampleNow(tx, sample), viewer)
+  return sampleJson(tx, project, await sampleNow(tx, sample), viewer, at)
 }
 
 async function endSample(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsChangeActor, sample: SampleRow, at: Date): Promise<void> {
@@ -136,7 +136,7 @@ export async function updateSample(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsC
     // whom nobody asks any more may have been the only one who could know the rules that are left
     await standAgain(tx, env, actor, sample, at)
   }
-  return sampleJson(tx, project, await sampleNow(tx, await sampleOf(tx, projectId, sampleId)), viewer)
+  return sampleJson(tx, project, await sampleNow(tx, await sampleOf(tx, projectId, sampleId)), viewer, at)
 }
 
 /** The old system that a sample is about now: the first one that has a repository of it. */
@@ -170,7 +170,7 @@ async function giveNext(tx: OrgTx, now: SampleNow, userId: string, at: Date): Pr
 const isAsked = (now: SampleNow, userId: string) => now.graders.some((g) => g.userId === userId)
 
 async function nextJson(tx: OrgTx, project: SpecsProjectRef, now: SampleNow, viewer: SampleViewer, { id, waits }: Awaited<ReturnType<typeof giveNext>>, at: Date): Promise<RuleSampleNext> {
-  return { sample: await sampleJson(tx, project, now, viewer), next: id === null ? null : ((await rulesJson(tx, project.id, now, [id], { ...viewer, mayDraw: false }, at))[0] ?? null), waits }
+  return { sample: await sampleJson(tx, project, now, viewer, at), next: id === null ? null : ((await rulesJson(tx, project.id, now, [id], { ...viewer, mayDraw: false }, at))[0] ?? null), waits }
 }
 
 export async function nextRule(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsChangeActor, projectId: string, sampleId: string): Promise<RuleSampleNext> {

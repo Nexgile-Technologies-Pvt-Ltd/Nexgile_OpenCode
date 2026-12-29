@@ -1,9 +1,9 @@
 /** OLD-5: the words and numbers of a sample, and the answer that waits for a connection. */
 import { describe, expect, test } from 'bun:test'
-import type { RuleCheckAreas } from '@nexgile/platform-client'
+import type { RuleCheckAreas, RuleSample } from '@nexgile/platform-client'
 import { wholePercent } from '@nexgile/spec-model/rule-samples'
 import { en } from '../../__tests__/fixtures'
-import { effectKey, figureWords, firstList, firstWords, gradedPercent, gradeOfKey, handbookSays, isOffline, myAnswerNow, peopleToOffer, readKept, readSampleQuery, sampleProblem, sampleSearch, sharePointsOf, sureWords, writeKept, type KeptAnswer } from '../model'
+import { effectKey, figureWords, firstList, firstWords, gradedPercent, gradeOfKey, grownWords, handbookSays, isOffline, myAnswerNow, peopleToOffer, readKept, readSampleQuery, sampleProblem, sampleSearch, sharePointsOf, sureWords, writeKept, type KeptAnswer } from '../model'
 import { ANNA, BEN, graded, rule, SAMPLE, said, sample, uid } from './world'
 
 const memory = (items: Record<string, string> = {}) => ({
@@ -48,6 +48,26 @@ describe('what stands under the figure', () => {
     expect(all(56, 60)).toBe('Enough: every rule was graded, so there is no doubt left. Your goal of 97% is missed: 56 of 60 are right.')
     expect(all(29, 30)).toEndWith('Your goal of 97% is missed: 29 of 30 are right.')
     expect(words({ state: 'ended', graded: 25 })).toBe('Somebody ended this sample after 25 rules.')
+  })
+})
+
+describe('why more are graded than the draw said', () => {
+  const none = { right: 20, nearly: 0, wrong: 0, handbook: 0 }
+  const why = (over: Partial<RuleSample>) => {
+    const w = grownWords(sample({ firstSize: 40, size: 61, unknown: 1, answers: { right: 19, nearly: 1, wrong: 0, handbook: 0 }, ...over }), 'en')
+    return w && en(w.key, w.values)
+  }
+  test('mistakes, rules that nobody knows, or neither', () => {
+    expect(why({})).toBe('It was to be about 40 rules. Now it is 61, because 1 of the graded ones is not right: the more mistakes there are, the more rules it takes to be as sure.')
+    expect(why({ answers: { right: 14, nearly: 1, wrong: 2, handbook: 3 } })).toContain('because 6 of the graded ones are not right')
+    // every rule that came on top takes the place of one that nobody knows
+    expect(why({ size: 45, unknown: 5 })).toBe('It was to be about 40 rules. Now it is 45, because others take the place of those that nobody knows.')
+    expect(why({ size: 60, unknown: 0, answers: none })).toBe('It was to be about 40 rules. Now it is 60, because it takes more of them to be as sure as you wanted.')
+    expect(why({ firstSize: 1_140, size: 2_000 })).toContain('about 1,140 rules. Now it is 2,000,')
+  })
+  test('nothing while they are no more, and of one that a person ended', () => {
+    for (const same of [{ size: 40 }, { size: 38 }, { state: 'ended' as const }]) expect(why(same)).toBeNull()
+    expect(why({ state: 'enough' })).toContain('Now it is 61')
   })
 })
 

@@ -23,7 +23,7 @@ import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { layersJson, rulesJson, sampleHeads, sampleNow } from '../rule-samples/read.ts'
 import { layersOfSample, samplesOf } from '../rule-samples/store.ts'
 import { codeKey, decidingLines, type EvidenceLines } from '../rule-verdicts/evidence.ts'
-import { checkedRules, rulesToAccept, type CodeCheckStand } from '../rule-verdicts/marks.ts'
+import { checkedRules, newWordsOf, type CodeCheckStand } from '../rule-verdicts/marks.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { DATA_FORMAT, DATA_VERSION, type Content, type DataDifference, type DataRule, type DataSample } from './form.ts'
 
@@ -220,7 +220,7 @@ export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, par
   const [head] = newest ? await sampleHeads(tx, [newest]) : []
   if (!c) return { rules: 0, all: 0, confirmed: 0, areas: 0, differences: 0, hidden: 0, toAccept: 0, figure: null }
   const open = await openFiles(tx, c.numbered.flatMap((d) => d.fileIds))
-  const toAccept = await rulesToAccept(tx, system.projectId, c.chosen.map((a) => a.id))
+  const toAccept = await newWordsOf(tx, system.projectId, c.chosen.map((a) => a.id))
   const inUse = new Set([...c.mine.map(({ rule }) => rule.documentId), ...c.numbered.flatMap((d) => (d.documentId !== null && c.place.has(d.documentId) ? d.documentId : []))])
   return {
     rules: c.mine.length,

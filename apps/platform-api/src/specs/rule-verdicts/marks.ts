@@ -146,14 +146,14 @@ function byRun<T extends Outcome>(rows: readonly T[]): Array<[string, T[]]> {
 
 const COUNTED = { decided: 'decided', hidden: 'hidden', not_checked: 'left' } as const satisfies Partial<Record<CodeCheckStand, keyof CodeCheckCounts>>
 
-/** The rules in the text of some features that say something else than the code while new words for them wait there: `to_accept`, for one that asks for nothing else. */
-export async function rulesToAccept(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<Set<string>> {
-  if (documentIds.length === 0) return new Set()
+/** The rules in the text of some features that say something else than the code while new words for them wait there, each with those words: `to_accept`, for one that asks for nothing else. */
+export async function newWordsOf(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<Map<string, string>> {
+  if (documentIds.length === 0) return new Map()
   // to read all rules with their code takes seconds where there are many, and few documents hold such words
   const holding = await tx.named('specs.rule_verdicts.holding_words')<{ id: string }>`
     select distinct s.document_id as id from rule_verdicts v join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id and s.status = 'pending'
     where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and s.document_id = any(${uuidArray(documentIds)}::uuid[])`
-  return new Set((await checkedRules(tx, projectId, holding.map((d) => d.id))).flatMap(({ rule, checked }) => (checked === 'to_accept' ? [rule.id] : [])))
+  return new Map((await checkedRules(tx, projectId, holding.map((d) => d.id))).flatMap(({ rule, checked, newWords }) => (checked === 'to_accept' && newWords !== null ? [[rule.id, newWords] as const] : [])))
 }
 
 /** `read`: the rules of these features and maybe of others, for a caller that has them already. */

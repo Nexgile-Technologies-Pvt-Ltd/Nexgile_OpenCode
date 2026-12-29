@@ -9,7 +9,7 @@ import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FILTER_SELECT, SPECS_PANEL } from '../components/specs-styles'
 import { ProgressBar } from '../rule-checks/ProgressBar'
-import { figureWords, gradedPercent, isCertain, noFigureWords, sureWords } from './model'
+import { figureWords, gradedPercent, grownWords, isCertain, noFigureWords, sureWords } from './model'
 
 const SUMMARY = 'w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -43,6 +43,7 @@ export function SurePanel({ sample: s, samples, mayDraw, onSample, onDraw, onPeo
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const words = s.figure && figureWords(s.figure, locale)
   const isOpen = s.state === 'open'
+  const grown = grownWords(s, locale)
   const notRight = (['nearly', 'wrong', 'handbook'] as const).filter((a) => s.answers[a] > 0)
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`} data-sure={s.state} data-sure-sample={s.id}>
@@ -57,8 +58,10 @@ export function SurePanel({ sample: s, samples, mayDraw, onSample, onDraw, onPeo
       )}
       {words ? <RangeBar sample={s} /> : <ProgressBar done={s.graded} of={s.size} label={t('specs.ruleSamples.sure.graded')} text={t('specs.ruleSamples.sure.gradedOf', { graded: formatNumber(s.graded, { locale }), size: formatNumber(s.size, { locale }) })} />}
       <p className="text-label-sm" data-sure-graded={`${s.graded}/${s.size}`}>{isOpen ? t('specs.ruleSamples.sure.gradedOf', { graded: formatNumber(s.graded, { locale }), size: formatNumber(s.size, { locale }) }) : t('specs.ruleSamples.sure.of', { ...n(s.graded), population: formatNumber(s.population, { locale }) })}</p>
+      {grown && <p className="min-w-0 text-label-sm wrap-anywhere" data-sure-grown={`${s.firstSize}/${s.size}`}>{t(grown.key, grown.values)}</p>}
       <p className="min-w-0 text-label-sm wrap-anywhere" data-sure-words={s.stand ?? ''}>{sureWords(s, locale).map((w) => t(w.key, w.values)).join(' ')}</p>
       {s.unknown > 0 && <p className="text-label-sm" data-sure-unknown={s.unknown}>{t(s.size < s.population ? 'specs.ruleSamples.sure.unknown' : 'specs.ruleSamples.sure.unknownOfAll', n(s.unknown))}</p>}
+      {isOpen && s.reworded > 0 && <p className="min-w-0 text-label-sm wrap-anywhere" data-sure-reworded={s.reworded}>{t('specs.ruleSamples.sure.reworded', n(s.reworded))}</p>}
       {notRight.length > 0 && (
         <div className="min-w-0 text-label-sm" data-sure-answers={`${s.answers.right}/${s.answers.nearly}/${s.answers.wrong}/${s.answers.handbook}`}>
           <p>{t('specs.ruleSamples.sure.notRight')}</p>

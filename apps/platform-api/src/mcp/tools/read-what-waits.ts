@@ -120,8 +120,9 @@ function facts(wait: ProjectWait): string[] {
     case 'chat_question':
       return [many(wait.waiting, 'question', 'questions')]
     case 'rule_check':
-    case 'rule_sample':
       return [many(wait.waiting, 'rule', 'rules')]
+    case 'rule_sample':
+      return [wait.size !== undefined && wait.size > wait.waiting ? `${wait.waiting} of the ${wait.size} rules of a sample` : many(wait.waiting, 'rule', 'rules')]
     case 'expert_question':
       return [...(wait.waiting > 0 ? [many(wait.waiting, 'question to answer', 'questions to answer')] : []), ...(wait.toRead > 0 ? [many(wait.toRead, 'answer to read', 'answers to read')] : [])]
     case 'restricted_text':

@@ -25,6 +25,7 @@ export const sample = (over: Partial<RuleSample> = {}): RuleSample => ({
   more: 60,
   moreOfMoney: true,
   unknown: 0,
+  reworded: 0,
   stand: null,
   answers: { right: 139, nearly: 4, wrong: 3, handbook: 2 },
   layers: [
@@ -34,7 +35,7 @@ export const sample = (over: Partial<RuleSample> = {}): RuleSample => ({
   ],
   twice: { graded: 15, agree: 14 },
   people: [{ ...ANNA, graded: 100, mayGrade: true }, { ...BEN, graded: 63, mayGrade: false }],
-  mine: { isAsked: true, graded: 100 },
+  mine: { isAsked: true, graded: 100, left: 40 },
   ...over,
 })
 
@@ -50,6 +51,7 @@ export const rule = (over: Partial<RuleToGrade> = {}): RuleToGrade => ({
   feature: { id: uid(400), name: 'premiums', title: 'Premiums' },
   now: 'same',
   nowText: null,
+  newWords: null,
   answers: [],
   ...over,
 })

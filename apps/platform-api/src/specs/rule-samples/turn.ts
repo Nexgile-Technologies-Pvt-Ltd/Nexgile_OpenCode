@@ -47,17 +47,23 @@ export const countingGrade = (p: Pick<Place, 'grades'>): GradeNow | null => know
 export const nobodyKnows = (p: Pick<Place, 'grades'>, graders: ReadonlyArray<Pick<Grader, 'userId'>>): boolean =>
   p.grades.length > 0 && known(p).length === 0 && graders.every((g) => p.grades.some((x) => x.userId === g.userId))
 
+/**
+ * The rules of the sample that this person can be given now, in the order of the draw: not those that they answered, that others answered
+ * already, or that somebody else has in front of them. {@link samplesToGrade} counts the same ones for many samples at once.
+ */
+export function openTo<P extends Place>(places: readonly P[], size: number, me: string, graders: readonly Grader[], now: Date): P[] {
+  const held = new Set(graders.flatMap((g) => (g.userId !== me && g.ruleId !== null && g.heldUntil !== null && g.heldUntil > now ? [g.ruleId] : [])))
+  return places.filter((p) => p.place <= size && !held.has(p.id) && !p.grades.some((g) => g.userId === me) && (known(p).length === 0 || (p.isDouble && known(p).length === 1)))
+}
+
 /** The rule that this person grades next; of a rule that they have already the same one. */
 export function nextPlace<P extends Place>(places: readonly P[], size: number, me: string, graders: readonly Grader[], now: Date): { place: P | null; waits: RuleSampleWaits | null } {
-  const held = new Set(graders.flatMap((g) => (g.userId !== me && g.ruleId !== null && g.heldUntil !== null && g.heldUntil > now ? [g.ruleId] : [])))
-  const isMine = (p: P) => p.grades.some((g) => g.userId === me)
-  const inUse = places.filter((p) => p.place <= size)
-  const free = inUse.filter((p) => !isMine(p) && (known(p).length === 0 || (p.isDouble && known(p).length === 1)))
+  const free = openTo(places, size, me, graders, now)
   const before = graders.find((g) => g.userId === me)?.ruleId
-  const next = free.find((p) => p.id === before && !held.has(p.id)) ?? free.find((p) => !held.has(p.id))
+  const next = free.find((p) => p.id === before) ?? free[0]
   if (next) return { place: next, waits: null }
-  const open = inUse.filter((p) => known(p).length === 0)
-  return { place: null, waits: open.some((p) => !isMine(p)) ? 'others' : open.length > 0 ? 'unknown' : 'none' }
+  const open = places.filter((p) => p.place <= size && known(p).length === 0)
+  return { place: null, waits: open.some((p) => !p.grades.some((g) => g.userId === me)) ? 'others' : open.length > 0 ? 'unknown' : 'none' }
 }
 
 /** What was graded, by layer; `sizes`: all rules of each. */

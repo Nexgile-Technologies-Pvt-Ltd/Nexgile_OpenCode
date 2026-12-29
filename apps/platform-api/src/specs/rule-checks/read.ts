@@ -109,7 +109,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function myChecks(tx: OrgTx, projectId: string, userId: string, query: z.output<typeof MyRuleChecksQuery>, { mayGrade, now }: { mayGrade: boolean; now: Date }): Promise<MyRuleChecks> {
   const [at, id] = query.cursor?.split('_') ?? []
   if (query.cursor !== undefined && (!at || Number.isNaN(Date.parse(at)) || !UUID.test(id ?? ''))) throw invalidCursor()
-  const samples = mayGrade ? (await samplesToGrade(tx, projectId, userId, now)).slice(0, L.samplesNamed).map(({ id: sampleId, systemId, systemName, waiting }) => ({ sampleId, systemId, systemName, waiting })) : []
+  const samples = mayGrade ? (await samplesToGrade(tx, projectId, userId, now)).slice(0, L.samplesNamed).map(({ id: sampleId, systemId, systemName, waiting, size }) => ({ sampleId, systemId, systemName, waiting, size })) : []
   if (query.show === 'waiting') {
     const [waiting, order, answered] = [await waitingFor(tx, projectId, userId), await orderOf(tx, projectId), await countAnswered(tx, projectId, userId)]
     const front = (check: { id: string }) => (check.id === query.first ? 0 : 1)

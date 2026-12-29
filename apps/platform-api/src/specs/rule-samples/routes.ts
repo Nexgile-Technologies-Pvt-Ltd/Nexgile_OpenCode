@@ -14,6 +14,7 @@ import { ruleChecksEnv, ruleChecksOn } from '../rule-checks/service.ts'
 import { drawFrom, rulesToDraw } from './draw.ts'
 import { RULE_SAMPLES_FLAG } from './events.ts'
 import { listRules, sampleNow } from './read.ts'
+import { newWordsOf } from '../rule-verdicts/marks.ts'
 import { createSample, gradeRule, nextRule, placeOf, repositoriesOfSystem, sampleOf, samplesView, updateSample, type RuleSamplesEnv } from './service.ts'
 
 type R = typeof SPECS_RULE_SAMPLE_ROUTES
@@ -45,7 +46,7 @@ export function ruleSampleHandlers(deps: AppDeps): Handlers<R> {
       authz: read,
       rateLimit: READS,
       audit: null,
-      handle: async (ctx, { params, query }) => samplesView(orgScope(ctx).tx, params.projectId, actorIn(ctx, params.orgId).userId, query),
+      handle: async (ctx, { params, query }) => samplesView(orgScope(ctx).tx, params.projectId, actorIn(ctx, params.orgId).userId, query, new Date(deps.now())),
     },
     'specs.ruleSamples.plan': {
       authz: edit,
@@ -56,9 +57,10 @@ export function ruleSampleHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         await placeOf(tx, params.projectId, userId)
         const rules = await rulesToDraw(tx, params.projectId, await repositoriesOfSystem(tx, params.projectId, query.system), new Date(deps.now()))
-        if (rules.length === 0) return { population: 0, money: 0, size: 0 }
+        if (rules.length === 0) return { population: 0, money: 0, size: 0, toAccept: 0 }
         const { population, money, first } = drawFrom(rules, { share: query.share, within: query.within }, PLAN_SEED)
-        return { population, money, size: first }
+        const newWords = await newWordsOf(tx, params.projectId, [...new Set(rules.map((r) => r.documentId))])
+        return { population, money, size: first, toAccept: rules.filter((r) => newWords.has(r.id)).length }
       },
     },
     'specs.ruleSamples.create': {

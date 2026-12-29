@@ -19,6 +19,7 @@ import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { wordingKey } from '../../rule-certainty.ts'
+import { codeKey } from '../../rule-verdicts/evidence.ts'
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
 import { checksOfRules, propose } from '../../rule-checks/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
@@ -233,6 +234,24 @@ async function gradeAll(s: System, id: string, who: Person, answer: (rule: RuleT
   }
   return { graded, last }
 }
+/** A check against the code found these words for a rule: they wait in its document, or nobody has to accept them. */
+async function found(s: World, f: Feature, i: number, words: string, o: { waits?: boolean } = {}): Promise<{ suggestion: string | null }> {
+  const at = new Date(w.clock.now)
+  const [run, suggestion] = [Bun.randomUUIDv7(), o.waits === false ? null : Bun.randomUUIDv7()]
+  const ref = refOf(f.prefix, i + 1)
+  await w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind, repository_ids, ended_at) values (${run}, ${A}, ${s.id}, 'done', 10, 'check', array[${s.billing}]::uuid[], ${at})`
+  const [lines] = (await w.t.admin`
+    select c.repository, c.path, c.line_from as "from", c.line_to as "to", c.lines as text from requirement_source_code c join requirement_sources x on x.id = c.source_id
+    where x.document_id = ${f.id} and x.anchor = ${ref}`) as Array<Parameters<typeof codeKey>[0][number]>
+  if (suggestion)
+    await w.t.admin`
+      insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_key, kind, anchor, before_text, after_text)
+      values (${suggestion}, ${A}, ${s.id}, ${f.id}, ${P.editor.userId}, 'agent', ${`check:${suggestion}`}, 'replace', '{}'::jsonb, ${f.texts[i]!}, ${words})`
+  await w.t.admin`
+    insert into rule_verdicts (id, org_id, project_id, run_id, document_id, rule_id, position, anchor, under, rule_text, before_key, wording_key, code_key, state, verdict, checked_at, suggestion_id)
+    values (${Bun.randomUUIDv7()}, ${A}, ${s.id}, ${run}, ${f.id}, (select id from feature_rules where document_id = ${f.id} and ref = ${ref} and gone_at is null), 0, ${ref}, 'Requirements', ${words}, ${wordingKey(f.texts[i]!)}, ${wordingKey(words)}, ${codeKey([lines!])}, 'agrees', 'agrees', ${at}, ${suggestion})`
+  return { suggestion }
+}
 const markdownOf = async (documentId: string) => ((await w.t.admin`select markdown from spec_documents where id = ${documentId}`) as Array<{ markdown: string }>)[0]!.markdown
 const ruleOf = async (rule: RuleToGrade) => FeatureRuleList.parse((await w.call(P.editor, 'GET', `${org()}/documents/${rule.feature!.id}/rules`)).body).items.find((r) => r.id === rule.ruleId)!
 const pointsOf = async (s: System) => OpenPointList.parse((await w.call(P.editor, 'GET', `${org()}/spec-projects/${s.id}/open-points`)).body).items
@@ -245,6 +264,24 @@ const experts = async (s: System, who = P.editor) => {
   return OldSystemView.parse(res.body).system!.steps.find((x) => x.step === 'experts')!
 }
 const kept = async (s: System) => (await w.t.admin`select place, rule_text as text, rule_id as "ruleId", is_double as twice from rule_sample_rules where project_id = ${s.id} order by created_at, place`) as Array<{ place: number; text: string; ruleId: string; twice: boolean }>
+/** What waits for this person: beside their queue of single rules, and on their home. */
+const waiting = async (s: System, who: Person, app: Pick<WorldApp, 'call'> = w) => {
+  const queue = await app.call(who, 'GET', `${org()}/spec-projects/${s.id}/rule-checks/mine`)
+  expect([queue.status, queue.body.error]).toEqual([200, undefined])
+  const { samples, counts } = MyRuleChecks.parse(queue.body)
+  // a sample is not part of the queue of single rules
+  expect(counts.waiting).toBe(0)
+  const home = await app.call(who, 'GET', `${org()}/spec-projects/${s.id}/waits?kind=rule_sample`)
+  expect([home.status, home.body.error]).toEqual([200, undefined])
+  const { items } = ProjectWaitList.parse(home.body)
+  expect(items.map((i) => i.kind === 'rule_sample' && [i.id, i.systemId, i.title, i.waiting, i.size])).toEqual(samples.map((x) => [`rule_sample:${x.sampleId}`, x.systemId, x.systemName, x.waiting, x.size]))
+  // the page of the sample says the same numbers
+  for (const x of samples) {
+    const page = RuleSampleView.parse((await app.call(who, 'GET', `${base(s)}?system=${x.systemId}&sample=${x.sampleId}`)).body).sample!
+    expect([page.size, page.mine.left]).toEqual([x.size!, x.waiting])
+  }
+  return { count: samples.reduce((all, x) => all + x.waiting, 0), items }
+}
 async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean): Promise<T> {
   const end = Date.now() + 15_000
   for (;;) {
@@ -264,7 +301,7 @@ describe('the draw', () => {
     // rules without a line of code are not rules that were read in the code
     await aFeature(project, 'IDE', [plain(90), plain(91)], { repository: null })
     const s = await aSystem(project)
-    expect(await plan(s)).toEqual({ population: 30, money: 12, size: 30 })
+    expect(await plan(s)).toEqual({ population: 30, money: 12, size: 30, toAccept: 0 })
 
     const sample = await drawn(s, [P.anna, P.ben])
     expect(sample).toMatchObject({ number: 1, state: 'open', goal: GOAL, population: 30, firstSize: 30, size: 30, graded: 0, figure: null, stand: null, more: 30, unknown: 0, answers: { right: 0, nearly: 0, wrong: 0, handbook: 0 }, createdBy: { id: P.editor.userId, name: 'Eve Editor' }, endedAt: null, endedBy: null, twice: { graded: 0, agree: 0 }, mine: { isAsked: false, graded: 0 } })
@@ -342,12 +379,56 @@ describe('the draw', () => {
     const project = await aProject()
     await aFeature(project, 'IDE', [plain(1)], { repository: null })
     const s = await aSystem(project)
-    expect(await plan(s)).toEqual({ population: 0, money: 0, size: 0 })
+    expect(await plan(s)).toEqual({ population: 0, money: 0, size: 0, toAccept: 0 })
     expect(answered(await draw(s, [P.anna]))).toEqual([409, 'conflict', 'no_rules'])
     for (const who of [P.viewer, P.stranger, P.outsider]) expect(answered(await draw(s, [P.anna, who]))).toEqual([400, 'validation_failed', null])
     for (const wrong of [{ goal: { share: 1, within: 0.03 } }, { goal: { share: 0.97, within: 0.001 } }, { personIds: [] }, { systemId: 'x' }, { rules: ['mine'] }, { seed: 'a'.repeat(32) }]) expect((await draw(s, [P.anna], wrong)).status).toBe(400)
     expect(answered(await draw({ ...s, system: Bun.randomUUIDv7() }, [P.anna]))).toEqual([404, 'not_found', null])
     expect((await view(s)).samples).toEqual([])
+  })
+
+  test('words that a check found and nobody accepted: the plan says for how many rules, and the sample asks about the old ones', async () => {
+    const project = await aProject()
+    // the last rule of the invoices rests on code of the other system
+    const inv = await aFeature(project, 'INV', Array.from({ length: 7 }, (_, i) => money(i)), { repository: null })
+    await evidence(project, inv, project.billing, { only: inv.texts.slice(0, 6).map((_, i) => refOf('INV', i + 1)) })
+    await evidence(project, inv, project.shipping, { only: [refOf('INV', 7)] })
+    const letters = await aFeature(project, 'LET', Array.from({ length: 3 }, (_, i) => plain(i)), { repository: project.shipping })
+    const s = await aSystem(project, 'Billing', [project.billing])
+    const shipping = await aSystem(project, 'Shipping', [project.shipping])
+    expect(await plan(s)).toMatchObject({ population: 6, toAccept: 0 })
+    const NEW = `The ${SECRET} number 0 pays 7 euros a month.`
+    await found(s, inv, 0, NEW)
+    await found(s, inv, 1, inv.texts[1]!, { waits: false })
+    const turnedDown = await found(s, inv, 2, `The ${SECRET} number 2 pays nothing.`)
+    await w.t.admin`update spec_suggestions set status = 'rejected', decided_by = ${P.editor.userId}, decided_at = now() where id = ${turnedDown.suggestion}`
+    // the text changed under these: nobody can accept them
+    const late = await found(s, inv, 3, `The ${SECRET} number 3 pays twice.`)
+    await w.t.admin`update spec_suggestions set status = 'outdated' where id = ${late.suggestion}`
+    await found(s, inv, 6, `The ${SECRET} number 6 pays by the day.`)
+    // of the rules that this system rests on, and of those that say something else than the code
+    expect(await plan(s)).toMatchObject({ population: 6, toAccept: 1 })
+    expect(await plan(shipping)).toMatchObject({ population: 4, toAccept: 1 })
+    // a suggestion of a person about another rule is no check
+    expect((await w.call(P.editor, 'POST', `${org()}/documents/${letters.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact: letters.texts[0]! } }, text: 'Something else.' })).status).toBe(201)
+    expect(await plan(shipping)).toMatchObject({ toAccept: 1 })
+
+    // drawing all the same is possible: each rule with its words of now, and the card shows those that wait
+    const { id } = await drawn(s, [P.anna])
+    expect((await kept(s)).map((r) => r.text).toSorted()).toEqual(inv.texts.slice(0, 6).toSorted())
+    const { graded } = await gradeAll(s, id, P.anna)
+    expect(graded.map((r) => [r.text, r.now, r.newWords]).filter((r) => r[2] !== null)).toEqual([[inv.texts[0]!, 'same', NEW]])
+    // a rule that was rewritten since says what it says now, not what waits for words that are gone
+    await write(inv.id, markdown({ ...inv, texts: inv.texts.map((t, i) => (i === 0 ? t.replace('pays', 'gets') : t)) }))
+    await until(() => markdownOf(inv.id), (m) => m.includes('gets'))
+    expect((await rules(s, id, 'all')).items.filter((r) => r.nowText !== null || r.newWords !== null).map((r) => [r.text, r.now, r.newWords])).toEqual([[inv.texts[0]!, 'words', null]])
+    expect(await plan(s)).toMatchObject({ toAccept: 0 })
+    // also when a check found others for what it says now: the card has one wording beside the drawn one
+    const today = inv.texts.map((t, i) => (i === 0 ? t.replace('pays', 'gets') : t))
+    await w.t.admin`update requirement_sources set wording_key = ${wordingKey(today[0]!)} where document_id = ${inv.id} and anchor = ${refOf('INV', 1)}`
+    await found(s, { ...inv, texts: today }, 0, NEW)
+    expect(await plan(s)).toMatchObject({ toAccept: 1 })
+    expect((await rules(s, id, 'all')).items.filter((r) => r.nowText !== null || r.newWords !== null).map((r) => [r.nowText, r.newWords])).toEqual([[today[0]!, null]])
   })
 
   test('one at a time: two requests at once draw one, another draw ends the one before it, and both stay', async () => {
@@ -626,6 +707,34 @@ describe('what a grade does in the project', () => {
     expect(answered(await draw(s, [P.anna]))).toEqual([409, 'conflict', 'no_rules'])
   })
 
+  test('who draws is told how many of the rules that are left have other words by now; who grades is not', async () => {
+    const s = await invoices(4, 0)
+    const { id, reworded } = await drawn(s, [P.anna])
+    expect(reworded).toBe(0)
+    const f = s.features[0]!
+    const { next: first } = await next(s, id, P.anna)
+    const [a, b] = f.texts.filter((t) => t !== first!.text) as [string, string]
+    // three are rewritten, one of them the rule that is graded next; one line goes
+    const other = (t: string) => (t === first!.text || t === a ? t.replace('pays', 'gets') : t === b ? '' : t)
+    await write(f.id, markdown({ ...f, texts: f.texts.map(other) }))
+    await until(() => markdownOf(f.id), (m) => m.includes('gets') && !m.includes(b))
+    // the page is the first one to read the text of now
+    expect((await view(s)).sample!.reworded).toBe(3)
+    expect([(await view(s, P.anna)).sample!.reworded, (await view(s, P.viewer)).sample!.reworded]).toEqual([0, 0])
+    // a rule that was graded is not left
+    await grade(s, id, P.anna, first!.id, { answer: 'wrong' })
+    expect((await view(s)).sample!.reworded).toBe(2)
+    // the old words come back: nothing to say of that rule
+    await write(f.id, markdown({ ...f, texts: f.texts.map((t) => (t === b ? '' : t)) }))
+    await until(() => markdownOf(f.id), (m) => !m.includes('gets'))
+    expect((await view(s)).sample!.reworded).toBe(1)
+    await w.call(P.owner, 'DELETE', `${org()}/documents/${f.id}`)
+    expect((await view(s)).sample!.reworded).toBe(3)
+    await changed(s, id, { end: true })
+    expect((await view(s)).sample!).toMatchObject({ state: 'ended', reworded: 0 })
+    expect((await view(s, P.anna)).sample!.mine).toEqual({ isAsked: true, graded: 1, left: 0 })
+  })
+
   test('when the words change in the moment between the grade and what it does, the grade stands and nothing else happens', async () => {
     const s = await invoices(2, 0)
     const { id } = await drawn(s, [P.anna])
@@ -689,6 +798,9 @@ describe('how sure', () => {
     expect(bad.last.sample.layers.map((l) => l.figure !== null)).toEqual(bad.last.sample.layers.map((l) => l.graded >= 20))
     expect(bad.last.sample.layers.some((l) => l.figure !== null)).toBe(true)
     expect(bad.last.sample.size).toBeGreaterThan(firstSize)
+    // it still says how many it was to be, and home and page name the same numbers
+    expect(bad.last.sample).toMatchObject({ firstSize, mine: { left: bad.last.sample.size - 40 } })
+    expect((await waiting(s, P.anna)).items).toMatchObject([{ waiting: bad.last.sample.size - 40, size: bad.last.sample.size }])
     expect(bad.last.sample.stand).toBeNull()
     expect(await experts(s)).toMatchObject({ state: 'going', numbers: { sample: { id, graded: 40, size: bad.last.sample.size, figure: bad.last.sample.figure } } })
 
@@ -762,7 +874,7 @@ describe('who may what', () => {
     const seen = await view(s, P.viewer)
     expect(seen.allowed).toEqual([])
     expect(seen.sample).toMatchObject({ graded: 1, answers: { wrong: 1 }, people: [], mine: { isAsked: false, graded: 0 } })
-    expect([(await view(s, P.anna)).allowed, (await view(s, P.anna)).sample!.mine]).toEqual([['grade'], { isAsked: true, graded: 1 }])
+    expect([(await view(s, P.anna)).allowed, (await view(s, P.anna)).sample!.mine]).toEqual([['grade'], { isAsked: true, graded: 1, left: 3 }])
     expect((await view(s)).allowed).toEqual(['draw', 'grade'])
     expect((await rules(s, id, 'mine', P.anna)).items).toHaveLength(1)
     expect((await rules(s, id, 'mine', P.ben)).items).toEqual([])
@@ -857,20 +969,6 @@ describe('who may what', () => {
     // the step says what it said before there was a sample
     expect(await experts(s)).toMatchObject({ state: 'not_begun', numbers: { sample: { state: 'ended' } } })
   })
-
-  /** What waits for this person: beside their queue of single rules, and on their home. */
-  const waiting = async (s: System, who: Person, app: Pick<WorldApp, 'call'> = w) => {
-    const queue = await app.call(who, 'GET', `${org()}/spec-projects/${s.id}/rule-checks/mine`)
-    expect([queue.status, queue.body.error]).toEqual([200, undefined])
-    const { samples, counts } = MyRuleChecks.parse(queue.body)
-    // a sample is not part of the queue of single rules
-    expect(counts.waiting).toBe(0)
-    const home = await app.call(who, 'GET', `${org()}/spec-projects/${s.id}/waits?kind=rule_sample`)
-    expect([home.status, home.body.error]).toEqual([200, undefined])
-    const { items } = ProjectWaitList.parse(home.body)
-    expect(items.map((i) => i.kind === 'rule_sample' && [i.id, i.systemId, i.title, i.waiting])).toEqual(samples.map((x) => [`rule_sample:${x.sampleId}`, x.systemId, x.systemName, x.waiting]))
-    return { count: samples.reduce((all, x) => all + x.waiting, 0), items }
-  }
 
   test('what waits for whom is said beside their own rules and on their home, exactly as long as they get a rule', async () => {
     const s = await invoices(4, 8)

@@ -106,6 +106,19 @@ export function noFigureWords(s: Pick<RuleSample, 'state' | 'population'>, local
   return ['specs.ruleSamples.sure.none', { number: number(GRADES_BETWEEN) }]
 }
 
+/**
+ * Why more rules are to be graded than the draw said; null while they are no more. After every twenty grades it is worked out again:
+ * the more of them are not right, the more it takes to be as sure, and other rules take the place of those that nobody knows.
+ */
+export function grownWords(s: Pick<RuleSample, 'state' | 'size' | 'firstSize' | 'answers' | 'unknown'>, locale?: string): Words | null {
+  if (s.size <= s.firstSize || s.state === 'ended') return null
+  const number = (n: number) => formatNumber(n, locale ? { locale } : {})
+  const values = { first: number(s.firstSize), size: number(s.size) }
+  const notRight = s.answers.nearly + s.answers.wrong + s.answers.handbook
+  if (s.size - s.firstSize <= s.unknown) return { key: 'specs.ruleSamples.sure.grownUnknown', values }
+  return notRight > 0 ? { key: 'specs.ruleSamples.sure.grownWrong', values: { ...values, count: notRight, number: number(notRight) } } : { key: 'specs.ruleSamples.sure.grown', values }
+}
+
 /** The sentences under the figure: how the goal lies to it, and what is still to do. */
 export function sureWords(s: Pick<RuleSample, 'state' | 'goal' | 'graded' | 'size' | 'more' | 'moreOfMoney' | 'figure' | 'stand' | 'population'>, locale?: string): Words[] {
   const goal = formatPercent(s.goal.share * 100, locale ? { locale } : {})

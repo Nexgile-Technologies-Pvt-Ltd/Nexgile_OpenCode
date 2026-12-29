@@ -203,7 +203,7 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'rule_check':
       return t('specs.project.attention.rulesWaiting', { count: wait.waiting })
     case 'rule_sample':
-      return t('specs.ruleSamples.waiting.rules', { count: wait.waiting, number: formatNumber(wait.waiting) })
+      return t(wait.size !== undefined && wait.size > wait.waiting ? 'specs.ruleSamples.waiting.rulesOf' : 'specs.ruleSamples.waiting.rules', { count: wait.waiting, number: formatNumber(wait.waiting), size: formatNumber(wait.size ?? 0) })
     case 'expert_question':
       return wait.waiting > 0 ? t('specs.project.attention.expertQuestionsWaiting', { count: wait.waiting }) : t('specs.project.attention.answersToRead', { count: wait.toRead })
     case 'restricted_text':

@@ -13,7 +13,7 @@ import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
-import { aComment, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aComment, anOldSystem, aSample, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
@@ -179,6 +179,19 @@ describe('read_what_waits', () => {
     })
     // it was read, and nothing else happened
     expect((await listOf(P.mia, p.id)).items).toEqual(list.items)
+  })
+
+  test('a sample that is graded in part: how many are left for the person, and of how many', async () => {
+    const p = await newProject()
+    const sample = await aSample(w.t.admin, forMia(p.id), await anOldSystem(w.t.admin, forMia(p.id)), { rules: 5 })
+    await w.t.admin`
+      insert into rule_sample_grades (id, org_id, project_id, sample_id, sample_rule_id, user_id, nth, answer)
+      select gen_random_uuid(), org_id, project_id, sample_id, id, ${P.owner.userId}, 1, 'right' from rule_sample_rules where sample_id = ${sample} and place <= 2`
+    await inTurn(P.mia, p.id, async ({ read }) => {
+      const res = await read({ project: p.key, kind: 'rule_sample' })
+      expect(res.structuredContent.next.id).toBe(`rule_sample:${sample}`)
+      expect(textOf(res)).toContain('\n- 3 of the 5 rules of a sample\n')
+    })
   })
 
   test('three were looked at, then the person stops: a later chat gives the rest, without what is done and what was put off', async () => {

@@ -367,6 +367,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         dueOn: null,
         systemId: s.systemId,
         waiting: s.waiting,
+        size: s.size,
       })),
     )
   },

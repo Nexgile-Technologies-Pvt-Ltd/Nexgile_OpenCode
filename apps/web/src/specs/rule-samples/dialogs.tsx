@@ -7,9 +7,9 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { Loaded } from '../../settings/components/use-loaded'
 import type { RuleCheckAreas } from '@nexgile/platform-client'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
-import { SPECS_FIELD } from '../components/specs-styles'
+import { SPECS_FIELD, SPECS_LINK } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { ProjectParams } from '../old-system/useOldSystem'
@@ -100,10 +100,12 @@ function usePlan(client: Pick<SpecsClient, 'call'>, { orgId, projectId }: Projec
   return { plan: plan?.plan ?? null, isCurrent: plan?.of === of, problem, retry: () => setAgain((n) => n + 1) }
 }
 
-export function DrawDialog({ client, params, systemId, open, onClose, onStale, onDrawn }: {
+export function DrawDialog({ client, params, systemId, checkHref, open, onClose, onStale, onDrawn }: {
   client: SpecsClient
   params: ProjectParams
   systemId: string
+  /** Where new words of rules wait to be accepted. */
+  checkHref: string
   /** The sample that is graded now: it ends with the new one. */
   open: Pick<RuleSample, 'id' | 'graded'> | null
   onClose(): void
@@ -166,12 +168,19 @@ export function DrawDialog({ client, params, systemId, open, onClose, onStale, o
           <p className={`min-w-0 wrap-anywhere ${isCurrent ? '' : 'opacity-60'}`}>
             {nothing ? t('specs.ruleSamples.error.noRules') : t(plan.size === plan.population ? 'specs.ruleSamples.draw.planAll' : 'specs.ruleSamples.draw.plan', { count: plan.size, number: formatNumber(plan.size, { locale }), population: formatNumber(plan.population, { locale }) })}
             {plan.money > 0 && plan.size < plan.population && <> {t('specs.ruleSamples.draw.planMoney', { count: plan.money, number: formatNumber(plan.money, { locale }) })}</>}
+            {plan.size < plan.population && <> {t('specs.ruleSamples.draw.planGrows')}</>}
           </p>
         ) : planProblem ? null : (
           <p>{t('specs.ruleSamples.draw.planning')}</p>
         )}
       </div>
       {planProblem && <SpecsProblemNotice problem={planProblem} onRetry={retry} />}
+      {plan !== null && plan.toAccept > 0 && (
+        <div className="flex min-w-0 flex-col items-start gap-1 rounded-md border border-info/40 bg-info-tint px-3 py-2 text-label-sm" data-sample-to-accept={plan.toAccept}>
+          <p className="min-w-0 wrap-anywhere">{t('specs.ruleSamples.draw.toAccept', { count: plan.toAccept, number: formatNumber(plan.toAccept, { locale }) })}</p>
+          <ShellLink href={checkHref} className={SPECS_LINK}>{t('specs.oldSystemFiles.now.toCheck')}</ShellLink>
+        </div>
+      )}
       <PeopleChoice id={`${id}-people`} areas={areas} chosen={chosen} busy={busy} fault={who && t(FAULTS[who], { max: formatNumber(RULE_SAMPLE_LIMITS.people, { locale }) })} onRetry={reload} onChosen={setChosen} />
       {open && <p className="min-w-0 rounded-md border border-info/40 bg-info-tint px-3 py-2 text-label-sm" data-sample-instead="">{t('specs.ruleSamples.draw.instead', { count: open.graded, number: formatNumber(open.graded, { locale }) })}</p>}
       <SpecsProblemNotice problem={problem} />

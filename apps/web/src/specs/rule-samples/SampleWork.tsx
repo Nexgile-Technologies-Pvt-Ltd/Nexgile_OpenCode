@@ -19,7 +19,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { ProjectParams } from '../old-system/useOldSystem'
-import { openPointPath } from '../paths'
+import { oldSystemStepPath, openPointPath } from '../paths'
 import { keepKeys, keysAreOn } from '../rule-checks/keys'
 import { DrawDialog, PeopleDialog } from './dialogs'
 import { GradeCard } from './GradeCard'
@@ -112,13 +112,14 @@ function GradeNow({ client, params, place, sample, userId, seq, changing, onChan
   }, [isDone])
   return (
     <div className="flex min-w-0 flex-col gap-3" data-grading={status}>
-      <p role="status" className="sr-only" data-grade-said="">{last ? `${t('specs.ruleChecks.said', { answer: t(GRADED_KEYS[last.body.answer]) })} ${t('specs.ruleSamples.card.left', { count: sample.more, number: formatNumber(sample.more, { locale: i18n.language || 'en' }) })}` : ''}</p>
+      <p role="status" className="sr-only" data-grade-said="">{last ? `${t('specs.ruleChecks.said', { answer: t(GRADED_KEYS[last.body.answer]) })} ${t('specs.ruleSamples.card.left', { count: sample.mine.left, number: formatNumber(sample.mine.left, { locale: i18n.language || 'en' }) })}` : ''}</p>
       <KeptNotice grading={grading} />
       {rule ? (
         <GradeCard
           key={`${rule.id}:${changing ? 'again' : ''}`}
           rule={rule}
           size={sample.size}
+          left={changing || sample.mine.left === 0 ? null : sample.mine.left}
           client={client}
           place={place}
           keysOn={keysOn && kept === null}
@@ -299,6 +300,7 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
           client={client}
           params={params}
           systemId={systemId}
+          checkHref={oldSystemStepPath(org.slug, project.key, systemId, 'check')}
           open={open && { id: open.id, graded: open.graded }}
           onClose={() => setDialog(null)}
           onStale={readAgain}
