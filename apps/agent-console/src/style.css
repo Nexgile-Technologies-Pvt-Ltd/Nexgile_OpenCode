@@ -150,7 +150,7 @@
   }
 
   /* The end of a sheet does not cut a line in two, and leaves no heading alone */
-  main :is(tr, li, figure, img, svg) {
+  main :is(tr, li, figure, img, svg, div:has(> label)) {
     break-inside: avoid;
   }
 

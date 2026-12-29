@@ -51,7 +51,7 @@ function OneComparison({ testTitle, title, groups, verdict, message, most, cases
                 <thead>
                   <tr className="border-b border-border text-secondary">
                     <th scope="col" className="py-1 pe-2 text-start font-medium">{t('studio.releases.report.groups.what')}</th>
-                    {groups.map((group, column) => <th key={column} scope="col" dir="auto" className="px-2 py-1 text-end font-medium wrap-anywhere">{group}</th>)}
+                    {groups.map((group, column) => <th key={column} scope="col" dir="auto" className="px-2 py-1 text-end font-medium wrap-break-word">{group}</th>)}
                   </tr>
                 </thead>
                 <tbody>
