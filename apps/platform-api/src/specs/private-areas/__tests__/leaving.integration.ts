@@ -259,6 +259,53 @@ describe('somebody without a role on the project any more', () => {
   })
 })
 
+describe('until the next run, the area of an account that is deleted', () => {
+  // Whose area it was is empty then, and so is the reader of a job: empty and empty are not the same person
+  test('is shut to everybody, to work without a reader too, in every table; only the sweep sees it', async () => {
+    const WORD = 'Betelgeuse'
+    const shop = await newProject(['owner', 'editor'])
+    const person = await p.w.signIn(`knw3-window-${p.w.clock.now}@a.test`)
+    await p.w.t.admin`insert into memberships (org_id, user_id, role) values (${p.A}, ${person.userId}, 'editor')`
+    await inOrg((tx) => putMember(tx, p.sctx, byOwner(), shop.id, person.userId, 'editor'))
+    const area = await p.areaOf(person, shop.id)
+    await p.note(person, area, `${WORD}.md`, `# ${WORD}\n\n${WORD} text.\n`)
+    const file = await p.upload(person, area, `${WORD}-sent.md`, `# ${WORD}\n\n${WORD} words.\n`)
+    await p.runJobs(file.id)
+    await p.w.t.admin`delete from users where id = ${person.userId}`
+
+    const tables = (await p.w.t.admin`
+      select tablename as name from pg_policies join information_schema.columns c on c.table_schema = 'public' and c.table_name = tablename and c.column_name = 'project_id'
+      where policyname = 'private_area' order by 1`) as Array<{ name: string }>
+    const held = await rowsOf(area)
+    const seen = async (opts: Parameters<typeof p.w.t.db.withOrg>[2]) =>
+      (
+        await p.w.t.db.withOrg(
+          p.A,
+          (tx) => tx.named('test.private_area.seen')<{ name: string }>`
+            select t.name from unnest(${`{${tables.map((x) => x.name).join(',')}}`}::text[]) as t(name)
+            where query_to_xml(format('select 1 as there from %I where project_id = %L limit 1', t.name, ${area}::text), false, true, '')::text like '%there%' order by 1`,
+          opts,
+        )
+      ).map((row) => row.name)
+    expect(Object.keys(held)).toEqual(expect.arrayContaining(['spec_documents', 'knowledge_files']))
+    expect(await seen({ privateAreas: 'platform' })).toEqual(tables.map((t) => t.name).filter((name) => held[name]))
+    expect(await seen({})).toEqual([])
+    expect(await seen({ userId: p.P.owner.userId, areas: true })).toEqual([])
+    const files = await p.w.t.db.withOrg(p.A, (tx) => tx.named('test.shut')<{ shut: boolean }>`select private_area_shut(${area}) as shut`, {})
+    expect(files[0]!.shut).toBe(true)
+    registerPrivateAreaExportPart()
+    const tmp = mkdtempSync(join(tmpdir(), 'knw3-window-'))
+    try {
+      const archive = await archiveOf(p, 'owner', p.org('/exports'), tmp)
+      expect(Object.entries(archive).filter(([name, text]) => name.includes(WORD) || text.includes(WORD)).map(([name]) => name)).toEqual([])
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+    expect(await sweep(1)).toMatchObject({ deleted: 1 })
+    expect(await stateOf(area)).toBeNull()
+  })
+})
+
 describe('a project that is deleted', () => {
   test('keeps what people have in it as it is while it can come back, and takes it along for good', async () => {
     const space = await spaceOf()
