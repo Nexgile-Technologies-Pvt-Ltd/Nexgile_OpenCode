@@ -193,7 +193,7 @@ With `rights: base` the source takes no rights along: whoever may search in the 
 - **It keeps to the pace of the system.** When it asks for a pause, the reading rests for so long.
 - Each answer leads to the original, and the report says in which folder it lies.
 
-What has no text is named in the report with the reason: pictures, sound, films, programs and files above 50 MB, which are not even loaded, and files of a kind that the Runtime [does not read](knowledge-bases.md#make-one-and-bring-documents). Scanned pages have no text yet either.
+What has no text is named in the report with the reason: pictures, sound, films, programs and files above 50 MB, which are not even loaded, and files of a kind that the Runtime [does not read](knowledge-bases.md#make-one-and-bring-documents). The pages of a scanned PDF are read in an area that has [`files`](knowledge-bases.md#scans-and-photos-in-a-base) among its `features`; without it the report names them.
 
 The text goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. A document that somebody takes out of the base stays out, also when it changes there, until somebody takes it in again.
 

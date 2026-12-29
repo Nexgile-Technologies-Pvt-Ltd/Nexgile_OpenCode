@@ -207,6 +207,6 @@ Beside the packages, the local stack has a [made-up web](local-stack.md#the-made
 
 ## What is not there
 
-- **No sign-in and no payment.** Work in a portal of a customer goes over a [connection](connections.md) with an account of its own, which somebody has approved.
+- **No sign-in and no payment.** Work in a portal of a customer goes over a [connection](connections.md) with an account of its own, which somebody has approved, or an agent signs in there on [a computer of its own](computer.md#sign-in) while people can watch.
 - **No copy of a page is kept** beside what the [record](record.md) of the run holds, as for every read.
 - **No crawling.** One call reads one page. An agent that needs ten pages asks ten times, within the limits of its step.

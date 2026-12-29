@@ -273,7 +273,7 @@ The Console shows an area these limits on its first page, beside what is looked 
   still missed, and all in another language than English and German.
 - A password without a known shape.
 - A number that is spread over several fields of a system, or written in words.
-- A file that a person gives with an answer, and its name.
+- A file at the moment in which somebody hands it in, with a start or with an answer, and its name. Its text and its name are looked at when an agent, a program or a step reads it.
 - Orders in other words than the usual ones. Somebody who knows the rules can write around them.
 - The words and patterns of an area in other words, in another language, or spelled letter by letter.
 
