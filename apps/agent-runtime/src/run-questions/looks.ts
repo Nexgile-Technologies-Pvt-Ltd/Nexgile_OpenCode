@@ -121,7 +121,7 @@ class Looks {
       `Now it is ${momentWords(now, timeZone)} in the area (${timeZone}).`,
       `The last days: ${Array.from({ length: 10 }, (_, back) => dayAfter(today, -back)).map((day) => `${day} is ${dayWords(day).slice(0, 3)}`).join(', ')}.`,
       wanted.seesAll ? 'The person sees every run of this area.' : 'The person sees only their own runs, and so do the tools.',
-      `The page shows the runs with this filter: ${this.filterWords(wanted.filter)}${hidden.length > 0 ? `, and also only those ${hidden.join(' and ')}. You cannot read that part. When the question is about "these runs", take it over with "as_page": true.` : ''}`,
+      `The page shows the runs with this filter: ${this.filterWords(wanted.filter)}${hidden.length > 0 ? `, and also only those ${hidden.join(' and ')}, which you cannot read` : ''}. For "these runs" and "here" give "as_page": true: it is this whole filter.`,
       `What there is in the runs of the last ${KNOWN_DAYS} days:`,
       ...(packages.length > 0 ? packages : ['- no runs at all']),
       `- models: ${some(choices.models)}`,

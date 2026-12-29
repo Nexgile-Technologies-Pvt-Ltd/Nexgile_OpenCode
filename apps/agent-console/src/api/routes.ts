@@ -13225,6 +13225,7 @@ export interface ApiRoutes {
       money: string
       spentUsd: string
       canChange: boolean
+      roles: Array<string>
       change: number | null
     }
   }

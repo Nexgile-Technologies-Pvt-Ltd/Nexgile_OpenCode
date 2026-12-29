@@ -106186,6 +106186,12 @@
                     "canChange": {
                       "type": "boolean"
                     },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "change": {
                       "anyOf": [
                         {
@@ -106207,6 +106213,7 @@
                     "money",
                     "spentUsd",
                     "canChange",
+                    "roles",
                     "change"
                   ],
                   "additionalProperties": false

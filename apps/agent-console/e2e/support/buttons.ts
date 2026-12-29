@@ -116,6 +116,19 @@ async function at(bench: Bench, context: BrowserContext, area: string, path: str
   return { page, id, name, get }
 }
 
+/** The panel "Ask about runs", for somebody with a conversation of their own. `isAsked`: with one question. */
+async function askingAboutRuns(bench: Bench, context: BrowserContext, { waitMs = 0, isAsked = false }: { waitMs?: number; isAsked?: boolean } = {}) {
+  const area = 'sibyl'
+  const { releaseId } = await bench.tell('bookings', { area, looks: true, pays: true })
+  await bench.tell('runsToFind', { area, count: 40, release: releaseId })
+  await bench.tell('askedRuns', { area, waitMs })
+  const { page, get } = await at(bench, context, area, 'runs', ['administrator'], { first: async (send) => (isAsked ? send('POST', 'run-questions', { id: crypto.randomUUID(), text: 'How many runs were there?' }) : undefined) })
+  const box = main(page).getByRole('region', { name: 'Ask about runs' })
+  await expect(box.getByRole('textbox')).toBeVisible()
+  await settled(page)
+  return { page, box, questions: async (): Promise<Array<{ text: string; state: string }>> => (await get('run-questions')).questions, money: async (): Promise<string> => (await get('run-questions')).money }
+}
+
 /** The rules of the organisation, for an administrator of every area. */
 async function atRules(bench: Bench, context: BrowserContext) {
   await bench.tell('endRules')
@@ -2226,6 +2239,47 @@ export const BUTTONS: Record<string, PressedButton> = {
       const button = (): Locator => main(page).getByRole('button', { name: 'Delete view' })
       await button().click()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: isGone(button), count: async () => ((await view()) ? 0 : 1) }
+    },
+  },
+  'a question about runs': {
+    route: 'run_questions.ask',
+    hears: /^Your question is on its way\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context)
+      const words = unique('How many runs were there with')
+      const written = (): Locator => box.getByRole('textbox', { name: 'Your question about runs' })
+      await written().fill(words)
+      const asked = async (): Promise<number> => (await questions()).filter(({ text }) => text === words).length
+      return { page, written, words, button: () => box.getByRole('button', { name: 'Ask', exact: true }), shows: () => expect(box.getByRole('region').getByText(words)).toBeVisible(), count: asked }
+    },
+  },
+  'a question about runs that is stopped': {
+    route: 'run_questions.stop',
+    hears: /^The question is stopped\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context, { waitMs: 15_000, isAsked: true })
+      const button = (): Locator => box.getByRole('button', { name: 'Stop', exact: true })
+      return { page, button, shows: () => expect(box.getByText('You have stopped this question.')).toBeVisible(), count: async () => ((await questions())[0]!.state === 'stopped' ? 1 : 0) }
+    },
+  },
+  'a conversation about runs that begins again': {
+    route: 'run_questions.forget',
+    hears: /^Your questions and answers are deleted\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context, { isAsked: true })
+      const button = (): Locator => box.getByRole('button', { name: 'Start again' })
+      return { page, button, shows: isGone(button), count: async () => ((await questions()).length === 0 ? 1 : 0) }
+    },
+  },
+  'the model and the money of questions about runs': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, box, money } = await askingAboutRuns(bench, context)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Model and money' }), 'Reason, for the record', 'Save')
+      const next = `${(Number(await money()) % 80) + 1}.00`
+      await dialog(page).getByLabel('US dollars for a day').fill(next)
+      return { page, ...form, shows: () => expect(box).toContainText(new RegExp(`of USD\\s${next.replace('.', '\\.')} used today`)), count: async () => ((await money()) === next || Number(await money()) === Number(next) ? 1 : 0) }
     },
   },
   'a tag on a run': {
