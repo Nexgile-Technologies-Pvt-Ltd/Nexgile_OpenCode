@@ -57,7 +57,8 @@ let stops: Array<() => void> = []
 export let head = ''
 export let A = ''
 export let B = ''
-export const on: Record<string, boolean> = {}
+/** Switches that a test sets, for everybody or by who asks. */
+export const on: Record<string, boolean | ((who: { orgId?: string | null; userId?: string | null } | undefined) => boolean)> = {}
 export const limit = { orgDailyCostUsd: 1000 }
 export const P = {} as Record<'owner' | 'editor' | 'viewer' | 'expert' | 'outsider', Person>
 let repositoryId = ''
@@ -126,7 +127,10 @@ export function useOldSpecsWorld(): void {
       await addMember(w, A, P[who], 'editor')
       await w.t.admin`update users set display_name = ${{ editor: 'Eve Editor', viewer: 'Vic Viewer', expert: 'Ida Insurance' }[who]} where id = ${P[who].userId}`
     }
-    const isEnabled: AppDeps['flags']['isEnabled'] = (key, who) => on[key] ?? w.deps.flags.isEnabled(key, who)
+    const isEnabled: AppDeps['flags']['isEnabled'] = (key, who) => {
+      const set = on[key] ?? w.deps.flags.isEnabled(key, who)
+      return typeof set === 'function' ? set(who) : set
+    }
     const flags = Object.assign(Object.create(w.deps.flags) as AppDeps['flags'], { isEnabled })
     deps = { ...w.deps, flags, logger: log.logger, now: () => w.clock.now }
     app = w.app({ deps: { flags } })
@@ -175,7 +179,7 @@ export function useOldSpecsWorld(): void {
         return { ...w.config.specsAgent, jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: limit.orgDailyCostUsd, orgConcurrentJobs: 50, personJobsPerHour: 1000 }
       },
       mcpUrl: 'http://localhost:8080/mcp',
-      flagEnabled: (key) => on[key] ?? key !== 'specs.agent_job_guesses',
+      flagEnabled: (key) => (on[key] === undefined ? key !== 'specs.agent_job_guesses' : on[key] === true),
       runnerCalls: runner.deps,
       runners,
       waitPollMs: 25,

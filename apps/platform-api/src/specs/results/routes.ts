@@ -33,7 +33,7 @@ const FILES: RateLimitRule = { key: 'user', limit: RESULT_LIMITS.filesPerMinute,
 export function resultHandlers(deps: AppDeps): Handlers<typeof SPECS_RESULT_ROUTES> {
   const project = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' } as const
   const org = { action: 'org.read', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
-  const envOf = (ctx: RequestContext): ResultsEnv => ({ db: deps.db, now: deps.now, logger: ctx.log, oldDocuments: deps.flags.isEnabled(OLD_SPECS_FLAG, { orgId: ctx.org?.id, userId: actorOf(ctx).userId }) })
+  const envOf = (ctx: RequestContext): ResultsEnv => ({ db: deps.db, now: deps.now, logger: ctx.log, oldDocuments: deps.flags.isEnabled(OLD_SPECS_FLAG, { orgId: ctx.org?.orgId, userId: actorOf(ctx).userId }) })
   const roleOf = (ctx: RequestContext) => {
     if (!ctx.org || ctx.org.projectGuest) throw new ApiError('not_found')
     return ctx.org.role

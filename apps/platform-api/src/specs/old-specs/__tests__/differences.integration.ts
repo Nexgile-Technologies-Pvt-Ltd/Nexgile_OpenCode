@@ -1442,7 +1442,8 @@ describe('the results of the project', () => {
     // who may not open the handbook learns how many there are, as in the list, and no word
     await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
     expect(await inResults(s)).toEqual(['none_found', all - 2])
-    on['specs.old_specs'] = false
+    // switched off for this organisation alone
+    on['specs.old_specs'] = (who) => who?.orgId !== A
     try {
       expect(await inResults(s)).toEqual(['none_found', 0])
     } finally {

@@ -42,7 +42,7 @@ import { countKinds, differencesOf } from './differences.ts'
 import { said } from './events.ts'
 import { lookAtRules, retryRules, ruleRunCosts } from './rules.ts'
 import { ruleRunsLeft, rulesLeft, type KnownRule, type SortedRules } from './sort-rules.ts'
-import { runsLeft, sortFiles } from './sort.ts'
+import { runsLeft, sortFiles, type SortedFile } from './sort.ts'
 import { deletePlanRow, filesNow, insertPlan, listPlans, planOfPlace, readFiles, readPlan, writeFiles, writePlan, type CodePlace, type FileRow, type PlanRow } from './store.ts'
 import { queueWork, sortNow } from './work.ts'
 
@@ -295,7 +295,7 @@ const RULES_LIKE_A_FILE = L.rulesPerRun / L.filesPerRun
 const ASSUMED_RUN = { low: { file: 0, area: 0.02 }, high: { file: 0, area: 0.5 } }
 
 /** What is left will cost, as the runs before did (RPO-7.1's estimate: a run is an area, an old file its file). */
-export function estimateFor(rows: ReadonlyArray<Pick<FileRow, 'state' | 'run' | 'costUsd'>>, sorted: ReadonlyArray<Pick<KnownRule, 'state'>> | null, ruleRuns: ReadonlyArray<{ rules: number; costUsd: number }>): OldSpecPlan['estimate'] {
+export function estimateFor(rows: ReadonlyArray<SortedFile & Pick<FileRow, 'run' | 'costUsd'>>, sorted: ReadonlyArray<Pick<KnownRule, 'state'>> | null, ruleRuns: ReadonlyArray<{ rules: number; costUsd: number }>): OldSpecPlan['estimate'] {
   const left = rows.filter((r) => r.state === 'waiting' || r.state === 'comparing')
   const rules = rulesLeft(sorted ?? [])
   if (left.length === 0 && rules === 0) return null

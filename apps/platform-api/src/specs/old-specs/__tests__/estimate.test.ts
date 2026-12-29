@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { estimateFor } from '../service.ts'
 
-const file = (state: 'waiting' | 'done', run: number | null = null, costUsd = 0) => ({ state, run, costUsd })
+const file = (state: 'waiting' | 'done', run: number | null = null, costUsd = 0) =>
+  ({ fileId: crypto.randomUUID(), position: 1, state, reason: null, copyOf: null, version: 1, readTo: 0, characters: 1_000, tries: 0, error: null, run, costUsd })
 const waiting = (n: number) => Array.from({ length: n }, () => file('waiting'))
 const rules = (n: number) => Array.from({ length: n }, () => ({ state: 'waiting' as const }))
 
