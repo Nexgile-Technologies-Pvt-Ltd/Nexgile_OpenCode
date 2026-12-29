@@ -752,17 +752,18 @@ describe('somebody is taken off one project', () => {
     expect(await waitsIn(project)).toBe(inProject(all))
   })
 
-  test.each([['all in one moment', 0], ['who passes on came first', 15]] as const)('two at once: removed once, each thing goes once (%s)', async (_order, later) => {
+  test.each([['all in one moment', 0, 0, 0], ['who passes on came first', 0, 15, 30], ['who gets it all came first', 15, 0, 30]] as const)('two at once: removed once, each thing goes once (%s)', async (_order, pat, owner, removes) => {
     const { kim, project, all } = await kimWithEverything()
     const body = { groups: everyKindTo(P.owner, ofProject), remove: true }
     const wait = (ms: number, f: () => ReturnType<typeof call>) => new Promise((r) => setTimeout(r, ms)).then(f)
-    const answers = await Promise.all([call(P.pat, 'POST', projectHand(project.id, kim.userId), body), wait(later, () => call(P.owner, 'POST', projectHand(project.id, kim.userId), body)), wait(later * 2, () => call(P.owner, 'DELETE', member(project, kim)))])
+    const answers = await Promise.all([wait(pat, () => call(P.pat, 'POST', projectHand(project.id, kim.userId), body)), wait(owner, () => call(P.owner, 'POST', projectHand(project.id, kim.userId), body)), wait(removes, () => call(P.owner, 'DELETE', member(project, kim)))])
     expect(answers.filter((a) => a.status < 300).length).toBe(1)
     for (const a of answers) if (a.status >= 300) expect(refusal(a)).toEqual([404, 'not_found'])
     expect(await column(w.t.admin`select count(*)::int from spec_activity where project_id = ${project.id} and verb = 'specs.member.removed'`)).toEqual([1])
     const [open] = (await w.t.admin`select count(*)::int as n from handover_things where project_id = ${project.id} and state <> 'kept'`) as [{ n: number }]
-    // passed on, but for the automation, which waits for a yes; or all of it left
-    expect([1, inProject(all)]).toContain(open.n)
+    // who was first: Pat passes all on but the automation, which waits for the Owner's yes; the Owner took it, which is that yes; or all of it left
+    const first = answers.findIndex((a) => a.status < 300)
+    expect({ first, open: open.n }).toEqual({ first, open: [1, 0, inProject(all)][first]! })
   })
 
   test('the kill switch: they are removed as before, and nothing is written down', async () => {
