@@ -24,6 +24,7 @@ export const COMMENTS_PANEL_ID = 'comments'
 /** Opens a thread in the Comments tab. `isByLink`: the link that led to the page names it. */
 export function openThread(store: CommentStore, id: string, isByLink = false): void {
   store.startNewThread(null)
+  if (store.notice() !== null) store.setNotice(null)
   store.select(id)
   showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink, isAtLine: true })
 }
@@ -97,12 +98,16 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
   const linked = threadOfSearch(search)
   let pending = linked
   let opened = false
-  const openLinked = () => {
+  const openLinked = (isReadSince = false) => {
     if (!pending || !store.loaded()) return
     const id = pending
     const thread = store.get(id)
     if (!thread) {
+      // the threads of before may lack a new one: only what was read since says that it is gone, or not for this person
+      if (!isReadSince || store.failed()) return
       pending = null
+      store.setNotice('specs.comments.linkGone')
+      showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink: true })
       return
     }
     if (!opened) {
@@ -112,16 +117,21 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
     // its text is placed once the editor has the document: then go there (a thread without text: nothing to go to)
     if (thread.anchor.type !== 'range' || thread.orphanedAt || thread.status !== 'open' || showThreadText(editor, store, id, 'auto')) pending = null
   }
-  const unsubscribe = store.subscribe(openLinked)
-  void store.refresh().then(openLinked)
+  const readLinked = () => {
+    openLinked()
+    void store.refresh().then(() => openLinked(true))
+  }
+  const unsubscribe = store.subscribe(() => openLinked())
+  readLinked()
   // a search result's thread in this document, chosen while it is open (SPC-14): the address changed, the page did not
   const stopJumps = onSearchJump((jump) => {
     if (jump.documentId !== options.documentId || !jump.threadId) return
     pending = jump.threadId
     opened = false
-    openLinked()
+    readLinked()
   })
   return () => {
+    pending = null
     stopJumps()
     unsubscribe()
     stopWatching()

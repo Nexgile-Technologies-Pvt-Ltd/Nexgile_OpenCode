@@ -16,6 +16,7 @@
  * - #1121: words that did not go through are sent with Retry as they stand in the box, which is empty after; a comment or
  *   a reply whose answer was lost on the way back is there once.
  */
+import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -284,7 +285,7 @@ test('AC3, AC4: Resolve hides the highlight and Reopen brings it back; deleting 
   expect((await threads(team, documentId))[0]!.status).toBe('resolved')
 })
 
-test('AC9, AC12, AC5: Copy link opens the thread for another member; unsafe Markdown shows as text with no dialog; a Viewer only reads; lost access gives the not-found page', async ({ browser, specsTeam }) => {
+test('AC9, AC12, AC5: Copy link opens the thread for another member, and a link to one that is gone says so; unsafe Markdown shows as text with no dialog; a Viewer only reads; lost access gives the not-found page', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
   const owner = team.owner.page
@@ -343,6 +344,14 @@ test('AC9, AC12, AC5: Copy link opens the thread for another member; unsafe Mark
   await expect(read.locator('[data-comment-input], [data-comment-resolve], [data-comment-edit], [data-comment-delete]')).toHaveCount(0)
   await expect(clientOf(team, team.people[VIEWER]!).call('specs.comments.reply', { params: { orgId: team.orgId, threadId: made.id }, body: { body: 'no' } })).rejects.toMatchObject({ status: 403 })
   await expectNoSeriousViolations(viewer)
+
+  // A link to a comment that is gone: the list says so, and the next one opens as always
+  await openDocument(viewer, team, target, 'requirements', `?thread=${randomUUID()}`)
+  const gone = viewer.locator('[data-comments-notice]')
+  await expect(gone).toHaveText(en('specs.comments.linkGone'))
+  await viewer.locator(`[data-comment-thread-item="${made.id}"] button`).click()
+  await expect(read).toBeVisible()
+  await expect(gone).toHaveCount(0)
 
   // The Editor loses access to the project: the same link is the not-found page (the project's read answers 404)
   team.people[EDITOR]!.consoleGuard.allow(/spec-projects\/by-key\/ED/)

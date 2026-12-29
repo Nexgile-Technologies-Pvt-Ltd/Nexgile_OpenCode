@@ -370,7 +370,7 @@ export function WithProject({ projectKey, client = platform, render }: { project
   const isGoneNow = state.status === 'notFound' && wasOpen
   useEffect(() => (isGoneNow ? keepAsking(() => comesBack.current(), browser(), REOPENS_MS) : undefined), [isGoneNow])
   const address = projectPath(org.slug, projectKey)
-  const name = state.status === 'ready' && !denied ? state.project.name : null
+  const name = state.status === 'ready' ? state.project.name : null
   const home = useMemo(() => (name === null ? null : { href: address, name }), [address, name])
   useEffect(() => {
     if (!publish || state.status === 'loading') return
@@ -390,7 +390,9 @@ export function WithProject({ projectKey, client = platform, render }: { project
         : <ProjectFrame orgSlug={org.slug} project={project} current={current} loading />,
     })
   }, [publish, org, state, denied, client])
-  if (state.status === 'notFound' || denied) return <NotFoundPage wasOpen={wasOpen} />
+  // A page that is closed to them, of a project that they know: the way back is its home
+  if (denied) return <PageHomeContext.Provider value={home}><NotFoundPage wasOpen={wasOpen} /></PageHomeContext.Provider>
+  if (state.status === 'notFound') return <NotFoundPage wasOpen={wasOpen} />
   if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
   if (state.status === 'error') {
     const problem = specsProblem(state.error)

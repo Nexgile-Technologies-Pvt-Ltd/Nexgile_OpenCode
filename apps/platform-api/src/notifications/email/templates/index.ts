@@ -1209,7 +1209,7 @@ function knowledgeSourceAskedEmail(data: NotificationPayload<'specs.knowledge_so
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.knowledge_source.asked.body`, params }],
-    action: { label: { key: `${P}.specs.knowledge_source.asked.action` }, href: knowledgeSourcesPath(ctx, { projectKey: null }) },
+    action: { label: { key: `${P}.specs.knowledge_source.asked.action` }, href: `${orgPath(ctx)}/settings/knowledge#asked` },
     reason: reason(ctx),
   }
 }
@@ -1295,7 +1295,7 @@ function oldSystemFilesEmail(kind: 'ready' | 'failed', data: NotificationPayload
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.old_system_files.${kind}.body`, params }],
-    action: { label: { key: `${P}.specs.old_system_files.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system/publish?system=${enc(data.systemId)}` },
+    action: { label: { key: `${P}.specs.old_system_files.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system?system=${enc(data.systemId)}&step=publish` },
     reason: reason(ctx),
   }
 }

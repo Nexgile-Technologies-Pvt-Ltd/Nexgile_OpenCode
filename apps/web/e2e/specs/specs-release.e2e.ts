@@ -9,7 +9,7 @@
  * one deleted by the Owner says why. axe on each page; 320 px. A person of another organisation gets the not-found page.
  * The rights in full, the moment of the freeze and 300 documents are tested in platform-api (`releases*.integration.ts`).
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { unzipSync } from 'fflate'
@@ -213,5 +213,20 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
     await expect(stranger.locator('body')).not.toContainText(NAME)
   } finally {
     await outside.close()
+  }
+})
+
+test('PGE-7: the source of a one-page summary leads to the row of a release that has no page yet', async ({ page: owner, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Shop', key: KEY, visibility: 'private' })
+  const plan = async (n: number) => (await clientOf(team).call('specs.releases.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: `Week ${n}`, kind: 'release', date: `2027-02-${10 + n}` } }, { idempotencyKey: randomUUID() })).release
+  const releases = []
+  for (let n = 1; n <= 12; n++) releases.push(await plan(n))
+  // the first and the last: one of the two is below what fits on the screen
+  for (const { id, name } of [releases[0]!, releases[11]!]) {
+    await openShown(owner, team, `${releasesUrl(team)}#release-${id}`, row(owner, name).last())
+    const asked = owner.locator(`[data-release-row="${id}"]`)
+    await expect(asked).toBeFocused()
+    await expect(asked).toBeInViewport({ ratio: 0.9 })
   }
 })

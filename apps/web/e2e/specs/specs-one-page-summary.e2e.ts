@@ -111,6 +111,7 @@ test('PGE-7, the normal way: made for the product, corrected, its PDF on one pag
   await page.goBack()
   await chips.filter({ hasText: 'Payments' }).click()
   await expect(page).toHaveURL(new RegExp(`/items/roadmap#phase-${s.phase}$`))
+  await expect(page.locator(`[data-roadmap-lane="${s.phase}"] [tabindex]`)).toBeFocused()
   await page.goBack()
   await expect(bar.state).toHaveText(DRAFT, { timeout: 30_000 })
 

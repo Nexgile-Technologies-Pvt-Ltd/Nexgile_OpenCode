@@ -18,6 +18,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useShellHash } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -67,9 +68,17 @@ export function ReleaseRow({ orgSlug, projectKey, orgId, release: r, allowed, cl
   const scopeOn = useFlag('specs.scope', orgId)
   const frozen = r.state === 'frozen'
   const write = allowed.includes('releases.write')
+  // The source of a statement in a one-page summary leads to a release that has no page yet: `#release-<id>`
+  const isAsked = useShellHash() === `#release-${r.id}`
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (!isAsked) return
+    row.current?.scrollIntoView?.({ block: 'nearest' })
+    row.current?.focus({ preventScroll: true })
+  }, [isAsked])
   const scope = r.scope.type === 'project' ? null : r.scope.type === 'features' ? t('specs.releases.list.features', { count: r.scope.featureIds.length }) : t('specs.releases.list.specs', { count: r.scope.specIds.length })
   return (
-    <li className="flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-start lg:justify-between" data-release-row={r.id} data-release-state={r.state}>
+    <li ref={row} tabIndex={isAsked ? -1 : undefined} className="flex min-w-0 scroll-mt-4 flex-col gap-3 rounded-sm px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset sm:px-5 lg:flex-row lg:items-start lg:justify-between" data-release-row={r.id} data-release-state={r.state}>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {frozen ? (
