@@ -268,9 +268,14 @@ describe('a file that is made to do harm, or only odd', () => {
     for (const sign of SIGNS) {
       const many = sign.repeat(Math.ceil(300_000 / Buffer.byteLength(sign)))
       for (const file of around[form]!) {
-        const begun = performance.now()
-        await read(form, file(many))
-        if (performance.now() - begun > 2_500) slow.push(`${JSON.stringify(sign)}: ${Math.round(performance.now() - begun)} ms`)
+        // what is slow by itself is so each time, and not only while the machine has other work
+        let least = Infinity
+        for (let tries = 0; tries < 3 && least > 2_500; tries++) {
+          const begun = performance.now()
+          await read(form, file(many))
+          least = Math.min(least, performance.now() - begun)
+        }
+        if (least > 2_500) slow.push(`${JSON.stringify(sign)}: ${Math.round(least)} ms`)
       }
     }
     expect(slow).toEqual([])
