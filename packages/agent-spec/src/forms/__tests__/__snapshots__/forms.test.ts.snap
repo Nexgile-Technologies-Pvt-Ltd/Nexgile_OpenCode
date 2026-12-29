@@ -165,6 +165,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "agents output.properties.orders.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "agents output.properties.pages.items": [
     "string",
     "integer",
@@ -300,6 +307,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "question",
     "search",
     "facts",
+    "ask_facts",
     "page",
     "browse",
     "function",
