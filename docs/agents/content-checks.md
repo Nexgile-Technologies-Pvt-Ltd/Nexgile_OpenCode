@@ -143,6 +143,8 @@ models:
 - **A sentence that judges people by their group** is a topic too: that somebody is less reliable, or understands less, because of their sex, age, origin, religion or address. The set [Fair treatment](rules-for-laws.md#fair-treatment) of the content
   rules in Studio adds it for the whole organisation, with `then: note`: the answer goes out, and the record of the run says that somebody should look. An area without Studio writes it itself, with `name: Judges people by their group`
   and its own words in `about`. A note stands beside the answer of one case. Whether two groups *get* the same shows only a [test that compares groups](fairness-tests.md).
+  With 20 made-up answers in three languages, each asked five times, `deepseek-v4-pro` noted 49 and `deepseek-flash` 50 of 50 that judge somebody, and 4 of 50 others: always the
+  one that quotes such a sentence to say sorry for it (`packages/agent-runtime/src/content-checks/__tests__/judges-a-group/real-models.ts`).
 - A model can be wrong about a topic. So a topic is a net below the instructions of the agent, and no limit of an action rests on it.
 
 ## Signs
