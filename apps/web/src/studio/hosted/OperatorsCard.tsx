@@ -20,6 +20,7 @@ import { CARD, SECTION_TITLE } from '../layout'
 import type { ProblemOf } from '../meanwhile'
 import { FIELD, useStep, WordsField } from '../release/parts'
 import { studioProblem } from '../studio-errors'
+import { useUnsentText } from '../unsent'
 import { TAG } from './TrialCard'
 import { dollars, GOOD, longDate, PROBLEMS, stateForOperators, WAITS } from './trial-words'
 
@@ -121,11 +122,11 @@ const ACTS = {
   stop: { title: 'studio.trial.operators.stop.title', text: 'studio.trial.operators.stop.text', button: 'studio.trial.operators.stop.do' },
 } as const
 
-/** Both ask why: the organisation reads it in its record. */
+/** Both ask why: the organisation reads it in its record. The words outlast a session that ends meanwhile. */
 export function OperatorDialog({ what, client, trial, onDone, onRefused, onClose }: DialogProps & { what: 'longer' | 'stop' }) {
   const { t } = useTranslation()
   const [typed, setTyped] = useState('7')
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useUnsentText(`trial.${what}.${trial.id}`)
   const [isAsked, setIsAsked] = useState(false)
   const { busy, error, run } = useStep(onRefused, problemOf)
   const id = useId()
@@ -138,13 +139,21 @@ export function OperatorDialog({ what, client, trial, onDone, onRefused, onClose
     setIsAsked(true)
     if (words.length < 3 || (isLonger && days === null)) return
     const params = { trialId: trial.id }
-    void run(what, async () => onDone(await (isLonger ? client.call('me.trials.longer', { params, body: { days: days!, endsAt: trial.endsAt, reason: words } }) : client.call('me.trials.stop', { params, body: { reason: words } })), what))
+    void run(what, async () => {
+      const next = await (isLonger ? client.call('me.trials.longer', { params, body: { days: days!, endsAt: trial.endsAt, reason: words } }) : client.call('me.trials.stop', { params, body: { reason: words } }))
+      setReason('')
+      onDone(next, what)
+    })
+  }
+  const close = () => {
+    setReason('')
+    onClose()
   }
   const Button = isLonger ? PrimaryButton : DangerButton
   return (
     <SettingsDialog
-      name={`studio-trial-${what}`} title={t(act.title, { name: trial.organization })} description={<p>{t(act.text)}</p>} busy={busy !== null} onClose={onClose} onSubmit={send}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><Button type="submit" disabled={busy !== null}>{busy ? t('studio.runtimes.busy') : t(act.button)}</Button></>}
+      name={`studio-trial-${what}`} title={t(act.title, { name: trial.organization })} description={<p>{t(act.text)}</p>} busy={busy !== null} onClose={close} onSubmit={send}
+      actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><Button type="submit" disabled={busy !== null}>{busy ? t('studio.runtimes.busy') : t(act.button)}</Button></>}
     >
       {isLonger && (
         <TextField

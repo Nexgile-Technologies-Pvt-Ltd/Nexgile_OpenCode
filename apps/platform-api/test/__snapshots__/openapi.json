@@ -90886,6 +90886,784 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/studio/projects/{projectId}/releases/{releaseId}/trial": {
+      "get": {
+        "operationId": "studio.trial.release",
+        "summary": "What a release needs, what of that the trial Runtime has, and how far the release is there.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          },
+          {
+            "name": "releaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7055-87a6-8e0557a68e00"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plan": {
+                      "type": "object",
+                      "properties": {
+                        "systems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              "kind": {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              "madeUp": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ledgerly",
+                                      "servicenow",
+                                      "dynamics",
+                                      "freshdesk",
+                                      "hubspot",
+                                      "intercom",
+                                      "salesforce",
+                                      "zendesk"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "title",
+                              "kind",
+                              "madeUp"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "obstacles": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "code",
+                              "knowledge_base",
+                              "by_meaning",
+                              "model_label",
+                              "other_packages"
+                            ]
+                          }
+                        },
+                        "models": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 1000
+                          }
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 1000
+                          }
+                        },
+                        "chats": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 1000
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "title"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "starts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "workflow": {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              "trigger": {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              "example": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "workflow",
+                              "trigger",
+                              "title",
+                              "example"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "systems",
+                        "obstacles",
+                        "models",
+                        "roles",
+                        "chats",
+                        "starts"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "trial": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "making",
+                                "ready",
+                                "sleeping",
+                                "waking",
+                                "ending",
+                                "ended"
+                              ]
+                            },
+                            "endsAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "endsAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sent": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "projectId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "projectTitle": {
+                              "type": "string"
+                            },
+                            "releaseId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "package": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            },
+                            "forTests": {
+                              "type": "boolean"
+                            },
+                            "approvedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "token": {
+                                      "type": "string",
+                                      "maxLength": 80
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isTakenBack": {
+                              "type": "boolean"
+                            },
+                            "askedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "token": {
+                                      "type": "string",
+                                      "maxLength": 80
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "askedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "waiting",
+                                "active",
+                                "failed"
+                              ]
+                            },
+                            "problem": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not_there",
+                                    "away",
+                                    "failed",
+                                    "refused",
+                                    "cannot",
+                                    "taken_back",
+                                    "systems"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "said": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "activeAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isReplaced": {
+                              "type": "boolean"
+                            },
+                            "answered": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 1000
+                              }
+                            },
+                            "plan": {
+                              "type": "object",
+                              "properties": {
+                                "systems": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "madeUp": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ledgerly",
+                                              "servicenow",
+                                              "dynamics",
+                                              "freshdesk",
+                                              "hubspot",
+                                              "intercom",
+                                              "salesforce",
+                                              "zendesk"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "title",
+                                      "kind",
+                                      "madeUp"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "obstacles": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "code",
+                                      "knowledge_base",
+                                      "by_meaning",
+                                      "model_label",
+                                      "other_packages"
+                                    ]
+                                  }
+                                },
+                                "models": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  }
+                                },
+                                "roles": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  }
+                                },
+                                "chats": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "agent": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      }
+                                    },
+                                    "required": [
+                                      "agent",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "starts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "workflow": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "trigger": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "example": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string",
+                                                "maxLength": 1000
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "maxLength": 1000
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "title"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "workflow",
+                                      "trigger",
+                                      "title",
+                                      "example"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "systems",
+                                "obstacles",
+                                "models",
+                                "roles",
+                                "chats",
+                                "starts"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "projectId",
+                            "projectTitle",
+                            "releaseId",
+                            "package",
+                            "version",
+                            "forTests",
+                            "approvedBy",
+                            "isTakenBack",
+                            "askedBy",
+                            "askedAt",
+                            "state",
+                            "problem",
+                            "said",
+                            "activeAt",
+                            "isReplaced",
+                            "answered",
+                            "plan"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "replaces": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "refusal": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not_signed",
+                            "cannot",
+                            "at_limit",
+                            "ending",
+                            "none_left"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "maySend": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "plan",
+                    "trial",
+                    "sent",
+                    "replaces",
+                    "refusal",
+                    "maySend"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "plan": {
+                    "systems": [
+                      {
+                        "name": "refund",
+                        "title": "Refunds",
+                        "kind": "refund",
+                        "madeUp": "ledgerly"
+                      }
+                    ],
+                    "obstacles": [
+                      "code"
+                    ],
+                    "models": [
+                      "refund"
+                    ],
+                    "roles": [
+                      "refund"
+                    ],
+                    "chats": [
+                      {
+                        "agent": "letter-reader",
+                        "title": "Refunds"
+                      }
+                    ],
+                    "starts": [
+                      {
+                        "workflow": "refund",
+                        "trigger": "refund",
+                        "title": "Refunds",
+                        "example": {
+                          "id": "refund-allowed",
+                          "title": "Refunds"
+                        }
+                      }
+                    ]
+                  },
+                  "trial": {
+                    "state": "making",
+                    "endsAt": "2026-12-28T09:30:00.000Z"
+                  },
+                  "sent": {
+                    "projectId": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600",
+                    "projectTitle": "refund",
+                    "releaseId": "01a2b3c4-7a10-7055-87a6-8e0557a68e00",
+                    "package": "refund",
+                    "version": "1.4.0",
+                    "forTests": false,
+                    "approvedBy": {
+                      "id": "01a2b3c4-7a10-732f-8013-bc32f013bc00",
+                      "name": "Eddie Editor"
+                    },
+                    "isTakenBack": false,
+                    "askedBy": {
+                      "id": "01a2b3c4-7a10-7d58-8cff-63d58cff6300",
+                      "name": "Eddie Editor"
+                    },
+                    "askedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "problem": null,
+                    "said": "refund",
+                    "activeAt": "2026-12-28T09:30:00.000Z",
+                    "isReplaced": false,
+                    "answered": [
+                      "refund"
+                    ],
+                    "plan": {
+                      "systems": [
+                        {
+                          "name": "refund",
+                          "title": "Refunds",
+                          "kind": "refund",
+                          "madeUp": "ledgerly"
+                        }
+                      ],
+                      "obstacles": [
+                        "code"
+                      ],
+                      "models": [
+                        "refund"
+                      ],
+                      "roles": [
+                        "refund"
+                      ],
+                      "chats": [
+                        {
+                          "agent": "letter-reader",
+                          "title": "Refunds"
+                        }
+                      ],
+                      "starts": [
+                        {
+                          "workflow": "refund",
+                          "trigger": "refund",
+                          "title": "Refunds",
+                          "example": {
+                            "id": "refund-allowed",
+                            "title": "Refunds"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "replaces": "refund",
+                  "refusal": "not_signed",
+                  "maySend": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/releases/{releaseId}/withdraw": {
       "post": {
         "operationId": "studio.releases.withdraw",
@@ -129613,6 +130391,363 @@
                         }
                       ]
                     },
+                    "release": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "projectId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "projectTitle": {
+                              "type": "string"
+                            },
+                            "releaseId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "package": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            },
+                            "forTests": {
+                              "type": "boolean"
+                            },
+                            "approvedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "token": {
+                                      "type": "string",
+                                      "maxLength": 80
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isTakenBack": {
+                              "type": "boolean"
+                            },
+                            "askedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "token": {
+                                      "type": "string",
+                                      "maxLength": 80
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "askedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "waiting",
+                                "active",
+                                "failed"
+                              ]
+                            },
+                            "problem": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not_there",
+                                    "away",
+                                    "failed",
+                                    "refused",
+                                    "cannot",
+                                    "taken_back",
+                                    "systems"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "said": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 1000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "activeAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isReplaced": {
+                              "type": "boolean"
+                            },
+                            "answered": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 1000
+                              }
+                            },
+                            "plan": {
+                              "type": "object",
+                              "properties": {
+                                "systems": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "madeUp": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ledgerly",
+                                              "servicenow",
+                                              "dynamics",
+                                              "freshdesk",
+                                              "hubspot",
+                                              "intercom",
+                                              "salesforce",
+                                              "zendesk"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "title",
+                                      "kind",
+                                      "madeUp"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "obstacles": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "code",
+                                      "knowledge_base",
+                                      "by_meaning",
+                                      "model_label",
+                                      "other_packages"
+                                    ]
+                                  }
+                                },
+                                "models": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  }
+                                },
+                                "roles": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  }
+                                },
+                                "chats": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "agent": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      }
+                                    },
+                                    "required": [
+                                      "agent",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "starts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "workflow": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "trigger": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "example": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string",
+                                                "maxLength": 1000
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "maxLength": 1000
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "title"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "workflow",
+                                      "trigger",
+                                      "title",
+                                      "example"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "systems",
+                                "obstacles",
+                                "models",
+                                "roles",
+                                "chats",
+                                "starts"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "projectId",
+                            "projectTitle",
+                            "releaseId",
+                            "package",
+                            "version",
+                            "forTests",
+                            "approvedBy",
+                            "isTakenBack",
+                            "askedBy",
+                            "askedAt",
+                            "state",
+                            "problem",
+                            "said",
+                            "activeAt",
+                            "isReplaced",
+                            "answered",
+                            "plan"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "offer": {
                       "type": "object",
                       "properties": {
@@ -129673,6 +130808,7 @@
                   },
                   "required": [
                     "trial",
+                    "release",
                     "offer",
                     "may"
                   ],
@@ -129720,6 +130856,68 @@
                       }
                     },
                     "deleted": null
+                  },
+                  "release": {
+                    "projectId": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600",
+                    "projectTitle": "refund",
+                    "releaseId": "01a2b3c4-7a10-7055-87a6-8e0557a68e00",
+                    "package": "refund",
+                    "version": "1.4.0",
+                    "forTests": false,
+                    "approvedBy": {
+                      "id": "01a2b3c4-7a10-732f-8013-bc32f013bc00",
+                      "name": "Eddie Editor"
+                    },
+                    "isTakenBack": false,
+                    "askedBy": {
+                      "id": "01a2b3c4-7a10-7d58-8cff-63d58cff6300",
+                      "name": "Eddie Editor"
+                    },
+                    "askedAt": "2026-12-28T09:30:00.000Z",
+                    "state": "waiting",
+                    "problem": null,
+                    "said": "refund",
+                    "activeAt": "2026-12-28T09:30:00.000Z",
+                    "isReplaced": false,
+                    "answered": [
+                      "refund"
+                    ],
+                    "plan": {
+                      "systems": [
+                        {
+                          "name": "refund",
+                          "title": "Refunds",
+                          "kind": "refund",
+                          "madeUp": "ledgerly"
+                        }
+                      ],
+                      "obstacles": [
+                        "code"
+                      ],
+                      "models": [
+                        "refund"
+                      ],
+                      "roles": [
+                        "refund"
+                      ],
+                      "chats": [
+                        {
+                          "agent": "letter-reader",
+                          "title": "Refunds"
+                        }
+                      ],
+                      "starts": [
+                        {
+                          "workflow": "refund",
+                          "trigger": "refund",
+                          "title": "Refunds",
+                          "example": {
+                            "id": "refund-allowed",
+                            "title": "Refunds"
+                          }
+                        }
+                      ]
+                    }
                   },
                   "offer": {
                     "place": "page 2",

@@ -21,9 +21,10 @@ import type { Logger } from '../../observability/logger.ts'
 import { textList } from '../lists.ts'
 import { failOpenOrders, tellRuntime } from '../runtimes/orders.ts'
 import { giveCode } from '../runtimes/service.ts'
-import { askMachine, type Calls } from './call.ts'
+import { askMachine, type Calls, sendToMachine } from './call.ts'
 import { type KeyEnv, newTrialKeys, openKeys, sealKeys } from './keys.ts'
 import { problemOfPlace, type TrialMachine, type TrialMachines } from './machines.ts'
+import { keepAnswer, msToNext, nextToSend } from './releases.ts'
 import { addressOf, type TrialsConfig } from './settings.ts'
 import {
   claimTrial, countLook, holdTrial, isConnected, leaveTrial, Moved, organizationOf, readTrial, setEnded, setHeard, setMachine, setMachineGone, setNext, setPlace, setProblem, setProof, setReady, setSleeping, setState,
@@ -191,7 +192,8 @@ class Work {
     await machines.forget(trial.machineRef!)
     await this.inOrg('ready', (tx) => setReady(tx, this.me, trial, this.now()))
     this.env.logger.info('A trial is ready', { event: 'studio_trial_ready', trial_id: trial.id, org_id: this.orgId, state: trial.state, duration_ms: this.env.now() - trial.stateAt.getTime() })
-    return LOOK_MS
+    // a release may wait for it
+    return 0
   }
 
   private isDead = (trial: TrialRow): boolean => trial.awakeSince !== null && this.env.now() - trial.awakeSince.getTime() > DEAD_MS
@@ -221,7 +223,7 @@ class Work {
     const said = await askMachine(this.env.calls, trial.machineUrl!, keys.door)
     if (said?.answers) {
       if (trial.tries > 0 || trial.problem || said.version !== trial.version) await this.inOrg('well', async (tx) => setHeard(tx, this.me, await setWell(tx, this.me, trial), { ...said, connected: true }, this.now()))
-      return Math.min(LOOK_MS, trial.endsAt.getTime() - this.env.now())
+      return Math.min(await this.sendNext(trial, keys.door), trial.endsAt.getTime() - this.env.now())
     }
     const { phase, url } = await this.env.machines.look(trial.machineRef!)
     // it has another address since then
@@ -236,6 +238,21 @@ class Work {
     if (phase === 'running') await this.removeMachines(trial)
     await this.inOrg('fell', (tx) => setState(tx, this.me, trial, 'waking', this.now()))
     return 0
+  }
+
+  /** The release that waits longest (HST-2). How long until the next one, or until the trial is looked at again. */
+  private async sendNext(trial: TrialRow, door: string): Promise<number> {
+    const next = await this.inOrg('next_to_send', (tx) => nextToSend(tx, trial.id, this.now()))
+    if (next) {
+      const answer = await sendToMachine(this.env.calls, trial.machineUrl!, door, { digest: next.digest, keys: [next.key], by: next.by })
+      const state = await this.inOrg('keep_answer', async (tx) => {
+        const now = await keepAnswer(tx, trial.id, next, answer, this.now())
+        if (now === 'active') await this.env.audit.record({ orgId: this.orgId, actor: TRIAL_ACTOR, action: 'studio.trial.release_active', target: { type: 'studio_trial', id: trial.id }, outcome: 'success', details: { releaseId: next.releaseId, version: next.version, digest: next.digest } }, tx)
+        return now
+      })
+      if (state === 'failed') this.env.logger.warn('A release could not be used in a trial', { event: 'studio_trial_release_failed', trial_id: trial.id, org_id: this.orgId, release_id: next.releaseId, reason: answer?.ok === false ? answer.why : answer ? 'systems' : 'away' })
+    }
+    return Math.min(LOOK_MS, (await this.inOrg('ms_to_next', (tx) => msToNext(tx, trial.id, this.now()))) ?? LOOK_MS)
   }
 
   private async rest(trial: TrialRow): Promise<number> {

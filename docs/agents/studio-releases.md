@@ -160,6 +160,12 @@ and no second person and no test report. The signed file says nothing about test
 mark it as one for tests ([areas](releases.md#its-tests)). It is no release that later ones are compared with. The same files with the same number can be released
 for the real work later.
 
+## Try it hosted
+
+At a release that is signed, also at one for tests, stands **Try it hosted by Nexgile**, where the organisation has the switch `studio.gaps.hst` and the installation has a place for
+[trials](trial-runtime.md#from-a-release-to-the-first-answer). It says what the release finds in the trial and what it goes without, and one press sends the release there. The needs
+of a release stay what they are: nothing that was not signed gets into a trial.
+
 ## The key
 
 The organisation has one key that signs now. There are two ways:

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { filesOfReady, READY_IDS } from '../../app-store/index.ts'
 import { type PackageFiles, readPackage } from '../../files/index.ts'
+import { fixture } from '../../schema/__tests__/fixtures.ts'
 import { examplesOf, madeUpFor, trialOf } from '../index.ts'
 
 function read(files: PackageFiles) {
@@ -42,6 +43,8 @@ test('what no trial can have is said', async () => {
   }
   const withCode = { ...read(files), python: { sum: {} } } as unknown as Parameters<typeof trialOf>[0]
   expect(trialOf(withCode).obstacles).toEqual(['code'])
+  // a flow of another package, which nobody sent there
+  expect(trialOf(fixture('new-offer')).obstacles).toEqual(['other_packages'])
 })
 
 describe('an example', () => {

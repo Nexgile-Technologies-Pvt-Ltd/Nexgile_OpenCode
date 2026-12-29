@@ -165,6 +165,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.trial.operators.organization': 'otherSpace',
   'studio.trial.operators.reasonHint': 'otherSpace',
   'studio.trial.operators.stop.text': 'otherSpace',
+  'studio.trial.try.seen': 'team',
   'studio.trial.whoOpens': 'team',
   // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
   'studio.releases.ask.notForRole': 'team',

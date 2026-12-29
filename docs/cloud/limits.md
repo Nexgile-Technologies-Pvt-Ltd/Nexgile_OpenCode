@@ -1900,6 +1900,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.trial.end` (POST /api/v1/orgs/:orgId/studio/trial/end) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `studio.trial.enter` (GET /api/v1/orgs/:orgId/studio/trial/enter) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `studio.trial.get` (GET /api/v1/orgs/:orgId/studio/trial) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `studio.trial.release` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/trial) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
+| `studio.trial.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/trial) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `studio.trial.wake` (POST /api/v1/orgs/:orgId/studio/trial/wake) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `studio.tries.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/chats/:chatId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.chats` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/chats) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |

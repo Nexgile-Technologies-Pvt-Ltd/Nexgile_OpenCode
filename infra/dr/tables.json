@@ -1470,6 +1470,9 @@
   "studio_trial_passes": {
     "optional": true
   },
+  "studio_trial_releases": {
+    "optional": true
+  },
   "studio_trials": {
     "optional": true
   },

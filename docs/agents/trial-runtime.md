@@ -17,12 +17,43 @@ and no answer.
 Owners, Admins and Editors ask for one, open it and wake it up. Whoever asked for it, an Owner or an Admin ends it. Viewers see how it is. An organisation has
 one at a time, and three in all. After them comes a Runtime in its own network.
 
+You need not ask for one first. A release that is signed makes its trial itself, as the next section says.
+
+## From a release to the first answer
+
+1. Make a project, for example with **Use it** at one of the ready projects. Ask for a [release](studio-releases.md) and let it be signed, as always. A release for a
+   trial has no way of its own: the second person is asked where your organisation wants one. An Owner or an Admin can ask for a release only for tests, which needs none.
+2. Open the release. Under **Try it hosted by Nexgile** stands what the release finds in the trial, before you press anything:
+   - **Made up there:** the business systems that the trial has as made-up ones, with the data of the first example. Nothing goes to your real systems.
+   - **Left out there:** connections without a made-up system. A step that needs one stops there and says so, and everything else works.
+   - **No trial can have this release:** it needs a knowledge base of your company, a search by meaning, a script, a model with a mark of your company, or flows and agents of [other packages](other-packages.md). Then there is no button.
+   - Which version it takes the place of. The versions of one package follow each other, and other packages in the trial stay active.
+3. Press **Try it hosted**. That makes the trial when there is none, wakes it when it sleeps, and sends the release there. For the first release that takes about ten
+   seconds more than the trial itself needs, and for each next one a few seconds.
+4. The page of the trial shows four steps: the release is signed, it is sent, its made-up systems answer, it is ready to try. You can leave the page meanwhile. A step that did not work says why, and
+   **Try again** goes on from there.
+5. Press **Open the chat**, or **Start with the example**. The form opens with the values of the first example, and you can choose another one or write your own.
+
+The first answer needs a model, and the models of the trial have the limit that the page shows.
+
+**When it is good,** the card says what comes next: a [Runtime in your own network](install.md), the same release, and a list of what you connect there: your own systems, the models and the
+people for each role.
+
+| Good to know | |
+| --- | --- |
+| **Who sends** | Owners, Admins and Editors. Each of them can then open the trial and see what the release does there. The page says so before |
+| **A project of a few people** | Whoever may not see the project sees neither its name nor its release on the page of the trial |
+| **Approvals** | They hold as everywhere. Whoever started something cannot approve it, so ask a colleague to say yes. All who open the trial have all roles of the package there |
+| **The data of the made-up systems** | Begins anew when the trial wakes up, and when a release that needs another system is sent. What the Runtime wrote down stays |
+| **A release that is taken back** | Does not get into the trial any more. One that is there starts nothing new, as in every Runtime: send a newer one |
+| **An older version** | Can be sent again. It takes the place of the newer one |
+
 ## What it is, and what it is not
 
 | | |
 | --- | --- |
 | **Its own** | One machine, one database, one volume, one address and one set of keys for each trial. Two organisations never share anything of it |
-| **Made-up data only** | Its one connection leads to a made-up system for accounting in the same machine. It reaches no system of your company: every host but Studio's is refused, whatever a package or a setting says |
+| **Made-up data only** | Its connections lead to made-up systems in the same machine: accounting, and those that a release needs. It reaches no system of your company: every host but Studio's is refused, whatever a package or a setting says |
 | **The strictest content rules** | A model reads no name, address or number of a person: each is hidden before. Text that looks like a hidden order waits for a person. No setting in the trial makes them weaker |
 | **A limit of money** | Its models work until they have cost what the page says. Then no agent works any more, and everything can still be looked at. The key of the maker of the models is never in the trial |
 | **The same rules as everywhere** | It is the same program. Approvals, rights, limits, checks and the record hold in it as in your own Runtime |
@@ -58,15 +89,19 @@ that it made too late. The page keeps the list. Nothing of the content of the tr
 | Its machine stopped, and is started again | What was in it is on its volume, and is there again |
 | This takes longer than it should | It goes on by itself |
 | The trial could not be made | Nothing of it is left. It does not count as one of the three |
+| The trial has not received this release from Studio yet | Its Runtime asks Studio every few minutes, and is asked to do it at once. **Try again** asks once more |
+| The Runtime of the trial refused it | Its sentence stands behind it, such as a format that is newer than the Runtime |
+| Not every made-up system answers | The release is active. **Try again** looks at the systems once more |
 | All places for trials are taken | The installation has as many as its operator allows. Try again tomorrow |
 
 ## For developers
 
 - **Studio's side** is in [`apps/platform-api/src/studio/hosted`](../../apps/platform-api/src/studio/hosted): the steps (`steps.ts`) with a job that
   can stop at any place and go on anywhere, the machines behind the interface of the platform for its runners (`machines.ts`), the door (`door.ts`), and the models with
-  their limit (`models.ts`). The routes are in `packages/platform-client/src/schemas/studio-trials.ts`.
+  their limit (`models.ts`), and a release on its way (`releases.ts`). The routes are in `packages/platform-client/src/schemas/studio-trials.ts`.
 - **The machine's side** is in [`apps/agent-runtime/src/trial`](../../apps/agent-runtime/src/trial): its settings, which nobody writes
-  (`settings.ts`), and the program that starts PostgreSQL, the made-up system and the Runtime (`machine.ts`). [`infra/trial`](../../infra/trial) puts them together.
+  (`settings.ts`), the program that starts PostgreSQL, the made-up systems and the Runtime (`machine.ts`), and what installs a release with all that it needs (`releases.ts`). What a
+  package needs, and what is made up for it, is in [`packages/agent-spec/src/trial`](../../packages/agent-spec/src/trial): Studio says it before, and the machine does the same. [`infra/trial`](../../infra/trial) puts them together.
 - **On your machine:** [the local stack](../cloud/local-stack.md#runtimes-for-trials) makes trials as programs of your computer, with the same code.
-- **Tests:** `src/studio/hosted/__tests__` runs the whole life of a trial against the fake of the platform's provider, with a failure at each call, and once with the real program. In the
+- **Tests:** `src/studio/hosted/__tests__` runs the whole life of a trial against the fake of the platform's provider, with a failure at each call, and with the real program: once from the press to the end, and once with each of the 14 ready projects from the signed release to its first answer. In the
   browser: `apps/web/e2e/studio/hosted.e2e.ts`.

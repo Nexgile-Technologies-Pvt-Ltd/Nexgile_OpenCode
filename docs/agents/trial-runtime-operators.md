@@ -34,8 +34,8 @@ So one trial costs less than 30 US dollars with the usual settings, and `STUDIO_
 
 ## The steps
 
-1. **Build the image** and push it to the registry of the place. It holds the Runtime, PostgreSQL and the made-up system. The commands are at the top of [`infra/trial/Dockerfile`](../../infra/trial/Dockerfile): first the image of the Runtime, then one file
-   for the gateway, then the image itself. Test it before you push it:
+1. **Build the image** and push it to the registry of the place. It holds the Runtime, PostgreSQL and the made-up systems. The commands are at the top of [`infra/trial/Dockerfile`](../../infra/trial/Dockerfile): first the image of the Runtime, then two files,
+   for the gateway and for the made-up systems, then the image itself. Test it before you push it:
 
    ```sh
    NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_TRIAL=<image> bun test ./infra/tests/trial-image.test.ts

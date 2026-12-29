@@ -7695,6 +7695,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.trial.wake': studioTrialFixture({ state: 'sleeping', body: () => ({}) }),
   'studio.trial.end': studioTrialFixture({ body: (trialId) => ({ trialId }) }),
   'studio.trial.enter': studioTrialFixture(),
+  'studio.trial.release': studioReleaseFixture({ ofRelease: true }),
+  'studio.trial.send': studioReleaseFixture({ ofRelease: true, body: {} }),
   'me.trials.list': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.longer': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.stop': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },

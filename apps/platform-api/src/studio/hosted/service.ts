@@ -12,6 +12,7 @@ import type { StudioActor } from '../projects/service.ts'
 import { countRuntimes } from '../runtimes/store.ts'
 import { TRIAL_PATHS } from './call.ts'
 import { addressOf, type TrialsConfig } from './settings.ts'
+import { lastSent } from './releases.ts'
 import { DAY } from './steps.ts'
 import { askState, countOwnTrials, findTrial, insertTrial, lockAndCountTrials, lockOpenTrial, readTrial, type TrialRow } from './store.ts'
 
@@ -65,6 +66,7 @@ export async function lookAtTrial({ config }: Pick<TrialServiceEnv, 'config'>, t
   const isOpen = row !== null && row.state !== 'ended' && row.state !== 'ending'
   return {
     trial: row && trialJson(row),
+    release: isOpen ? await lastSent(tx, row.id) : null,
     offer: { place: config.place, days: config.days, limitUsd: String(config.limitUsd), idleMinutes: config.idleMinutes, left: Math.max(0, L.perOrganization - (await countOwnTrials(tx))) },
     may: { use: rights.use, end: isOpen && mayEnd(row, actor, rights), operate: rights.operate },
   }
@@ -72,12 +74,12 @@ export async function lookAtTrial({ config }: Pick<TrialServiceEnv, 'config'>, t
 
 const mayEnd = (row: TrialRow, actor: Pick<StudioActor, 'userId'>, rights: Omit<TrialRights, 'operate'>): boolean => rights.manage || (rights.use && actor.userId !== null && row.askedBy === actor.userId)
 
-function record<A extends AuditAction>(env: TrialServiceEnv, tx: OrgTx, actor: StudioActor, action: A, trialId: string, details: AuditDetailsOf<A>): Promise<void> {
+export function record<A extends AuditAction>(env: Pick<TrialServiceEnv, 'audit'>, tx: OrgTx, actor: StudioActor, action: A, trialId: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_trial', id: trialId }, outcome: 'success', ...actor.meta, details }, tx)
 }
 
 /** A job looks at it as soon as this transaction ends. */
-const hurry = (env: Pick<TrialServiceEnv, 'queue'>, tx: OrgTx, trialId: string) => env.queue.enqueue({ kind: TRIAL_STEP_JOB, orgId: tx.orgId, payload: { trial_id: trialId } }, tx)
+export const hurry = (env: Pick<TrialServiceEnv, 'queue'>, tx: OrgTx, trialId: string) => env.queue.enqueue({ kind: TRIAL_STEP_JOB, orgId: tx.orgId, payload: { trial_id: trialId } }, tx)
 
 /** Asks for one. Whoever comes second, at the same moment or later, gets the one that is there. */
 export async function askForTrial(env: TrialServiceEnv, tx: OrgTx, actor: StudioActor): Promise<void> {

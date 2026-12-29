@@ -551,6 +551,7 @@ describe('bun run db:migrate', () => {
       'studio_texts',
       'studio_trial_calls',
       'studio_trial_passes',
+      'studio_trial_releases',
       'studio_trials',
       'studio_tries',
       'studio_try_pins',

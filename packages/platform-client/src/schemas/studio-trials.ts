@@ -10,6 +10,11 @@
  * POST   /end       studio.trial.end     studio.runtime.manage, or whoever asked for it   deletes everything of it now
  * GET    /enter     studio.trial.enter   studio.project.create   into its Console: a redirect with a code that works once
  *
+ * A release in it (HST-2), under /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/trial. Only a release that was signed goes there, by the same rules as into every Runtime:
+ *
+ * GET    /   studio.trial.release   studio.project.view                          what it needs, what of that the trial has, and how far it is there
+ * POST   /   studio.trial.send      studio.package.edit and studio.project.create   makes or wakes the trial, installs the release there and activates it
+ *
  * For operators of Nexgile, whom the settings of the installation name (`STUDIO_TRIALS_OPERATORS`). For everybody else these are 404:
  *
  * GET    /api/v1/me/trials                   me.trials.list
@@ -21,7 +26,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { StudioPerson } from './studio-projects.ts'
+import { STUDIO_PACKAGE_WORK, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead } from './studio-rights.ts'
 
 export const STUDIO_TRIAL_LIMITS = {
@@ -80,9 +85,88 @@ export const StudioTrial = z.strictObject({
 })
 export type StudioTrial = z.infer<typeof StudioTrial>
 
+// ── a release in it (HST-2) ──────────────────────────────────────────────────
+
+/** Why no trial can have a release: `TRIAL_OBSTACLES` of `@nexgile/agent-spec/trial`. */
+export const STUDIO_TRIAL_OBSTACLES = ['code', 'knowledge_base', 'by_meaning', 'model_label', 'other_packages'] as const
+export type StudioTrialObstacle = (typeof STUDIO_TRIAL_OBSTACLES)[number]
+/** The made-up systems of a trial: `TRIAL_SYSTEMS` of the same. */
+export const STUDIO_TRIAL_SYSTEMS = ['ledgerly', 'servicenow', 'dynamics', 'freshdesk', 'hubspot', 'intercom', 'salesforce', 'zendesk'] as const
+
+const Text = z.string().max(1_000)
+/** What a release finds in a trial, and what it needs in a Runtime of the company: `TrialOf` of the same. */
+export const StudioTrialPlan = z.strictObject({
+  /** `madeUp`: the made-up system behind this connection. Null: there is none, so the connection is left out. */
+  systems: z.array(z.strictObject({ name: Text, title: Text, kind: Text, madeUp: z.enum(STUDIO_TRIAL_SYSTEMS).nullable() })),
+  /** Not empty: no trial can have it. */
+  obstacles: z.array(z.enum(STUDIO_TRIAL_OBSTACLES)),
+  /** The roles of models and of people. */
+  models: z.array(Text),
+  roles: z.array(Text),
+  chats: z.array(z.strictObject({ agent: Text, title: Text })),
+  /** What people start by hand. `example`: one of its tests, with which the form can be filled in. */
+  starts: z.array(z.strictObject({ workflow: Text, trigger: Text, title: Text, example: z.strictObject({ id: Text, title: Text }).nullable() })),
+})
+export type StudioTrialPlan = z.infer<typeof StudioTrialPlan>
+
+/** `waiting`: it is on its way, or the trial is made or wakes up first. `failed`: `problem` says why, and it can be sent again. */
+export const STUDIO_TRIAL_RELEASE_STATES = ['waiting', 'active', 'failed'] as const
+/**
+ * `not_there`: the trial did not hear of it from Studio. `away`: the trial did not answer. `failed`: something in the trial did not work. `refused`: its Runtime refused it, and `said` says why.
+ * `cannot`: it needs what no trial has. `taken_back`: the release was taken back. `systems`: it is active, and a made-up system does not answer.
+ */
+export const STUDIO_TRIAL_RELEASE_PROBLEMS = ['not_there', 'away', 'failed', 'refused', 'cannot', 'taken_back', 'systems'] as const
+export type StudioTrialReleaseProblem = (typeof STUDIO_TRIAL_RELEASE_PROBLEMS)[number]
+
+export const StudioTrialRelease = z.strictObject({
+  projectId: Id,
+  projectTitle: z.string(),
+  releaseId: Id,
+  package: z.string(),
+  version: z.string(),
+  forTests: z.boolean(),
+  /** The second person. Null: it was released for tests, which needs none, or their account is gone. */
+  approvedBy: StudioPerson.nullable(),
+  isTakenBack: z.boolean(),
+  askedBy: StudioPerson.nullable(),
+  askedAt: Timestamp,
+  state: z.enum(STUDIO_TRIAL_RELEASE_STATES),
+  problem: z.enum(STUDIO_TRIAL_RELEASE_PROBLEMS).nullable(),
+  said: z.string().max(1_000).nullable(),
+  /** Since when it is active in the trial. */
+  activeAt: Timestamp.nullable(),
+  /** Another version of the same package was activated there after it. */
+  isReplaced: z.boolean(),
+  /** The connections whose made-up system answered. */
+  answered: z.array(Text),
+  plan: StudioTrialPlan,
+})
+export type StudioTrialRelease = z.infer<typeof StudioTrialRelease>
+
+/** Why this release cannot be sent now: `not_signed`, `cannot` (its obstacles), `at_limit` (the models of the trial cost what they may), `ending` (the trial is being deleted), `none_left` (the organisation had all its trials). */
+export const STUDIO_TRIAL_SEND_REFUSALS = ['not_signed', 'cannot', 'at_limit', 'ending', 'none_left'] as const
+export type StudioTrialSendRefusal = (typeof STUDIO_TRIAL_SEND_REFUSALS)[number]
+
+export const StudioTrialOffer = z.strictObject({
+  plan: StudioTrialPlan,
+  /** The trial of now. Null: there is none, and sending makes one. */
+  trial: z.strictObject({ state: z.enum(STUDIO_TRIAL_STATES), endsAt: Timestamp }).nullable(),
+  /** This release there. Null: nobody has sent it to the trial of now. */
+  sent: StudioTrialRelease.nullable(),
+  /** The version of the same package that is active there and that this one would replace. */
+  replaces: z.string().nullable(),
+  /** Null: it can be sent. */
+  refusal: z.enum(STUDIO_TRIAL_SEND_REFUSALS).nullable(),
+  /** Whether this person may send it. */
+  maySend: z.boolean(),
+})
+export type StudioTrialOffer = z.infer<typeof StudioTrialOffer>
+
 export const StudioTrialLook = z.strictObject({
   /** The one of now, else the last one that ended. Null: there was none. */
   trial: StudioTrial.nullable(),
+  /** The release that was sent there last, of those whose project this person sees. Null: none. */
+  release: StudioTrialRelease.nullable(),
   /** What a new one would be. */
   offer: z.strictObject({
     place: z.string().max(100),
@@ -139,8 +223,10 @@ const Reason = z
 export const StudioTrialPath = z.string().max(1_000).regex(/^\/(?![/\\])[^\\\s\p{Cc}]*$/u, 'is a path in the trial, such as /areas')
 
 const OrgParams = z.strictObject({ orgId: Id })
+const ReleaseParams = z.strictObject({ orgId: Id, projectId: Id, releaseId: Id })
 const TrialParams = z.strictObject({ trialId: Id })
 const PATH = '/api/v1/orgs/:orgId/studio/trial'
+const RELEASE = '/api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/trial'
 const nothing = z.strictObject({})
 
 export const STUDIO_TRIAL_ROUTES = {
@@ -150,6 +236,9 @@ export const STUDIO_TRIAL_ROUTES = {
   /** `trialId`: which one is meant, so that a page of yesterday does not end the one of today. */
   'studio.trial.end': defineRoute({ id: 'studio.trial.end', method: 'POST', path: `${PATH}/end`, params: OrgParams, body: z.strictObject({ trialId: Id }), response: StudioTrialLook, ...studioPeople('runtimes') }),
   'studio.trial.enter': defineRoute({ id: 'studio.trial.enter', method: 'GET', path: `${PATH}/enter`, params: OrgParams, query: z.strictObject({ to: StudioTrialPath.default('/') }), response: { kind: 'redirect' }, status: 303, ...studioPeople('runtimes') }),
+  'studio.trial.release': defineRoute({ id: 'studio.trial.release', ...STUDIO_PACKAGE_WORK, method: 'GET', path: RELEASE, params: ReleaseParams, response: StudioTrialOffer, ...studioRead }),
+  /** Pressed twice it is sent once. After a problem it goes on from there. */
+  'studio.trial.send': defineRoute({ id: 'studio.trial.send', ...STUDIO_PACKAGE_WORK, method: 'POST', path: RELEASE, params: ReleaseParams, body: nothing, response: StudioTrialOffer, status: 201, idempotency: 'supported', ...studioPeople('runtimes') }),
 } as const
 
 export const TRIAL_OPERATOR_ROUTES = {

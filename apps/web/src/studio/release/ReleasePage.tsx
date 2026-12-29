@@ -27,6 +27,7 @@ import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
 import { Report } from './Report'
 import { Scripts } from './Scripts'
 import { Sign } from './Sign'
+import { TryHosted } from './TryHosted'
 import { keepUnsent, useUnsentText } from '../unsent'
 import { elsewhereWords, nameOf, nameOr } from './words'
 
@@ -271,6 +272,8 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
           {may.takeBack && <DangerButton onClick={() => setTakingBack(true)} className="w-fit" data-take-back="">{t('studio.releases.takeBack.press')}</DangerButton>}
         </Part>
       )}
+
+      {state === 'published' && <TryHosted client={client} params={params} releaseId={release.id} orgSlug={orgSlug} isPersonal={isPersonal} />}
 
       {isLive && needs.some(({ ok }) => !ok) && (
         <Part title={t('studio.releases.missing.title')} name="missing">
