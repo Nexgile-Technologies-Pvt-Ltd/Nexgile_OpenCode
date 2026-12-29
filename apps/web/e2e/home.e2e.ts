@@ -103,6 +103,10 @@ test('one sentence becomes a private project with a spec, and Home leads back to
   await expect(page.getByText(en('specs.project.form.nameRequired'))).toBeVisible()
   await name.fill('Checkout')
   await page.locator('[data-spec-start-go]').click()
+  // The words go on to New change. Without an AI model she writes the page herself, and it begins with them
+  await expect(page).toHaveURL(url => /\/specs\/[A-Z0-9]+\/new$/.test(url.pathname), { timeout: 30_000 })
+  await expect(page.locator('[data-change-form] textarea')).toHaveValue(words)
+  await page.locator('[data-change-go="write"]').click()
   await expect(page).toHaveURL(url => /\/specs\/[A-Z0-9]+\/s\/customers-should-keep/.test(url.pathname), { timeout: 30_000 })
   const { items } = await platformClient(page.request).call('specs.projects.list', { params: { orgId: org.id }, query: {} })
   expect(items.map(({ name: title, visibility }) => [title, visibility])).toEqual([['Checkout', 'private']])
