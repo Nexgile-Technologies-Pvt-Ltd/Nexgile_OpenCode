@@ -134,7 +134,7 @@ shop:
   kind: app
   settings:
     app: shopify
-    sign_in: { program: { client_id: 1a2b3c… } }   # or key, with the token of an app that was made in the shop before 2026
+    sign_in: { program: { client_id: the-client-id } }   # or key, with the token of an app that was made in the shop before 2026
     fields: { shop: acme-outdoor }                 # https://acme-outdoor.myshopify.com, also when customers see another address
   secret: { env: SHOPIFY_SECRET }
   events: { secret: { env: SHOPIFY_EVENTS } }      # only to hear of things at once, see "Starts"

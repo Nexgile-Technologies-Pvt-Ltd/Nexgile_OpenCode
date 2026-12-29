@@ -17,7 +17,7 @@ people:
   kind: app
   settings:
     app: workday
-    sign_in: { certificate: { client_id: NTk0…, user: ISU_Nexgile_Agents } }
+    sign_in: { certificate: { client_id: the-client-id, user: ISU_Nexgile_Agents } }
     fields:
       host: wd2-impl-services1.workday.com        # the host of the REST services
       pages: impl.workday.com                     # the host where people sign in
