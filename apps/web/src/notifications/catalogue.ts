@@ -201,6 +201,9 @@ const counting = (key: string, field = 'count') => (payload: Record<string, unkn
   return { key, values: { count, projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody), days: typeof payload.days === 'number' ? payload.days : 0 } }
 }
 
+/** Who asks for what in which project, or what became of a file somebody asked for: the title and the project alone do not say it. */
+const inProject = (key: string) => (payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail => ({ key, values: { projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody) } })
+
 /** GOV-1: an exception from a standard's rule, by the number of the rule; what the rule says is on the page. */
 const exceptionDetail = (key: string) => (payload: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
   const ruleNumber = textOf(payload, 'ruleNumber')
@@ -411,7 +414,13 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.meeting.asked': counting('web.notifications.email.specs.meeting.asked.subject'),
   'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
   'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
-  'specs.rule_samples.asked': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.rule_samples.asked.subject', values: { projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody) } }),
+  'specs.rule_samples.asked': inProject('web.notifications.email.specs.rule_samples.asked.subject'),
+  'specs.old_system_files.ready': inProject('web.notifications.email.specs.old_system_files.ready.body'),
+  'specs.old_system_files.failed': inProject('web.notifications.email.specs.old_system_files.failed.body'),
+  'specs.parity.asked': inProject('web.notifications.email.specs.parity.asked.subject'),
+  'specs.skill_proposal.for_you': inProject('web.notifications.email.specs.skill_proposal.for_you.subject'),
+  'specs.knowledge_source.asked': inProject('web.notifications.email.specs.knowledge_source.asked.subject'),
+  'specs.test_run.assigned': inProject('web.notifications.email.specs.test_run.assigned.subject'),
   'specs.expert_interview.sent': counting('web.notifications.email.specs.expert_interview.sent.subject'),
   'specs.expert_interview.done': counting('web.notifications.email.specs.expert_interview.done.subject'),
   'specs.source_questions.reminder': counting('web.notifications.email.specs.source_questions.reminder.subject'),

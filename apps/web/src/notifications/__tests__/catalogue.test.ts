@@ -171,7 +171,7 @@ describe('linesOf', () => {
     expect(said('specs.work_item.assigned', { projectKey: 'PAY', itemKey: 'PAY-12' })).toEqual(['PAY-12', null, null])
     expect(said('specs.phase.approved', { title: 'Refund reasons', projectKey: 'PAY', specSlug: 'refund-reasons' })).toEqual(['Refund reasons', null, null])
     expect(said('automations.paused', { projectKey: 'PAY', automationName: 'Nightly check' })).toEqual(['Nightly check', null, null])
-    expect(said('specs.test_run.assigned', { projectKey: 'PAY', runId: 'x' })).toEqual(['PAY', null, null])
+    expect(said('specs.closing.due', { projectKey: 'PAY', runId: 'x' })).toEqual(['PAY', null, null])
     expect(said('org.suspended', {})).toEqual([null, null, null])
   })
 
@@ -375,4 +375,20 @@ describe('a project that is locked, or was unlocked (ORG-4)', () => {
     // a newer server's word: the project alone
     expect(lines('studio.lock.asked', { part: 'line' }).detail).toBeNull()
   })
+})
+
+test('who asks for what, or what became of a file, is said where the title and the project alone do not say it', () => {
+  const said = (type: string, payload: object = {}) => {
+    const { subject, detail } = linesOf({ type, payload: { projectId: 'p', projectKey: 'POL', actorName: 'Ada', ...payload } }, { ...WORDS, somebody: 'Somebody' })
+    expect(subject, type).toBeNull()
+    return (en as Record<string, string>)[detail!.key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(detail!.values[name]))
+  }
+  expect(said('specs.old_system_files.ready', { number: 2 })).toBe('The files you asked for in POL are ready. You can download them for 30 days.')
+  expect(said('specs.old_system_files.failed', { number: 2 })).toBe('The files you asked for in POL could not be made. The page says why, and you can publish again.')
+  expect(said('specs.rule_samples.asked')).toBe('Ada asks you to grade rules in POL')
+  expect(said('specs.parity.asked')).toBe('Ada asks you to agree to a drop in POL')
+  expect(said('specs.skill_proposal.for_you')).toBe('Ada sent you an automation that an agent proposes')
+  expect(said('specs.knowledge_source.asked')).toBe('Ada asks for documents in POL')
+  expect(said('specs.test_run.assigned')).toBe('Ada gave you tests to run in POL')
+  expect(said('specs.parity.asked', { actorName: null })).toBe('Somebody asks you to agree to a drop in POL')
 })

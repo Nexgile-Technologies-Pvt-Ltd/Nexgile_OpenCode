@@ -210,7 +210,8 @@ describe('the sorting', () => {
     expect(said({ all: { pieces: 0, lines: 0 }, ...waiting(0) })).toBe('There is no code to sort.')
     expect(said({ state: 'running', ...waiting(1) })).toBe('The agents sort the code. 1 piece is left. You can leave this page.')
     expect(said({ state: 'stopped', ...waiting(5) })).toBe('Somebody stopped the sorting. What is sorted stays. 5 pieces are left.')
-    expect(said({ state: 'done', ...waiting(0), ...person })).toBe('Every piece of code is sorted. 2 pieces wait for a person: the agents do not agree about them.')
+    expect(said({ state: 'done', ...waiting(0), ...person })).toBe('Every other piece of code is sorted.')
+    expect(said({ state: 'done', ...waiting(0) })).toBe('Every piece of code is sorted.')
     expect(said({ state: 'done', ...waiting(1) })).toBe('1 piece is new or has changed. It is sorted by itself in a moment.')
   })
   test('says why it paused', () => {

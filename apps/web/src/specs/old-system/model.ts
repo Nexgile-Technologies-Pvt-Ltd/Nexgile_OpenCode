@@ -323,7 +323,8 @@ export function sortWords(sort: Pick<CodeSort, 'state' | 'pause' | 'error' | 'wa
   if (sort.state === 'draft') return [{ key: sort.all.pieces === 0 ? 'specs.codeSort.now.empty' : 'specs.codeSort.now.draft', values: waiting }, ...left]
   if (sort.state === 'running') return [{ key: 'specs.codeSort.now.running', values: waiting }, ...left]
   if (sort.state === 'stopped') return [{ key: 'specs.codeSort.now.stopped', values: waiting }, ...left]
-  if (sort.state === 'done') return [{ key: sort.waiting.pieces > 0 ? 'specs.codeSort.now.newCode' : 'specs.codeSort.now.done', values: waiting }, ...left]
+  // what waits for a person stands above it, in the reason of the step
+  if (sort.state === 'done') return [{ key: sort.waiting.pieces > 0 ? 'specs.codeSort.now.newCode' : left.length > 0 ? 'specs.codeSort.now.doneOthers' : 'specs.codeSort.now.done', values: waiting }]
   switch (sort.pause) {
     case 'budget':
       return [{ key: 'specs.codeSort.pause.budget', values: waiting }, ...left]

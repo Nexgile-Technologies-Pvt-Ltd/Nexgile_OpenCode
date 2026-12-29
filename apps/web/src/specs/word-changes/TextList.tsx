@@ -13,7 +13,7 @@ import { useSendOf } from '../hooks/use-send'
 import type { ProjectParams } from '../old-system/useOldSystem'
 import { describedBy, Field } from '../parity/parts'
 import { featurePath, suggestionHref, testCasePath } from '../paths'
-import { countsOf, isDecidable, isTypable, keepDecided, partsOf, REASON_KEYS, SHOW_KEYS, TEXT_STATE_KEYS, TYPED_FAULT_KEYS, typedFault, wordsProblem, type WordsProblem } from './model'
+import { countsOf, isDecidable, isTypable, keepDecided, listKey, partsOf, REASON_KEYS, SHOW_KEYS, TEXT_STATE_KEYS, TYPED_FAULT_KEYS, typedFault, wordsProblem, type WordsProblem } from './model'
 
 type SidesOf = Pick<WordChangeText, 'before' | 'after' | 'beforeSpans' | 'afterSpans'>
 
@@ -210,7 +210,7 @@ export function TextList({ client, params, change, at, show, kind, seq, onShow, 
   const mayDecide = change.allowed.includes('decide')
   const list = read?.of === of ? read : null
   return (
-    <section className="flex min-w-0 flex-col gap-3" aria-label={t('specs.wordChanges.list.title')} data-words-list={show} aria-busy={isReading || undefined}>
+    <section className="flex min-w-0 flex-col gap-3" aria-label={t(listKey(change, kind))} data-words-list={show} aria-busy={isReading || undefined}>
       <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={t('specs.wordChanges.list.which')}>
         {shows.map((s) => (
           <SecondaryButton key={s} aria-pressed={s === show} onClick={() => onShow(s)} className={`gap-1.5 ${s === show ? 'border-accent! bg-accent-tint' : ''}`} data-words-show={s}>

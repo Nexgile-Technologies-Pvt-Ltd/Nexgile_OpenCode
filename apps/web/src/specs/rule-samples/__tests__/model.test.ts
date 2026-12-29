@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RuleCheckAreas } from '@nexgile/platform-client'
 import { wholePercent } from '@nexgile/spec-model/rule-samples'
 import { en } from '../../__tests__/fixtures'
-import { effectKey, figureWords, firstWords, gradedPercent, gradeOfKey, handbookSays, isOffline, myAnswerNow, peopleToOffer, readKept, readSampleQuery, sampleProblem, sampleSearch, sharePointsOf, sureWords, writeKept, type KeptAnswer } from '../model'
+import { effectKey, figureWords, firstList, firstWords, gradedPercent, gradeOfKey, handbookSays, isOffline, myAnswerNow, peopleToOffer, readKept, readSampleQuery, sampleProblem, sampleSearch, sharePointsOf, sureWords, writeKept, type KeptAnswer } from '../model'
 import { ANNA, BEN, graded, rule, SAMPLE, said, sample, uid } from './world'
 
 const memory = (items: Record<string, string> = {}) => ({
@@ -49,6 +49,21 @@ describe('what stands under the figure', () => {
     expect(all(29, 30)).toEndWith('Your goal of 97% is missed: 29 of 30 are right.')
     expect(words({ state: 'ended', graded: 25 })).toBe('Somebody ended this sample after 25 rules.')
   })
+})
+
+test('the list begins with the own answers, and once the sample is over with what was not right', () => {
+  const shows = ['mine', 'not_right', 'differ', 'unknown', 'all'] as const
+  const none = { right: 19, nearly: 0, wrong: 0, handbook: 0 }
+  expect(firstList(sample(), shows)).toBe('mine')
+  for (const state of ['enough', 'all', 'ended'] as const) {
+    expect(firstList(sample({ state }), shows)).toBe('not_right')
+    for (const kind of ['nearly', 'wrong', 'handbook'] as const) expect(firstList(sample({ state, answers: { ...none, [kind]: 1 } }), shows)).toBe('not_right')
+    expect(firstList(sample({ state, answers: none }), shows)).toBe('mine')
+    // somebody who sees only their own answers
+    expect(firstList(sample({ state }), ['mine'])).toBe('mine')
+    expect(firstList(sample({ state }), [])).toBeUndefined()
+  }
+  expect(firstList(null, shows)).toBe('mine')
 })
 
 describe('what became of an answer', () => {
