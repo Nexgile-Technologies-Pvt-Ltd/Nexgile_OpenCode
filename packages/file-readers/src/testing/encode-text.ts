@@ -16,7 +16,7 @@ function tableOf(encoding: string): Map<string, number[]> {
     }
   }
   for (let first = 0; first < 256; first++) add(first)
-  if (!/^(windows|iso|koi)/i.test(encoding)) for (let first = 0x81; first < 0xff; first++) for (let second = 0x40; second < 0xff; second++) add(first, second)
+  if (!/^(windows|iso|koi|mac)/i.test(encoding)) for (let first = 0x81; first < 0xff; first++) for (let second = 0x40; second < 0xff; second++) add(first, second)
   tables.set(encoding, table)
   return table
 }
@@ -31,6 +31,17 @@ export function encodeText(text: string, encoding: string): Uint8Array {
     }),
   )
 }
+
+/** DOS (code page 850), which no `TextDecoder` knows: the letters that Western texts use most. */
+const DOS: Readonly<Record<string, number>> = { ä: 0x84, ö: 0x94, ü: 0x81, Ä: 0x8e, Ö: 0x99, Ü: 0x9a, ß: 0xe1, é: 0x82, è: 0x8a, à: 0x85, ç: 0x87, ñ: 0xa4 }
+export const encodeDos = (text: string): Uint8Array =>
+  new Uint8Array(
+    [...text].map((character) => {
+      const byte = character < '\u0080' ? character.charCodeAt(0) : DOS[character]
+      if (byte === undefined) throw new Error(`no byte is given for ${character}`)
+      return byte
+    }),
+  )
 
 export function encodeUtf16(text: string, order: 'le' | 'be'): Uint8Array {
   const bytes = new Uint8Array(text.length * 2)

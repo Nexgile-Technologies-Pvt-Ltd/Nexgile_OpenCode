@@ -12,7 +12,7 @@ compared with your own tools, on the same input, and only the differences come h
 
 ## Upload a run
 
-**Upload a run** takes the differences of one day: a CSV file, or the same as JSON.
+**Upload a run** takes the differences of one day: a CSV file, an Excel workbook (`.xlsx`), or the same as JSON.
 
 | Column | What it has |
 | --- | --- |
@@ -29,7 +29,9 @@ case,field,old,new,group
 
 - **Compared cases** is how many cases were compared in all, also those that are equal. Without it "7,000 of 10,000 are equal"
   cannot be said.
-- The first line names the columns, in any order. The separator can be a comma, a semicolon or a tab. The file is UTF-8.
+- The first line names the columns, in any order. The separator can be a comma, a semicolon or a tab. A file that
+  Excel saved as CSV is read as it is. Of a workbook the first sheet with these columns is read, with the amounts as they are kept, not
+  as they are rounded for the eye.
 - **Amounts are compared as decimals**, never as floating-point numbers: 0.1 + 0.2 is 0.3 here. `4.9` and `4.90` are equal. Say when the
   file writes `4,90`: the page reads it from the file and you can change it; a script has to say it, or such amounts are compared as text.
   In JSON an amount is a text (`"4.90"`); a number is refused, because a program may have changed it already.

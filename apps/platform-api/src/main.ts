@@ -194,6 +194,7 @@ import { registerReleaseFixes, releaseBranchSwitches, startReleaseFixPushes } fr
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { closeSpecsContracts } from './specs/contracts/runner.ts'
+import { closeTableTexts } from './specs/table-text/thread.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
 import { registerFeedbackResolvers } from './feedback/authz.ts'
@@ -812,6 +813,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
   deps.lifecycle.onShutdown('specs.contracts', () => closeSpecsContracts())
+  deps.lifecycle.onShutdown('specs.table_texts', () => closeTableTexts())
   deps.lifecycle.onShutdown('studio.reading', () => closePackageReading())
   deps.lifecycle.onShutdown('studio.text_checks', () => closeTextChecks())
   const servers = startServers({ deps, publicApp, internalApp, webSockets })

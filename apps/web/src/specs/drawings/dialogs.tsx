@@ -12,7 +12,7 @@ import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { describedBy, Field } from '../parity/parts'
 import { criteriaDocumentOf } from '../tests/draft-with-agent'
-import { drawingProblem, kindOfPage, nameOfFile, PAGE_FAULT_KEYS, pageFault, readPage, type PageFault } from './model'
+import { drawingProblem, kindOfPage, nameOfFile, PAGE_FAULT_KEYS, readPage, type PageFault } from './model'
 import { useRepeatKey } from './use-drawing'
 
 const THUMB = 'pointer-coarse:min-h-11'
@@ -50,10 +50,8 @@ function PageField({ busy, fault, onPick }: { busy: boolean; fault: PageFault | 
           const file = event.target.files?.[0]
           if (!file) return
           const now = ++asked.current
-          const wrong = pageFault(file)
-          if (wrong) return onPick(wrong)
-          void readPage(file).then((html) => {
-            if (now === asked.current) onPick(html === null ? 'notText' : html.trim() === '' ? 'empty' : { html, name: nameOfFile(file.name) })
+          void readPage(file).then((read) => {
+            if (now === asked.current) onPick(typeof read === 'string' ? read : { ...read, name: nameOfFile(file.name) })
           })
         }}
       />

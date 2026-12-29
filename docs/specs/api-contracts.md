@@ -17,7 +17,7 @@ A contract describes an API. Nexgile does not run it, does not call it, and neve
 | **A file in the repository** | reads an API file of a connected repository, by its path. The contract is compared with that file from then on |
 | **A small file to start from** | one example route (OpenAPI) or message (AsyncAPI) to change into your own |
 
-- A file is YAML or JSON in UTF-8, at most 2 MB. A spec holds at most 10 contracts, each with a file name of its own
+- A file is YAML or JSON, at most 2 MB. A spec holds at most 10 contracts, each with a file name of its own
   that ends in `.yaml`, `.yml` or `.json`. Capital and small letters are the same name.
 - OpenAPI 3.0, 3.1 and 3.2 and AsyncAPI 2.0 to 2.6, 3.0 and 3.1 are checked. Swagger 2.0 is not.
 - Editors of the project add, change, rename and delete contracts. Everyone who can read the spec can read them.

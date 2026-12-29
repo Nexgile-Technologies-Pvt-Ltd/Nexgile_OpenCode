@@ -61,12 +61,12 @@ describe('in words', () => {
     for (const fault of MEASUREMENT_FAULTS) {
       const words = said(measurementsProblem(refusal({ reason: fault, column: 'unit', row: 1204, most: 200 })))
       expect(words, fault).not.toMatch(/specs\.measurements|\{\{/)
-      expect(measurementsProblem(refusal({ reason: fault })).key.startsWith('specs.measurements.fault.')).toBe(true)
+      expect(measurementsProblem(refusal({ reason: fault })).key).toMatch(/^specs\.(measurements\.fault|tableFile)\./)
     }
     expect(Object.keys(FAULT_KEYS).sort()).toEqual([...MEASUREMENT_FAULTS].sort())
     expect(said(measurementsProblem(refusal({ reason: 'personal_data', column: 'source', row: 12 })))).toBe('Line 12 has what looks like data of a person in the column “source”. Remove it and try again.')
     expect(said(measurementsProblem(refusal({ reason: 'personal_data', column: 'employee' })))).toBe('The column “employee” has what looks like data of people. Remove it and try again.')
-    expect(said(measurementsProblem(refusal({ reason: 'characters' })))).toContain('Save it as UTF-8')
+    expect(said(measurementsProblem(refusal({ reason: 'locked' })))).toContain('has a password')
     for (const problem of MEASURED_TARGET_PROBLEMS) expect(en(TARGET_PROBLEM_KEYS[problem], { min: 1, max: 2, words: 'x' }), problem).not.toMatch(/specs\.measurements|\{\{/)
   })
   test('other refusals say what to do', () => {

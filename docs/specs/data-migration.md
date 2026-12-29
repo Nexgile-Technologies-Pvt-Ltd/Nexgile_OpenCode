@@ -80,8 +80,8 @@ many records it moved, how long it took, the two values of each check, and how m
 
 - **Numbers** are written out with a point: `1234.50`, without thousands separators. They are compared digit by digit,
   never rounded: a sum that is 0.01 off does not hold, and holds once the table allows 0.01.
-- **Import CSV** fills in the form from a file with the columns `check,old,new` or `rule,rejected`. The browser reads the
-  file and does not upload it. A file with any other column is refused: a rehearsal takes no records.
+- **Import a table** fills in the form from a CSV file or an Excel workbook (`.xlsx`) with the columns `check,old,new` or
+  `rule,rejected`. The browser reads the file and does not upload it. A file with any other column is refused: a rehearsal takes no records.
 - The page shows the last three rehearsals side by side with their duration, and older ones with **Show older**. A check
   without values does not hold.
 - A rehearsal is compared with the checks as the requirements say them now. A check added later has no values in an

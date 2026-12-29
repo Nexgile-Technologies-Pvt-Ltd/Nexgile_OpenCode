@@ -457,6 +457,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   releases: 'specs',
   // TRC-9: text that rests on restricted sources: the question, what waits, and the mark of a document
   restricted: 'specs',
+  // what is said of a file that a person brings as a table and that is none
+  tableFile: 'specs',
   tests: 'specs',
   // Specs product: HND epic.
   cloudRun: 'specs',

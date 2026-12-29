@@ -11,7 +11,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, TABLE_FILE_CONTENT_TYPES, Timestamp } from './common.ts'
 
 export const TEST_IMPORT_LIMITS = {
   fileBytes: 10 * 1024 * 1024,
@@ -66,7 +66,7 @@ export const TestImportMapping = z.strictObject({
 export type TestImportMapping = z.infer<typeof TestImportMapping>
 
 /** Why a file cannot be read at all: `details.reason` of 400 `validation_failed`. */
-export const TEST_IMPORT_FAULTS = ['unreadable', 'empty', 'one_column', 'old_excel', 'too_large', 'too_many_rows', 'too_many_columns', 'no_rows', 'sheet_unknown', 'column_unknown', 'column_missing', 'tool_missing'] as const
+export const TEST_IMPORT_FAULTS = ['unreadable', 'empty', 'one_column', 'old_excel', 'locked', 'too_large', 'too_many_rows', 'too_many_columns', 'no_rows', 'sheet_unknown', 'column_unknown', 'column_missing', 'tool_missing'] as const
 export type TestImportFault = (typeof TEST_IMPORT_FAULTS)[number]
 
 /** Why the case that a row begins, or that it belongs to, is left out. */
@@ -181,7 +181,7 @@ const Switch = z.enum(['true', 'false']).default('false')
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const PATH = '/api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/imports'
 /** A CSV file and an Excel workbook. */
-export const TEST_IMPORT_CONTENT_TYPES = ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] as const
+export const TEST_IMPORT_CONTENT_TYPES = TABLE_FILE_CONTENT_TYPES
 
 export const ImportTestCasesQuery = z.strictObject({
   /** The tool's name: one of `TEST_IMPORT_TOOLS` or another. `check=true` guesses it when neither it nor a column is given. */

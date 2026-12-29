@@ -11,6 +11,7 @@ import { growthInAYear, isWorse, type MeasuredSeries } from '@nexgile/spec-model
 import { formatNumber, typedNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { TABLE_FILE_KEYS } from '../table-file'
 
 export type MeasurementsProblem = SpecsProblem & { /** What the page shows is no longer what is there: it reads again. */ stale?: boolean }
 export interface Words {
@@ -47,6 +48,7 @@ export const canHaveTarget = (series: MeasuredSeriesJson): boolean => hasTarget(
 // ---- a file that is refused ----
 
 export const FAULT_KEYS = {
+  ...TABLE_FILE_KEYS,
   not_a_table: 'specs.measurements.fault.notATable',
   empty: 'specs.measurements.fault.empty',
   column_missing: 'specs.measurements.fault.columnMissing',
@@ -73,8 +75,6 @@ export function measurementsProblem(error: unknown): MeasurementsProblem {
   if (isFault(reason)) {
     const d = detailsOf(error) as { column?: unknown; row?: unknown; most?: unknown }
     const values = { column: typeof d.column === 'string' ? d.column : '', row: typeof d.row === 'number' ? formatNumber(d.row) : '', max: typeof d.most === 'number' ? formatNumber(d.most) : '' }
-    // bytes that are no text have no line
-    if (reason === 'characters' && values.row === '') return { key: 'specs.measurements.fault.encoding' }
     // a whole column with names of people
     if (reason === 'personal_data' && values.row === '') return { key: 'specs.measurements.fault.personalColumn', values }
     return { key: FAULT_KEYS[reason], values }

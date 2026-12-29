@@ -18,6 +18,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { NO_TABLES, savedTables } from '@nexgile/file-readers/testing/saved-tables'
 import { PARITY_RUN_LIMITS, SPECS_PARITY_RUN_ROUTES, type ImportedRun, type ParityRunRows, type ParityRuns, type RunGroup } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -101,6 +102,7 @@ async function call(who: Person | null, name: RouteName, params: Params, body?: 
   if (a.status < 300) r.response.parse(a.body)
   return a
 }
+const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 interface Send {
   day?: string
   cases?: number
@@ -267,6 +269,19 @@ describe('a run comes in', () => {
     expect((await read(p)).runsInAll).toBe(0)
   })
 
+  test('a run is the same run, however Excel, a Mac or an old system saved it, and as a workbook', async () => {
+    const p = await aPlan()
+    const forms = Object.entries(savedTables([['case', 'field', 'old', 'new', 'group'], ['4711', 'Prämie', '1.5', '2.25', 'Österreich'], ['4712', 'Größe', '', '7', '']]))
+    const answers: unknown[] = []
+    for (const [form, file] of forms) {
+      // what the browser calls a file does not matter
+      const { already, run } = good<ImportedRun>(await send(P.editor, p, file, { day: '2026-12-20', type: form.includes('workbook') ? EXCEL : 'text/csv' }), 201)
+      answers.push([form, already, run.rows])
+    }
+    expect(answers).toEqual(forms.map(([form], i) => [form, i > 0, 2]))
+    const now = await read(p)
+    expect([now.runsInAll, kinds(now.open)]).toEqual([1, expect.arrayContaining([expect.stringContaining('Prämie'), expect.stringContaining('Größe')])])
+  })
   test('what else is wrong with a file', async () => {
     const p = await aPlan()
     const why = async (file: string, o?: Send) => {
@@ -278,6 +293,7 @@ describe('a run comes in', () => {
     expect(await why('case,field,old,new\n1,Tax,1,2,3\n')).toEqual([400, { reason: 'cells', row: 2 }])
     expect(await why('[{"case":1,"field":"Tax","old":1,"new":"2"}]', { type: 'application/json' })).toEqual([400, { reason: 'not_text', column: 'old', row: 1 }])
     expect((await send(P.editor, p, 'x', { type: 'text/plain' })).status).toBe(415)
+    for (const [reason, files] of Object.entries(NO_TABLES)) for (const file of files) for (const type of ['text/csv', EXCEL]) expect([reasonOf(await send(P.editor, p, file, { type }))]).toEqual([[400, reason]])
     expect((await send(P.editor, p, 'x'.repeat(PARITY_RUN_LIMITS.bytes + 1))).status).toBe(413)
     // a mistyped year, a day that has not come, no day
     for (const day of ['1926-12-20', '2126-12-20', '2026-13-01', 'x', today(2)]) expect((await send(P.editor, p, csv([]), { day })).status).toBe(400)

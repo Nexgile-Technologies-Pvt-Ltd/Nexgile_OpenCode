@@ -29,6 +29,8 @@ import {
 import { csvCell } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../http/errors.ts'
 import { csvRows } from '@nexgile/file-readers/csv'
+import { tableAsText } from '@nexgile/file-readers/table-as-text'
+import { TableFileFault } from '@nexgile/file-readers/table-file'
 import { allExecutions, readRun, type ExecutionRow } from './run-store.ts'
 import { mayManageRun, updateTestExecution, type RunRights } from './runs.ts'
 import { ACCEPTED_LINKS } from './rule-rows.ts'
@@ -91,13 +93,17 @@ const resultOf = (cell: string): TestResult | null => {
   return WRITTEN[word] ?? TEST_RESULTS.find((r) => r === word) ?? null
 }
 
+/** The markup of a workbook's sheet, unpacked: a file of 1,000 results with long comments has less. */
+const PART_BYTES = 32 * 1024 * 1024
+
 /** The rows of a file of results that can be read, and why the others cannot. */
 export function readResults(bytes: Uint8Array): { rows: ResultRow[]; refused: RefusedTestResult[] } {
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    throw new ResultsFault('characters')
+    text = tableAsText(bytes, { columns: [['case', 'result']], rows: RULE_TEST_LIMITS.importRows, partBytes: PART_BYTES })
+  } catch (err) {
+    if (!(err instanceof TableFileFault)) throw err
+    throw new ResultsFault(err.fault === 'empty' || err.fault === 'one_column' ? 'not_a_table' : err.fault)
   }
   const lines = csvRows(text)
   if (!lines) throw new ResultsFault('not_a_table')

@@ -1,6 +1,7 @@
 /** RUL-8: the file of cases for a script, and the file of results that comes back: what is read of it and what is refused. */
 import { describe, expect, test } from 'bun:test'
 import { RULE_TEST_LIMITS, TEST_RUN_LIMITS } from '@nexgile/platform-client'
+import { NO_TABLES, PICTURE, savedTables } from '@nexgile/file-readers/testing/saved-tables'
 import { readResults, ResultsFault, runCasesCsv } from '../results-csv.ts'
 
 const read = (text: string) => readResults(new TextEncoder().encode(text))
@@ -26,6 +27,18 @@ describe('a file of results', () => {
     expect(rows('run at,result,case\n2026-12-22,pass,TC-1\n\n,,\n2026-12-22,blocked,TC-7\n')).toEqual([[2, 1, 'pass', null], [5, 7, 'blocked', null]])
   })
 
+  test('has the same results, however Excel, a Mac or an old system saved them', () => {
+    const table = [['case', 'result', 'comment'], ['TC-1', 'pass', ''], ['2', 'fail', 'Größe fehlt; dann\nnochmal „alt“'], ['TC-3', 'blocked', '4.5']]
+    for (const [form, file] of Object.entries(savedTables(table))) {
+      const read = readResults(file)
+      expect([form, read.refused, read.rows.map((r) => [r.number, r.result, r.comment])]).toEqual([form, [], [[1, 'pass', null], [2, 'fail', 'Größe fehlt; dann\nnochmal „alt“'], [3, 'blocked', '4.5']]])
+    }
+  })
+
+  test('a file that is no table has its reason', () => {
+    for (const [reason, files] of Object.entries(NO_TABLES)) for (const file of files) expect(fault(() => readResults(file))).toEqual([reason, undefined])
+  })
+
   test('refuses single rows, each with its number in the file and why, and keeps the others', () => {
     const file = ['case,result,comment', 'TC-1,pass,', ',pass,', 'BUG-1,pass,', 'TC-0,pass,', 'TC-1,fail,again', 'TC-2,maybe,', 'TC-3,pass,one,two', `TC-4,fail,${'x'.repeat(TEST_RUN_LIMITS.commentChars + 1)}`, 'TC-5,fail,a\u0000b', 'TC-6,skipped,later'].join('\n')
     expect(rows(file)).toEqual([[2, 1, 'pass', null], [6, 1, 'fail', 'again'], [11, 6, 'skipped', 'later']])
@@ -39,7 +52,8 @@ describe('a file of results', () => {
   })
 
   test('a file that is no table of results is refused whole, naming the column and never a cell', () => {
-    expect(fault(() => readResults(new Uint8Array([0x63, 0xff, 0xfe])))).toEqual(['characters', undefined])
+    expect(fault(() => readResults(new Uint8Array([0x63, 0xff, 0xfe])))).toEqual(['not_a_table', undefined])
+    expect(fault(() => readResults(PICTURE))).toEqual(['unreadable', undefined])
     expect(fault(() => read(''))).toEqual(['not_a_table', undefined])
     expect(fault(() => read('case,comment\nTC-1,x\n'))).toEqual(['column_missing', 'result'])
     expect(fault(() => read('case,result,result\nTC-1,pass,fail\n'))).toEqual(['column_twice', 'result'])

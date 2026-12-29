@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PARITY_RUN_LIMITS as LIMITS } from '@nexgile/platform-client'
+import { formatted, excelFile } from '@nexgile/file-readers/testing/excel-file'
+import { NO_TABLES, PICTURE, savedTables } from '@nexgile/file-readers/testing/saved-tables'
 import { readRunRows, runDigest, RunFault, type RunRow } from '../read-rows.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -38,10 +40,32 @@ describe('CSV', () => {
     expect((await csv(text, 'comma')).rows.map((r) => [r.old, r.new])).toEqual([['1234.56', '1234.5'], ['-12', '1000'], ['a,b', '1,2,3']])
     expect((await csv(text)).rows.map((r) => [r.old, r.new])).toEqual([['1.234,56', '1.234,5'], ['4,90', '4,9'], ['-12', '1.000'], ['a,b', '1,2,3']])
   })
+  test('the same differences, however Excel, a Mac or an old system saved them', async () => {
+    const TABLE = [['case', 'field', 'old', 'new', 'group'], ['4711', 'Größe', '1234.5', '1234.6', 'Käse'], ['A-12', 'Prämie', '', '0.7', '']]
+    const want = [{ case: '4711', field: 'Größe', old: '1234.5', new: '1234.6', group: 'Käse' }, { case: 'A-12', field: 'Prämie', old: null, new: '0.7', group: null }]
+    const digests = new Set<string>()
+    for (const [form, file] of Object.entries(savedTables(TABLE))) {
+      const { rows } = await readRunRows(file, { json: false, decimal: 'point' })
+      expect(rows, form).toEqual(want)
+      digests.add(runDigest(rows, 10))
+    }
+    expect(digests.size).toBe(1)
+  })
+  test('amounts of a workbook are the same whatever the person said of the decimal mark, and texts in it follow it', async () => {
+    const file = excelFile({ sheets: [{ name: 'S', rows: [['case', 'field', 'old', 'new'], [formatted(7, 1), 'Tax', formatted(1234.5678, 0), 1234.56], [8, 'Tax', '1.234,5', 2]] }], formats: ['#,##0.00', '00000'] })
+    const rows = async (decimal: 'point' | 'comma') => (await readRunRows(file, { json: false, decimal })).rows.map((r) => [r.case, r.old, r.new])
+    expect(await rows('point')).toEqual([['00007', '1234.5678', '1234.56'], ['8', '1.234,5', '2']])
+    expect(await rows('comma')).toEqual([['00007', '1234.5678', '1234.56'], ['8', '1234.5', '2']])
+  })
+  test('a file that is no table is refused with its reason', async () => {
+    for (const [reason, files] of Object.entries(NO_TABLES)) for (const file of files) expect(await fault(readRunRows(file, { json: false, decimal: 'point' }))).toEqual([reason, {}])
+  })
   test('what is no table, and columns that are missing, there twice or not known', async () => {
     expect(await fault(csv(''))).toEqual(['not_a_table', {}])
     expect(await fault(csv('hello'))).toEqual(['not_a_table', {}])
-    expect(await fault(readRunRows(new Uint8Array([0xff, 0xfe, 0x41]), { json: false, decimal: 'point' }))).toEqual(['characters', {}])
+    expect(await fault(readRunRows(new Uint8Array([0xff, 0xfe, 0x41]), { json: false, decimal: 'point' }))).toEqual(['not_a_table', {}])
+    expect(await fault(readRunRows(PICTURE, { json: false, decimal: 'point' }))).toEqual(['unreadable', {}])
+    expect(await fault(readRunRows(PICTURE, { json: true, decimal: 'point' }))).toEqual(['unreadable', {}])
     expect(await fault(csv('case,field,old\n1,Tax,1\n'))).toEqual(['column_missing', { column: 'new' }])
     expect(await fault(csv('case,field,old,new,OLD\n1,Tax,1,2,3\n'))).toEqual(['column_twice', { column: 'old' }])
     expect(await fault(csv('case,field,old,new,currency\n1,Tax,1,2,EUR\n'))).toEqual(['column_unknown', { column: 'currency' }])

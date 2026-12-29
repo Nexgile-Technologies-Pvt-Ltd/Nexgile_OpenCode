@@ -20,7 +20,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, TABLE_FILE_CONTENT_TYPES, Timestamp } from './common.ts'
 
 export const API_CALLER_LIMITS = {
   fileBytes: 10 * 1024 * 1024,
@@ -243,7 +243,7 @@ export type ApiLogColumns = z.infer<typeof LogColumns>
 
 /** Why a file is not taken: `details.reason` of 400 `validation_failed`. */
 export const API_LOG_FAULTS = [
-  'unreadable', 'empty', 'one_column', 'old_excel', 'too_large', 'too_many_rows', 'too_many_columns', 'no_rows', 'sheet_unknown', 'column_unknown', 'column_missing', 'column_twice',
+  'unreadable', 'empty', 'one_column', 'old_excel', 'locked', 'too_large', 'too_many_rows', 'too_many_columns', 'no_rows', 'sheet_unknown', 'column_unknown', 'column_missing', 'column_twice',
   'personal_data', 'name_missing', 'period_missing', 'period_backwards', 'period_future', 'outside_period', 'dates_ambiguous', 'nothing_matched', 'too_many_callers', 'contract_unreadable',
 ] as const
 export type ApiLogFault = (typeof API_LOG_FAULTS)[number]
@@ -307,7 +307,7 @@ export const ApiLogImport = z.strictObject({
 export type ApiLogImport = z.infer<typeof ApiLogImport>
 
 /** A CSV file and an Excel workbook. */
-export const API_LOG_CONTENT_TYPES = ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] as const
+export const API_LOG_CONTENT_TYPES = TABLE_FILE_CONTENT_TYPES
 
 // ---- a change and those it touches ----
 

@@ -6,6 +6,7 @@
  * (it signs the tab in again): nothing is shown.
  */
 import { ERROR_CODES } from '@nexgile/platform-client'
+import { FileGone } from '../host/files/file-gone'
 import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 import { limitWords, planWords, refusalWords } from './refusal-words'
@@ -77,6 +78,8 @@ function knownWords(code: string | undefined): string | null {
 
 export function specsProblem(error: unknown): SpecsProblem {
   if (isHandledBySession(error)) return { key: 'specs.project.errors.unexpected', silent: true }
+  // to try again alone does not help: another choice of the file does
+  if (error instanceof FileGone) return { key: 'specs.project.errors.fileGone' }
   const code = codeOf(error)
   const status = statusOf(error)
   // a name that is too long is no number of things to remove some of

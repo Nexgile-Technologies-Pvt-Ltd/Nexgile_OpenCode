@@ -4,7 +4,8 @@ import { PAST_VERSION_LIMITS } from '@nexgile/platform-client'
 import { ApiError } from '../../../http/errors.ts'
 import { entriesOfVersions } from '../source.ts'
 import { knownPastVersions } from '../store.ts'
-import { orderOf, readDay, readPastVersionTable, type TableDocument } from '../table.ts'
+import { dayOrderOf } from '@nexgile/spec-model/written-days'
+import { readDay, readPastVersionTable, type TableDocument } from '../table.ts'
 
 const document = (id: string, title: string, keys: string[]): TableDocument => ({ id, projectId: 'p', specId: null, madeAt: new Date('2026-05-04T09:00:00Z'), title, keys: [id, title, ...keys] })
 const REFUNDS = document('d1', 'Refunds / Requirements', ['refunds/requirements', 'refunds'])
@@ -23,7 +24,7 @@ describe('days', () => {
   })
 
   test('a column shows which number is the day, unless it says both or neither', () => {
-    expect([orderOf(['03/04/2023', '25/04/2023']), orderOf(['03/04/2023', '04/25/2023']), orderOf(['25/04/2023', '04/25/2023']), orderOf(['03/04/2023']), orderOf([])]).toEqual(['day_first', 'month_first', null, null, null])
+    expect([dayOrderOf(['03/04/2023', '25/04/2023']), dayOrderOf(['03/04/2023', '04/25/2023']), dayOrderOf(['25/04/2023', '04/25/2023']), dayOrderOf(['03/04/2023']), dayOrderOf([])]).toEqual(['day_first', 'month_first', null, null, null])
     expect([readDay('03/04/2023', 'day_first'), readDay('03/04/2023', 'month_first')]).toEqual(['2023-04-03', '2023-03-04'])
   })
 })

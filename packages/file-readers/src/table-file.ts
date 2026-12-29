@@ -10,8 +10,8 @@ import { partSize } from './office-package.ts'
 import { readWorkbook } from './xlsx-sheets.ts'
 import { allLines, oneLine, openWorkbook, type Area } from './xlsx-workbook.ts'
 
-/** `one_column`: no separator splits the text into columns. `old_excel`: a workbook of Excel 2003 or older. */
-export type TableFileFaultKind = 'unreadable' | 'empty' | 'one_column' | 'old_excel' | 'too_large'
+/** `one_column`: no separator splits the text into columns. `old_excel`: a workbook of Excel 2003 or older. `locked`: it has a password. */
+export type TableFileFaultKind = 'unreadable' | 'empty' | 'one_column' | 'old_excel' | 'locked' | 'too_large'
 export class TableFileFault extends Error {
   constructor(readonly fault: TableFileFaultKind) {
     super(fault)
@@ -46,6 +46,18 @@ export interface TableFileLimits {
 
 const isZip = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b
 const isOldOffice = (bytes: Uint8Array) => bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0
+/** A web page or other markup, which old programs write into a file that they call `.xls`. */
+export const isMarkup = (text: string) => /^\s*<(?:!doctype|html|head|body|table|meta|\?xml)\b/i.test(text)
+
+/** Whether an OLE file names a stream so: its directory has the names in UTF-16, and nothing else of the file is opened for it. */
+function namesStream(bytes: Uint8Array, name: string): boolean {
+  const wanted = Uint8Array.from([...name, '\0'].flatMap((c) => [c.charCodeAt(0), 0]))
+  for (let at = bytes.indexOf(wanted[0]!); at >= 0; at = bytes.indexOf(wanted[0]!, at + 1)) if (wanted.every((b, i) => bytes[at + i] === b)) return true
+  return false
+}
+
+/** Why a file of the form that Excel 2003 wrote is not read: a password puts a workbook of today into one, too. Null for another file. */
+export const oldOfficeFault = (bytes: Uint8Array): 'old_excel' | 'locked' | null => (!isOldOffice(bytes) ? null : namesStream(bytes, 'EncryptedPackage') ? 'locked' : 'old_excel')
 
 function csvSheet(bytes: Uint8Array, limits: TableFileLimits, words: (text: string) => string): RawSheet {
   let text: string
@@ -54,7 +66,7 @@ function csvSheet(bytes: Uint8Array, limits: TableFileLimits, words: (text: stri
   } catch {
     throw new TableFileFault('unreadable')
   }
-  if (text.includes('\u0000')) throw new TableFileFault('unreadable')
+  if (text.includes('\u0000') || isMarkup(text)) throw new TableFileFault('unreadable')
   if (text.trim() === '') throw new TableFileFault('empty')
   const all = csvRows(text)
   if (!all) throw new TableFileFault('one_column')
@@ -76,6 +88,8 @@ function excelSheets(bytes: Uint8Array, limits: TableFileLimits, lines: boolean)
   let book: ReturnType<typeof readWorkbook>
   try {
     const parts = openWorkbook(bytes)
+    // a Word file is a package of the same form
+    if (parts.sheets.length === 0) throw new TableFileFault('unreadable')
     for (const path of [...parts.sheets.map((s) => s.path), ...(parts.stringsPath ? [parts.stringsPath] : [])]) {
       if ((partSize(bytes, path) ?? 0) > limits.partBytes) throw new TableFileFault('too_large')
     }
@@ -104,7 +118,8 @@ function excelSheets(bytes: Uint8Array, limits: TableFileLimits, lines: boolean)
 
 /** The sheets that hold something, hidden ones last; one without a name for a CSV file. `lines`: a cell keeps its line breaks. */
 export function readTableSheets(bytes: Uint8Array, limits: TableFileLimits, { lines = false }: { lines?: boolean } = {}): RawSheet[] {
-  if (isOldOffice(bytes)) throw new TableFileFault('old_excel')
+  const old = oldOfficeFault(bytes)
+  if (old) throw new TableFileFault(old)
   return isZip(bytes) ? excelSheets(bytes, limits, lines) : [csvSheet(bytes, limits, lines ? allLines : oneLine)]
 }
 

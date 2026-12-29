@@ -24,6 +24,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { fileText } from '../file-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -216,7 +217,7 @@ export type UploadRow = { plan: UploadPlan; file: File | null; state: 'waiting' 
 
 /** The text of each file whose name may be inside it (`nameMayBeInside`); undefined for the others and for one that cannot be read. */
 export const skillFolderTexts = (files: readonly File[]): Promise<Array<string | undefined>> =>
-  Promise.all(files.map((file) => (nameMayBeInside(file.name) && file.size <= SKILL_MAX_BYTES ? file.text().catch(() => undefined) : undefined)))
+  Promise.all(files.map((file) => (nameMayBeInside(file.name) && file.size <= SKILL_MAX_BYTES ? fileText(file).then((text) => text ?? undefined, () => undefined) : undefined)))
 
 /** The rows of the chosen files: refused before any request, or waiting (at most `UPLOAD_MAX_FILES`). */
 export function uploadRows(files: readonly File[], texts: readonly (string | undefined)[] = []): UploadRow[] {
@@ -311,10 +312,8 @@ export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUpload
       const row = next[index]!
       if ((row.state !== 'waiting' && row.state !== 'failed') || !row.plan.ok || !row.file) continue
       update(index, { ...row, state: 'sending', problem: undefined })
-      let markdown: string
-      try {
-        markdown = await row.file.text()
-      } catch {
+      const markdown = await fileText(row.file).catch(() => null)
+      if (markdown === null) {
         update(index, { ...row, state: 'failed', problem: { key: 'specs.skills.upload.unreadable' } })
         continue
       }

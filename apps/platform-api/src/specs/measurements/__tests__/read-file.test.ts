@@ -4,6 +4,8 @@ import { MEASURED_DIMENSIONS, MEASUREMENT_COLUMNS, MEASUREMENT_LIMITS } from '@n
 import { MARGIN_LIMITS, MEASUREMENT_COLUMNS as MODEL_COLUMNS, measurementTemplate } from '@nexgile/spec-model/measured-targets'
 import { MEASURED_DIMENSIONS as MODEL_DIMENSIONS } from '@nexgile/spec-model/measurement-values'
 import { QUALITY_SYSTEMS } from '@nexgile/spec-model/quality-catalogue'
+import { formatted, excelFile } from '@nexgile/file-readers/testing/excel-file'
+import { NO_TABLES, PICTURE, savedTables } from '@nexgile/file-readers/testing/saved-tables'
 import { MeasurementFileFault, readMeasurementFile } from '../read-file.ts'
 
 const today = '2026-12-23'
@@ -18,6 +20,42 @@ const fault = async (text: string | Uint8Array, decimal: 'point' | 'comma' = 'po
   return null
 }
 const HEAD = 'name,value,unit,period,source'
+
+describe('a file as Excel makes it', () => {
+  const TABLE = [HEAD.split(','), ['Kasse öffnen', '1.5', 's', '2026-11-30', 'Büro'], ['Nightly run: end', '05:25', 'time', '2026-11', ''], ['Köln: Fehler', '7.5', '%', '2026-11-29', '']]
+  test('the same values, however Excel, a Mac or an old system saved them', async () => {
+    const digests = new Map<string, string[]>()
+    // 5:25, November and 7.5 % typed into Excel are a part of a day, the first of November and 0.075, shown in their formats
+    const typed = [[...TABLE[0]!], ['Kasse öffnen', 1.5, 's', formatted(46_356, 0), 'Büro'], ['Nightly run: end', formatted(0.225694444444444, 1), 'time', formatted(46_327, 2), null], ['Köln: Fehler', formatted(0.075, 3), '%', formatted(46_355, 0), null]]
+    for (const [form, file] of Object.entries(savedTables(TABLE, typed, ['dd.mm.yyyy', 'h:mm', 'mmm yy', '0%']))) {
+      const { rows, digest, series } = await read(file)
+      expect([form, rows, series.map((s) => s.name)]).toEqual([form, 3, ['Kasse öffnen', 'Nightly run: end', 'Köln: Fehler'].sort((a, b) => series.findIndex((s) => s.name === a) - series.findIndex((s) => s.name === b))])
+      digests.set(digest, [...(digests.get(digest) ?? []), form])
+    }
+    expect([...digests.values()]).toHaveLength(1)
+  })
+  test('a workbook has the same values whatever was said of the decimal mark', async () => {
+    const file = excelFile({ sheets: [{ name: 'S', rows: [HEAD.split(','), ['Search', 1234.5, 'ms', '2026-11-30', null]] }] })
+    expect((await read(file, 'comma')).digest).toBe((await read(file, 'point')).digest)
+    expect((await read(file, 'comma')).series[0]!.average).toBe(1234.5)
+  })
+  test('a day with slashes is read when another day of the file says which number is the month', async () => {
+    const days = async (...of: string[]) => {
+      const { from, to } = await read([HEAD, ...of.map((day, i) => `Search ${i},1,ms,${day},`)].join('\n'))
+      return [from, to]
+    }
+    expect(await days('11/5/2026', '11/30/2026')).toEqual(['2026-11-05', '2026-11-30'])
+    expect(await days('5/11/2026', '30/11/2026 22:00')).toEqual(['2026-11-05', '2026-11-30'])
+    expect(await days('11/11/2026')).toEqual(['2026-11-11', '2026-11-11'])
+    // both, or neither: no day is guessed
+    expect(await fault(`${HEAD}\nA,1,ms,11/30/2026,\nB,1,ms,30/11/2026,`)).toEqual(['period_not_read', { column: 'period', row: 2 }])
+    expect(await fault(`${HEAD}\nA,1,ms,2026-11-30,\nB,1,ms,11/5/2026,`)).toEqual(['period_not_read', { column: 'period', row: 3 }])
+    expect(await fault(`${HEAD}\nA,1,ms,Nov 26,`)).toEqual(['period_not_read', { column: 'period', row: 2 }])
+  })
+  test('a file that is no table is refused with its reason', async () => {
+    for (const [reason, files] of Object.entries(NO_TABLES)) for (const file of files) expect(JSON.stringify(await fault(file))).toBe(JSON.stringify([reason, {}]))
+  })
+})
 
 describe('a file that is read', () => {
   test('three runs of a night, with the source and the days', async () => {
@@ -84,7 +122,8 @@ describe('a file that is refused says where, never the value', () => {
   test('lengths, characters and names', async () => {
     expect(await fault(`${HEAD}\n${'x'.repeat(121)},1,ms,2026-11-30,\n`)).toEqual(['too_long', { column: 'name', row: 2, most: 120 }])
     expect(await fault(`${HEAD}\nSea\u202erch,1,ms,2026-11-30,\n`)).toEqual(['characters', { column: 'name', row: 2 }])
-    expect(await fault(new Uint8Array([110, 97, 109, 101, 255, 254, 44]))).toEqual(['characters', {}])
+    expect(await fault(new Uint8Array([110, 97, 109, 101, 255, 254, 44]))).toEqual(['column_missing', { column: 'name' }])
+    expect(await fault(PICTURE)).toEqual(['unreadable', {}])
     const many = Array.from({ length: 201 }, (_, i) => `Job ${i},1,min,2026-11-30,`).join('\n')
     expect(await fault(`${HEAD}\n${many}`)).toEqual(['too_many_names', { most: 200 }])
   })

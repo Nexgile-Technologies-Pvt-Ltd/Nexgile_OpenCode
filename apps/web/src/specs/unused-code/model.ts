@@ -20,6 +20,7 @@ import { codeOf, detailNumber, detailsOf, detailString, reasonOf } from '../../s
 import { usesProblem } from '../code-uses/model'
 import { dayWords, FileGone, type Words } from '../config-tables/model'
 import type { SpecsProblem } from '../specs-errors'
+import { TABLE_FILE_KEYS } from '../table-file'
 
 const L = UNUSED_CODE_LIMITS
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
@@ -145,8 +146,9 @@ export function knownWords({ why, by, seen, notSeen }: Pick<UnusedCodeItem, 'why
 const REFUSED: Readonly<Record<UsageListRefusal, string>> = {
   unreadable: 'specs.unusedCode.refused.unreadable',
   old_excel: 'specs.unusedCode.refused.oldExcel',
+  locked: TABLE_FILE_KEYS.locked,
   no_sheet: 'specs.unusedCode.refused.noSheet',
-  empty: 'specs.unusedCode.refused.empty',
+  empty: 'specs.tableFile.empty',
   too_large: 'specs.unusedCode.refused.tooLarge',
   too_many_names: 'specs.unusedCode.refused.tooManyNames',
   no_name: 'specs.unusedCode.refused.noName',
@@ -160,7 +162,7 @@ export const tooLarge = (): SpecsProblem => ({ key: REFUSED.too_large, values: {
 
 /** The words for a file or an import that was refused, and for everything else that can stand in the way. */
 export function unusedProblem(error: unknown): SpecsProblem {
-  if (error instanceof FileGone) return { key: 'specs.configTables.refused.fileGone' }
+  if (error instanceof FileGone) return { key: 'specs.project.errors.fileGone' }
   const code = codeOf(error)
   if (code === 'usage_list_refused') {
     const reason = detailString(error, 'reason')

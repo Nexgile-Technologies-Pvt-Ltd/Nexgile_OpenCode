@@ -7,7 +7,7 @@ import { compareAiRuns, shareOf100, type AiGroupChange, type AiVerdict } from '@
 import { formatNumber } from '../../../format'
 import { codeOf, detailNumber, detailsOf, detailString } from '../../../shell/errors'
 import { testsProblem, type TestsProblem } from '../errors'
-import { FileGone } from '../import-model'
+import { FileGone, TABLE_FILE_KEYS } from '../../table-file'
 
 const L = AI_TEST_LIMITS
 
@@ -111,9 +111,10 @@ export function comparisonOf(run: AiTestResult, against: AiTestResult) {
 
 const FAULTS: Readonly<Record<AiTestFileFault, string>> = {
   unreadable: 'specs.tests.import.refused.unreadable',
-  empty: 'specs.tests.import.refused.empty',
+  empty: 'specs.tableFile.empty',
   one_column: 'specs.tests.import.refused.oneColumn',
   old_excel: 'specs.tests.import.refused.oldExcel',
+  locked: TABLE_FILE_KEYS.locked,
   too_large: 'specs.tests.import.refused.tooLarge',
   too_many_rows: 'specs.ai.sets.refused.tooManyRows',
   too_many_columns: 'specs.ai.sets.refused.tooManyColumns',
@@ -153,7 +154,7 @@ const isRow = (value: unknown): value is AiRowProblem => {
 
 /** The words for a file, a run or a change that was refused, and for everything else that can stand in the way. */
 export function setsProblem(error: unknown): FileProblem {
-  if (error instanceof FileGone) return { key: 'specs.tests.import.refused.fileGone' }
+  if (error instanceof FileGone) return { key: 'specs.project.errors.fileGone' }
   const code = codeOf(error)
   const reason = detailString(error, 'reason') ?? ''
   if (code === 'validation_failed' && Object.hasOwn(FAULTS, reason)) {

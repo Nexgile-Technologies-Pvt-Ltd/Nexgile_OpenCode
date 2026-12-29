@@ -29,6 +29,7 @@ import {
   type AttachmentTargetType,
   type PlatformClient,
 } from '@nexgile/platform-client'
+import { FileGone } from '../../../host/files/file-gone'
 import { hashInWorker } from '../../../host/files/hash'
 import { SignedPutError, xhrPut, type UploadFile } from '../../../host/files/large-files'
 
@@ -47,6 +48,7 @@ export type AttachmentFailure =
   | 'stillChecking'
   | 'runCompleted'
   | 'uploadFailed'
+  | 'fileGone'
   | 'cancelled'
 
 export class AttachmentUploadError extends Error {
@@ -78,6 +80,7 @@ const FAILURE_KEYS: Record<AttachmentFailure, string> = {
   stillChecking: 'specs.editor.attachments.stillChecking',
   runCompleted: 'specs.editor.attachments.runCompleted',
   uploadFailed: 'specs.editor.attachments.uploadFailed',
+  fileGone: 'specs.project.errors.fileGone',
   cancelled: 'specs.editor.attachments.cancelled',
 }
 
@@ -113,6 +116,7 @@ export function evidenceFailureKey(reason: AttachmentFailure, file: Pick<UploadF
 export function attachmentFailure(error: unknown, signal?: AbortSignal): AttachmentUploadError {
   if (error instanceof AttachmentUploadError) return error
   if (signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) return new AttachmentUploadError('cancelled')
+  if (error instanceof FileGone) return new AttachmentUploadError('fileGone')
   if (error instanceof SignedPutError) return new AttachmentUploadError('uploadFailed', { code: `storage_${error.status}` })
   if (!isPlatformApiError(error)) return new AttachmentUploadError('uploadFailed')
   const detail = {
@@ -161,7 +165,8 @@ export function attachmentName(name: string, contentType: string): string {
   if (!clean) clean = `${isAttachmentImageType(contentType) ? 'image' : 'file'}.${EXTENSIONS[contentType] ?? 'bin'}`
   if (clean.length <= ATTACHMENT_LIMITS.nameChars) return clean
   const ext = /\.[A-Za-z0-9]{1,10}$/.exec(clean)?.[0] ?? ''
-  return `${clean.slice(0, ATTACHMENT_LIMITS.nameChars - ext.length)}${ext}`
+  // an emoji stays whole or goes
+  return `${clean.slice(0, ATTACHMENT_LIMITS.nameChars - ext.length).replace(/[\uD800-\uDBFF]$/, '')}${ext}`
 }
 
 const EXTENSIONS: Record<string, string> = {

@@ -72,10 +72,12 @@ export type UsageListFormat = (typeof USAGE_LIST_FORMATS)[number]
 
 /** Why a file was refused (422 `usage_list_refused`, `details.reason`). */
 export const USAGE_LIST_REFUSALS = [
-  /** None of the formats, or damaged, or locked with a password. */
+  /** None of the formats, or damaged. */
   'unreadable',
   /** An `.xls` of old Excel: save it as `.xlsx`. */
   'old_excel',
+  /** The workbook has a password. */
+  'locked',
   'no_sheet',
   'empty',
   'too_large',

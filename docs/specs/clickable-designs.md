@@ -80,7 +80,8 @@ A drawing is a page with a script that an agent or a stranger wrote. It is treat
 - What the page says to Nexgile (which part was pressed, how many slides it has) is taken as data and changes only what is shown. Nothing
   is stored, sent or decided because of it.
 - **The scripts of slides do not run**, and neither does any script while a drawing is printed.
-- An uploaded page is checked like a made one: an HTML page in UTF-8, no password and no key in it.
+- An uploaded page is checked like a made one: an HTML page, no password and no key in it. A page that an
+  old program wrote in other characters is kept in UTF-8.
 - The words of a drawing, its name and its comments come to the agent as data, with a line that says so.
 
 The browser test `apps/web/e2e/specs/specs-clickable-design.e2e.ts` tries ten attacks with an uploaded page. The security side stands in the

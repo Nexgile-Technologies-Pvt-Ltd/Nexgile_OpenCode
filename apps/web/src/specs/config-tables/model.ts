@@ -23,6 +23,7 @@ import { formatDate, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailString, detailsOf, reasonOf } from '../../shell/errors'
 import { KIND_KEYS } from '../personal-data/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { FileGone, TABLE_ACCEPT, TABLE_FILE_KEYS, tableBody } from '../table-file'
 
 const L = CONFIG_TABLE_LIMITS
 
@@ -46,9 +47,6 @@ export const tableName = ({ name, system }: Pick<ConfigTable, 'name' | 'system'>
 
 // ── the file ────────────────────────────────────────────────────────────────
 
-/** What a file chooser offers; what a file really is, the platform finds out. */
-export const TABLE_ACCEPT = '.csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
 /** A list of feature flags (DBR-5) can be JSON too. */
 export const FLAGS_ACCEPT = `${TABLE_ACCEPT},.json,application/json`
 
@@ -59,17 +57,11 @@ export const IMPORT_WORDS: Readonly<Record<ConfigTableKind, { title: string; hel
   jobs: { title: 'specs.configTables.jobs.title', help: 'specs.configTables.jobs.help', fileHint: 'specs.configTables.jobs.fileHint', name: 'specs.configTables.jobs.name', nameHint: 'specs.configTables.jobs.nameHint', nameMissing: 'specs.configTables.jobs.nameMissing', accept: undefined },
 }
 
-/** The file went away or was changed since it was chosen. */
-export class FileGone extends Error {}
+export { FileGone }
 
 /** The file as a request holds it. */
 export async function fileOf(file: File): Promise<ConfigTableFile> {
-  const bytes = await file.arrayBuffer().then(
-    (buffer) => new Uint8Array(buffer),
-    () => {
-      throw new FileGone()
-    },
-  )
+  const { bytes } = await tableBody(file)
   let binary = ''
   // more arguments than this at once and the call is refused
   for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
@@ -210,8 +202,9 @@ export function importWords({ added, changed, gone }: Pick<ConfigTableImport, 'a
 const REFUSED: Readonly<Record<ConfigTableRefusal, string>> = {
   unreadable: 'specs.configTables.refused.unreadable',
   old_excel: 'specs.configTables.refused.oldExcel',
+  locked: TABLE_FILE_KEYS.locked,
   no_sheet: 'specs.configTables.refused.noSheet',
-  empty: 'specs.configTables.refused.empty',
+  empty: 'specs.tableFile.empty',
   no_rows: 'specs.configTables.refused.noRows',
   one_column: 'specs.configTables.refused.oneColumn',
   too_many_rows: 'specs.configTables.refused.tooManyRows',
@@ -264,7 +257,7 @@ const REFUSED_OF: Readonly<Partial<Record<ConfigTableKind, Partial<Record<Config
  * apart, so nobody can choose one more there.
  */
 export function tablesProblem(error: unknown, kind: ConfigTableKind = 'settings', again = false): SpecsProblem {
-  if (error instanceof FileGone) return { key: 'specs.configTables.refused.fileGone' }
+  if (error instanceof FileGone) return { key: 'specs.project.errors.fileGone' }
   const code = codeOf(error)
   const details = detailsOf(error)
   if (code === 'config_table_refused') {

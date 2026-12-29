@@ -19,6 +19,7 @@ import { PastDay, PAST_VERSION_LIMITS, type PastVersionFacts, type PastVersionRo
 import { ApiError } from '../../http/errors.ts'
 import { csvRows } from '@nexgile/file-readers/csv'
 import { decodeText } from '@nexgile/file-readers/encoding'
+import { dayOrderOf, slashedDay, type DayOrder } from '@nexgile/spec-model/written-days'
 import { awayRefusal, OriginalAway, readOriginal, type Originals } from '../../knowledge/originals.ts'
 import { ANSWER_MS } from '../../knowledge/pictures/bytes.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -47,31 +48,14 @@ const oneLine = (text: string) =>
 const heading = (text: string) => oneLine(text.replace(/^\ufeff/, '')).toLowerCase().replace(/[_-]/g, ' ').replace(/’/g, "'")
 const cut = (text: string, max: number) => [...text].slice(0, max).join('')
 
-type Order = 'day_first' | 'month_first' | null
-const SLASHED = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/
-
-/** Which number of `03/12/2023` is the day, as the days of a column show it; null when they do not, or say both. */
-export function orderOf(days: readonly string[]): Order {
-  let day = false
-  let month = false
-  for (const text of days) {
-    const found = SLASHED.exec(text)
-    if (!found) continue
-    if (Number(found[1]) > 12) day = true
-    if (Number(found[2]) > 12) month = true
-  }
-  return day === month ? null : day ? 'day_first' : 'month_first'
-}
-
 /** The day a cell names as `YYYY-MM-DD`, with or without a time after it; null when it names none, or two. */
-export function readDay(text: string, order: Order): string | null {
+export function readDay(text: string, order: DayOrder): string | null {
   const iso = /^(\d{4})([-./])(\d{1,2})\2(\d{1,2})(?!\d)/.exec(text)
   const dotted = /^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})(?!\d)/.exec(text)
-  const slashed = SLASHED.exec(text)
   let parts: [string, string, string] | null = null
   if (iso) parts = [iso[1]!, iso[3]!, iso[4]!]
   else if (dotted) parts = [dotted[3]!, dotted[2]!, dotted[1]!]
-  else if (slashed && (order || slashed[1] === slashed[2])) parts = order === 'month_first' ? [slashed[3]!, slashed[1]!, slashed[2]!] : [slashed[3]!, slashed[2]!, slashed[1]!]
+  else parts = slashedDay(text, order)?.parts ?? null
   if (!parts) return null
   const day = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`
   return PastDay.safeParse(day).success ? day : null
@@ -162,7 +146,7 @@ export function readPastVersionTable(text: string, documents: readonly TableDocu
     throw refused('table_unreadable', 'The first row needs a column "document" and a column "date" or "approved on".')
   }
   const cellOf = (cells: readonly string[], column: Column) => (places.has(column) ? oneLine(cells[places.get(column)!] ?? '') : '')
-  const orders = Object.fromEntries((['date', 'approved_on'] as const).map((c) => [c, orderOf(lines.map((l) => cellOf(l.cells, c)))])) as Record<'date' | 'approved_on', Order>
+  const orders = Object.fromEntries((['date', 'approved_on'] as const).map((c) => [c, dayOrderOf(lines.map((l) => cellOf(l.cells, c)))])) as Record<'date' | 'approved_on', DayOrder>
   const find = finderOf(documents)
 
   const rows = lines.map(({ row, cells }): ReadRow => {

@@ -272,6 +272,23 @@ describe('parseRehearsalCsv', () => {
     expect(read('check,old,new\n"customers",1,2')).toMatchObject({ ok: true });
   });
 
+  test('a table that Excel saved: the line with its separator, a decimal comma where nothing else can be meant', () => {
+    const values = (text: string) => {
+      const got = read(text);
+      return got.ok && got.kind === 'checks' ? got.checks.map((c) => [c.old, c.new]) : got;
+    };
+    expect(values('sep=;\r\ncheck;old;new\r\nCustomers;1;2\r\n')).toEqual([['1', '2']]);
+    expect(values('sep=\t\ncheck\told\tnew\nCustomers\t1.5\t2')).toEqual([['1.5', '2']]);
+    // the line is none that a person sees, so it does not count
+    expect(read('sep=;\r\ncheck;old;new\r\nCustomers;x;2')).toEqual({ ok: false, error: 'number', line: 2 });
+    // one number with two digits behind the comma, or four before it, says it for the whole file
+    expect(values('check;old;new\nCustomers;10,10;1,234\n"Open invoices, 2025";1048576,125;-0,5')).toEqual([['10.10', '1.234'], ['1048576.125', '-0.5']]);
+    // 1,234 alone may be a thousand and more: no number is guessed
+    expect(read('check;old;new\nCustomers;1,234;5')).toEqual({ ok: false, error: 'number', line: 2 });
+    expect(read('check\told\tnew\nCustomers\t10,10\t5')).toEqual({ ok: false, error: 'number', line: 2 });
+    expect(read('check;old;new\nCustomers;1.234,5;10,10')).toEqual({ ok: false, error: 'number', line: 2 });
+  });
+
   test('the rejected records of each rule, as counts', () => {
     expect(read('rule,rejected\n1.1,340\nac-mig-001.2,0\n')).toEqual({ ok: true, kind: 'rejected', rejected: [{ rule: '1.1', count: 340 }, { rule: 'AC-MIG-001.2', count: 0 }] });
     for (const bad of ['-1', '1.5', 'many', '', '9'.repeat(14)]) expect(read(`rule,rejected\n1.1,${bad}`)).toEqual({ ok: false, error: 'number', line: 2 });

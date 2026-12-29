@@ -174,7 +174,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, kind: ofNe
               reading.current++
               setRead(null)
               setBusy(null)
-              return setProblem(picked.size === 0 ? { key: 'specs.configTables.refused.empty' } : { key: 'specs.configTables.refused.tooLarge', values: { megabytes: formatNumber(L.fileBytes / 1024 / 1024) } })
+              return setProblem(picked.size === 0 ? { key: 'specs.tableFile.empty' } : { key: 'specs.configTables.refused.tooLarge', values: { megabytes: formatNumber(L.fileBytes / 1024 / 1024) } })
             }
             void check(() => fileOf(picked))
           }}

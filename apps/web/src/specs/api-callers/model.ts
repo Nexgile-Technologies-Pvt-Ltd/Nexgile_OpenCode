@@ -4,7 +4,6 @@
  */
 import {
   API_CALLER_LIMITS,
-  API_LOG_CONTENT_TYPES,
   API_LOG_REQUIRED,
   type ApiCallerRoute,
   type ApiCallers,
@@ -23,6 +22,7 @@ import { codeOf, detailNumber, detailsOf, detailString, invalidFields, reasonOf 
 import { MISSING_KEYS as CODE_MISSING_KEYS } from '../impact/model'
 import { usesProblem } from '../code-uses/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { FileGone, TABLE_FILE_KEYS } from '../table-file'
 
 const L = API_CALLER_LIMITS
 
@@ -183,22 +183,7 @@ export function lookProblem(error: unknown): CallersProblem {
 
 // ── the import of a log ─────────────────────────────────────────────────────
 
-/** What a file chooser offers; what a file really is, the platform finds out. */
-export const LOG_ACCEPT = '.csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
-/** The file went away or was changed since it was chosen. */
-export class FileGone extends Error {}
-
-/** The body of an import: the file as it is now. */
-export async function bodyOf(file: File): Promise<{ contentType: string; bytes: Uint8Array }> {
-  const bytes = await file.arrayBuffer().then(
-    (buffer) => new Uint8Array(buffer),
-    () => {
-      throw new FileGone()
-    },
-  )
-  return { contentType: API_LOG_CONTENT_TYPES[/\.xlsx$/i.test(file.name) ? 1 : 0], bytes }
-}
+export { FileGone, TABLE_ACCEPT as LOG_ACCEPT, tableBody as bodyOf } from '../table-file'
 
 /** What each column of the file can be, in the order of the form. */
 export const COLUMN_KEYS: Readonly<Record<ApiLogColumn, { name: string; hint: string }>> = {
@@ -303,9 +288,10 @@ export const PERSONAL_KEYS: Readonly<Record<ApiLogPersonal, string>> = {
 
 const FAULT_KEYS: Readonly<Record<ApiLogFault, string>> = {
   unreadable: 'specs.apiCallers.import.fault.unreadable',
-  empty: 'specs.apiCallers.import.fault.empty',
+  empty: 'specs.tableFile.empty',
   one_column: 'specs.apiCallers.import.fault.oneColumn',
   old_excel: 'specs.apiCallers.import.fault.oldExcel',
+  locked: TABLE_FILE_KEYS.locked,
   too_large: 'specs.apiCallers.import.fault.tooLarge',
   too_many_rows: 'specs.apiCallers.import.fault.tooManyRows',
   too_many_columns: 'specs.apiCallers.import.fault.tooManyColumns',
@@ -330,7 +316,7 @@ export const limitWords = () => ({ megabytes: formatNumber(L.fileBytes / 1024 / 
 
 const isFault = (reason: string | undefined): reason is ApiLogFault => reason !== undefined && Object.hasOwn(FAULT_KEYS, reason)
 export function importProblem(error: unknown): CallersProblem {
-  if (error instanceof FileGone) return { key: 'specs.apiCallers.import.fault.fileGone' }
+  if (error instanceof FileGone) return { key: 'specs.project.errors.fileGone' }
   if (codeOf(error) === 'payload_too_large') return tooLarge()
   const reason = reasonOf(error)
   if (codeOf(error) === 'validation_failed' && isFault(reason)) return { key: FAULT_KEYS[reason], values: { ...limitWords(), column: detailString(error, 'column') ?? '' } }

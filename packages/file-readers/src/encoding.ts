@@ -6,7 +6,9 @@
  * 2. Bytes that are valid UTF-8 are UTF-8, also when the file was cut in the middle of a character.
  * 3. A web page's own `<meta charset>` counts, when the bytes hold under it.
  * 4. Otherwise chardet compares the bytes with what is frequent in each language. What this step chose is a guess, which
- *    the file says (`encoding_guessed`).
+ *    the file says (`encoding_guessed`). chardet does not know the two encodings that Excel still writes beside Windows' own:
+ *    that of an old Mac ("CSV (Macintosh)") and that of DOS ("CSV (MS-DOS)"). Read as another one they have capitals and signs
+ *    in the middle of words (`Grš§e`), and that is how they are told.
  *
  * A file that is no text at all (a picture named `.txt`) is refused with an error.
  */
@@ -173,7 +175,43 @@ function centralEuropean(bytes: Uint8Array, name: string, language: string | und
   return name
 }
 
-function guess(file: Uint8Array): EncodedText {
+/**
+ * A capital with a mark after another letter or at the end of a word in small ones, a sign in the middle of a word, a letter of another
+ * script in it, or an amount in `Û` (the euro of an old Mac): hardly a writing has that, a wrong encoding does.
+ */
+const MISREAD = /\p{Ll}[^\x00-\x7f\P{Lu}](?!\p{L})|\d[ \u00a0]?Û(?!\p{L})|\p{L}[^\x00-\x7f\P{Lu}]\p{Ll}|\p{L}[^\x00-\x7f\p{L}\p{M}\p{Pd}’‘ʼ·\u00a0\u00ad]\p{Ll}|\p{Script=Latin}(?!\p{Script=Latin})\p{L}|(?!\p{Script=Latin})\p{L}\p{Script=Latin}/u
+/** `š` and `ź` without any other letter of Central Europe are the `ö` and `ü` of an old Mac: hardly a language writes both. */
+const isMisread = (text: string): boolean => MISREAD.test(text) || (/š/i.test(text) && /ź/i.test(text) && !/[čćžěřłąęż]/i.test(text))
+/** What a text in the languages of Western Europe has beside plain Latin letters. */
+const WESTERN = /^[\x00-\x7f\u00a0-\u00ae\u00b0-\u00b7\u00b9-\u00ffŒœŸ–—‘’‚“”„†•…‹›€™]*$/
+/** The letters with marks that such texts use most. */
+const FREQUENT = /[äöüßéèàçáóñ]/g
+
+/** Upper half of code page 850, which no TextDecoder knows. */
+const DOS =
+  'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00ad±‗¾¶§÷¸°¨·¹³²■\u00a0'
+const inDos = (bytes: Uint8Array): string => new TextDecoder('windows-1252').decode(bytes.map((b) => (b < 0x80 ? b : 0x3f))).replace(/\?/g, (sign, at: number) => (bytes[at]! < 0x80 ? sign : DOS[bytes[at]! - 0x80]!))
+
+/** The text as an old Mac or DOS wrote it, when the file as it was read has misread words and that one has none. */
+function orOlder(file: Uint8Array, read: EncodedText, withDos: boolean): EncodedText {
+  // one byte is one character, so the text has the same places
+  const from = Math.max(0, file.findIndex((b) => b >= 0x80) - 100)
+  if (!isMisread(read.text.slice(from, from + SAMPLE_BYTES))) return read
+  const sample = file.subarray(from, from + SAMPLE_BYTES)
+  const [best] = [
+    { guessed: 'Macintosh', encoding: 'macintosh', textOf: (bytes: Uint8Array) => new TextDecoder('macintosh').decode(bytes) },
+    ...(withDos ? [{ guessed: 'CP850', encoding: 'cp850', textOf: inDos }] : []),
+  ]
+    .flatMap((older) => {
+      const text = older.textOf(sample)
+      const letters = text.match(/[À-ÖØ-öø-ÿ]/g)?.length ?? 0
+      return (letters > 0 || /[“”€]/.test(text)) && WESTERN.test(text) && !isMisread(text) ? [{ ...older, share: (text.match(FREQUENT)?.length ?? 0) / (letters || 1) }] : []
+    })
+    .sort((a, b) => b.share - a.share)
+  return best ? { text: best.textOf(file), guessed: best.guessed, encoding: best.encoding } : read
+}
+
+function guess(file: Uint8Array, withDos: boolean): EncodedText {
   // of a long file the part from the first letter that is not plain Latin
   const first = file.length > SAMPLE_BYTES ? file.findIndex((b) => b >= 0x80) : 0
   const bytes = file.subarray(first, first + SAMPLE_BYTES)
@@ -188,9 +226,11 @@ function guess(file: Uint8Array): EncodedText {
   }
   for (const name of names) {
     const text = strictly(file, name)
-    if (text !== null && (!EAST_ASIAN.has(name) || hasOwnWords(text.slice(0, SAMPLE_BYTES * 2), 0.5))) return { text, guessed: name, encoding: name }
+    if (text === null || (EAST_ASIAN.has(name) && !hasOwnWords(text.slice(0, SAMPLE_BYTES * 2), 0.5))) continue
+    const read = { text, guessed: name, encoding: name }
+    return EAST_ASIAN.has(name) ? read : orOlder(file, read, withDos)
   }
-  return { text: new TextDecoder('windows-1252').decode(file), guessed: 'Windows-1252', encoding: 'windows-1252' }
+  return orOlder(file, { text: new TextDecoder('windows-1252').decode(file), guessed: 'Windows-1252', encoding: 'windows-1252' }, withDos)
 }
 
 /** The encoding a web page names in its first bytes, which are read as Latin letters for that. */
@@ -207,7 +247,7 @@ function declaredEncoding(bytes: Uint8Array): string | null {
 /** Whether many characters are control characters, which text has none of but tabs, line ends and a few separators. */
 const isBinary = (text: string): boolean => countOf(text, (code) => code < 0x09 || code === 0x0b || (code > 0x0d && code < 0x1b) || code === 0x7f) > Math.max(3, text.length / 50)
 
-function decoded(bytes: Uint8Array, isPage: boolean): EncodedText {
+function decoded(bytes: Uint8Array, isPage: boolean, withDos: boolean): EncodedText {
   const mark = [
     { encoding: 'utf-8', bytes: [0xef, 0xbb, 0xbf] },
     { encoding: 'utf-16le', bytes: [0xff, 0xfe] },
@@ -225,12 +265,15 @@ function decoded(bytes: Uint8Array, isPage: boolean): EncodedText {
   const page = declared && declared !== 'utf-8' ? strictly(bytes, declared) : null
   if (page !== null) return { text: page, guessed: null, encoding: declared! }
   const almost = mostlyUtf8(bytes)
-  return almost === null ? guess(bytes) : { text: almost, guessed: 'UTF-8', encoding: 'utf-8' }
+  return almost === null ? guess(bytes, withDos) : { text: almost, guessed: 'UTF-8', encoding: 'utf-8' }
 }
 
 /** The file's text with its encoding, its line ends as they are. `isPage`: a web page, which may name its encoding. */
 export function decodeEncoded(bytes: Uint8Array, { isPage = false }: { isPage?: boolean } = {}): EncodedText {
-  const read = decoded(bytes, isPage)
+  return inText(decoded(bytes, isPage, false))
+}
+
+function inText(read: EncodedText): EncodedText {
   if (isBinary(read.text)) throw new Error('the file is not text')
   return read
 }
@@ -239,7 +282,8 @@ export function decodeEncoded(bytes: Uint8Array, { isPage = false }: { isPage?: 
 export const withLineFeeds = (text: string): string => (text.includes('\n') ? text : text.replaceAll('\r', '\n'))
 
 /** The file's text. `isPage`: a web page, which may name its encoding. */
-export function decodeText(bytes: Uint8Array, options: { isPage?: boolean } = {}): DecodedText {
-  const { text, guessed } = decodeEncoded(bytes, options)
+export function decodeText(bytes: Uint8Array, { isPage = false }: { isPage?: boolean } = {}): DecodedText {
+  // no program here could write a DOS text back, but it can be read
+  const { text, guessed } = inText(decoded(bytes, isPage, true))
   return { text: withLineFeeds(text), guessed }
 }

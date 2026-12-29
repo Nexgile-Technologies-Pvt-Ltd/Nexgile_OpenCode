@@ -129,7 +129,8 @@ removed, and later changes are not seen. Import a table of the same name and sys
 | "The table has … rows, and 5,000 is the most" | Export only the rows that hold settings, with a `where`. |
 | "These rows of the file are the same in the columns that tell the rows apart" | Choose one more column. The numbers are the rows of the file, the heading being row 1. |
 | "Only one column was found" | The file has another character between its values. Save it with commas, semicolons or tabs. |
-| "This is neither a CSV nor an Excel file" | Save it as `.csv` or `.xlsx`. A workbook with a password cannot be read. |
+| "This is neither a CSV nor an Excel file" | Save it as `.csv` or `.xlsx`. |
+| "This Excel file has a password" | Open it in Excel, take the password out (**File**, **Info**, **Protect Workbook**), save it and choose it again. |
 | "The column … tells the rows of this table apart, but it is not in this file" | Export it with that column. To choose other columns, remove the table and import it anew. |
 | "This project has a table of this name from this system already" | Open it and press **Import again** there. |
 | "The project's agent is asleep" | Press **Start the agent**. Importing works without it. |

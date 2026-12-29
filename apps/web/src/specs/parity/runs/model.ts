@@ -19,6 +19,7 @@ import { codeOf, detailsOf, reasonOf } from '../../../shell/errors'
 import { limitWords } from '../../refusal-words'
 import { specsProblem } from '../../specs-errors'
 import type { ParityProblem } from '../model'
+import { isWorkbook, TABLE_FILE_KEYS } from '../../table-file'
 
 export type Words = (key: string, values?: Record<string, unknown>) => string
 
@@ -186,7 +187,13 @@ export function ruleOver(groups: readonly Pick<RunGroup, 'pattern' | 'facts'>[])
 }
 
 /** How much of a file is looked at for `decimalMark`. */
-export const DECIMAL_HEAD = 64 * 1024
+const DECIMAL_HEAD = 64 * 1024
+/** The start of a file as text; Excel's "Unicode text" is UTF-16. A workbook has none, and its numbers need no mark. */
+export async function startOf(file: File): Promise<string> {
+  if (isWorkbook(file)) return ''
+  const bytes = new Uint8Array(await file.slice(0, DECIMAL_HEAD).arrayBuffer())
+  return new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : 'utf-8').decode(bytes)
+}
 /**
  * How the start of a file writes its amounts, `4.90` or `4,90`; null when it has none, or both. Only a whole value counts, between
  * the separators or in quotes: in `1001,Tax,1.30` no comma belongs to an amount.
@@ -253,6 +260,7 @@ export function readRule(f: RuleForm): { rule: AddRunRuleBody; faults: Partial<R
 // ---- what goes wrong ----
 
 const FAULT_KEYS = {
+  ...TABLE_FILE_KEYS,
   not_a_table: 'specs.parityRuns.fault.notATable',
   column_missing: 'specs.parityRuns.fault.columnMissing',
   column_twice: 'specs.parityRuns.fault.columnTwice',
@@ -277,7 +285,6 @@ export function faultProblem(error: unknown): ParityProblem | null {
   const d = detailsOf(error) as { column?: unknown; field?: unknown; row?: unknown; most?: unknown }
   const name = typeof d.column === 'string' ? d.column : typeof d.field === 'string' ? d.field : ''
   const values = { name, row: typeof d.row === 'number' ? formatNumber(d.row) : '', max: typeof d.most === 'number' ? formatNumber(d.most) : '' }
-  if (reason === 'characters' && values.row === '') return { key: 'specs.parityRuns.fault.encoding' }
   if (reason === 'personal_data' && typeof d.field === 'string') return { key: 'specs.parityRuns.fault.personalField', values }
   return { key: FAULT_KEYS[reason], values }
 }

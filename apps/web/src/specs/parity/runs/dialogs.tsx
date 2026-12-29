@@ -17,7 +17,8 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useVersionTimes } from '../../versions/parts'
 import type { ParityProblem } from '../model'
 import { describedBy, Field } from '../parts'
-import { bugDraft, dayOf, DECIMAL_HEAD, decimalMark, DECISION_HINT_KEYS, DECISIONS, hasAmount, kindName, knownFromNow, readRule, ruleForm, ruleOver, runsProblem, STATE_KEYS, WHEN_KEYS, WHEN_KINDS, type Decision, type Fault, type RuleField, type RuleForm, type WhenKind } from './model'
+import { FileGone, TABLE_ACCEPT, tableBody } from '../../table-file'
+import { bugDraft, dayOf, decimalMark, DECISION_HINT_KEYS, DECISIONS, hasAmount, kindName, knownFromNow, readRule, ruleForm, ruleOver, runsProblem, startOf, STATE_KEYS, WHEN_KEYS, WHEN_KINDS, type Decision, type Fault, type RuleField, type RuleForm, type WhenKind } from './model'
 
 const AREA = `${SPECS_FIELD} min-h-16 py-2`
 const FAULT = 'text-label-sm text-destructive'
@@ -105,7 +106,7 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
   const faults = {
     day: day === '' ? t('specs.parityRuns.import.dayMissing') : null,
     cases: count === null || count > PARITY_RUN_LIMITS.cases ? t('specs.parityRuns.import.casesMissing', { max: formatNumber(PARITY_RUN_LIMITS.cases) }) : null,
-    file: !file ? t('specs.parityRuns.import.fileMissing') : file.size > PARITY_RUN_LIMITS.bytes ? t('specs.parityRuns.import.fileTooLarge', { max: formatBytes(PARITY_RUN_LIMITS.bytes) }) : null,
+    file: !file ? t('specs.parityRuns.import.fileMissing') : file.size === 0 ? t('specs.tableFile.empty') : file.size > PARITY_RUN_LIMITS.bytes ? t('specs.parityRuns.import.fileTooLarge', { max: formatBytes(PARITY_RUN_LIMITS.bytes) }) : null,
   }
   const wrong = (['day', 'cases', 'file'] as const).find((f) => faults[f] !== null)
   const shown = (f: keyof typeof faults) => (touched ? faults[f] : null)
@@ -113,15 +114,12 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
   const send = (replace: boolean) =>
     run(
       async () => {
-        const bytes = new Uint8Array(await file!.arrayBuffer().catch(() => {
-          // the file went away or was changed since it was chosen
-          throw new FileGone()
-        }))
+        const body = await tableBody(file!)
         onImported(
           await client.call(
             'specs.parityRuns.import',
             { params, query: { day, cases: count!, decimal: decimal.mark, replace: replace ? 'true' : 'false' } },
-            { rawBody: { contentType: isJson(file!) ? 'application/json' : 'text/csv', bytes } },
+            { rawBody: isJson(file!) ? { ...body, contentType: 'application/json' } : body },
           ),
         )
       },
@@ -129,7 +127,7 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
         setAsked(reasonOf(error) === 'parity_run_exists')
         if (error instanceof FileGone) {
           setFile(null)
-          setProblem({ key: 'specs.parityRuns.import.fileGone' })
+          setProblem({ key: 'specs.project.errors.fileGone' })
           return true
         }
         return reasonOf(error) === 'parity_run_exists'
@@ -191,7 +189,7 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
         <input
           ref={input}
           type="file"
-          accept=".csv,.json,text/csv,application/json"
+          accept={`${TABLE_ACCEPT},.json,application/json`}
           className="hidden"
           aria-hidden="true"
           tabIndex={-1}
@@ -202,7 +200,7 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
             if (!picked) return
             setFile(picked)
             setProblem(null)
-            void picked.slice(0, DECIMAL_HEAD).text().then(
+            void startOf(picked).then(
               (text) => {
                 const mark = decimalMark(text)
                 setDecimal((now) => (now.by === 'person' ? now : mark ? { mark, by: 'read' } : { mark: 'point', by: 'nobody' }))
@@ -230,8 +228,6 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
     </SettingsDialog>
   )
 }
-class FileGone extends Error {}
-
 // ---- a rule ----
 
 /** The item of the parity list something belongs to: words find it, and a list names what fits. */

@@ -7,8 +7,9 @@
  *   the file wrote it. KB, MB and GB are thousands, KiB, MiB and GiB are 1,024.
  * - **A unit that is not known is refused**, never taken for a number of something: `mss` is a typing mistake.
  * - **Nothing is guessed that can mean two things**: `1.200` is one thousand two hundred only where the file has decimal
- *   commas, and `03/04/2026` is no day.
+ *   commas, and `03/04/2026` is no day unless another day of its column says which number is the month.
  */
+import { slashedDay, type DayOrder } from './written-days.ts';
 
 /** What a value measures. `clock`: a time of day. */
 export const MEASURED_DIMENSIONS = ['duration', 'clock', 'size', 'count', 'rate', 'share'] as const;
@@ -121,8 +122,10 @@ export function readValue(text: string, unit: ReadUnit, decimal: DecimalMark): n
     if (!m || Number(m[2]) > 59 || Number(m[3] ?? 0) > 59 || (unit.form === 'm:s' && m[3] !== undefined)) return null;
     return unit.form === 'h:m' ? Number(m[1]) * HOUR + Number(m[2]) * MINUTE + Number(m[3] ?? 0) * SECOND : Number(m[1]) * MINUTE + Number(m[2]) * SECOND;
   }
-  if (!NUMBERS[decimal].test(value)) return null;
-  const digits = decimal === 'point' ? value.replaceAll(',', '') : value.replace(/[. \u00a0\u202f]/g, '').replace(',', '.');
+  // a spreadsheet writes the sign of a share into its cell
+  const number = unit.dimension === 'share' ? value.replace(/\s?%$/, '') : value;
+  if (!NUMBERS[decimal].test(number)) return null;
+  const digits = decimal === 'point' ? number.replaceAll(',', '') : number.replace(/[. \u00a0\u202f]/g, '').replace(',', '.');
   const read = tidy(Number(digits) * unit.factor);
   return Number.isFinite(read) && read <= Number.MAX_SAFE_INTEGER ? read : null;
 }
@@ -146,7 +149,9 @@ const DOTTED_DAY = new RegExp(String.raw`^(\d{1,2})\.(\d{1,2})\.(\d{4})${TIME}$`
 const MONTH = /^(\d{4})-(\d\d)$/;
 const YEAR = /^(\d{4})$/;
 
-function readPart(text: string): MeasuredPeriod | null {
+function readPart(written: string, order: DayOrder): MeasuredPeriod | null {
+  const slashed = slashedDay(written, order);
+  const text = slashed ? `${slashed.parts.map((part) => part.padStart(2, '0')).join('-')}${slashed.rest}` : written;
   const iso = ISO_DAY.exec(text);
   const dotted = iso ? null : DOTTED_DAY.exec(text);
   if (iso || dotted) {
@@ -165,14 +170,14 @@ function readPart(text: string): MeasuredPeriod | null {
 
 /**
  * The days a period names: `2026-11-30`, `2026-11-30 22:00`, `30.11.2026`, `2026-11`, `2026`, or two of them with `/`, `..` or
- * `to` between. Null for everything else, also for `03/04/2026`, which is a day in March or in April.
+ * `to` between. Null for everything else, also for `03/04/2026`, which is a day in March or in April, unless `order` says which.
  */
-export function readPeriod(text: string): MeasuredPeriod | null {
+export function readPeriod(text: string, order: DayOrder = null): MeasuredPeriod | null {
   const value = text.trim();
-  const one = readPart(value);
+  const one = readPart(value, order);
   if (one) return one;
   const two = value.split(/\s*(?:\/|\.\.+|\s(?:to|bis|au|-|–)\s)\s*/);
   if (two.length !== 2) return null;
-  const [from, to] = [readPart(two[0]!), readPart(two[1]!)];
+  const [from, to] = [readPart(two[0]!, order), readPart(two[1]!, order)];
   return from && to && from.from <= to.to ? { from: from.from, to: to.to } : null;
 }

@@ -59,7 +59,8 @@ function readFile(file: UploadedFile, table: number, room: number): TableRows {
   const rows: string[][] = []
   for (const fields of all) {
     number += 1
-    if (fields.length === 1 && fields[0]!.trim() === '') continue
+    // a spreadsheet writes rows that hold nothing but signs, too
+    if (fields.every((field) => field.trim() === '')) continue
     if (columns === null) {
       width = fields.length
       if (width > TEST_DATA_LIMITS.columns) throw new UploadFault('too_many_columns', table)

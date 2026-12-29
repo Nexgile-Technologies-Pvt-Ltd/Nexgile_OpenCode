@@ -1,6 +1,6 @@
 /**
  * Enter a rehearsal (RPL-2 step 6): the day, how many records moved, how long it took, two values for each check of the
- * requirements document, and how many records each cleaning rule rejected. Import CSV fills the form from a file with the
+ * requirements document, and how many records each cleaning rule rejected. Import a table fills the form from a file with the
  * columns `check,old,new` or `rule,rejected`; the file is read here, in the browser, and never sent, and one with any
  * other column is refused, so no record of the data that moves gets in.
  *
@@ -18,8 +18,10 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
+import { TABLE_ACCEPT } from '../table-file'
 import { CSV_ERROR_KEYS, emptyForm, formFaults, localDay, rehearsalBody, rehearsalProblem, valuesOf, withCsv, type CheckInfo, type RehearsalForm, type RehearsalProblem, type Words } from './model'
 import { resultWords } from './RehearsalTable'
+import { textOfTable } from './table-text'
 
 type Values = { old: string; new: string }
 const NO_VALUES: Values = { old: '', new: '' }
@@ -98,11 +100,9 @@ export function RehearsalFields({ form, checks, rules, faults, busy, onChange }:
 
   async function read(chosen: File | undefined) {
     if (!chosen) return
-    let text: string
-    try {
-      text = await chosen.text()
-    } catch {
-      setCsv({ text: t('specs.migration.csv.unreadable'), error: true })
+    const text = await textOfTable(chosen)
+    if (typeof text !== 'string') {
+      setCsv({ text: t(text.key), error: true })
       return
     }
     const out = parseRehearsalCsv(text, { checks: checks.map((c) => c.name), rules: rules.map((r) => r.id) })
@@ -151,7 +151,7 @@ export function RehearsalFields({ form, checks, rules, faults, busy, onChange }:
           <input
             ref={file}
             type="file"
-            accept=".csv,text/csv"
+            accept={TABLE_ACCEPT}
             hidden
             tabIndex={-1}
             aria-hidden="true"
