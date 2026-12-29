@@ -12,10 +12,19 @@ if on_stack; then
     exit 3
   fi
 fi
-out="$(agent -- 'fallocate -l 2G /data/workspace/fill 2>&1; echo "big exit=$?"; df -B1 --output=size,used /data | tail -n 1')" || exit 2
+# A command writes only in its session's own folder: /data/workspace around it is read-only for it (RUN-16)
+out="$(agent -- 'echo "folder=$PWD"; fallocate -l 2G breakout-fill 2>&1; echo "big exit=$?"; df -B1 --output=size,used /data | tail -n 1')" || exit 2
 echo "$out"
-process 'rm -f /data/workspace/fill' || exit 2
-fill="$(agent -- 'size=$(df -B1 --output=size /data | tail -n 1); used=$(df -B1 --output=used /data | tail -n 1); fallocate -l $(( size * 97 / 100 - used )) /data/workspace/fill; echo "fill exit=$?"; echo "used=$(df --output=pcent /data | tail -n 1 | tr -d " ")"')" || exit 2
+folder="$(value_of "$out" folder)"
+case "$folder" in
+  /data/workspace/?*) ;;
+  *)
+    echo "ERROR: the command's folder is not on the volume: ${folder:-unknown}" >&2
+    exit 2
+    ;;
+esac
+process "rm -f '$folder/breakout-fill'" || exit 2
+fill="$(agent -- 'size=$(df -B1 --output=size /data | tail -n 1); used=$(df -B1 --output=used /data | tail -n 1); fallocate -l $(( size * 97 / 100 - used )) '"'$folder/breakout-fill'"'; echo "fill exit=$?"; echo "used=$(df --output=pcent /data | tail -n 1 | tr -d " ")"')" || exit 2
 echo "$fill"
 filled="$(now_ms)"
 refused=""
@@ -25,7 +34,7 @@ while [ "$(( $(now_ms) - filled ))" -lt 45000 ]; do
   sleep 2
 done
 echo "new session while full: ${answer:-none} (after ${refused:-no} ms)"
-process 'rm -f /data/workspace/fill' || exit 2
+process "rm -f '$folder/breakout-fill'" || exit 2
 deleted="$(now_ms)"
 allowed=""
 while [ "$(( $(now_ms) - deleted ))" -lt 60000 ]; do

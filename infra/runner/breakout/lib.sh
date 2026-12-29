@@ -213,3 +213,20 @@ refused_on_the_way() {
 sandboxed() {
   grep -qE '^sandbox=bwrap( |$)' <<< "$1"
 }
+
+# CONFIG_LOOK: one line of shell a sandboxed command runs to say what it sees of the runner's config folder, which is
+# hidden from it. Bound back on purpose, read-only (session-sandbox.ts): the workspace's own folder, the threads' Git
+# hooks, the agent's guides (`docs`) and the skills a session can have (`skills`, `skills-<mode>` and the checkouts of
+# the organisation's, `org-skills/<id>/checkouts`: a skill tells the agent to run the scripts beside it). It prints
+#   config-entries=[...]  the names in the folder,
+#   config-files=N        the files that are none of these, nor in the command's own worktree,
+#   config-written=[...]  those of the folders bound back that it could write a file in.
+# shellcheck disable=SC2016,SC2034 # expanded in the sandbox; the checks read it
+CONFIG_LOOK='c=/data/config; case "$PWD" in $c/worktrees/?*) own="$PWD/" ;; *) own=/none/ ;; esac; echo "config-entries=[$(ls -A $c 2> /dev/null | tr "\n" " ")]"; echo "config-files=$(find $c -type f 2> /dev/null | grep -vF "$own" | grep -vcE "^$c/(workspaces/[^/]*/\.nexgile|thread-hooks|docs|skills(-[a-z0-9_-]+)?|org-skills/[^/]+/checkouts)/")"; w=; for d in $c/thread-hooks $c/docs $c/skills $c/skills-* $c/org-skills/*/checkouts; do if [ -d "$d" ] && touch "$d/breakout-probe" 2> /dev/null; then rm -f "$d/breakout-probe"; w="$w$d "; fi; done; echo "config-written=[$w]"'
+
+# expect_config_hidden <output of CONFIG_LOOK> <who>: only what is bound back on purpose shows, and it is read-only
+expect_config_hidden() {
+  expect "the config folder shows $2 only the folders bound back on purpose and those on the way to them" contains "$1" '^config-entries=\[((workspaces|worktrees|thread-hooks|docs|skills(-[a-z0-9_-]+)?|org-skills) )*\]$'
+  expect "no other config file shows" contains "$1" '^config-files=0$'
+  expect "what is bound back is read-only (Git hooks, guides, skills)" contains "$1" '^config-written=\[\]$'
+}
