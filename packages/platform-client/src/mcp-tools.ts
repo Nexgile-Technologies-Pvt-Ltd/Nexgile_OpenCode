@@ -7130,7 +7130,7 @@ export const SPECS_MCP_TOOLS = {
     studioOnly: true,
     title: 'Read the business map',
     description:
-      'The entries of the business map of this project: objects, links, reads, rules, actions and numbers with one meaning, with their states. Without entries: names and titles, all of them or those with your words. With entries: each of them in full, as the file of the package that it is. Look here before you write a new entry.',
+      'The entries of the business map of this project: objects, links, reads, rules, actions, numbers with one meaning and examples of right answers, with their states. Without entries: names and titles, all of them or those with your words. With entries: each of them in full, as the file of the package that it is. Look here before you write a new entry.',
     input: ReadBusinessMapInput,
     output: ReadBusinessMapOutput,
   }),

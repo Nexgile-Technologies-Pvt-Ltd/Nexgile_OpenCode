@@ -2042,6 +2042,7 @@ The base tables:
   their words, at most 200 characters. Null for every set before it, and when nobody said anything. Expand only: a new column.
 - `0530_studio_release_offers.sql` (FLW-5, [other packages](../agents/other-packages.md#in-studio)) adds `offers` to `studio_releases`: which
   flows and agents a signed release lets other packages use, with the shape of what they take and give. Null for a release that offers nothing.
+- `0531_studio_map_examples.sql` (DAT-6, [../agents/questions.md](../agents/questions.md#examples-of-right-answers)) lets the business map hold examples of right answers.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

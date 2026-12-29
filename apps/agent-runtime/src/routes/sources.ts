@@ -15,7 +15,7 @@ import { personOf } from './people.ts'
 /** A new version of a business system changes hundreds of entries at once. */
 const MOST = 500
 
-const EntryKind = z.enum(['object', 'link', 'number', 'rule', 'read', 'action'])
+const EntryKind = z.enum(['object', 'link', 'number', 'example', 'rule', 'read', 'action'])
 const Entry = z.object({ kind: EntryKind, id: z.string() })
 /** `dates`: the last day of the entry comes or is over, and no source has a part in it. Its name is empty. */
 const Source = z.object({ kind: z.enum(['database', 'service', 'document', 'dates']), /** The connection, or the document. */ name: z.string() })

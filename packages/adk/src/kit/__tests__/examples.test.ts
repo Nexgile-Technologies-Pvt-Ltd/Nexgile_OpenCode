@@ -124,7 +124,7 @@ describe('the examples of the functions', () => {
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 34, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 35, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)

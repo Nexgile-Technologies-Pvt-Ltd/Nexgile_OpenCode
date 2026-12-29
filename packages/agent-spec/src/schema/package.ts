@@ -8,6 +8,7 @@ import type { z } from 'zod'
 import { sizeOfWords } from '../files/bytes.ts'
 import { ActionSchema, type Action } from './actions.ts'
 import { AgentSchema, type Agent } from './agents.ts'
+import { ExampleSchema, type PackageExample } from './examples.ts'
 import { FactsSchema, type DocumentFacts } from './facts.ts'
 import { ConnectionsSchema, DocumentSchema, JavaScriptScriptSchema, ManifestSchema, ModelsSchema, PolicySchema, PythonScriptSchema, SkillSchema, type Connections, type Manifest, type Models, type PackageDocument, type Skill } from './files.ts'
 import { JudgeSchema, type PackageJudge } from './judges.ts'
@@ -37,6 +38,7 @@ export interface AgentPackage {
   rules: Record<string, Rule>
   actions: Record<string, Action>
   numbers: Record<string, PackageNumber>
+  examples: Record<string, PackageExample>
   policies: Record<string, string>
   /** The programs of the steps `script`, each language with names of its own: `scripts/<id>.py` and `scripts/<id>.js`. */
   python: Record<string, string>
@@ -83,6 +85,7 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   rules: { title: 'Rule', format: 'yaml', schema: RuleSchema, before: 'ontology/rules/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   actions: { title: 'Action', format: 'yaml', schema: ActionSchema, before: 'ontology/actions/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   numbers: { title: 'Number', format: 'yaml', schema: NumberSchema, before: 'ontology/numbers/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  examples: { title: 'Example', format: 'yaml', schema: ExampleSchema, before: 'ontology/examples/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   policies: { title: 'Policy', format: 'text', schema: PolicySchema, before: 'policies/', after: '.cedar', max: PACKAGE_LIMITS.policies },
   python: { title: 'Script in Python', format: 'text', schema: PythonScriptSchema, before: 'scripts/', after: '.py', max: PACKAGE_LIMITS.scripts },
   javascript: { title: 'Script in JavaScript', format: 'text', schema: JavaScriptScriptSchema, before: 'scripts/', after: '.js', max: PACKAGE_LIMITS.scripts },
@@ -174,7 +177,7 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
   problems.push(...problemsOfSkillFiles(value))
   const facts = Object.values(value.facts).reduce((sum, one) => sum + (Array.isArray(one?.facts) ? one.facts.length : 0), 0)
   if (facts > PACKAGE_LIMITS.facts) problems.push({ file: PACKAGE_PARTS.facts.before, path: [], code: 'too_large', message: `At most ${PACKAGE_LIMITS.facts} facts of all documents together are possible. There are ${facts}.` })
-  if (['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'numbers'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
+  if (['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'numbers', 'examples'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
     problems.push({ file: filePath('manifest'), path: [], code: 'missing', message: 'This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.' })
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value }
@@ -202,5 +205,5 @@ function problemsOfSkillFiles({ skills, skillFiles }: AgentPackage): PackageProb
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }
 }

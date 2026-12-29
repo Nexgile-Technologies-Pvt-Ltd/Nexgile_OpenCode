@@ -50,11 +50,11 @@ const foundBy = (content: EntryContent): string | undefined => (Array.isArray(co
 export function riskOf(entry: Reviewed): Risk {
   const { kind, content, open } = entry
   if (kind === 'action' || aloneBecause(entry) === 'money' || (kind === 'object' && isAsked(content) && showsPersonal(content))) return 'high'
-  const least: Risk = kind === 'rule' || kind === 'number' || (kind === 'object' && isAsked(content)) || foundBy(content) === 'model' ? 'middle' : 'low'
+  const least: Risk = kind === 'rule' || kind === 'number' || kind === 'example' || (kind === 'object' && isAsked(content)) || foundBy(content) === 'model' ? 'middle' : 'low'
   return (open ?? []).reduce<Risk>((most, { risk }) => (RISKS.indexOf(risk) < RISKS.indexOf(most) ? risk : most), least)
 }
 
-const KINDS: readonly EntryKind[] = ['action', 'rule', 'number', 'link', 'read', 'object']
+const KINDS: readonly EntryKind[] = ['action', 'rule', 'number', 'example', 'link', 'read', 'object']
 /** From the way that proves the least to the one that proves the most. Nothing: a person wrote it. */
 const METHODS = ['model', 'match', 'description', 'person', undefined, 'key']
 

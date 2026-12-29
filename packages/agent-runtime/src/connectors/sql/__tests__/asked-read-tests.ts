@@ -44,13 +44,13 @@ export function askedReadTests(system: SqlEngine, openShop: () => Promise<AskedS
   const nameOf = (table: FigureTable): string => `asked_${table.replace('-', '_')}s`
   const map = figureMap()
   const objects = Object.fromEntries(FIGURE_TABLES.map((table) => [table, { ...map.objects[table]!, table: `shop.${nameOf(table)}` }]))
-  const asks: Asks = { map: { objects, links: map.links, numbers: map.numbers }, ids: [...FIGURE_TABLES], limit: 1000, others: {}, entries: [] }
+  const asks: Asks = { map: { objects, links: map.links, numbers: map.numbers, examples: map.examples }, ids: [...FIGURE_TABLES], limit: 1000, others: {}, entries: [] }
   /** Where a table gets large in a moment. The made-up warehouses have tests of their own for what a question costs. */
   const grows = system === 'postgresql' || system === 'mysql' || system === 'mariadb'
   let shop: AskedShop
 
   const operationOf = (query: string, roles = ['finance-lead'], own: Partial<Asks> = {}): AskedOperation => {
-    const made = askedOperation({ ...asks, ...own }, askableFor(asks, new Set(), roles), { true: query, shown: query }, { ...MIA, roles }, () => FIGURES_TODAY)
+    const made = askedOperation({ ...asks, ...own }, askableFor(asks, new Set(), roles, '2027-06-01'), { true: query, shown: query }, { ...MIA, roles }, () => FIGURES_TODAY)
     if (!made.ok) throw new Error(made.message)
     return made.operation
   }

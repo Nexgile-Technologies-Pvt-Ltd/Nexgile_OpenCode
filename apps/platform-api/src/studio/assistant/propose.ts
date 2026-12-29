@@ -59,7 +59,7 @@ export interface Proposed {
   check: DraftCheck
 }
 
-const ENTRIES: ReadonlySet<PartName> = new Set(['objects', 'links', 'reads', 'rules', 'actions'])
+const ENTRIES: ReadonlySet<PartName> = new Set(['objects', 'links', 'numbers', 'examples', 'reads', 'rules', 'actions'])
 
 type Fields = Record<string, unknown>
 const fieldsOf = (value: unknown): Fields | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null)

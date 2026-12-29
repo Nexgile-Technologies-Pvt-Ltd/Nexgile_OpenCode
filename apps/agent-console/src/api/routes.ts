@@ -5061,7 +5061,7 @@ export interface ApiRoutes {
       changes: Array<{
         package: string
         entry: {
-          kind: "object" | "link" | "number" | "rule" | "read" | "action"
+          kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
           id: string
         }
         title: string
@@ -5090,7 +5090,7 @@ export interface ApiRoutes {
     params: {
       area: string
       package: string
-      kind: "object" | "link" | "number" | "rule" | "read" | "action"
+      kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
       entry: string
     }
     query: undefined
@@ -5098,7 +5098,7 @@ export interface ApiRoutes {
     answer: {
       package: string
       entry: {
-        kind: "object" | "link" | "number" | "rule" | "read" | "action"
+        kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
         id: string
       }
       title: string
@@ -5136,7 +5136,7 @@ export interface ApiRoutes {
     params: {
       area: string
       package: string
-      kind: "object" | "link" | "number" | "rule" | "read" | "action"
+      kind: "object" | "link" | "number" | "example" | "rule" | "read" | "action"
       entry: string
     }
     query: undefined
@@ -12373,6 +12373,10 @@ export interface ApiRoutes {
           id: string
           title: string
         }>
+        example?: {
+          id: string
+          title: string
+        }
         person: {
           id: string
           name: string

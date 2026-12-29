@@ -6,7 +6,9 @@
 import { rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
 import { PERIOD_HELP } from './periods.ts'
+import { fold, Question, wordsOf, type Term } from './words.ts'
 
 /** So many letters of meanings go to a model at once, about 5,000 tokens. What is more than that is chosen by the words of the question. */
 export const MOST_TOLD = 20_000
@@ -38,14 +40,18 @@ export interface TablesTold {
   text: string
   /** The tables that are told by their names alone. */
   onlyNamed: string[]
+  /** The ids of the examples that are told. */
+  examples: string[]
 }
 
 /** `words`: what the person has said, the newest first. */
 export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD): TablesTold {
   const question = new Question(words)
-  const all = askable.tables.map((table) => ({ table, text: tellTable(askable, table, question) }))
+  const examples = fittingExamples(askable, question)
+  const named = new Set(examples.flatMap(({ query }) => [...namedIn(query)]))
+  const all = askable.tables.map((table) => ({ table, text: tellTable(askable, table, question, named) }))
   const isAll = all.reduce((sum, { text }) => sum + text.length, 0) <= most
-  const told = isAll ? all : chosen(askable, all, question, most)
+  const told = isAll ? all : chosen(askable, all, question, most, examples)
   const onlyNamed = askable.tables.filter(({ id }) => !told.some(({ table }) => table.id === id))
   const links = askable.links.filter(({ from, to }) => told.some(({ table }) => table.id === from.table || table.id === to.table))
   return {
@@ -53,9 +59,11 @@ export function tellTables(askable: Askable, words: readonly string[], most = MO
       ...told.map(({ text }) => text),
       ...(links.length > 0 ? [`Links, the only ways to JOIN:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : []),
       ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}`] : []),
+      ...(examples.length > 0 ? [examplesText(examples)] : []),
       ...doubts(askable, question),
     ].join('\n\n'),
     onlyNamed: onlyNamed.map(({ name }) => name),
+    examples: examples.map(({ id }) => id),
   }
 }
 
@@ -64,13 +72,13 @@ export function tellNamed(askable: Askable, names: readonly string[]): { text: s
   const found = names.map((name) => askable.tables.find((table) => [table.name, table.id].includes(name.trim())))
   const tables = [...new Set(found.filter((table) => table !== undefined))]
   const links = askable.links.filter(({ from, to }) => tables.some(({ id }) => id === from.table || id === to.table))
-  const text = [...tables.map((table) => tellTable(askable, table, null)), ...(links.length > 0 ? [`Links:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : [])].join('\n\n')
+  const text = [...tables.map((table) => tellTable(askable, table, null, new Set())), ...(links.length > 0 ? [`Links:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : [])].join('\n\n')
   return { text, unknown: names.filter((_, index) => found[index] === undefined) }
 }
 
-function chosen<T extends { table: AskableTable; text: string }>(askable: Askable, all: readonly T[], question: Question, most: number): T[] {
-  const terms = askable.tables.map((table) => termsOf(askable, table))
-  const scores = new Map(all.map(({ table }, index) => [table.id, question.fits(terms[index]!, terms)]))
+function chosen<T extends { table: AskableTable; text: string }>(askable: Askable, all: readonly T[], question: Question, most: number, examples: readonly FittingExample[]): T[] {
+  const fits = question.fits(askable.tables.map((table) => termsOf(askable, table)))
+  const scores = new Map(all.map(({ table }, index) => [table.id, fits[index]!]))
   const told: T[] = []
   let left = most
   const take = (one: T): void => {
@@ -78,6 +86,8 @@ function chosen<T extends { table: AskableTable; text: string }>(askable: Askabl
     told.push(one)
     left -= one.text.length
   }
+  // an example is of no use without the tables of its query
+  for (const one of all) if (examples.some(({ tables }) => tables.includes(one.table.id))) take(one)
   const highest = Math.max(...scores.values())
   const best = all.filter(({ table }) => scores.get(table.id)! > highest * LEAST_FIT).sort((a, b) => scores.get(b.table.id)! - scores.get(a.table.id)!)
   for (const one of best) {
@@ -100,13 +110,13 @@ const also = (words: readonly string[]): string => (words.length === 0 ? '' : ` 
 const sentence = (text: string | null | undefined): string => (text ? ` ${/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`}` : '')
 const quoted = (value: string): string => `'${value.replaceAll("'", "''")}'`
 
-function tellTable(askable: Askable, table: AskableTable, question: Question | null): string {
+function tellTable(askable: Askable, table: AskableTable, question: Question | null, named: ReadonlySet<string>): string {
   const names = openColumns(table)
   const lines = names.map((name) => columnLine(name, table.fields[name]!))
   const isLong = lines.reduce((sum, line) => sum + line.length, 0) > MOST_OF_TABLE
   // the key and what the numbers and links rest on is always there
   const needed = new Set([...table.key, ...askable.numbers.filter((one) => one.table === table.id).flatMap(({ day }) => day ?? []), ...askable.links.flatMap(({ from, to }) => [from, to].flatMap((side) => (side.table === table.id ? side.fields : [])))])
-  const isTold = (name: string): boolean => !isLong || needed.has(name) || (question !== null && question.fitsColumn(name, table.fields[name]!))
+  const isTold = (name: string): boolean => !isLong || needed.has(name) || named.has(name.toLowerCase()) || (question !== null && question.fitsColumn(name, table.fields[name]!))
   const [full, short] = [names.filter(isTold), names.filter((name) => !isTold(name))]
   const numbers = askable.numbers.filter((one) => one.table === table.id)
   return [
@@ -180,26 +190,6 @@ function doubts(askable: Askable, question: Question): string[] {
   return found.length === 0 ? [] : [`Words of the question that mean more than one thing here. Unless the person has said which, ask back:\n${found.map(({ word, means }) => `- "${word}": ${[...means].join(' or ')}`).join('\n')}`]
 }
 
-// the words
-
-const fold = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss').trim()
-const wordsOf = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]+/gu) ?? []
-/** The same word in another form: "orders" and "order", "Umsätze" and "Umsatz", and "Quartalsumsatz" with "Umsatz" at its end. */
-export function isWordFor(a: string, b: string): boolean {
-  if (a === b) return true
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
-  return isFormOf(a, b) || (short.length >= 5 && (long.startsWith(short) || (long.endsWith(short) && long.length - short.length > 2)))
-}
-/** With no more than another ending. */
-function isFormOf(a: string, b: string): boolean {
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
-  return a === b || (short.length >= 3 && long.length - short.length <= 2 && long.startsWith(short))
-}
-
-interface Term {
-  words: string[]
-  weight: number
-}
 /** What a table is found by: how it and its numbers are called weighs more than a column, and a description least. */
 function termsOf(askable: Askable, table: AskableTable): Term[] {
   const terms: Term[] = []
@@ -214,39 +204,3 @@ function termsOf(askable: Askable, table: AskableTable): Term[] {
   }
   return terms
 }
-
-class Question {
-  private readonly words: ReadonlySet<string>
-  private readonly text: string
-
-  constructor(said: readonly string[]) {
-    // "DE" is a value and "in" is none
-    this.words = new Set(said.flatMap((text) => text.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => word.length > 2 || /^[\p{Lu}\p{N}]{2}$/u.test(word)).map(fold))
-    this.text = ` ${said.flatMap(wordsOf).join(' ')} `
-  }
-
-  /** The word itself, and not one that is only made with it. */
-  has(word: string): boolean {
-    const parts = wordsOf(word)
-    return parts.length === 1 ? [...this.words].some((one) => isFormOf(one, parts[0]!)) : this.text.includes(` ${parts.join(' ')} `)
-  }
-
-  /** A word that every table has tells nothing about this one. */
-  fits(terms: readonly Term[], all: ReadonlyArray<readonly Term[]>): number {
-    let sum = 0
-    for (const word of this.words) {
-      const weight = weightOf(word, terms)
-      if (weight === 0) continue
-      const others = all.filter((one) => weightOf(word, one) > 0).length
-      sum += weight * Math.log(1 + all.length / others) - weight * Math.log(2) * (others === all.length ? 1 : 0)
-    }
-    return sum
-  }
-
-  fitsColumn(name: string, field: ObjectField): boolean {
-    const texts = [name.replaceAll('_', ' '), field.title ?? '', ...(field.also ?? []), ...(field.value_words ?? []).map(({ word }) => word), ...(field.type === 'string' ? [...(field.enum ?? []), ...(field.examples ?? [])].map(String) : [])]
-    return texts.some((text) => wordsOf(text).some((own) => own.length > 1 && [...this.words].some((word) => isWordFor(word, own))))
-  }
-}
-const weightOf = (word: string, terms: readonly Term[]): number =>
-  Math.max(0, ...terms.map(({ words, weight }) => (words.some((own) => isWordFor(word, own)) ? weight / Math.sqrt(weight === 1 ? 1 : words.length) : 0)))

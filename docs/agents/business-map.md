@@ -1,6 +1,6 @@
 # The business map
 
-The business map says what an agent may know about a company: its **objects** (an invoice), the **links** between them (an invoice belongs to a customer), its **reads**, **rules** and **actions**, and the **numbers** that mean one thing for everybody, such as turnover ([questions about data](questions.md)). A machine drafts it from databases, service descriptions and documents. A person decides what an agent may use.
+The business map says what an agent may know about a company: its **objects** (an invoice), the **links** between them (an invoice belongs to a customer), its **reads**, **rules** and **actions**, and the **numbers** that mean one thing for everybody, such as turnover ([questions about data](questions.md)). An **example** is a question whose answer was right, with its query. A machine drafts it from databases, service descriptions and documents. A person decides what an agent may use.
 
 This page describes `@nexgile/agent-ontology/entry` (ONT-1, #1387): one entry, its states, and how a new find meets a map that is there. The files of a package are in `packages/agent-spec/src/schema`; a link is a file and an entry of its own, so that approving an object does not approve a guessed link.
 

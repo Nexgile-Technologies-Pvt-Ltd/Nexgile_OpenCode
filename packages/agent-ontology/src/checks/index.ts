@@ -1,4 +1,5 @@
 /** Checks the business map with real rows, before a person reads it (ONT-5, docs/agents/map-checks.md). */
+export { exampleProblems } from './examples.ts'
 export { HOLDS, type LinkNumbers } from './links.ts'
 export * from './look.ts'
 export { OLD_DAYS, type ObjectNumbers } from './objects.ts'

@@ -5,7 +5,7 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, askTables, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, otherAgent, read, role, rule, sql, testCase, time, wish, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, judge, kept, link, list, money, number, object, otherAgent, read, role, rule, sql, testCase, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
@@ -32,6 +32,7 @@ export const box = object('box', {
   state: 'approved', ...OWNED, source: FOUND,
 })
 export const boxes = number('boxes', { object: box, formula: ({ count }) => count(), state: 'approved', ...OWNED, source: [FOUND, { ...FOUND, place: 'boxes' }] })
+export const howManyBoxes = example('how-many-boxes', { question: 'How many boxes do we have?', query: 'SELECT boxes FROM box', state: 'outdated', ...OWNED, source: [{ kind: 'person', ref: 'the store' }, FOUND] })
 
 export const shelf = object('shelf', { key: ['shelfId'], fields: { shelfId: 'text', partId: 'text', cold: 'boolean' }, state: 'outdated', ...OWNED, source: { ...FOUND, foundBy: { method: 'description' } } })
 
@@ -247,5 +248,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, tellCarrier, waits, judged, asker, ...wishes],
+  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, tellCarrier, waits, judged, asker, ...wishes],
 })

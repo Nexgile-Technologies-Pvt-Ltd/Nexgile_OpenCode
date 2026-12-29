@@ -206,8 +206,8 @@ describe('the kit and the schema of the format', () => {
   const schemas = published()
   const models = modelsOf(PACKAGES)
 
-  test('the schema is the one of the format: eighteen files, hundreds of fields', () => {
-    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'facts', 'judges', 'links', 'manifest', 'models', 'numbers', 'objects', 'personas', 'reads', 'rules', 'skills', 'tests', 'wishes', 'workflows'])
+  test('the schema is the one of the format: nineteen files, hundreds of fields', () => {
+    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'examples', 'facts', 'judges', 'links', 'manifest', 'models', 'numbers', 'objects', 'personas', 'reads', 'rules', 'skills', 'tests', 'wishes', 'workflows'])
     const shared = sharedBy(schemas)
     const fields = new Set([...schemas].flatMap(([part, root]) => [...placesOf(part, root)].map(shared)).filter(isField))
     expect(fields.size).toBeGreaterThan(600)

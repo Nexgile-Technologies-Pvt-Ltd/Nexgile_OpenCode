@@ -10,7 +10,7 @@ import sales from './packages/sales.ts'
 
 const YAML = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/sales')
 
-test('tables, columns, rows for each role and numbers are the same in TypeScript and in YAML', () => {
+test('tables, columns, rows for each role, numbers and examples are the same in TypeScript and in YAML', () => {
   const built = build(sales)
   if (!built.ok) throw new Error(built.problems.map(({ file, path, message }) => `${file} ${path.join('.')}: ${message}`).join('\n'))
   expect(checkPackage(built.files).findings).toEqual([])
@@ -21,6 +21,7 @@ test('tables, columns, rows for each role and numbers are the same in TypeScript
   if (!mine.ok || !theirs.ok) throw new Error('One of the two cannot be read.')
   expect(mine.package.model.objects).toEqual(theirs.package.model.objects)
   expect(mine.package.model.numbers).toEqual(theirs.package.model.numbers)
+  expect(mine.package.model.examples).toEqual(theirs.package.model.examples)
   expect(describeChanges(theirs.package, mine.package)).toMatchObject({ changes: [], unreadable: [] })
 })
 

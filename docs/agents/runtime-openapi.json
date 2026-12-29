@@ -41875,6 +41875,7 @@
                                   "object",
                                   "link",
                                   "number",
+                                  "example",
                                   "rule",
                                   "read",
                                   "action"
@@ -42115,6 +42116,7 @@
                 "object",
                 "link",
                 "number",
+                "example",
                 "rule",
                 "read",
                 "action"
@@ -42153,6 +42155,7 @@
                             "object",
                             "link",
                             "number",
+                            "example",
                             "rule",
                             "read",
                             "action"
@@ -42443,6 +42446,7 @@
                 "object",
                 "link",
                 "number",
+                "example",
                 "rule",
                 "read",
                 "action"
@@ -99543,6 +99547,22 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "example": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
                             },
                             "person": {
                               "type": "object",

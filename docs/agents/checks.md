@@ -1502,6 +1502,45 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** Nobody has said one right answer of the number "turnover", so nothing shows when it is worked out in a wrong way.
 - **Repair:** Add "known" to ontology/numbers/turnover.yaml: the days of a time that is over ("from" and "to"), and the answer that finance or its owner has for them ("is").
 
+### EXAMPLE_NOT_USED
+
+**A warning.** The query of an example names something that agents may not ask about, or that is not there any more. An example is a pattern for later questions. One that cannot be asked is told to no agent, so the questions that it answered well can go wrong again, and nobody sees why.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ also: [country, market]
+-agents_may: [show]
++agents_may: [show, group]
+ examples: [DE, AT, CH, FR]
+```
+
+- **The check says:** The query of the example "turnover-by-region" cannot be asked, so no agent is told about it. Nothing may be grouped by "region". It may only be shown.
+- **Repair:** Write a query in line 6 of ontology/examples/turnover-by-region.yaml that the tables and numbers of the map can answer now, or delete the file when nobody asks this any more.
+
+### SAME_EXAMPLE
+
+**A warning.** Two examples have the same question. An agent gets the queries of both. When they differ, it is a matter of luck which answer a person gets.
+
+`ontology/examples/turnover-by-region-2.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: turnover-by-region-2
+-title: Turnover by region
+-description: The regions with the most turnover come first.
+-question: Which countries brought us the most turnover last quarter?
+-also: [Where did we sell the most in the last three months?]
+-query: SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region
+-state: approved
+-source: { kind: person, ref: Olivia Owner, quote: This answer was right. }
+-owner: role:finance-head
+-valid: { from: 2027-01-01, until: null }
+-approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+- **The check says:** The examples "turnover-by-region-2" and "turnover-by-region" have the same question. An agent gets both queries and can take the wrong one.
+- **Repair:** Keep the one with the right query, and delete the other: ontology/examples/turnover-by-region-2.yaml or ontology/examples/turnover-by-region.yaml.
+
 ### LINK_NOT_JOINED
 
 **A warning.** A link joins two tables that agents are asked about, and one of its columns may not be used for that. A question that needs both tables is refused, although the map shows that they belong together.

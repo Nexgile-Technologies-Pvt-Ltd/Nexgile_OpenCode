@@ -1,4 +1,4 @@
-/** The business map in code: objects, links, numbers, reads, rules and actions (`ontology/` of a package). */
+/** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
@@ -19,6 +19,7 @@ export const MAP_FIELDS = {
   linkWhen: ['field', 'equals'],
   number: ['object', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
   known: ['from', 'to', 'where', 'is'],
+  example: ['question', 'also', 'query', ...ENTRY_FIELDS],
   read: ['object', 'connection', 'call', 'use', 'input', 'output', ...ENTRY_FIELDS],
   askTables: ['connection', 'about', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
@@ -313,6 +314,35 @@ export function number<const F extends Shape>(id: string, spec: NumberSpec<F>): 
       ...said({ where: where(spec.where, 'where'), unit: spec.unit, day: spec.day, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
       ...fieldsOf(spec),
     }
+  })
+}
+
+// --- Examples -----------------------------------------------------------------------------------------------------------------------------
+
+export interface ExampleSpec extends EntryFields {
+  /** What a person asked. */
+  question: string
+  /** The same question in other words. Each of them helps to find the example. */
+  also?: readonly string[]
+  /** The query that gave the right answer, over the names of the business map. */
+  query: string
+}
+
+/**
+ * A question whose answer was right, with its query. An agent that is asked something like it gets the query as a pattern.
+ *
+ * @example
+ * export const byRegion = example('turnover-by-region', {
+ *   question: 'Which countries brought us the most turnover last quarter?', also: ['Where did we sell the most in the last three months?'],
+ *   query: "SELECT region, turnover FROM order WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC",
+ *   state: 'approved', source: { kind: 'person', ref: 'Olivia Owner' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function example(id: string, spec: ExampleSpec): Entry<'examples'> {
+  return makeEntry('examples', id, {}, () => {
+    needs(spec, 'question', 'query')
+    only(spec, 'An example', MAP_FIELDS.example)
+    return { ...headOf(id, spec), question: spec.question, ...said({ also: spec.also && [...spec.also] }), query: spec.query, ...fieldsOf(spec) }
   })
 }
 

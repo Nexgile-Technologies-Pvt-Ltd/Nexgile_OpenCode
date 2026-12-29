@@ -50,7 +50,7 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
           factsLabel={t('figures.how.facts')}
         >
           <p className="text-label text-secondary">
-            {t('figures.how.who')} {query.numbers.length > 0 && `${t('figures.how.numbers', { numbers: named(query.numbers) })} `}{t('figures.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}
+            {t('figures.how.who')} {query.numbers.length > 0 && `${t('figures.how.numbers', { numbers: named(query.numbers) })} `}{query.example && `${t('figures.how.example', { example: visible(query.example.title) })} `}{t('figures.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}
           </p>
         </HowItWasAsked>
       )}

@@ -3,8 +3,8 @@
  * rows that the roles of the person open, and a tree comes out from which the connector writes the query of the database. Nothing of what the model wrote
  * goes further but values and titles.
  */
-import { askableOf, checkQuestion, type Askable, type CheckedQuestion, type InUse, type MapEntries, type QueryProblem, type QuestionCheck } from '@nexgile/agent-spec/asked'
-import type { AgentPackage, Read } from '@nexgile/agent-spec/schema'
+import { askableOf, checkQuestion, exampleOf, type Askable, type CheckedQuestion, type InUse, type MapEntries, type QueryProblem, type QuestionCheck } from '@nexgile/agent-spec/asked'
+import { whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { AskedOperation } from '../connectors/sql/operation.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import type { Entry } from './release.ts'
@@ -23,7 +23,7 @@ export interface Asks {
   entries: readonly Entry[]
 }
 
-export function asksOf({ call }: Pick<Read, 'call'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers'>, entryOf: (kind: 'object' | 'link' | 'number', id: string) => Entry): Asks | null {
+export function asksOf({ call }: Pick<Read, 'call'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, entryOf: (kind: 'object' | 'link' | 'number', id: string) => Entry): Asks | null {
   if (!('question' in call)) return null
   const { question: ids, limit, person, behind, ...others } = call
   const only = <T>(all: Readonly<Record<string, T>>, fits: (one: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([, one]) => fits(one)))
@@ -31,6 +31,8 @@ export function asksOf({ call }: Pick<Read, 'call'>, pkg: Pick<AgentPackage, 'ob
     objects: Object.fromEntries(ids.flatMap((id) => (Object.hasOwn(pkg.objects, id) ? [[id, pkg.objects[id]!] as const] : []))),
     links: only(pkg.links, ({ from, to }) => ids.includes(from.object) && ids.includes(to.object)),
     numbers: only(pkg.numbers, ({ object }) => ids.includes(object)),
+    // no question rests on one: they only say whether it follows one of them
+    examples: pkg.examples,
   }
   const entries = [...Object.keys(map.objects).map((id) => entryOf('object', id)), ...Object.keys(map.links).map((id) => entryOf('link', id)), ...Object.keys(map.numbers).map((id) => entryOf('number', id))]
   return { map, ids, limit, ...(person && { person }), ...(behind && { behind }), others: others as JsonObject, entries }
@@ -43,9 +45,9 @@ export interface Asker {
 }
 const KIND = { objects: 'object', links: 'link', numbers: 'number' } as const
 
-/** What this person may ask about now. `isOff`: the entries that nobody may use today, such as `number/turnover`. */
-export function askableFor({ map, ids }: Pick<Asks, 'map' | 'ids'>, isOff: ReadonlySet<string>, roles?: readonly string[]): Askable {
-  const isInUse: InUse = (part, id) => !isOff.has(`${KIND[part]}/${id}`)
+/** What this person may ask about on this day. `isOff`: the entries that nobody may use today, such as `number/turnover`. */
+export function askableFor({ map, ids }: Pick<Asks, 'map' | 'ids'>, isOff: ReadonlySet<string>, roles: readonly string[], day: string): Askable {
+  const isInUse: InUse = (part, id) => (part === 'examples' ? whyNotInUse(map.examples[id]!, day) === null : !isOff.has(`${KIND[part]}/${id}`))
   return askableOf(map, ids, isInUse, roles)
 }
 
@@ -55,7 +57,8 @@ export interface AskedQuery {
   shown: string
 }
 
-export type Made = { ok: true; operation: AskedOperation; question: CheckedQuestion } | { ok: false; message: string }
+/** `example`: the one whose query this is, with other values. */
+export type Made = { ok: true; operation: AskedOperation; question: CheckedQuestion; example: string | null } | { ok: false; message: string }
 
 /** `today`: the day by a clock, or by that of the area. */
 export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, asker: Asker, today: (zone: string | null) => string): Made {
@@ -77,7 +80,7 @@ export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, 
     ...(asks.person && { person: asks.person }),
     ...(asks.behind && { behind: asks.behind }),
   }
-  return { ok: true, operation, question }
+  return { ok: true, operation, question, example: exampleOf(askable, question, options) }
 }
 
 /** For the model that wrote it. The words quote the query, so they are those about the text that the model knows: no hidden value stands in them. */

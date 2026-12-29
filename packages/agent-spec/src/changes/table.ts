@@ -411,6 +411,12 @@ const NUMBER: Shape = {
     known: value(guards(), { ...optional, covers: ['from', 'to', 'where', 'is'] }),
   },
 }
+/** A pattern for later questions. The map holds its query as it holds every other one, so it opens nothing that was closed. */
+const EXAMPLE: Shape = {
+  name: 'example',
+  and: ENTRY,
+  fields: { question: value(neutral), also: { as: 'set', one: neutral, optional: true }, query: value(unclear) },
+}
 const READ: Shape = {
   name: 'read',
   and: HOLDING_ENTRY,
@@ -1000,6 +1006,7 @@ export const FILES = {
   rules: { shape: RULE, one: neutral },
   actions: { shape: ACTION, one: gives() },
   numbers: { shape: NUMBER, one: neutral },
+  examples: { shape: EXAMPLE, one: neutral },
   connections: { shape: { name: 'connections', fields: { connections: { as: 'things', by: 'name', shape: CONNECTION, one: gives() } } }, one: neutral },
   models: { shape: { name: 'models', fields: { models: { as: 'things', by: 'name', shape: MODEL, one: neutral } } }, one: neutral },
   skills: { shape: SKILL, one: neutral },

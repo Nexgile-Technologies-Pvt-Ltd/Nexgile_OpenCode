@@ -1017,6 +1017,8 @@ interface DatabaseAsked {
   today: string
   /** The most lines of the answer, and what the database may read for it by its own word. Null: it does not say that. */
   limits: { rows: number; bytes: number | null }
+  /** The example of a right answer whose query this is, with other values (DAT-6). */
+  example?: string
 }
 
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */

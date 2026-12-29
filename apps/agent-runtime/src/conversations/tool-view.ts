@@ -60,6 +60,8 @@ export const ToolView = z.object({
     tables: z.array(Named),
     /** The numbers with one meaning that it uses. */
     numbers: z.array(Named),
+    /** The example of a right answer that it follows. */
+    example: Named.optional(),
     /** Whose rows it read. */
     person: z.object({ id: z.string(), name: z.string() }),
     /** The day that was "today" in it. */
@@ -137,11 +139,11 @@ async function queryView({ store, record }: Runtime, area: string, place: Receip
   if (number === null) return null
   const [asked] = await record.withNumbers({ areaId: area, runId: place.runId, numbers: [number], size: { ofOne: MOST_BYTES, ofAll: MOST_BYTES } })
   if (asked?.event.type !== 'database.asked' || asked.personalDataDeleted || asked.leftOutBytes !== undefined) return null
-  const { system, sql, values, tables, numbers, person, today, limits } = asked.event
+  const { system, sql, values, tables, numbers, person, today, limits, example } = asked.event
   const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [person] }), 'conversations.tool')
   const named = (ids: readonly string[], all: Record<string, { title: string }> = {}) => ids.map((id) => ({ id, title: Object.hasOwn(all, id) ? all[id]!.title : id }))
   return {
-    system, sql, values, tables: named(tables, pack?.objects), numbers: named(numbers, pack?.numbers), person: { id: person, name: people[person] ?? person }, today,
+    system, sql, values, tables: named(tables, pack?.objects), numbers: named(numbers, pack?.numbers), ...(example !== undefined && { example: named([example], pack?.examples)[0]! }), person: { id: person, name: people[person] ?? person }, today,
     ms: used?.ms ?? null, readBytes: used?.readBytes ?? null, statedBytes: used?.statedBytes ?? null, most: limits,
   }
 }

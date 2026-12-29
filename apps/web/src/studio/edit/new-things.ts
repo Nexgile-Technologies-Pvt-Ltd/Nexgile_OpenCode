@@ -75,6 +75,7 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     case 'rules': return { title, input: NO_FIELDS, output: NO_FIELDS, ...entry }
     // What is counted, and over which rows, is the decision itself
     case 'numbers':
+    case 'examples':
     case 'links': return { title, ...entry }
     case 'connections': return { title }
     case 'models': return title === id ? {} : { description: title }

@@ -1,4 +1,5 @@
-/** What the tables that agents are asked about say together: numbers without a table, words with two meanings, links by which nothing can be joined. */
+/** What the tables that agents are asked about say together: numbers without a table, words with two meanings, links by which nothing can be joined, examples that nobody can ask any more. */
+import { askableOf, checkQuestion, type Askable } from '../asked/index.ts'
 import { rightsOf } from '../meanings/index.ts'
 import { PACKAGE_PARTS, filePath, sameWord, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath } from '../schema/index.ts'
 import { HERE, type Add } from './finding.ts'
@@ -105,6 +106,40 @@ export function checkQuestions(known: Known, add: Add): void {
     }
   }
 }
+
+/** An example is only used while its query can be asked. Whoever closes a column sees here which ones fall silent with that. */
+export function checkExamples({ pkg }: Known, add: Add): void {
+  const examples = Object.values(pkg.examples)
+  if (examples.length === 0) return
+  const asked = Object.values(pkg.reads).flatMap(({ call }) => ('question' in call ? [call.question] : []))
+  // the state of an entry is no mistake of the package
+  const maps = (asked.length > 0 ? asked : [Object.keys(pkg.objects)]).map((ids): Askable => askableOf(pkg, ids, () => true))
+  const seen = new Map<string, string>()
+  for (const { id, question, query } of examples) {
+    const file = filePath('examples', id)
+    const all = maps.map((askable) => checkQuestion(query, askable, { today: ANY_DAY, limit: 1 }))
+    if (!all.some(({ ok }) => ok)) {
+      // the one with the fewest mistakes has the tables that were meant
+      const [best] = all.flatMap((one) => (one.ok ? [] : [one.problems])).sort((a, b) => a.length - b.length)
+      add({
+        code: 'EXAMPLE_NOT_USED', file, path: ['query'],
+        message: `The query of the example "${id}" cannot be asked, so no agent is told about it. ${best![0]!.message}`,
+        fix: `Write a query ${HERE} that the tables and numbers of the map can answer now, or delete the file when nobody asks this any more.`,
+      })
+    }
+    const same = seen.get(sameWord(question))
+    if (same === undefined) seen.set(sameWord(question), id)
+    else {
+      add({
+        code: 'SAME_EXAMPLE', file, path: ['question'],
+        message: `The examples "${same}" and "${id}" have the same question. An agent gets both queries and can take the wrong one.`,
+        fix: `Keep the one with the right query, and delete the other: ${filePath('examples', same)} or ${file}.`,
+      })
+    }
+  }
+}
+/** Whether a query can be asked does not hang on the day. */
+const ANY_DAY = '2000-01-01'
 
 const said = (thing: string, file: string, title: { word: string; path: ProblemPath }, also: readonly string[] | undefined, at: ProblemPath): Said[] => [
   { thing, file, ...title, isTitle: true },

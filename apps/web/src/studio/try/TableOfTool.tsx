@@ -47,7 +47,7 @@ export function TableOfTool({ tool, answer, model }: { tool: TryTool; answer: Ta
           facts={(answer.facts ?? []).map((fact) => written(fact))} factsLabel={t('studio.try.table.how.facts')}
         >
           <p className="text-label-sm text-secondary">
-            {t('studio.try.table.how.who')} {query.numbers.length > 0 && `${t('studio.try.table.how.numbers', { numbers: named(query.numbers, model.numbers) })} `}{t('studio.try.table.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}
+            {t('studio.try.table.how.who')} {query.numbers.length > 0 && `${t('studio.try.table.how.numbers', { numbers: named(query.numbers, model.numbers) })} `}{query.example !== undefined && `${t('studio.try.table.how.example', { example: named([query.example], model.examples) })} `}{t('studio.try.table.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}
           </p>
         </HowItWasAsked>
       )}
