@@ -1,8 +1,8 @@
 /**
- * Knowledge and what comes from outside, in an organisation's export (QAL-4, #2107): the places knowledge comes from and what
- * people decided about them, what was read out of meetings, Figma, measurements, the trackers, exports to repositories, how
- * feedback arrives, and what automations did. Each is `tables/<table>.jsonl` like the other table files (export-tables.ts,
- * which takes them in). The files and pages of Knowledge are in the archive themselves.
+ * Knowledge and what comes from outside, in an organisation's export (QAL-4, #2107): the files of Knowledge with what people
+ * decided about each, the places they come from, what was read out of meetings, Figma, measurements, the trackers, exports to
+ * repositories, how feedback arrives, and what automations did. Each is `tables/<table>.jsonl` like the other table files
+ * (export-tables.ts, which takes them in). The bytes of the files and the pages of Knowledge are in the archive themselves.
  *
  * Why a table of these is not here stands in the last column of docs/privacy/data-inventory.md.
  *
@@ -18,6 +18,76 @@ const afterKey = (after: Row | null, key = 'id') => (after ? (after[key] as stri
 
 /** Written as `tables/<table>.jsonl`, in this order. */
 export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
+  // Knowledge: its folders, files and versions, and what people decided about each (the bytes are under `objects/knowledge/`). A deleted file
+  // is not here while it can still be brought back; a scanned page is, when somebody corrected what was read of it
+  knowledge_folders: {
+    columns: ['id', 'org_id', 'project_id', 'parent_id', 'name', 'page_id', 'position', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_knowledge_folders')<Row>`
+        select t.id, t.org_id, t.project_id, t.parent_id, t.name, t.page_id, t.position, t.created_by, t.created_at, t.updated_at
+        from knowledge_folders t
+        where t.org_id = ${tx.orgId}
+          and (t.project_id is null or exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  knowledge_files: {
+    columns: [
+      'id', 'org_id', 'project_id', 'folder_id', 'position', 'kind', 'name', 'description', 'language', 'status', 'refused_reason', 'failed_reason',
+      'current_version', 'document_id', 'attached_to', 'source_id', 'external_id', 'source_url', 'source_state', 'created_by', 'created_at',
+      'updated_at', 'document_state', 'state_set', 'state_set_version', 'state_set_by', 'state_set_at', 'superseded_by', 'superseded_at',
+      'withdrawn_at', 'withdrawn_reason', 'withdrawn_by', 'withdrawn_note', 'valid_from', 'valid_to', 'valid_set_by', 'valid_set_at', 'owner_user_id',
+      'owner_label', 'owner_set_by', 'owner_set_at', 'owner_source_label', 'trust_set', 'trust_set_version', 'trust_set_by', 'trust_set_at',
+      'label_id', 'label_set_by', 'label_set_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_knowledge_files')<Row>`
+        select t.id, t.org_id, t.project_id, t.folder_id, t.position, t.kind, t.name, t.description, t.language, t.status, t.refused_reason,
+          t.failed_reason, t.current_version, t.document_id, t.attached_to, t.source_id, t.external_id, t.source_url, t.source_state, t.created_by,
+          t.created_at, t.updated_at, t.document_state, t.state_set, t.state_set_version, t.state_set_by, t.state_set_at, t.superseded_by,
+          t.superseded_at, t.withdrawn_at, t.withdrawn_reason, t.withdrawn_by, t.withdrawn_note, t.valid_from::text as valid_from,
+          t.valid_to::text as valid_to, t.valid_set_by, t.valid_set_at, t.owner_user_id, t.owner_label, t.owner_set_by, t.owner_set_at,
+          t.owner_source_label, t.trust_set, t.trust_set_version, t.trust_set_by, t.trust_set_at, t.label_id, t.label_set_by, t.label_set_at
+        from knowledge_files t
+        where t.org_id = ${tx.orgId}
+          and t.status <> 'deleted'
+          and (t.project_id is null or exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  knowledge_versions: {
+    columns: [
+      'org_id', 'file_id', 'version', 'object_id', 'content_type', 'size_bytes', 'sha256', 'uploaded_by', 'uploaded_at', 'source_version',
+      'source_modified_by', 'source_modified_at', 'original_ref', 'personal_data', 'personal_data_decision', 'personal_data_by', 'personal_data_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_knowledge_versions')<Row>`
+        select t.org_id, t.file_id, t.version, t.object_id, t.content_type, t.size_bytes, t.sha256, t.uploaded_by, t.uploaded_at, t.source_version,
+          t.source_modified_by, t.source_modified_at, t.original_ref, t.personal_data, t.personal_data_decision, t.personal_data_by,
+          t.personal_data_at
+        from knowledge_versions t
+        where t.org_id = ${tx.orgId}
+          and exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id and f.status <> 'deleted')
+          and (${afterKey(after, 'file_id')}::uuid is null or (t.file_id, t.version) > (${afterKey(after, 'file_id')}::uuid, ${afterKey(after, 'version')}::int))
+        order by t.file_id, t.version limit ${limit}`,
+  },
+  knowledge_pages: {
+    columns: ['org_id', 'file_id', 'version', 'page', 'corrected_text', 'corrected_by', 'corrected_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_knowledge_pages')<Row>`
+        select t.org_id, t.file_id, t.version, t.page, t.corrected_text, t.corrected_by, t.corrected_at
+        from knowledge_pages t
+        where t.org_id = ${tx.orgId}
+          and t.corrected_text is not null
+          and exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id and f.status <> 'deleted')
+          and (${afterKey(after, 'file_id')}::uuid is null or (t.file_id, t.version, t.page) > (${afterKey(after, 'file_id')}::uuid, ${afterKey(after, 'version')}::int, ${afterKey(after, 'page')}::int))
+        order by t.file_id, t.version, t.page limit ${limit}`,
+  },
+  library_skills: {
+    columns: ['id', 'org_id', 'name', 'description', 'state', 'for_everyone', 'last_version', 'target', 'created_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_library_skills')<Row>`
+        select t.id, t.org_id, t.name, t.description, t.state, t.for_everyone, t.last_version, t.target, t.created_by, t.created_at
+        from library_skills t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   // Knowledge: where files come from, and what people decided about it
   knowledge_connections: {
     columns: [

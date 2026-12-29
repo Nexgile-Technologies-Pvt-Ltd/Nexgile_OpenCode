@@ -66,6 +66,10 @@ function rowsAbout(about: About, tail: string): Array<[string, Fields]> {
   const [connection, tracker, spec, import_, reading, automation, run, figma, removal, item, theme] = Array.from({ length: 11 }, () => randomUUID()) as string[]
   const id = () => randomUUID()
   return [
+    ['knowledge_folders', { id: id(), org_id, project_id, name: w('knowledge_folders'), created_by: by }],
+    ['knowledge_pages', { org_id, file_id, version: 1, page: 1, state: 'read', text: NEVER, read_text: NEVER, confidence: 0.5, read_at: AT, corrected_text: w('knowledge_pages'), corrected_by: by, corrected_at: AT }],
+    ['knowledge_pages', { org_id, file_id, version: 1, page: 2, state: 'read', text: NEVER, read_text: NEVER, confidence: 0.9, read_at: AT }],
+    ['library_skills', { id: id(), org_id, name: `skill-${tail.toLowerCase()}`, description: w('library_skills'), state: 'active', last_version: 2, created_by: by }],
     ['knowledge_connections', { id: connection, org_id, kind: 'confluence', name: w('knowledge_connections'), config: { address: 'https://wiki.a.test' }, credential_encrypted: NEVER_HEX, state_map: { 'Ready for review': 'review' }, created_by: by }],
     ['knowledge_connection_tools', { org_id, connection_id: connection, name: 'find_page', title: w('knowledge_connection_tools'), description: NEVER, position: 0, input_schema: {}, does: 'reads', is_on: true }],
     ['knowledge_sources', { id: source_id, org_id, project_id, connection_id: connection, kind: 'confluence', name: w('knowledge_sources'), change_marker: NEVER_HEX, delete_after_days: 30, created_by: by }],
@@ -107,10 +111,13 @@ function rowsAbout(about: About, tail: string): Array<[string, Fields]> {
 
 /** Tables that belong to the whole organisation: their rows are in the export whatever project a file of theirs is in. */
 const OF_THE_ORGANISATION = [
-  'knowledge_connections', 'knowledge_connection_tools', 'knowledge_labels', 'tracker_people', 'feedback_attachments', 'theme_proposals', 'automation_runs', 'automation_note_versions', 'automation_pending_calls',
+  'library_skills', 'knowledge_connections', 'knowledge_connection_tools', 'knowledge_labels', 'tracker_people', 'feedback_attachments', 'theme_proposals', 'automation_runs', 'automation_note_versions', 'automation_pending_calls',
 ]
 /** Tables whose row is about one file: without that file it says nothing. The others are about a project. */
-const OF_A_FILE = ['knowledge_threads', 'knowledge_meetings', 'knowledge_recordings', 'knowledge_picture_descriptions', 'document_mark_removals', 'spec_meeting_points']
+const OF_A_FILE = [
+  'knowledge_files', 'knowledge_versions', 'knowledge_pages', 'knowledge_threads', 'knowledge_meetings', 'knowledge_recordings', 'knowledge_picture_descriptions', 'document_mark_removals',
+  'spec_meeting_points',
+]
 /** The same for tables whose rows have no words. */
 const ABOUT_A_FILE_BY_ITS_ID = ['knowledge_links', 'spec_meeting_readings', 'knowledge_similar_files']
 /** Rows of one per organisation, or without a word of their own: looked for by what they say. */
@@ -129,6 +136,19 @@ const fromItsSource = (about: About) => p.w.t.admin.begin(async (sql) => {
   await sql`update knowledge_files set source_id = ${about.sourceId} where id = ${about.fileId}`
 })
 
+/** What people decided about the file itself, and what was found in it. */
+async function decideAbout(about: About, tail: string): Promise<void> {
+  const by = p.P.lead.userId
+  await p.w.t.admin`
+    update knowledge_files set description = ${`knowledge_files${tail}`}, withdrawn_at = ${AT}, withdrawn_reason = 'no_longer_applies', withdrawn_by = ${by}, withdrawn_note = ${`Withdrawn${tail}`},
+      valid_from = '2026-01-01', valid_to = '2026-12-31', valid_set_by = ${by}, valid_set_at = ${AT}, valid_found_words = ${NEVER},
+      owner_label = ${`Keeper${tail}`}, owner_set_by = ${by}, owner_set_at = ${AT}, source_listed = ${NEVER}
+    where id = ${about.fileId}`
+  await p.w.t.admin`
+    update knowledge_versions set source_modified_by = ${`knowledge_versions${tail}`}, personal_data_decision = ${{ reason: `Stays${tail}` }}, personal_data_by = ${by}, personal_data_at = ${AT}
+    where file_id = ${about.fileId}`
+}
+
 const linesOf = (archive: Record<string, string>, table: string): Fields[] =>
   archive[`tables/${table}.jsonl`]!.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Fields)
 
@@ -146,7 +166,13 @@ describe('knowledge and what comes from outside, in the export of an organisatio
       // a project has one of each of these, and Open and Shut are of the same one
       await put(rowsAbout(about, tail).filter(([table]) => tail !== 'Shut' || !['knowledge_source_asks', 'feedback_forms'].includes(table)))
       await fromItsSource(about)
+      await decideAbout(about, tail)
     }
+    // deleted, and until the purge everything of it is still there
+    const gone = await newFile('Gone')
+    await decideAbout(gone, 'Gone')
+    await put([['knowledge_pages', { org_id: p.A, file_id: gone.fileId, version: 1, page: 1, state: 'read', text: NEVER, read_text: NEVER, confidence: 0.5, read_at: AT, corrected_text: 'ScanGone', corrected_by: p.P.lead.userId, corrected_at: AT }]])
+    await p.w.t.admin`update knowledge_files set status = 'deleted' where id = ${gone.fileId}`
     const [low, high] = [open.fileId, shut.fileId].sort() as [string, string]
     const other = await newFile('Other')
     const [a, b] = [open.fileId, other.fileId].sort() as [string, string]
@@ -186,6 +212,19 @@ describe('knowledge and what comes from outside, in the export of an organisatio
     expect(linesOf(archive, 'library_settings')).toEqual([expect.objectContaining({ review_required: true, scan_level: 'warn' })])
   })
 
+  test('of each file what people decided about it, and of a scan only what somebody wrote in place of what was read', () => {
+    const by = p.P.lead.userId
+    expect(linesOf(archive, 'knowledge_files').find((f) => f.id === open.fileId)).toMatchObject({
+      project_id: open.projectId, name: 'Open.md', withdrawn_reason: 'no_longer_applies', withdrawn_note: 'WithdrawnOpen', withdrawn_by: by, withdrawn_at: AT, owner_label: 'KeeperOpen', owner_set_by: by,
+      valid_from: '2026-01-01', valid_to: '2026-12-31', valid_set_by: by,
+    })
+    expect(linesOf(archive, 'knowledge_versions').find((v) => v.file_id === open.fileId)).toMatchObject({ version: 1, personal_data_decision: { reason: 'StaysOpen' }, personal_data_by: by })
+    expect(linesOf(archive, 'knowledge_pages')).toEqual([
+      { org_id: p.A, file_id: open.fileId, version: 1, page: 1, corrected_text: 'knowledge_pagesOpen', corrected_by: by, corrected_at: AT },
+    ])
+    expect(everything()).not.toMatch(/(knowledge_files|knowledge_versions|Withdrawn|Keeper|Stays|Scan)(Gone|Shut|Area)/)
+  })
+
   test('nothing about a file that the Owner may not open, and nothing of a private area', () => {
     const all = everything()
     const rows = (table: string) => archive[`tables/${table}.jsonl`]!.toLowerCase()
@@ -223,10 +262,13 @@ describe('knowledge and what comes from outside, in the export of an organisatio
       marksRemoved: expect.arrayContaining([expect.objectContaining({ documentId: open.documentId, reason: 'document_mark_removalsOpen' })]),
       pictures: expect.arrayContaining([expect.objectContaining({ fileId: open.fileId, description: 'knowledge_picture_descriptionsOpen' })]),
       recordings: expect.arrayContaining([{ fileId: open.fileId, version: 1, everybodyAgreedAt: AT }]),
+      withdrawals: expect.arrayContaining([{ fileId: open.fileId, note: 'WithdrawnOpen', withdrawnAt: AT }]),
+      scans: expect.arrayContaining([{ fileId: open.fileId, version: 1, page: 1, correctedText: 'knowledge_pagesOpen', correctedAt: AT }]),
+      personalData: expect.arrayContaining([{ fileId: open.fileId, version: 1, decision: { reason: 'StaysOpen' }, decidedAt: AT }]),
       automations: expect.arrayContaining([expect.objectContaining({ tool: 'add_comment', status: 'rejected', note: 'automation_pending_callsOpen' })]),
     })
     // a file that is closed to them now: what they once wrote about it is closed too
-    expect(own['knowledge-words.json']).not.toContain('knowledge_picture_descriptionsShut')
+    expect(own['knowledge-words.json']).not.toMatch(/(knowledge_picture_descriptions|knowledge_pages|Withdrawn|Stays)Shut/)
     expect(own['knowledge-words.json']).not.toContain(NEVER)
     expect(JSON.parse((await archiveOf(p, 'owner', '/api/v1/me/export', tmp))['knowledge-words.json']!)).toEqual([])
   })

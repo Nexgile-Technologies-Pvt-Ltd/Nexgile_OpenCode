@@ -68,13 +68,6 @@ word_change_texts
 word_changes
 
 # Part 4: knowledge and what comes from outside (dev170)
-connected_system_sign_ins
-feedback_told
-knowledge_files
-knowledge_folders
-knowledge_pages
-knowledge_versions
-library_skills
 
 # What is in no part: accounts, sign-ins, chats, designs, Studio (dev200)
 agent_jobs

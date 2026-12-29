@@ -83,6 +83,8 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
 - in `tables/`, one file each with a JSON object per line: the documents with their versions, suggestions and comments,
   the sources of requirements, work items, approvals and signatures, open points, change requests, releases, guests and
   the activity;
+- in `tables/` too, each file of Knowledge that you may open with what people decided about it (who keeps it, from when until when
+  it holds, whether it is a draft, why it no longer counts, what somebody corrected in a scan), the folders, and the Skills Library;
 - in `tables/` too, where Knowledge comes from and what people decided about it: connections and sources, labels, notes on
   pictures, who said that everybody in a recording agreed, what was deleted for good and why; what was read out of
   meetings, without names where the project keeps none; the files of Figma, and what was measured of the system of today;

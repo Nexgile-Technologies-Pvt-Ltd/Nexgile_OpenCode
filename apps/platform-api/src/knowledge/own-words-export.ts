@@ -2,8 +2,8 @@
  * QAL-4 (#2107): what a person said about knowledge and about what an automation asked, in their personal export: the part
  * `knowledge_words` writes `knowledge-words.json`, organisation by organisation, with the words that they typed themselves:
  * which documents they asked the organisation for, why they took a mark for restricted sources away, how they described a
- * picture, for which recordings they said that everybody agreed, and what they noted when they let an automation do
- * something or not.
+ * picture, for which recordings they said that everybody agreed, why a file no longer counts, what they wrote in place of what
+ * was read of a scan, why personal data may stay in a file, and what they noted when they let an automation do something or not.
  *
  * What is about a file that they may not open any more is left out: the database hides the file from them, and its rows.
  * The columns are `EXPORTED_COLUMNS.personal` (privacy/export-tables.ts), held equal to the data inventory by
@@ -27,6 +27,15 @@ const wordsOf = async (tx: OrgTx, userId: string) => ({
   recordings: await tx.named('knowledge.own_words.recordings')`
     select file_id as "fileId", version, agreed_at as "everybodyAgreedAt"
     from knowledge_recordings where org_id = ${tx.orgId} and agreed_by = ${userId} order by agreed_at, file_id, version`,
+  withdrawals: await tx.named('knowledge.own_words.withdrawals')`
+    select id as "fileId", withdrawn_note as note, withdrawn_at as "withdrawnAt"
+    from knowledge_files where org_id = ${tx.orgId} and withdrawn_by = ${userId} order by withdrawn_at, id`,
+  scans: await tx.named('knowledge.own_words.scans')`
+    select file_id as "fileId", version, page, corrected_text as "correctedText", corrected_at as "correctedAt"
+    from knowledge_pages where org_id = ${tx.orgId} and corrected_by = ${userId} and corrected_text is not null order by corrected_at, file_id, version, page`,
+  personalData: await tx.named('knowledge.own_words.personal_data')`
+    select file_id as "fileId", version, personal_data_decision as decision, personal_data_at as "decidedAt"
+    from knowledge_versions where org_id = ${tx.orgId} and personal_data_by = ${userId} order by personal_data_at, file_id, version`,
   automations: await tx.named('knowledge.own_words.automations')`
     select tool, status, note, decided_at as "decidedAt"
     from automation_pending_calls where org_id = ${tx.orgId} and decided_by = ${userId} order by decided_at, id`,

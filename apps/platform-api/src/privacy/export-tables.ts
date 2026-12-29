@@ -448,9 +448,6 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
-    // KNW-2: the pages of Knowledge at their places in the tree (specs/org-export.ts): their names and those of their folders are the paths
-    knowledge_files: ['name'],
-    knowledge_folders: ['name'],
     // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json, theme-verdicts.json, theme-answers.json and theme-lives.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of', 'kind', 'errors', 'times', 'last_at'],
     // BTN-4: what an alarm has besides, in feedback.json too
@@ -543,8 +540,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_tours: ['user_id', 'tour', 'step', 'address', 'quiet', 'changed_at'],
     // private-area.json and private-area/ (KNW-3, knowledge/private/export.ts): what the person keeps for themselves
     spec_projects: ['private_of'],
-    knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at'],
-    knowledge_versions: ['content_type', 'size_bytes'],
+    knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at', 'withdrawn_note', 'withdrawn_at'],
+    knowledge_versions: ['content_type', 'size_bytes', 'file_id', 'version', 'personal_data_decision', 'personal_data_at'],
     knowledge_folders: ['name'],
     spec_documents: ['markdown'],
     // oauth-grants.json (HND-06's part, modules/oauth/export.ts): the person's grants, each with its app's name and kind
@@ -625,11 +622,12 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // arriving-meetings.json (KNW-6's part, knowledge/meetings/export.ts): which of their meetings the person chose for projects, and what became of each
     meeting_choices: ['org_id', 'project_id', 'kind', 'name', 'is_private', 'agreed_at', 'outside_agreed_at', 'created_at'],
     meeting_arrivals: ['org_id', 'project_id', 'name', 'series', 'started_at', 'ended_at', 'state', 'reason', 'is_private', 'agreed_at', 'outside_agreed_at'],
-    // knowledge-words.json (QAL-4, knowledge/own-words-export.ts): what the person said about knowledge, and about what an automation asked
+    // knowledge-words.json (QAL-4, knowledge/own-words-export.ts): what the person said about knowledge (with `withdrawn_note` and `personal_data_decision` above), and about what an automation asked
     knowledge_source_asks: ['project_id', 'note', 'asked_at'],
     document_mark_removals: ['document_id', 'reason', 'removed_at'],
     knowledge_picture_descriptions: ['file_id', 'description', 'decided_at'],
     knowledge_recordings: ['file_id', 'version', 'agreed_at'],
+    knowledge_pages: ['file_id', 'version', 'page', 'corrected_text', 'corrected_at'],
     automation_pending_calls: ['tool', 'status', 'note', 'decided_at'],
     // replacement-words.json (QAL-4, specs/parity/own-words-export.ts): what the person said about replacing an old system, and the rules that they confirmed
     parity_items: ['old_name', 'old_ref', 'decision', 'reason', 'decided_at'],
