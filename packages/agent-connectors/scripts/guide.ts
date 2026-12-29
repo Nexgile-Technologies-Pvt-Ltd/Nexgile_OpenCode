@@ -18,7 +18,7 @@ export function rightsTable(app: Pick<AppDescription, 'rights' | 'actions' | 'st
   const programs = app.sign_in.program !== undefined || app.sign_in.certificate !== undefined
   const mailbox = app.acts_for?.field
   const all = [...Object.values(app.actions), ...Object.values(app.starts ?? {})]
-  const rows = Object.entries(app.rights).map(([right, { title, of_program: name = right }]) => {
+  const rows = Object.entries(app.rights).map(([right, { title, of_program: name = right, by_administrator }]) => {
     const always = all.filter((one) => rightsOf(one).includes(right))
     const only = all.flatMap((one) => Object.entries(one.right_with ?? {}).flatMap(([field, more]) => (rightsOf({ right: more }).includes(right) ? [{ title: one.title.en, field }] : [])))
     const isOwn = mailbox !== undefined && only.length === 0 && always.length > 0 && always.every(({ right_with: more = {} }) => Object.hasOwn(more, mailbox))
@@ -29,7 +29,7 @@ export function rightsTable(app: Pick<AppDescription, 'rights' | 'actions' | 'st
       ...fields.map((field) => `With ${code(field)}: ${only.filter((one) => one.field === field).map((one) => one.title).join(', ')}`),
       ...(app.fields_of && rightsOf(app.fields_of).includes(right) ? ['The names of own fields'] : []),
     ].join('. ')
-    return `| ${code(right)} | ${cell(title.en)} | ${programs ? `${program} | ` : ''}${cell(needs)} |`
+    return `| ${code(right)} | ${cell(title.en)}${by_administrator ? '. An administrator has to agree, also for the account of a person' : ''} | ${programs ? `${program} | ` : ''}${cell(needs)} |`
   })
   return [`| Right | What it opens | ${programs ? 'For a program | ' : ''}What needs it |`, `| --- | --- | ${programs ? '--- | ' : ''}--- |`, ...rows].join('\n')
 }

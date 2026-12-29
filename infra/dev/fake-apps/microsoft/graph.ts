@@ -242,6 +242,21 @@ export function createGraph(around: Around, entra: Entra, files: FileHost, creat
 /** https://learn.microsoft.com/en-us/graph/throttling */
 export const tooMany = (seconds: number): GraphError => new GraphError(429, 'TooManyRequests', 'Please retry again later.', { code: '429', status: '429' }, { 'retry-after': String(seconds) })
 
+/**
+ * `"displayName:mem" OR "mail:mia"`: words of a name from their beginning, in any order, and other fields from the beginning.
+ * https://learn.microsoft.com/en-us/graph/search-query-parameter#use-search-on-directory-object-collections
+ */
+function searchOf(text: string): (person: ReturnType<typeof personShown>) => boolean {
+  const clauses = [...text.matchAll(/"(displayName|mail|givenName|surname|userPrincipalName):([^"]+)"/g)]
+  if (!/^\s*"[^":]+:[^"]+"(?:\s+OR\s+"[^":]+:[^"]+")*\s*$/.test(text) || clauses.length !== text.split('"').length >> 1) throw new GraphError(400, 'BadRequest', `Syntax error: character '${text.slice(0, 1)}' is not valid at position 0 in '${text.slice(0, 100)}'.`)
+  const words = (value: string) => value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word !== '')
+  return person => clauses.some((clause) => {
+    const [, field, value] = clause as unknown as [string, 'displayName' | 'mail', string]
+    const held = String(person[field] ?? '')
+    return field === 'displayName' ? words(value).length > 0 && words(value).every(word => words(held).some(one => one.startsWith(word))) : held.toLowerCase().startsWith(value.trim().toLowerCase())
+  })
+}
+
 const personShown = (o: Owner) => {
   const [given, ...rest] = o.name.split(' ')
   return { id: o.id, displayName: o.name, givenName: o.kind === 'person' ? given : null, surname: o.kind === 'person' ? rest.join(' ') : null, mail: o.mail, userPrincipalName: o.person ? principalOf(o.person) : o.mail, jobTitle: null, officeLocation: null, mobilePhone: null, businessPhones: [], preferredLanguage: 'en-US' }
@@ -263,7 +278,14 @@ export function createPeople(base: GraphBase): Area {
           return base.one(c, { '@odata.context': `${GRAPH}/v1.0/$metadata#users/$entity`, ...personShown(c.owner) })
         },
       },
-      { on: 'GET /users', person: ANYBODY, app: ANYBODY, run: c => base.list(c, inside().map(personShown), { context: 'users' }) },
+      { on: 'GET /users', person: ANYBODY, app: ['User.Read.All', 'Directory.Read.All'], run(c) {
+        const all = inside().map(personShown)
+        const search = c.query.get('$search')
+        if (search === null) return base.list(c, all, { context: 'users' })
+        // The directory searches only for whoever says that the answer may be a little old
+        if (c.call.headers.consistencylevel?.toLowerCase() !== 'eventual') throw new GraphError(400, 'Request_UnsupportedQuery', "Request with $search query parameter only works through MSGraph with a special request header: 'ConsistencyLevel: eventual'")
+        return base.list(c, all.filter(searchOf(search)), { context: 'users' })
+      } },
       {
         on: 'GET /organization',
         person: ['User.Read', 'Directory.Read.All'],

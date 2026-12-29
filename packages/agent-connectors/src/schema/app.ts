@@ -101,6 +101,7 @@ const RightSchema = z.strictObject({
   title: WordsSchema,
   includes: z.array(line(500)).max(20).describe('Smaller rights that this one has in it.').optional(),
   of_program: line(500).nullable().describe('What the same right is called for a program that signs in without a person, when it has another name there. Null: only a person can have it.').optional(),
+  by_administrator: z.literal(true).describe('A person cannot agree to it alone: over there an administrator has to do it, also for the account of a person.').optional(),
 })
 const NeededSchema = z.union([line(500), z.array(line(500)).max(10)])
 /** The same action can need another right for something that is not the person's own. */
