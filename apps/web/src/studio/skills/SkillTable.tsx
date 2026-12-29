@@ -39,6 +39,8 @@ function UsedBy({ skill: { projects: count, older, oldest }, all }: { skill: Stu
 function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: number; isShown: boolean; href: string }) {
   const { t } = useTranslation()
   const { id, title, version, waiting, source, owner } = skill
+  /** Nothing of it was ever approved, and nothing waits any more. */
+  const isRefused = version === null && waiting === null
   return (
     <tr className={`group relative border-t border-border ${isShown ? 'bg-accent-tint' : 'hover:bg-sunken'} focus-within:bg-accent-tint`} data-skill-row={id} data-skill-name={skill.name}>
       <th scope="row" className="min-w-0 px-2 py-3 text-start align-top font-normal">
@@ -48,8 +50,9 @@ function Row({ skill, all, isShown, href }: { skill: StudioSkillInfo; all: numbe
         <span dir="auto" className="mt-0.5 block text-label-sm text-secondary wrap-anywhere">{t('studio.skills.row', { owner: ownerName(t, owner), holds: holds(t, skill) })}</span>
         <span className="mt-1 block empty:hidden"><UnitMark unit={skill.unit} /></span>
         {waiting !== null && <span className="block text-label-sm text-secondary" data-skill-waits={waiting}>{version === null ? t('studio.skills.waits') : t('studio.skills.waitsNewer', { version: formatNumber(waiting) })}</span>}
+        {isRefused && <span className="block text-label-sm text-secondary" data-skill-refused="">{t('studio.skills.isRefused')}</span>}
       </th>
-      <td className="px-2 py-3 align-top text-label tabular-nums">{formatNumber(version ?? waiting ?? 1)}</td>
+      <td className="px-2 py-3 align-top text-label tabular-nums">{isRefused ? <span className="text-secondary"><span aria-hidden="true">—</span><span className="sr-only">{t('studio.skills.noVersion')}</span></span> : formatNumber(version ?? waiting!)}</td>
       <td className="px-2 py-3 align-top text-label"><UsedBy skill={skill} all={all} /></td>
     </tr>
   )

@@ -177,13 +177,11 @@ test('taken in, looked at, approved by somebody else, used in two projects, and 
     await expectAccessible(theirs)
     // While the page reads again, however long that takes, nothing of before the approval stands there
     const reads = Promise.withResolvers<void>()
-    const one = new RegExp(`/studio/skills/${id}(\\?.*)?$`)
-    await theirs.route(one, async (route) => { await reads.promise; await route.continue() })
+    await theirs.route(new RegExp(`/studio/skills/${id}(\\?.*)?$`), async (route) => { await reads.promise; await route.continue() })
     await theirs.locator('[data-skill-approve]').click()
     await expect(theirs.locator('[data-skill-said]')).toBeVisible()
     await expect(theirs.locator('[data-skill-approve]')).toHaveCount(0)
     reads.resolve()
-    await theirs.unroute(one)
     await expect(theirs.locator('[data-skill-said]')).toHaveText(words('studio.skills.decide.approved', { version: '1' }))
     await expect(theirs.locator('[data-version-state="open"]').first()).toBeVisible()
   })
@@ -287,6 +285,10 @@ test('nobody approves a key or an order that hides itself without having seen it
   await openSkill(page, org, id)
   await expect(page.locator('[data-skill-reason]')).toHaveText('There is a key in notes.md.')
   await expect(page.locator('[data-version-state="refused"]').first()).toBeVisible()
+  // the list says it too, and names no version that somebody could take
+  const row = page.locator(`[data-skill-row="${id}"]`)
+  await expect(row.locator('[data-skill-refused]')).toHaveText(en('studio.skills.isRefused'))
+  await expect(row.getByRole('cell').first()).toContainText(en('studio.skills.noVersion'))
 })
 
 test('what a file holds: many skills, some that cannot come in, a name that is taken, and files that are no skill', async ({ page, org }) => {

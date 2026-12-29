@@ -163,6 +163,7 @@ async function story({ page: signedIn, org, addMember, browser, fakeGithub }: { 
     await expect(page.locator('[data-version-state="refused"]').first()).toBeVisible()
     await openSkill(idOf('shift-notes'))
     await press(page, page.locator('[data-skill-approve]'))
+    if (way.width > 500) await expect(page.locator('[data-skill-name="quick-help"] [data-skill-refused]'), 'the list beside it says what was refused').toBeVisible()
     await expect(page.locator('[data-skill-said]')).toBeVisible()
     await shot(page, '3-approved')
 

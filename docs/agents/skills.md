@@ -114,7 +114,7 @@ Studio has looked at the folder before, and says what a person has to see for th
 | A program outside `scripts/`, a file that is something else than its name says, a Word or Excel file with a macro | Nobody expects a program there |
 
 Behind each mark stands its file and line, and a click shows them. The person says for each kind of mark that they have seen it, and before that they cannot approve the version, also
-not with a program (409 `not_seen`). Refusing a version needs a reason, and its writer reads it on the page of the skill.
+not with a program (409 `not_seen`). Refusing a version needs a reason, and its writer reads it on the page of the skill. The list says so of a skill that was refused before any version of it was approved.
 
 ### Take it, and take a newer one
 
