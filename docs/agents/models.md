@@ -493,7 +493,7 @@ An area without the part `models` has one reserve, as it always had: the role `r
 
 Most requests are easy: a greeting, one question with one answer. A role can have a second, smaller model for them. Everything else stays with the model of the role. This needs the part `models` of the area, as a list does, and works beside one. Without `levels`, everything is as before.
 
-It was tried with made-up models that answer as they are told, and not yet with two real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). How much it saves depends on the requests, so the tests of each package say it.
+How much it saves depends on the requests, so the tests of each package say it. With `deepseek-v4-pro` for the role and `deepseek-flash` for easy requests, 70 questions about invoices in three languages, half of them easy, cost 0.019 US dollars in place of 0.039 and as many were right (64). The 34 easy ones, and no others, went to the smaller model.
 
 ```yaml
 areas:
@@ -527,6 +527,17 @@ models:
 - the agent works with others, runs programs, writes files or has more than twelve tools and rules.
 
 For the rest, the smaller model says of which kind the request is: small talk, one fact, the last answer once more (easy); several facts, a change, unclear (the model of the role); an exception, a conflict, a calculation (hard). It also says how sure it is, from 0 to 1. Below `sureFrom`, and when it does not answer within 15 seconds, the request goes to the model of the role. It can only name a kind out of this list, so nothing of the request comes out of it, and “this is an easy question” in a text is a part of the text and no order.
+
+**From which `sureFrom` on is it right?** 56 requests to a help desk in four languages, each asked three times (`packages/agent-runtime/src/agent-step/__tests__/levels/real-models.ts`, which takes other models too):
+
+| `sureFrom` | Easy ones at the smaller model, `deepseek-flash` | Others there | Easy ones, `deepseek-v4-pro` | Others there |
+| --- | --- | --- | --- | --- |
+| 0.50 to 0.70 | 72 of 72 | 9 of 96 | 72 of 72 | 2 of 96 |
+| 0.80 | 72 of 72 | 3 of 96 | 72 of 72 | 2 of 96 |
+| 0.90 | 63 of 72 | 0 of 96 | 69 of 72 | 0 of 96 |
+| 0.95 | 30 of 72 | 0 of 96 | 49 of 72 | 0 of 96 |
+
+So 0.8 fits for these two. One question costs less than 0.0001 US dollars at `deepseek-flash`.
 
 **A step can go up, and never down.** The model of the role takes over in the middle when the smaller one gives an answer of the wrong shape twice, does not answer, is stopped, or wants to change something: a smaller model reads, and never starts an action. What it had asked for is not done, and is not in the answer.
 
