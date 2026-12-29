@@ -16,7 +16,7 @@ import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { SpecsProblemNotice } from '../../components/parts'
 import type { SpecsProblem } from '../../specs-errors'
-import { chapterAt, deedKey, noVideoKey, pictureUrl, toldSteps, videoUrl, type Chapter } from './film-model'
+import { chapterAt, deedKey, noVideoKey, partEnd, pictureUrl, toldSteps, videoUrl, type Chapter } from './film-model'
 import { clockTime, RESULT_WORDS } from './try-model'
 
 /** A link that fails again this soon after a new one is not one that ran out. */
@@ -83,6 +83,8 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
   const [asked, setAsked] = useState<string | null>(null)
   const renewedAt = useRef(-RENEW_AFTER_MS)
   const told = useRef(startAt ?? 0)
+  /** Where the part that was asked for ends: the film rests there, on its last picture. Null: it plays on. */
+  const restAt = useRef<number | null>(null)
   const fullScreen = useFullScreen(screen, video)
 
   const tell = (at: number) => {
@@ -97,8 +99,9 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
     // What stops it is told by `error`; a pause before it began is no mistake
     player.play().catch(() => {})
   }
-  const goTo = (at: number) => {
+  const goTo = (at: number, until: number | null = null) => {
     if (!video.current) return
+    restAt.current = until
     video.current.currentTime = at
     setSecond(at)
     setHasBegun(true)
@@ -117,8 +120,10 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
     const player = video.current
     if (!player || isLost) return
     // Pressed again while the first press is still loading it: that one counts
-    if (player.paused) play()
-    else if (!isWaiting) player.pause()
+    if (player.paused) {
+      restAt.current = null
+      play()
+    } else if (!isWaiting) player.pause()
   }
 
   useImperativeHandle(handle, () => ({
@@ -126,7 +131,7 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
       const at = chapters.find((chapter) => chapter.key === key)?.second
       if (at === null || at === undefined) return
       setAsked(key)
-      goTo(at)
+      goTo(at, partEnd(chapters, at))
       tell(at)
       if (isLost) renew(true)
       else play()
@@ -169,6 +174,13 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
           onDurationChange={(e) => { if (Number.isFinite(e.currentTarget.duration)) setLength(e.currentTarget.duration) }}
           onTimeUpdate={(e) => {
             const time = e.currentTarget.currentTime
+            if (restAt.current !== null && time >= restAt.current - A_HAIR && !e.currentTarget.paused) {
+              const last = Math.max(0, restAt.current - 2 * A_HAIR)
+              e.currentTarget.pause()
+              e.currentTarget.currentTime = last
+              restAt.current = null
+              return setSecond(last)
+            }
             setSecond(time)
             if (!e.currentTarget.paused && Math.abs(time - told.current) >= TELL_EVERY_SECONDS) tell(time)
           }}

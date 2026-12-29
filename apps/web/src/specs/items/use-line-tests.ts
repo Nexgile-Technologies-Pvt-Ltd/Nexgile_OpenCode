@@ -50,7 +50,7 @@ export function useLineTests({ orgId, projectId, item, isOn, reload, client, onS
   const load = useCallback(async () => {
     const mine = ++asked.current
     try {
-      const answer = await client.call('specs.lineTests.list', { params: { orgId, projectId }, query: { item: [id] } })
+      const answer = await client.call('specs.lineTests.list', { params: { orgId, projectId }, query: { item: [id], parts: 'true' } })
       take(mine, { status: 'ready', answer })
     } catch (error) {
       // what is shown stays until the next read; without anything to show it is said

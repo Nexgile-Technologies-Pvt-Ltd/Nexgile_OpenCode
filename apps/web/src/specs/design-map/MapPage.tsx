@@ -102,7 +102,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
   const heading = useLateHeadingFocus()
   const hasAgent = useAgentDrawer().project !== null
-  const ask = useAskAgent(org.orgId, project)
+  const ask = useAskAgent(org, project, client)
 
   // a link to something that this project does not have, such as its tests while that module is off
   const about = system.map && !system.map.shows.includes(place.show) ? 'state' : place.show

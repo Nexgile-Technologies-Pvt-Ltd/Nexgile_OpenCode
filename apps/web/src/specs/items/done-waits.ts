@@ -65,7 +65,7 @@ async function readWaits(client: Client, scope: { orgId: string; projectId: stri
 /** The open lines of each item, by its id. Without an answer nothing is said of them: a test is no reason to hold somebody up. */
 async function readOpenLines(client: Client, orgId: string, items: ReadonlyArray<{ id: string; projectId: string }>, signal?: AbortSignal): Promise<Map<string, OpenLine[]>> {
   const asked = [...Map.groupBy(items, (i) => i.projectId)].flatMap(([projectId, of]) => partsOf(of, LINE_TEST_LIMITS.itemsPerRead).map((part) => ({ projectId, item: part.map((i) => i.id) })))
-  const answers = await Promise.all(asked.map(({ projectId, item }) => client.call('specs.lineTests.list', { params: { orgId, projectId }, query: { item } }, signal ? { signal } : {}).then((answer) => answer.items, () => [])))
+  const answers = await Promise.all(asked.map(({ projectId, item }) => client.call('specs.lineTests.list', { params: { orgId, projectId }, query: { item, parts: 'true' } }, signal ? { signal } : {}).then((answer) => answer.items, () => [])))
   return new Map(answers.flat().map((item) => [item.itemId, openLinesOf(item.lines)]))
 }
 

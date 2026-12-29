@@ -52,6 +52,7 @@ import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
 import { RepairUnread, RepositoryFolders, WhyUnread } from './ConnectedRepositories'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
+import { BegunBefore } from '../new-change/BegunSays'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
 import { SPECS_LINK_WRAP } from './specs-styles'
@@ -335,6 +336,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })} {goOn}</Notice>
         </div>
       )}
+      {newScreens && !isOldSystem && hosted.length > 0 && <BegunBefore org={org} project={project} client={client} />}
       {/* DFT-6: whether somebody should be told when it and the documents say different things */}
       <NewChecksOffer client={client} org={org} project={project} at="repositories" level={3} of={connected.items.map(r => r.id).join(' ')} />
       {/* What can be set for the code comes after it was connected: what was said and asked about it stays beside its list */}

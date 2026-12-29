@@ -192,7 +192,8 @@ line or reach it with the Tab key; on a phone or a tablet it is always there.
 - **An empty page says what it is for**, with the way that is best for most people first. Who may not make anything there reads
   who can.
 - **Designs, work items and tests are drafted from a requirement.** While a project has no requirement page, their empty pages offer
-  **Begin with a requirement** first.
+  **Begin with a requirement** first. Then one press asks the agent at once: **Draft from a requirement** opens the design of the only
+  page that has none yet and drafts it there, and with several pages the agent asks you which one to take.
 - **A search or a filter that finds nothing** is something else than an empty page. It says what was looked for, and one button shows
   everything again.
 
@@ -492,7 +493,7 @@ Three quiet ways stand below the field:
 
 **More choices** opens the form of [the next section](#create-a-spec). Your words stay in this browser until the page is made, for 60 days
 at most. The address holds the chat, so a reload and a second tab show the same card. When you leave without an answer to the card, it is
-there again the next time you open **New change**; **Say another change** under it gives you an empty field.
+there again the next time you open **New change**, and the page where you connect the code leads back to it; **Say another change** under it gives you an empty field.
 
 Without an AI provider, or when an administrator switched the agent off, **Write it myself** is the main button, and one line says who can
 change that. A commenter who opens the page reads who can give them the role Editor.

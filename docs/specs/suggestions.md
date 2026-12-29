@@ -156,7 +156,7 @@ is decided in one go, also without the mouse.
   change is shown with the focus on the same button. Whoever may not decide sees "Editors of this project accept or reject them." in place of the buttons.
 - **In the bar:** the previous change, **1** of 4 changes, the next change, **Reject all** and **Accept all** for this document, **Undo**, "Document
   1 of 3", and **Next: Checkout service (design)**. The menu (⋯) has **Accept all** and **Reject all** for every document of the chat, or of the run that
-  [wrote them from the code](old-systems.md), which ask once with the numbers, and shows the changes that a filter hides. After the last one the bar says "All decided", with what was accepted and
+  [wrote them from the code](old-systems.md), which ask once with the numbers, and shows the changes that a filter hides. After the last one the bar says "All changes are decided", with what was accepted and
   rejected, and has **Approve** when you may approve the text now. While flags are open in the document it says how many, and **Go through them with me** stands in
   the place of **Approve**: a flag is a question about the text, and its answer can change it. You can still approve from the page's bar.
 - **Documents** go in the order of [Next document](#the-review-bar): with a chat's filter, the documents that the chat changed.

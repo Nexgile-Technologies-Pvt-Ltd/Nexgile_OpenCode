@@ -34,6 +34,7 @@ const card = (page: Page) => page.locator('[data-word-tip]')
 const about = (page: Page) => page.locator('main [data-word-tip-open]')
 const nothing = (page: Page) => page.locator('[data-nothing-found]')
 const question = (page: Page) => page.locator('[data-agent-drawer] [data-chat-question]')
+const asked = (page: Page) => page.locator('[data-chat-message="person"]').filter({ visible: true })
 const home = (team: SpecsTeam, key = 'SHOP') => specsPaths.project(team.orgSlug, key)
 const words = (key: string) => en(`specs.help.empty.${key}`)
 
@@ -64,8 +65,8 @@ async function writesNewChange(page: Page) {
 
 const PLACES: readonly EmptyPlace[] = [
   { path: '/requirements', place: 'specs', of: 'requirements', ways: ['draft', 'write', 'fromCode'], word: 'requirement-page', question: 'requirementPage', leads: writesNewChange },
-  { path: '/design', place: 'design', rests: true, of: 'designs', ways: ['draft'], more: ['fromCode', 'paper', 'part'].map(way => en(`specs.designMap.empty.${way}`)), word: 'design', question: 'design', leads: async page => expect(question(page)).toHaveValue(en('specs.help.ask.design')) },
-  { path: '/items', place: 'items', rests: true, of: 'work', ways: ['make', 'write'], word: 'work-item', question: 'workItem', leads: async page => expect(question(page)).toHaveValue(en('specs.help.ask.workItems')) },
+  { path: '/design', place: 'design', rests: true, of: 'designs', ways: ['draft'], more: ['fromCode', 'paper', 'part'].map(way => en(`specs.designMap.empty.${way}`)), word: 'design', question: 'design', leads: async page => expect(page).toHaveURL(/\/s\/keep-the-basket\/design$/) },
+  { path: '/items', place: 'items', rests: true, of: 'work', ways: ['make', 'write'], word: 'work-item', question: 'workItem', leads: async page => expect(asked(page).last()).toContainText(en('specs.help.ask.workItems'), { timeout: 30_000 }) },
   { path: '/tests', place: 'tests', rests: true, of: 'tests', ways: ['draft', 'write', 'import'], word: 'test', question: 'test', leads: async page => expect(page.getByRole('dialog').locator('[data-draft-open-agent]')).toBeVisible() },
   { path: '/feedback', place: 'feedback', of: 'feedback', ways: ['connect', 'write'], word: 'feedback-theme', question: 'theme', leads: async page => expect(page).toHaveURL(/\/feedback\/connect$/) },
   { path: '/knowledge', place: 'knowledge', of: 'knowledge', ways: ['addFiles', 'note'], word: 'knowledge', question: 'knowledge', leads: async () => {} },
@@ -486,14 +487,57 @@ test('late answers and hurried hands: a place is not called empty before it is k
   await createSpec(team, project.id, { name: 'Pay later', type: 'feature' })
   await expect(mainWay(page)).toHaveText(words('work.make'), { timeout: 30_000 })
 
+  // one page can be meant, and its requirement is not agreed yet: it opens, and says what comes first
   await openShown(page, team, `${home(team)}/design`, mainWay(page))
   await mainWay(page).dblclick()
-  await expect(question(page)).toHaveValue(en('specs.help.ask.design'))
-  // what the person writes there is theirs: nothing was sent, and a second press does not lose it
-  await question(page).fill('A basket that is kept')
+  await expect(page).toHaveURL(/\/s\/pay-later\/design$/)
   await holds(() => page.locator('[data-chat-message]').count(), 0, 1_000)
+  // of several the agent asks which
+  await createSpec(team, project.id, { name: 'Pay at once', type: 'feature' })
+  await openShown(page, team, `${home(team)}/design`, mainWay(page))
+  await mainWay(page).dblclick()
+  await expect(asked(page)).toContainText([en('specs.help.ask.design')], { timeout: 30_000 })
+  // what the person writes there then is theirs, and the second press asked nothing more
+  await question(page).fill('A basket that is kept')
+  await holds(() => asked(page).count(), 1, 1_000)
+  await expect(question(page)).toHaveValue('A basket that is kept')
   await openShown(page, team, `${home(team)}/requirements`, page.getByText('Pay later').first())
   await expect(empty(page)).toHaveCount(0)
+})
+
+test('"Draft from a requirement" is the question itself: on the one page whose turn it is, and with several the agent asks which', async ({ page, browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
+  const answered = page.locator('[data-chat-message="agent"][data-answer-status="done"]').filter({ visible: true })
+  const only = await createSpec(team, project.id, { name: 'Pay later', type: 'feature', flow: 'design-first' })
+  // without an AI connection the question waits in the box
+  await openShown(page, team, `${home(team)}/design`, mainWay(page))
+  await mainWay(page).dblclick()
+  await expect(page).toHaveURL(new RegExp(`/s/${only.slug}/design$`))
+  await expect(question(page)).toHaveValue(en('specs.firstSteps.ask.design', { title: only.title }))
+  await holds(() => page.locator('[data-chat-message]').count(), 0, 1_000)
+  await question(page).fill('')
+  await connectModel(team, await scriptedModel(() => undefined, { reply: 'Here it is.' }))
+  for (const view of ['', '?view=text']) {
+    await openShown(page, team, `${home(team)}/design${view}`, mainWay(page))
+    await mainWay(page).dblclick()
+    await expect(page, view).toHaveURL(new RegExp(`/s/${only.slug}/design$`))
+    await expect(asked(page).last(), view).toContainText(en('specs.firstSteps.ask.design', { title: only.title }), { timeout: 30_000 })
+    await expect(answered, view).toHaveCount(1, { timeout: 60_000 })
+    await expect(asked(page), 'asked once').toHaveCount(1)
+    await expect(question(page)).toHaveValue('')
+  }
+  await expectNoSeriousViolations(page)
+  // work items are made of a design: there is none yet, so the agent says so; and with two pages it asks which one
+  await createSpec(team, project.id, { name: 'Keep the basket', type: 'feature' })
+  for (const [path, words] of [['/items', 'workItems'], ['/design', 'design']] as const) {
+    await openShown(page, team, `${home(team)}${path}`, mainWay(page))
+    await mainWay(page).click()
+    await expect(asked(page).last(), path).toContainText(en(`specs.help.ask.${words}`), { timeout: 30_000 })
+    await expect(answered.last(), path).toContainText('Here it is.', { timeout: 60_000 })
+    await expect(page, path).toHaveURL((url) => url.pathname.endsWith(path))
+  }
 })
 
 test('what is switched off is not offered: without the agent the first way is to write, and on the screens of before nothing changes', async ({ page, browser, specsTeam }) => {

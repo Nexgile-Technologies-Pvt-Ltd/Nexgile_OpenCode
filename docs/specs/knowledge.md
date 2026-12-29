@@ -1724,23 +1724,23 @@ The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill
 | Refused: line N looks like a secret (what it looks like) | The file holds more secrets than are hidden, or your organisation refuses every file with one ([above](#lines-that-look-like-a-secret)). The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. **Retry** reads it again after the organisation's setting was turned off. |
 | Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
 | Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
-| Failed: converting the file took too long | Reading the text took over a minute (of a [long file](#very-long-files): more than 20 of its pages did). | Use **Retry**, or split the file. |
-| Failed: the file has too much text… | Over 2 million characters in a file that is not read in parts, or reading it needed too much memory. | Split the file into smaller ones. |
+| Converting the file took too long | Reading the text took over a minute (of a [long file](#very-long-files): more than 20 of its pages did). | Use **Retry**, or split the file. |
+| The file has too much text… | Over 2 million characters in a file that is not read in parts, or reading it needed too much memory. | Split the file into smaller ones. |
 | This file needs a password to open… | The file is locked with a password. | Press **Enter the password**, or save a copy without it ([Files with a password](#files-with-a-password)). |
 | The password was not right… | The password entered last does not open the file. | Enter it again: capitals and spaces count. |
 | This file's password was entered too often… | 5 passwords in 10 minutes for one file. | Wait as long as the page says. |
 | This file is protected by your company's rights management… | Only the people it names can open it, and no password does. | Upload an unprotected copy. |
-| Failed: the file could not be converted to text | The file is damaged or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
-| Failed: nobody could be heard speaking in this recording | It has no sound, or nobody speaks. | Play it on your computer, and upload one with sound. |
-| Failed: the recording is longer than a recording may be | It is over 3 hours. | Cut it into parts. |
-| Failed: the recording was deleted before it could be written down | It waited for 7 days, because it had failed or recordings were turned off. | Upload it again if you still need it. |
+| The file could not be converted to text | The file is damaged or not what its type says. | Check that it opens on your computer, then upload it again. |
+| Nobody could be heard speaking in this recording | It has no sound, or nobody speaks. | Play it on your computer, and upload one with sound. |
+| The recording is longer than a recording may be | It is over 3 hours. | Cut it into parts. |
+| The recording was deleted before it could be written down | It waited for 7 days, because it had failed or recordings were turned off. | Upload it again if you still need it. |
 | Recordings can't be written down here at the moment | The server has no speech models, or the part that has them does not answer. | Upload the transcript, or try again later. |
 | 20 recordings wait to be written down already | That many wait in your organisation. | Try again when some are done. |
-| Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
+| The stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
 | Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
 | A file is larger than knowledge files may be: 50 MB, and 200 MB for a PDF or a .docx file. | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
-| Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
+| The file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
 | Refused: the description, or the text in the image, looks like it holds a secret… | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
 | There are as many folders here as there can be (500) | 500 folders per project, and 500 in the organisation's own list. | Delete an empty folder first. |

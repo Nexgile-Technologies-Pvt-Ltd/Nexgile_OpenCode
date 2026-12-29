@@ -325,7 +325,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
     void load(false)
   }, [load])
   const newScreens = useNewScreens()
-  const ask = useAskAgent(org.orgId, project)
+  const ask = useAskAgent(org, project, client)
   const isBare = newScreens && state.status === 'ready' && state.items.length === 0
   const driftSource = useMemo(() => (documentsOnly ? null : { client, orgId: org.orgId, projectId: project.id }), [client, documentsOnly, org.orgId, project.id])
   const drift = useDriftOffer(driftSource)

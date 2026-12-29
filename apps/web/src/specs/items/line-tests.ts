@@ -33,6 +33,12 @@ export const tickOf = (item: Pick<WorkItemDetail, 'ticks'>, line: ItemLine): Wor
 export type LineTone = 'good' | 'bad' | 'missing' | 'plain'
 const TONES: Readonly<Record<LineTestState, LineTone>> = { none: 'missing', draft: 'plain', failed: 'bad', blocked: 'bad', to_check: 'missing', not_run: 'plain', passed: 'good', hidden: 'plain' }
 
+/** What a run found of a line, and of a criterion that the item does only a part of. */
+const TRIED_KEYS = {
+  holds: ['specs.workItems.lines.triedHolds', 'specs.workItems.lines.triedPartHolds'],
+  wrong: ['specs.workItems.lines.triedWrong', 'specs.workItems.lines.triedPartWrong'],
+} as const
+
 /** Cowork used the running application, and the line held (CWK-4). That is no test, but nobody has to be warned that nothing checked it. */
 const held = ({ tried }: Pick<LineTests, 'tried'>): boolean => tried?.result === 'holds'
 
@@ -70,11 +76,11 @@ export function triedWords(line: Pick<LineTests, 'state' | 'tried'>, isTicked: b
   if (!tried) return null
   const holds = held(line)
   if (holds && (isTicked || state === 'passed')) return null
-  return { holds, words: t(holds ? 'specs.workItems.lines.triedHolds' : 'specs.workItems.lines.triedWrong', { when: relativeTime(tried.at, now, locale) ?? '' }), offersTick: holds && state !== 'failed' && state !== 'blocked' }
+  return { holds, words: t(TRIED_KEYS[holds ? 'holds' : 'wrong'][tried.part ? 1 : 0], { when: relativeTime(tried.at, now, locale) ?? '' }), offersTick: holds && state !== 'failed' && state !== 'blocked' }
 }
 
-/** The lines that nothing checks, no test, no draft and no run that found that they hold: those that **Draft tests for the rest** is for. */
-export const linesToDraft = (lines: readonly LineTests[]): LineTests[] => lines.filter((line) => line.state === 'none' && line.text !== null && !held(line))
+/** The lines that nothing checks, no test, no draft and no run that found that they hold as a whole: those that **Draft tests for the rest** is for. */
+export const linesToDraft = (lines: readonly LineTests[]): LineTests[] => lines.filter((line) => line.state === 'none' && line.text !== null && (!held(line) || line.tried?.part === true))
 
 /** Letters of a line in the request: the agent reads the item itself. */
 const LINE_CHARS = 160

@@ -27,7 +27,8 @@ there, whoever did it. A personal space has no people, no company sign-in and no
 The administrator who sets Nexgile up is often not the person who may change the company's DNS or its Git host. They press
 **Hand over**, enter the address of that colleague and press **Send**. The colleague gets one email that says who asks, what
 for, and that the link opens this step only and for how long. The link is shown once to whoever handed the step over too, to
-send it another way.
+send it another way. While a step is with a colleague the page looks every five seconds whether it is done, and then says so in the place
+of the link.
 
 The page that connects the Git host asks first who looks after the code, while nothing is connected: **Somebody else looks after the code**,
 with **Ask them to connect it**, and **I look after the code**, with the ways to connect it. The first opens the panel for

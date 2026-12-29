@@ -6,6 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { CLOUD_RUN_TRY_LIMITS, type CloudRunTryLine, type LineTried } from '@nexgile/platform-client'
 import { workItemSyncText } from '@nexgile/shared/threads/work-items'
+import { PART_OF_IT } from '../specs/work-items/records.ts'
 import { uuidArray } from '../testing/store.ts'
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
@@ -50,14 +51,16 @@ export async function lastTries(tx: OrgTx, itemIds: readonly string[]): Promise<
 }
 
 /**
- * What the last try says of a line of the item, as it is worded now. Null for a line that nobody tried or could try, that has other words
- * since, and for a criterion of which the run did a part (its name then says so).
+ * What the last try says of a line of the item, as it is worded now. Null for a line that nobody tried or could try, or that has other
+ * words since. Of a criterion of which the run did a part (its name then says so), it says that only with `parts`.
  */
-export function triedOf(tried: TriedItem | undefined, itemKey: string, line: { criterion: string | null; text: string | null }): LineTried | null {
+export function triedOf(tried: TriedItem | undefined, itemKey: string, line: { criterion: string | null; text: string | null }, parts = false): LineTried | null {
   const { text, criterion } = line
   if (!tried || text === null) return null
   const names = criterion === null ? [text, `${itemKey}: ${text}`] : [`${criterion} ${text}`]
-  const about = tried.lines.filter((told) => names.some((name) => isLine(told.text, name)))
+  const isPart = (told: string) => criterion !== null && told.startsWith(`${criterion} (${PART_OF_IT}`)
+  const whole = (told: string) => (parts && isPart(told) ? `${criterion}${told.slice(told.indexOf(')') + 1)}` : told)
+  const about = tried.lines.filter((told) => names.some((name) => isLine(whole(told.text), name)))
   const says = about.find((told) => told.result === 'does_not_hold') ?? about.find((told) => told.result === 'could_not_try') ?? about[0]
-  return !says || says.result === 'could_not_try' ? null : { result: says.result, sentence: says.sentence, at: tried.at, runId: tried.runId }
+  return !says || says.result === 'could_not_try' ? null : { result: says.result, sentence: says.sentence, at: tried.at, runId: tried.runId, ...(isPart(says.text) ? { part: true as const } : {}) }
 }

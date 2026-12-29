@@ -34,6 +34,9 @@ const box = (page: Page) => page.getByRole('textbox', { name: en('specs.start.ti
 const already = (page: Page, what: 'idea' | 'code' | 'documents') => page.locator(`[data-already="${what}"]`)
 /** A photo that broke on its way. */
 const DAMAGED = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]), Buffer.alloc(3000, 0x5a)])
+/** A document of Word that came only in part: its beginning, and not the list of its parts at the end. */
+const CUT_SHORT = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(3000, 0x5a)])
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const pick = (page: Page, files: Parameters<ReturnType<Page['locator']>['setInputFiles']>[0]) => page.locator('[data-spec-documents] [data-chat-files-input]').setInputFiles(files)
 const go = (page: Page) => page.locator('[data-spec-start-go]')
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -222,8 +225,8 @@ test('on the new screens: the project and its documents are made here, and the w
   await box(page).fill('Customers should keep their basket when they sign in.')
   await already(page, 'documents').click()
   // QAL-1: a photo that does not open is said at once; without an AI model the button promises no draft
-  await pick(page, [RULES, { name: 'Whiteboard.jpg', mimeType: 'image/jpeg', buffer: DAMAGED }])
-  await expect(page.locator('[data-chat-files-damaged]')).toHaveText(en('cloud.start.files.damaged_one', { names: 'Whiteboard.jpg' }))
+  await pick(page, [RULES, { name: 'Whiteboard.jpg', mimeType: 'image/jpeg', buffer: DAMAGED }, { name: 'Old note.docx', mimeType: DOCX, buffer: CUT_SHORT }])
+  await expect(page.locator('[data-chat-files-damaged]')).toHaveText(en('cloud.start.files.damaged_other', { names: 'Whiteboard.jpg and Old note.docx' }))
   await expect(go(page)).toHaveText(en('specs.start.goAlone'))
   await expect(page.locator('main')).toContainText(en('specs.start.lineAlone'))
   await expect(page.locator('[data-no-model]')).toContainText(en('specs.start.noModel'))
@@ -234,11 +237,13 @@ test('on the new screens: the project and its documents are made here, and the w
   const field = page.locator('[data-change-form] textarea')
   await expect(field).toHaveValue('Customers should keep their basket when they sign in.')
   await expect(page.locator('[data-change-file="ready"]')).toContainText('Basket rules.md', { timeout: 30_000 })
-  // the photo is in the list with what became of it, and one press leads to why
-  await expect(page.locator('[data-change-file="unreadable"]')).toContainText('Whiteboard.jpg', { timeout: 60_000 })
+  // the photo and the note are in the list with what became of them, and why stands there too
+  await expect(page.locator('[data-change-file="unreadable"]')).toContainText(['Whiteboard.jpg', 'Old note.docx'], { timeout: 60_000 })
+  const why = page.locator('[data-change-file-why]')
+  await expect(why).toContainText([`Whiteboard.jpg: ${en('specs.knowledge.errors.failedImage')} ${en('specs.newChange.files.goOn')}`, `Old note.docx: ${en('specs.knowledge.errors.failedConvert')}`])
   await expectNoSeriousViolations(page)
-  await page.locator('[data-change-file-why]').click()
-  await expect(page.locator('main')).toContainText(en('specs.knowledge.errors.failedImage'), { timeout: 30_000 })
+  await why.nth(1).getByRole('link').click()
+  await expect(page.locator('main')).toContainText(en('specs.knowledge.errors.failedConvert'), { timeout: 30_000 })
   await page.goBack()
   await expect(field).toHaveValue('Customers should keep their basket when they sign in.')
   const client = clientOf(team)

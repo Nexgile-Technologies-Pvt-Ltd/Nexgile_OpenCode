@@ -40155,6 +40155,15 @@
             }
           },
           {
+            "name": "parts",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
+            }
+          },
+          {
             "name": "item",
             "in": "query",
             "required": true,
@@ -40421,6 +40430,10 @@
                                           "type": "string",
                                           "format": "uuid",
                                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "part": {
+                                          "type": "boolean",
+                                          "const": true
                                         }
                                       },
                                       "required": [
@@ -40792,6 +40805,10 @@
                                           "type": "string",
                                           "format": "uuid",
                                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "part": {
+                                          "type": "boolean",
+                                          "const": true
                                         }
                                       },
                                       "required": [
@@ -40927,6 +40944,10 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "parts": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [

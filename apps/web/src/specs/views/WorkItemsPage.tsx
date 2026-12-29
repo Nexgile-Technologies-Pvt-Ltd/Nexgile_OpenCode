@@ -33,7 +33,7 @@ import { ViewsWorkspace } from './ViewsWorkspace'
 /** What an empty project offers here (HLP-3). */
 function NoWork({ org, project, client, onWrite }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onWrite: (() => void) | null }) {
   const { t } = useTranslation()
-  const ask = useAskAgent(org.orgId, project)
+  const ask = useAskAgent(org, project, client)
   return (
     <PlaceAfterRequirement
       place="items"

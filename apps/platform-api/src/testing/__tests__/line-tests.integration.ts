@@ -494,6 +494,41 @@ describe('who ticks a line', () => {
   })
 })
 
+describe('what Cowork tried of a criterion that another item does the rest of', () => {
+  test('is said to an app that asks for parts, after a change too, and to nobody else (QAL-1)', async () => {
+    const p = await project()
+    const it = await item(p, { specId: p.specId, requirementIds: ['1.1', '1.2'] })
+    const rest = await item(p, { specId: p.specId, requirementIds: ['1.1'] })
+    const [inst, repo, workspace, run, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now)]
+    const line = (n: number, text: string) => ({ line: n, text, result: 'holds', sentence: `Saw ${n}.` })
+    const lines = [line(1, `1.1 (only this item's part: ${rest.key} does the rest) WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart`), line(2, '1.2 THE SYSTEM SHALL keep the cart for 30 days')]
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${inst}, ${A}, 'github', ${`i-${inst}`}, 'acme', 'Organization')`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, private, html_url, clone_url, synced_at)
+      values (${repo}, ${A}, ${inst}, 'github', ${`r-${repo}`}, ${`acme/c-${repo.slice(-8)}`}, true, 'https://github.com/acme/c', 'https://github.com/acme/c.git', now())`
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+      values (${workspace}, ${A}, ${`tried-${run.slice(-8)}`}, ${P.editor.userId}, 'interactive', 'stopped', 'stopped', ${now}, 'fake', ${now})`
+    await w.t.admin`
+      insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, budget_usd, status, created_at, started_at, updated_at, finished_at)
+      values (${run}, ${A}, ${p.id}, ${it.id}, ${workspace}, ${repo}, ${P.editor.userId}, 5, 'finished', ${now}, ${now}, ${now}, ${now})`
+    await w.t.admin`insert into work_item_run_steps (org_id, run_id, round, step, state) values (${A}, ${run}, 1, 'try', 'done')`
+    await w.t.admin`insert into work_item_run_tries (org_id, run_id, round, time, state, kind, lines, tried_at) values (${A}, ${run}, 1, 1, 'tried', 'web', ${lines}::jsonb, ${now})`
+
+    const tried = (res: Answer) => (good(res).body.items as ItemLineTests[])[0]!.lines.map((l) => l.tried && [l.tried.result, l.tried.sentence, l.tried.part ?? false])
+    expect(tried(await list(P.editor, p, [it.key]))).toEqual([null, ['holds', 'Saw 2.', false]])
+    const [part, whole] = [['holds', 'Saw 1.', true], ['holds', 'Saw 2.', false]]
+    expect(tried(await call(P.viewer, 'GET', `${linesPath(p)}?item=${it.key}&parts=true`))).toEqual([part, whole])
+    const theCase = await aCase(p)
+    const link = { item: it.key, line: { criterion: '1.2', text: 'THE SYSTEM SHALL keep the cart for 30 days' } }
+    expect(tried(await change(P.editor, p, { ...link, add: [theCase.key], parts: true }))).toEqual([part, whole])
+    expect(tried(await change(P.editor, p, { ...link, remove: [theCase.key] }))).toEqual([null, whole])
+    // the item that does the rest was tried by nobody
+    expect(tried(await call(P.editor, 'GET', `${linesPath(p)}?item=${rest.key}&parts=true`))).toEqual([null])
+    expect(errorOf(await call(P.editor, 'GET', `${linesPath(p)}?item=${it.key}&parts=yes`))[0]).toBe(400)
+  })
+})
+
 describe('the brief for a coding agent', () => {
   beforeAll(nextMinute)
   const brief = async (key: string) => good(await call(P.viewer, 'GET', `${itemPath(key)}?include=brief`)).body.brief as string

@@ -71,6 +71,15 @@ describe('a line that Cowork tried in the running application', () => {
     expect(triedWords(aLine('none'), false, en, NOW, 'en')).toBeNull()
   })
 
+  test('of a criterion that other items do the rest of, it says that this part held; the whole still has no test', () => {
+    const part = (result: 'holds' | 'does_not_hold') => aLine('none', { criterion: '1.1', text: 'whole', tried: { ...aTry(result)!, part: true } })
+    expect(triedWords(part('holds'), false, en, NOW, 'en')).toEqual({ holds: true, words: "This item's part held when Cowork tried it in the app, 2 hours ago", offersTick: true })
+    expect(triedWords(part('does_not_hold'), false, en, NOW, 'en')?.words).toBe("This item's part did not hold when Cowork tried it in the app, 2 hours ago")
+    expect(lineChip(part('holds'), en, 'en').words).toBe('Tried in the app')
+    // nobody is held up by the part of another item, and a test of the whole can still be drafted
+    expect([openLinesOf([part('holds')]), linesToDraft([part('holds')]).length]).toEqual([[], 1])
+  })
+
   test('is no warning when it held, and "No test" does not stand beside it as if nothing had been tried', () => {
     expect(lineChip(aLine('none', { tried: aTry('holds') }), en, 'en')).toEqual({ tone: 'plain', words: 'Tried in the app' })
     expect(lineChip(aLine('none', { tried: aTry('does_not_hold') }), en, 'en')).toEqual({ tone: 'missing', words: 'Tried in the app' })

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RUN_FILM_DEEDS } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { chapterAt, chaptersOf, deedKey, filmPlaceOf, noVideoKey, pictureUrl, toldSteps, videoUrl, withFilmPlace } from '../film-model'
+import { chapterAt, chaptersOf, deedKey, filmPlaceOf, noVideoKey, partEnd, pictureUrl, toldSteps, videoUrl, withFilmPlace } from '../film-model'
 import { runLinkTarget } from '../RunLinkPage'
 import { film, FILM_ID, RUN_ID, triedLine, triedOut } from './fixtures'
 
@@ -25,6 +25,11 @@ describe('chapters', () => {
     expect([0, 49, 50, 900].map((second) => chapterAt(chapters, second)?.key)).toEqual(['line-2', 'line-2', 'line-1', 'line-1'])
     expect(chapterAt(chaptersOf(triedOut(), null), 13)).toBeNull()
     expect(chapterAt([], 5)).toBeNull()
+  })
+  test('a part ends where the next one begins, in whatever order they stand; the last one has no end', () => {
+    const chapters = [{ second: 50 }, { second: 14 }, { second: null }, { second: 14 }, { second: 38 }]
+    expect([14, 38, 50].map((second) => partEnd(chapters, second))).toEqual([38, 50, null])
+    expect(partEnd([], 0)).toBeNull()
   })
 })
 

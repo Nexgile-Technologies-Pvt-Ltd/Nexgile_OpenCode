@@ -505,6 +505,9 @@ export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pic
   })
 }
 
+/** How that note begins: what a run found out about such a line is found again by it (`handoff/tried-lines.ts`). */
+export const PART_OF_IT = "only this item's part: "
+
 /**
  * What a brief says beside a criterion that other items do their part of, for an agent that takes "done when" at its
  * word: null when no other item is left to do any of it, for then it has to hold with this one.
@@ -514,7 +517,7 @@ function sharedNote(c: Pick<WorkItemCriterion, 'alsoOn'>): string | null {
   if (open.length === 0) return null
   const named = open.length > 4 ? [...open.slice(0, 3), `${open.length - 3} more`] : open
   const rest = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0]
-  return `only this item's part: ${rest} ${open.length === 1 ? 'does' : 'do'} the rest`
+  return `${PART_OF_IT}${rest} ${open.length === 1 ? 'does' : 'do'} the rest`
 }
 
 /** A criterion's id for an agent, with that note where there is one: "6.1", or "6.1 (only this item's part: NEX-7 does the rest)". */

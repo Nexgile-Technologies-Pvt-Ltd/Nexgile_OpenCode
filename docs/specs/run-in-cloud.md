@@ -290,7 +290,7 @@ While another agent uses your application, its browser is filmed. The time in wh
 minute or two. It has no sound. A window of a phone stands beside the wide one, and under a second window stands its name.
 
 - **Where it is**: on the page of the run above **Done when**, and in the item's box of the run. Each line has the time at which it was tried
-  beside it: press it, and the video goes there. The line under the video leads to the same places. A round that was tried again shows its last try.
+  beside it: press it, and the video shows that line and rests at its end; the play button goes on with the next one. The line under the video leads to the same places. A round that was tried again shows its last try.
 - **The address keeps the place.** Reload the page, or send its address to a colleague who may see the item: the video opens at the same
   second.
 - **What is seen, in words** opens under the video: what the agent did, what it saw and what came of it, with the seconds. The time of a line

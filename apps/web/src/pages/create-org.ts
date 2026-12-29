@@ -111,6 +111,8 @@ export interface CreateOrgDeps {
   newKey?: () => string
 }
 
+const FREE_TRIES = 3
+
 /** One open form: its idempotency key, whether a request is in flight, how long a 429 holds it. */
 export class CreateOrgForm {
   readonly idempotencyKey: string
@@ -132,13 +134,17 @@ export class CreateOrgForm {
     return Math.max(0, Math.ceil((this.holdUntil - this.now()) / 1000))
   }
 
-  async submit(values: { name: string; slug: string }): Promise<CreateOrgOutcome> {
+  /**
+   * `isMadeUp`: the URL name came from the name, and nobody typed it. When it is taken, the free one that the platform found is asked for at
+   * once (QAL-1): somebody who never saw the word "URL name" has nothing to decide about it.
+   */
+  async submit(values: { name: string; slug: string; isMadeUp?: boolean }): Promise<CreateOrgOutcome> {
     if (this.busy || this.heldSeconds() > 0) return { kind: 'busy' }
     const faults = checkCreateOrg(values)
     if (faults.name || faults.slug) return { kind: 'invalid', faults }
     this.busy = true
     try {
-      const { org } = await this.deps.client.call('orgs.create', { body: { name: values.name.trim(), slug: values.slug } }, { idempotencyKey: this.idempotencyKey })
+      const org = await this.create(values.name.trim(), values.slug, values.isMadeUp ? FREE_TRIES : 0)
       try {
         await this.deps.setCurrentOrg(org.id)
       } catch {
@@ -152,6 +158,17 @@ export class CreateOrgForm {
       return { kind: 'failed', problem }
     } finally {
       this.busy = false
+    }
+  }
+
+  /** `tries`: how often a free URL name takes the place of one that is taken; somebody else may take that one meanwhile. */
+  private async create(name: string, slug: string, tries: number): Promise<{ id: string; slug: string }> {
+    try {
+      return (await this.deps.client.call('orgs.create', { body: { name, slug } }, { idempotencyKey: this.idempotencyKey })).org
+    } catch (error) {
+      const free = tries > 0 ? createOrgProblem(error).freeSlug : undefined
+      if (!free) throw error
+      return this.create(name, free, tries - 1)
     }
   }
 }

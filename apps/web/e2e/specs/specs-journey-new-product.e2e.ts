@@ -230,7 +230,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       // her own word goes with the rest
       await expect(dock(rosa)).toContainText('2 of 3 changes')
       await dock(rosa).locator('[data-dock-accept-all]').click()
-      await expect(dock(rosa)).toContainText('All decided', { timeout: 20_000 })
+      await expect(dock(rosa)).toContainText('All changes are decided', { timeout: 20_000 })
       // what was decided has her word, not the agent's
       await openPanel(rosa, 'suggestions')
       const hers = rosa.locator('[data-suggestions-decided] > li').filter({ hasText: 'with changed words' })
@@ -257,7 +257,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
     await test.step('9. what nobody decided stays visible as open', async () => {
       await expect(rosa.locator('[data-spec-editor-content]')).toContainText(OPEN_QUESTION, { timeout: 60_000 })
       await dock(rosa).locator('[data-dock-accept-all]').click()
-      await expect(dock(rosa)).toContainText('All decided', { timeout: 20_000 })
+      await expect(dock(rosa)).toContainText('All changes are decided', { timeout: 20_000 })
       // the answer of yesterday says what the agent assumes, and leads to it
       await runDocumentAction(rosa, 'agent.chat')
       await rosa.locator('[data-chat-item]').first().click()
@@ -504,7 +504,7 @@ test('steps 7 and 11 with the keyboard alone: a word put right, each change deci
     await rosa.keyboard.press('Alt+BracketLeft')
   }
   await rosa.keyboard.press('Alt+Enter')
-  await expect(dock(rosa)).toContainText('All decided', { timeout: 10_000 })
+  await expect(dock(rosa)).toContainText('All changes are decided', { timeout: 10_000 })
   await tabTo(rosa, dock(rosa).locator('[data-dock-approve]'))
   await rosa.keyboard.press('Enter')
   await tabTo(rosa, rosa.locator('dialog[open] [data-approve-confirm]'))
@@ -531,7 +531,7 @@ test('steps 7 and 11 with a finger on a phone: a word put right, all of it accep
     await expect(rosa.locator('[data-spec-editor-content]')).toContainText(RIGHT)
 
     await dock(rosa).locator('[data-dock-accept-all]').tap()
-    await expect(dock(rosa)).toContainText('All decided', { timeout: 10_000 })
+    await expect(dock(rosa)).toContainText('All changes are decided', { timeout: 10_000 })
     await dock(rosa).locator('[data-dock-approve]').tap()
     await rosa.locator('dialog[open] [data-approve-confirm]').tap()
     await expect(rosa.locator('dialog[open]')).toHaveCount(0, { timeout: 20_000 })

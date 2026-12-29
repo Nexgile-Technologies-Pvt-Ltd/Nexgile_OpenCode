@@ -348,7 +348,7 @@ test.describe('with a runner container', () => {
           for (const change of nineChanges(shop).filter((one) => one.document === document)) expect(now).toContain(change.text!.trim())
           if (document !== shop.documents.checkout) await press(nextDocument(page))
         }
-        await expect(dock(page)).toContainText('All decided')
+        await expect(dock(page)).toContainText('All changes are decided')
         // two sentences for one quote, in the order the agent wrote them
         expect(await editorMarkdown(page, 'design')).toContain('Prices come from the price list. They are read once for each order. A price that is missing stops the order.')
         await shot('decided')

@@ -93,6 +93,21 @@ test.describe('the first page after a first sign-in', () => {
     await platformClient(page.request).call('orgs.delete', { params: { orgId: now.memberships[0]!.orgId }, body: { confirmSlug: `northwind-${tag}` } })
   })
 
+  test('an address that the page made up from the name and somebody has already gives way to the next free one', async ({ page, org, consoleGuard }) => {
+    const email = `mia@same-${hex()}.test`
+    await arrive(page, email)
+    await page.getByLabel(en('web.firstRun.create.name'), { exact: true }).fill(org.slug)
+    await expect(page.getByText(en('web.firstRun.create.address', { address: `/o/${org.slug}` }))).toBeVisible()
+    await nameField(page).fill('Mia')
+    await terms(page).check()
+    consoleGuard.allow(/status of 409/)
+    await press(page).click()
+    await expect(page).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}-2/`), { timeout: 30_000 })
+    const [own] = (await me(page)).memberships
+    recordOrg({ id: own!.orgId, slug: own!.slug, owner: { email } })
+    await platformClient(page.request).call('orgs.delete', { params: { orgId: own!.orgId }, body: { confirmSlug: own!.slug } })
+  })
+
   test('an address of the organisation that is taken shows its field with the reason, and another one goes through', async ({ page, org, consoleGuard }) => {
     const tag = hex()
     const email = `ada@taken-${tag}.test`

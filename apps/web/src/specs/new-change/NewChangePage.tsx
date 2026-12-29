@@ -444,8 +444,9 @@ function NewChange({ org, project, client }: OfProject) {
         {files.files.length > 0 && (
           <>
             <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.newChange.files.list')}>
-              {files.files.map((file) => <Chip key={file.id} file={file} href={knowledgeFilePath(org.slug, project.key, file.id)} onRemove={() => files.remove(file.id)} />)}
+              {files.files.map((file) => <Chip key={file.id} file={file} onRemove={() => files.remove(file.id)} />)}
             </ul>
+            {files.files.filter((file) => file.state === 'unreadable').map((file) => <WhyNot key={file.id} file={file} href={knowledgeFilePath(org.slug, project.key, file.id)} />)}
             <p className="px-1 text-label-sm text-secondary">{t('specs.newChange.files.where')}</p>
           </>
         )}
@@ -491,15 +492,26 @@ async function isAttached(store: ChatStore, file: File, context: typeof PAGE): P
   })
 }
 
-/** `href`: the file in the Knowledge, which says why it could not be read and what helps. */
-function Chip({ file, href, onRemove }: { file: ChangeFile; href: string; onRemove(): void }) {
+/** Why a file could not be read, in the place where it was given: a way to another page loses the thread (QAL-1). `href`: the file in the Knowledge, where what helps is done. */
+function WhyNot({ file, href }: { file: ChangeFile; href: string }) {
+  const { t } = useTranslation()
+  return (
+    <p className="px-1 text-label-sm wrap-anywhere" role="status" data-change-file-why="">
+      <strong className="font-medium" dir="auto">{file.name}</strong>{': '}
+      {file.why && <>{t(file.why.key, file.why.values)}{' '}</>}
+      {t('specs.newChange.files.goOn')}{' '}
+      <ShellLink href={href} aria-label={t('specs.newChange.files.openOf', { name: file.name })} className="font-medium text-accent underline underline-offset-2">{t('specs.newChange.files.open')}</ShellLink>
+    </p>
+  )
+}
+
+function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
   const { t } = useTranslation()
   const isBad = file.state === 'unreadable' || file.state === 'gone'
   return (
     <li className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-label-sm ${isBad ? 'border-destructive' : 'border-border bg-foreground/[0.04]'}`} data-change-file={file.state}>
       <span className="min-w-0 max-w-56 truncate font-medium" dir="auto" title={file.name}>{file.name}</span>
       <span className={isBad ? 'text-destructive' : 'text-secondary'}>{t(FILE_STATE[file.state])}</span>
-      {file.state === 'unreadable' && <ShellLink href={href} aria-label={t('specs.newChange.files.whyOf', { name: file.name })} className="shrink-0 font-medium text-accent underline underline-offset-2" data-change-file-why="">{t('specs.newChange.files.why')}</ShellLink>}
       <button type="button" onClick={onRemove} aria-label={t('specs.newChange.files.remove', { name: file.name })} className="grid size-6 shrink-0 place-items-center rounded text-secondary hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11">
         <X aria-hidden="true" className="size-3.5" />
       </button>

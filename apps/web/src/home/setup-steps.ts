@@ -35,7 +35,7 @@ export function handoverState(handover: SetupHandover, now: number): HandoverSta
   return handover.acceptedAt ? (isOver ? 'unfinished' : 'opened') : isOver ? 'unopened' : 'sent'
 }
 
-const isOpen = (handover: SetupHandover, now: number) => handover.finishedAt === null && Date.parse(handover.expiresAt) > now
+export const isOpen = (handover: SetupHandover, now: number) => handover.finishedAt === null && Date.parse(handover.expiresAt) > now
 
 /** What a step says of one colleague. */
 export function handedWords(handover: SetupHandover, now: number): Words {

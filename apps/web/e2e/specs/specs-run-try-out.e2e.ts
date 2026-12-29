@@ -160,6 +160,19 @@ test('a shop is tried out by an agent that does not know the change: what does n
       seenAt.push(`${key} at ${second} s: ${at.toFixed(2)} s`)
       await page.locator('[data-run-film-screen]').screenshot({ path: testInfo.outputPath(`at-${key}.png`) })
     }
+    // QAL-1: a line that is asked for plays to its end and rests there; the play button goes on from that place
+    const starts = [...new Set([...seconds, tried.extras[0]!.second!])].sort((a, b) => a - b)
+    if (starts.length > 1) {
+      const isPaused = () => film.evaluate((video: HTMLVideoElement) => video.paused)
+      const now = () => film.evaluate((video: HTMLVideoElement) => video.currentTime)
+      const [from, until] = starts.slice(-2) as [number, number]
+      await card(page).locator(`[data-run-chapter="${seconds.includes(from) ? `line-${seconds.indexOf(from) + 1}` : 'extra-0'}"]`).click()
+      await expect.poll(isPaused, { timeout: 60_000 }).toBe(true)
+      expect(await now()).toBeGreaterThan(until - 0.5)
+      expect(await now()).toBeLessThan(until)
+      await page.locator('[data-run-film-play]').click()
+      await expect.poll(now, { timeout: 30_000 }).toBeGreaterThan(until)
+    }
     const videoOf = (org: string) => `/api/v1/orgs/${org}/cloud-runs/${run.id}/films/${tried.film!.id}/video`
     const kept = await page.request.get(videoOf(org.id))
     expect(kept.status()).toBe(200)

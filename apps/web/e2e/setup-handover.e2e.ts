@@ -195,6 +195,24 @@ test('a link opened with another account asks for the right one; a member with a
   await context.close()
 })
 
+test('the step is done while its link is still on the page: the page says so by itself, and does not ask for a colleague again', async ({ page, org, fakeGithub }) => {
+  await page.goto(`/o/${org.slug}/settings/setup`)
+  await handOver(page, 'git', colleague())
+  const panel = page.locator('[data-hand-over-sent]')
+  await expect(panel.locator('[data-hand-over-done]')).toHaveCount(0)
+  await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
+  await expect(panel.locator('[data-hand-over-done]')).toHaveText(en('web.setup.sent.done'), { timeout: 15_000 })
+  await expect(panel.getByRole('heading')).toHaveText(en('web.setup.sent.doneTitle', { step: en('web.home.setup.git.name') }))
+  await expect(panel.locator('[data-setup-link]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  await page.getByRole('button', { name: en('web.settings.members.done'), exact: true }).click()
+  await expect(panel).toHaveCount(0)
+  // the panel goes on to a step that nobody has yet
+  await expect(page.locator('[data-hand-over-panel]')).toHaveCount(1)
+  await expect(page.locator('[data-hand-over-panel="git"]')).toHaveCount(0)
+  await expect(page.locator('[data-setup-step="git"] a').first()).toBeFocused()
+})
+
 test('two colleagues have one step; one is done, too early, and gets 7 more days; the owner reads the note', async ({ page, browser, org, signInNew }, testInfo) => {
   const [dns, identity] = [colleague(), colleague()]
   await page.goto(`/o/${org.slug}/settings/setup`)

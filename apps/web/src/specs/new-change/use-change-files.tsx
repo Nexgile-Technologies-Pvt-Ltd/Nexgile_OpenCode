@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { KnowledgeFile } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { reasonWords } from '../knowledge/model'
 import { useKnowledgeUpload, type Unsent } from '../knowledge/useKnowledgeUpload'
 import type { PickedFile } from '../knowledge/upload'
 import { statusOf } from '../../shell/errors'
@@ -17,9 +18,12 @@ import type { KeptFile } from './new-change'
 export type FileState = 'reading' | 'ready' | 'unreadable' | 'gone'
 export interface ChangeFile extends KeptFile {
   state: FileState
+  /** Why it could not be read, where that is one sentence: a file that waits for a decision, such as one with personal data, has none. */
+  why?: ReturnType<typeof reasonWords>
 }
 
 export const stateOf = ({ status }: Pick<KnowledgeFile, 'status'>): FileState => (status === 'ready' ? 'ready' : status === 'uploading' || status === 'processing' ? 'reading' : 'unreadable')
+const seenAs = (file: KnowledgeFile): Pick<ChangeFile, 'state' | 'why'> => ({ state: stateOf(file), why: reasonWords(file) })
 
 export interface ChangeFiles {
   files: readonly ChangeFile[]
@@ -44,7 +48,7 @@ export function useChangeFiles({ client, orgId, projectId, before, locale, onSay
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const upload = useKnowledgeUpload({
     client, scope: { orgId, projectId }, folderId: null, locale, onSay, onProblem: setProblem,
-    onAdded: (added) => setFiles((now) => [...now.filter((one) => !added.some((file) => file.id === one.id)), ...added.map((file) => ({ id: file.id, name: file.name, state: stateOf(file) }))]),
+    onAdded: (added) => setFiles((now) => [...now.filter((one) => !added.some((file) => file.id === one.id)), ...added.map((file) => ({ id: file.id, name: file.name, ...seenAs(file) }))]),
   })
   const waiting = files.filter((file) => file.state === 'reading')
   const latest = useRef(waiting)
@@ -57,14 +61,14 @@ export function useChangeFiles({ client, orgId, projectId, before, locale, onSay
     const look = async () => {
       const seen = await Promise.all(latest.current.map(async ({ id }) => {
         try {
-          return { id, state: stateOf((await client.call('specs.knowledge.get', { params: { orgId, fileId: id } })).file) }
+          return { id, ...seenAs((await client.call('specs.knowledge.get', { params: { orgId, fileId: id } })).file) }
         } catch (error) {
           // one that does not answer is asked again: only its state is not known
           return { id, state: statusOf(error) === 404 ? 'gone' as const : 'reading' as const }
         }
       }))
       if (!isHere) return
-      setFiles((now) => now.map((file) => ({ ...file, state: seen.find((one) => one.id === file.id)?.state ?? file.state })))
+      setFiles((now) => now.map((file) => ({ ...file, ...seen.find((one) => one.id === file.id) })))
       timer = setTimeout(() => void look(), READ_POLL_MS)
     }
     void look()

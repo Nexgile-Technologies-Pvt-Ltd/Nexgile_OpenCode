@@ -211,7 +211,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
             <span className="review-dock-words" data-dock-all-decided="">
               <CircleCheck aria-hidden="true" />
               <span>
-                <strong>{props.hidden > 0 ? t('specs.suggestions.dock.noneOfThese') : props.next !== null ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? t('specs.suggestions.dock.allChangesDecided') : t('specs.suggestions.dock.allDecided')}</strong>
+                <strong>{props.hidden > 0 ? t('specs.suggestions.dock.noneOfThese') : props.next !== null ? t('specs.suggestions.dock.allDecidedHere') : t('specs.suggestions.dock.allDecided')}</strong>
                 {decidedWords !== '' && <span data-dock-decided={`${accepted}/${rejected}`}> {decidedWords}</span>}
               </span>
             </span>
@@ -641,7 +641,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     const nextId = changeAfter(settling.order, new Set(gone), new Set(list.map((r) => r.id)))
     if (nextId === null) {
       if (settling.from !== 'text') focusNext.current = { until: Date.now() }
-      announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? `${t('specs.suggestions.dock.allChangesDecided')} ${t('specs.suggestions.dock.flags', { count: flags })}.` : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
+      announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? `${t('specs.suggestions.dock.allDecided')} ${t('specs.suggestions.dock.flags', { count: flags })}.` : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
       return
     }
     show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' })

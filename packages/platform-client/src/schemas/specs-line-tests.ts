@@ -88,6 +88,8 @@ export const LineTried = z.strictObject({
   at: Timestamp,
   /** The cloud run, whose page shows it. */
   runId: Id,
+  /** Only the item's part of a criterion that other items do the rest of: the whole criterion may still not hold (`parts` of the question). */
+  part: z.literal(true).optional(),
 })
 export type LineTried = z.infer<typeof LineTried>
 
@@ -121,6 +123,8 @@ export type ItemLineTests = z.infer<typeof ItemLineTests>
 const Item = z.string().regex(WORK_ITEM_REF_PATTERN, { message: 'must be a work item key such as NEX-12 or a work item id' })
 
 export const LineTestsQuery = z.strictObject({
+  /** An app of before knows no `part` of what was tried, so it is asked for; without it such a line has no `tried`. */
+  parts: z.literal('true').optional(),
   item: z.preprocess((v) => (v === undefined || Array.isArray(v) ? v : [v]), z.array(Item).min(1).max(LINE_TEST_LIMITS.itemsPerRead)),
 })
 
@@ -146,6 +150,8 @@ export const ChangeLineTestsBody = z
     add: Cases.optional(),
     /** Cases to take off the line; one that is not linked is left out. */
     remove: Cases.optional(),
+    /** As in the question for the lines. */
+    parts: z.literal(true).optional(),
   })
   .refine((b) => (b.add?.length ?? 0) + (b.remove?.length ?? 0) > 0, { message: 'must name a test case to add or to remove' })
 export type ChangeLineTestsBody = z.input<typeof ChangeLineTestsBody>

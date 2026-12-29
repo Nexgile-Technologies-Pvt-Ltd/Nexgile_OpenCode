@@ -161,6 +161,13 @@ export function answerWords(answer: ThemeVerdictAnswerKind, next: ThemeDetail['n
   }
 }
 
+/** "Fix it now" once somebody began with it: what was asked for then is not what the item needs now. */
+const FIX_NOW: Readonly<Record<string, string>> = {
+  in_progress: 'specs.feedback.desk.decision.fixBegun',
+  in_review: 'specs.feedback.desk.decision.fixBuilt',
+  canceled: 'specs.feedback.desk.decision.fixCanceled',
+}
+
 /** A decision in one sentence: "SHOP-2 was raised to urgent". */
 export function decisionWords(given: Pick<ThemeAnswerGiven, 'answer' | 'workItem' | 'spec' | 'lookAgainOn' | 'asked'>): Words {
   const { workItem, spec, lookAgainOn } = given
@@ -170,7 +177,7 @@ export function decisionWords(given: Pick<ThemeAnswerGiven, 'answer' | 'workItem
       return workItem ? { key: 'specs.feedback.desk.decision.raise', values: { key: workItem.key } } : { key: 'specs.feedback.desk.decision.raiseGone' }
     case 'fix':
       if (!workItem) return { key: 'specs.feedback.desk.decision.fixGone' }
-      return { key: given.asked ? 'specs.feedback.desk.decision.fixAsked' : 'specs.feedback.desk.decision.fix', values: { key: workItem.key } }
+      return { key: FIX_NOW[workItem.status] ?? (given.asked ? 'specs.feedback.desk.decision.fixAsked' : 'specs.feedback.desk.decision.fix'), values: { key: workItem.key } }
     case 'write':
       return spec ? { key: 'specs.feedback.desk.decision.write', values: { title: spec.title } } : { key: 'specs.feedback.desk.decision.writeGone' }
     case 'not_now':
