@@ -125,7 +125,10 @@ test('each ready project can be looked at, and an address that is none says so',
   for (const { id, title } of READY) {
     await page.goto(storePath(org, `/ready/${id}`))
     await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
-    await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
+    // Whoever only talks with people has no flow: the page begins with what people can ask
+    const hasFlow = [...(await filesOfReady(id)).keys()].some((path) => path.startsWith('workflows/'))
+    await expect(page.locator(hasFlow ? '[data-workflow-canvas]' : '[data-store-part="talk"] [data-store-talk] li').first()).toBeVisible()
+    await expect(page.locator('[data-workflow-canvas]')).toHaveCount(hasFlow ? 1 : 0)
     await expectNoSidewaysScroll(page, `${id} at 320 px`)
   }
   await expectAccessible(page)
