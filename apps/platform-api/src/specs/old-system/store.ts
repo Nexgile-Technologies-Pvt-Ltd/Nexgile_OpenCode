@@ -212,6 +212,18 @@ export async function newestRunId(tx: OrgTx, projectId: string, repositoryIds: r
   return row?.id ?? null
 }
 
+/**
+ * Whether another run wrote documents of these repositories before this one, or was discarded. The steps plan only the first one, so
+ * a person planned this one. One whose files could not be put into areas counts for nothing: another one takes its place.
+ */
+export async function hasEarlierRun(tx: OrgTx, projectId: string, repositoryIds: readonly string[], run: { id: string }): Promise<boolean> {
+  const [row] = await tx.named('specs.old_system.earlier_run')<{ id: string }>`
+    select r.id from recovery_runs r join recovery_runs t on t.org_id = r.org_id and t.id = ${run.id}
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.kind = 'write' and r.state <> 'failed' and (r.repository_ids is null or r.repository_ids && ${uuidArray(repositoryIds)}::uuid[])
+      and (r.created_at, r.id) < (t.created_at, t.id) limit 1`
+  return row !== undefined
+}
+
 /** What a document of a run still holds as suggestions, of the answer that it was created from. */
 const NOT_ACCEPTED = (tx: OrgTx) => tx.fragment`
   exists (select 1 from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.document_id and s.status = 'pending' and s.source = 'agent' and s.source_ref->>'agentChatMessageId' = d.message_id::text)`

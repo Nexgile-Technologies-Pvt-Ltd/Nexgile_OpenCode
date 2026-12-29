@@ -105,6 +105,9 @@ who manages the project presses **Go on by itself…** and says what all steps t
   more than the other half. With less than $0.50 left nothing starts.
 - They work as the person who allowed it, and only while that person still manages the project.
 - What a person stopped or paused stays so, and what failed waits for somebody to look at it.
+- **What a person planned by hand waits for that person.** The steps plan one recovery run for a system, and the checks of its rules. Another run, planned with
+  **Plan another run**, starts only when somebody starts it, goes on after its amount is spent only when somebody has it go on, and never gets
+  another amount than the one they said. A check that somebody planned with an amount of their own waits for its start too. Until then the steps after it wait, and what it cost counts as a part of the whole.
 - A push brings new code: it is sorted as long as something is left.
 - **Within a few minutes, without a press.** A step begins when the one before it ends or somebody accepted the last text, and every five minutes the server
   looks for one that nothing announced, such as the check of a rule whose lines of code somebody named, or confirmed after they changed its words. While somebody writes in a feature, the steps that read

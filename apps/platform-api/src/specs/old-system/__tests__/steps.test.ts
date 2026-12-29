@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { stepsOf } from '../facts.ts'
-import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
+import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type ByHand, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
 import { waitingStep } from '../waiting.ts'
 
 const ID = '01a2273d-97a2-7000-9e62-918f72541c90'
@@ -307,8 +307,8 @@ const steps = (more: Partial<Steps> = {}): Steps => ({
   publish: publishStep({ isOn: true, isMaking: false, newest: null }),
   ...more,
 })
-const next = (more: Partial<Steps> = {}, on = ON) => {
-  const n = nextOf(steps(more), on)
+const next = (more: Partial<Steps> = {}, on = ON, byHand?: ByHand) => {
+  const n = nextOf(steps(more), on, byHand)
   return n && `${n.step} ${n.action}${n.mayStartItself ? ' by itself' : ''}`
 }
 
@@ -367,6 +367,18 @@ describe('what is next', () => {
     expect(compared('paused', 'budget')).toBe('compare start by itself')
     // the points of the project are decided first
     expect(compared('paused', 'points')).toBeNull()
+  })
+
+  test('QAL-1: a run that a person planned by hand starts and goes on by a person, and holds the steps after it', () => {
+    const hand = (write: boolean, check: boolean, more: Partial<Steps>) => next({ compare: compareStep({ isOn: true, plan: HANDBOOK }), ...more }, ON, { write, check })
+    expect(hand(true, false, { write: write(run('planned'), { rules: 5 }) })).toBe('write start')
+    expect(hand(true, false, { write: write(run('paused', { pause: 'budget' }), { rules: 5 }) })).toBe('write continue')
+    const planned = checkOf({ withCode: 5, left: 5 }, { run: { id: ID, state: 'planned', pause: null } })
+    expect(hand(false, true, { check: planned })).toBe('check start')
+    // the one says nothing about the other, and a run that is over holds nobody up
+    expect(hand(false, true, { write: write(run('planned'), { rules: 5 }) })).toBe('write start by itself')
+    expect(hand(true, false, { check: planned })).toBe('check start by itself')
+    expect(hand(true, true, {})).toBe('compare start by itself')
   })
 
   test('a step that is switched off is passed over; one that cannot be read holds everything', () => {

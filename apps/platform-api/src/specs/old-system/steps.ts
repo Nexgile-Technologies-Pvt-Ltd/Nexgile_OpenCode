@@ -266,8 +266,16 @@ export interface Next {
 /** Pauses that end when somebody starts the step again. */
 const AGAIN: ReadonlySet<OldSystemReason | null> = new Set(['person', 'stopped', 'budget', 'failures', 'agent_unavailable'])
 
+/** Whether the newest run is one that a person planned by hand, beside what the steps plan themselves: they were told that nothing starts before they look at it. */
+export interface ByHand {
+  /** It also goes on by a person only: what it may cost was theirs to say. */
+  write: boolean
+  check: boolean
+}
+const NOT_BY_HAND: ByHand = { write: false, check: false }
+
 /** What {@link nextOf} says when the sorting or the writing decide it; `later`: the steps after them do. */
-export function nextOfWriting({ read, sort, write }: Pick<Steps, 'read' | 'sort' | 'write'>, on: { sort: boolean; write: boolean }): Next | null | 'later' {
+export function nextOfWriting({ read, sort, write }: Pick<Steps, 'read' | 'sort' | 'write'>, on: { sort: boolean; write: boolean }, byHand: Pick<ByHand, 'write'> = NOT_BY_HAND): Next | null | 'later' {
   if ([read, sort, write].some((s) => s.state === 'unavailable')) return null
   if (on.sort) {
     const { all, read: done, failed } = read.numbers!.repositories
@@ -280,11 +288,11 @@ export function nextOfWriting({ read, sort, write }: Pick<Steps, 'read' | 'sort'
   if (on.write) {
     const { runId, rules, toReview, toAccept } = write.numbers!
     if (write.state === 'going' || write.reason === 'planning') return null
-    if (write.reason === 'planned') return { step: 'write', action: 'start', id: runId, mayStartItself: true }
+    if (write.reason === 'planned') return { step: 'write', action: 'start', id: runId, mayStartItself: !byHand.write }
     if (runId === null && rules === 0) return { step: 'write', action: 'plan', id: null, mayStartItself: true }
     // a run that was stopped is over: another one plans what no document describes yet
     if (write.reason === 'stopped' || write.reason === 'plan_failed') return { step: 'write', action: 'plan', id: null, mayStartItself: false }
-    if (write.state === 'needs_you' && AGAIN.has(write.reason)) return { step: 'write', action: 'continue', id: runId, mayStartItself: write.reason === 'budget' }
+    if (write.state === 'needs_you' && AGAIN.has(write.reason)) return { step: 'write', action: 'continue', id: runId, mayStartItself: write.reason === 'budget' && !byHand.write }
     if (toReview + toAccept > 0) return null
   }
   return 'later'
@@ -294,15 +302,15 @@ export function nextOfWriting({ read, sort, write }: Pick<Steps, 'read' | 'sort'
  * The step to go on with, in their order; null while the one before it works, or waits for something else than a start.
  * `on`: the switches of the steps; one that is off is passed over.
  */
-export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; check: boolean; compare: boolean }): Next | null {
+export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; check: boolean; compare: boolean }, byHand: ByHand = NOT_BY_HAND): Next | null {
   const { write, check, compare } = steps
   if (compare.state === 'unavailable') return null
-  const first = nextOfWriting(steps, on)
+  const first = nextOfWriting(steps, on, byHand)
   if (first !== 'later') return first
   if (on.check) {
     if (check.state === 'going' || check.numbers === null) return null
     const { runId, rules } = check.numbers
-    if (check.reason === 'planned') return { step: 'check', action: 'start', id: runId, mayStartItself: true }
+    if (check.reason === 'planned') return { step: 'check', action: 'start', id: runId, mayStartItself: !byHand.check }
     // a run that was stopped is over: another one reads the rules that are left, and a person says so
     const isStopped = check.reason === 'stopped'
     if (check.state === 'needs_you' && AGAIN.has(check.reason) && !isStopped) return { step: 'check', action: 'continue', id: runId, mayStartItself: check.reason === 'budget' }

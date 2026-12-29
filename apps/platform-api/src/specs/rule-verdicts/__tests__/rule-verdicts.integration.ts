@@ -2080,6 +2080,21 @@ describe('what changes meanwhile, and who may', () => {
       await goes()
       expect(await look(s)).toMatchObject({ is: 'needs_you stopped', next: 'check plan', numbers: { runId: stopped.id }, auto: { error: null } })
     })
+
+    test('QAL-1: a check that somebody planned with an amount of their own waits for a person, also where the steps go on by themselves', async () => {
+      const s = await scene()
+      await feature(s, [AGE])
+      const id = await system(s)
+      ok(await app.call(P.owner, 'PATCH', `${systems(s)}/${id}`, { auto: { budgetUsd: 5 } }), OldSystemView)
+      const run = ok(await createCheck(s, { budgetUsd: 1.5 }, P.owner), RecoveryRun, 201)
+      for (let i = 0; i < 2; i++) await goOn(deps, A, id)
+      expect(await get(s, run.id)).toMatchObject({ state: 'planned', budgetUsd: 1.5, startedBy: null })
+      expect(await look(s)).toMatchObject({ is: 'not_begun planned', next: 'check start', auto: { error: null } })
+      // started by a person it is one of the steps again
+      ok(await act(s, run.id, 'start'), RecoveryRun)
+      await settleLater()
+      expect(await look(s)).toMatchObject({ is: 'done', numbers: { rules: { agree: 1 } } })
+    })
   })
 
   test('the list in pages, and by state', async () => {
