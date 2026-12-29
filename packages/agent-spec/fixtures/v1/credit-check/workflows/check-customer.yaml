@@ -1,0 +1,61 @@
+id: check-customer
+title: Check the customer
+description: Looks at how the customer has paid until now. Above 5,000 euros a person of the finance team decides.
+time_zone: Europe/Berlin
+case: { key: "${input.customerId}", keep: 90d }
+# Only this package may call it. It never sees the rules, the notes or the letters behind the answer.
+open_to: [new-offer]
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    customerId: { type: string, title: Number of the customer, minLength: 1, maxLength: 40 }
+    amount: { type: string, title: What the customer wants to buy, format: decimal, currency: EUR, minimum: "0.01" }
+  required: [customerId, amount]
+steps:
+  - id: assess
+    title: How has the customer paid?
+    kind: agent
+    agent: credit-expert
+    with: { customerId: "${input.customerId}", question: "How reliable is this customer for ${input.amount} EUR?" }
+
+  - id: large
+    title: Does a person decide?
+    kind: choose
+    branches:
+      - id: by-person
+        title: Above 5,000 euros, or not sure
+        when: ${input.amount} > 5000 or ${steps.assess.output.reliable} != 'good'
+        steps:
+          - id: ask-finance
+            title: May the customer buy on account?
+            kind: ask
+            to: role:finance-lead
+            question: |
+              The customer ${input.customerId} wants to buy for ${input.amount} EUR. May this be on account?
+
+              ${steps.assess.output.why}
+            form:
+              - { id: may, label: May the customer buy on account?, kind: choice, required: true, options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No, only against payment" }] }
+            deadline: 2d
+    otherwise: { steps: [] }
+
+  - id: answer
+    title: What the others may know
+    kind: data
+    results:
+      onAccount: is_missing(${steps.ask-finance.output}) or ${steps.ask-finance.output.may} == 'yes'
+
+  - id: keep-note
+    title: Note it in the file of the customer
+    kind: action
+    action: write-note
+    with: { customerId: "${input.customerId}", note: "Credit check for ${input.amount} EUR: ${steps.assess.output.reliable}." }
+    on_failure: stop
+output:
+  rating: ${steps.assess.output.reliable}
+  onAccount: ${steps.answer.output.onAccount}
+  why: ${steps.assess.output.why}
+deadline: 5d
+budget: { money: { amount: "0.50", currency: USD } }

@@ -2,6 +2,7 @@
  * What the check has to know about the systems of the catalogue of ready connections (`kind: app` in `connections.yaml`). This package knows
  * no system by itself: whoever checks a package hands in the facts of the systems that it names. `@nexgile/agent-connectors` has them.
  */
+import type { OtherPackage } from '../others/index.ts'
 import type { AgentPackage, AppCall, AppTrigger, DataSchema, Json, ObjectData } from '../schema/index.ts'
 
 export interface AppActionFacts {
@@ -74,6 +75,8 @@ export interface KnownSystems {
   apps: AppCatalogue
   /** `name` is the id. */
   all?: ReadonlyArray<{ name: string; title: string; about?: string }>
+  /** The packages that let this one use a flow or an agent (docs/agents/other-packages.md). */
+  packages?: readonly OtherPackage[]
 }
 
 const own = <T>(all: Readonly<Record<string, T>> | undefined, id: string): T | undefined => (all && Object.hasOwn(all, id) ? all[id] : undefined)

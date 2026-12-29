@@ -172,6 +172,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "agents team.helpers.*.expects.input.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents team.helpers.*.expects.output.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "documents fields.valid from": [
     "one",
     "list",
@@ -707,6 +721,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "workflow",
     "end",
   ],
+  "workflows step.expects.input.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "workflows step.expects.output.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "workflows step.form.*": [
     "choice",
     "number",
@@ -764,6 +792,12 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "rows_of",
   ],
   "workflows step.results.new": [
+    "one",
+    "value",
+    "each",
+    "rows_of",
+  ],
+  "workflows step.results.onAccount": [
     "one",
     "value",
     "each",

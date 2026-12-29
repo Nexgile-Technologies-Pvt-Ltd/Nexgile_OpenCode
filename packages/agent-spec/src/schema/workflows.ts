@@ -20,6 +20,7 @@ import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } 
 import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
@@ -246,7 +247,12 @@ export interface RememberStep extends Failing {
   /** `true`: deletes the value. Of a list: takes this out. */
   forget?: Json
 }
-export interface WorkflowStep extends Failing { kind: 'workflow'; workflow: string; with?: StepInput }
+interface WorkflowStepBase extends Failing { kind: 'workflow'; workflow: string; with?: StepInput }
+/** A workflow of this package. */
+export interface OwnWorkflowStep extends WorkflowStepBase, OfOwn {}
+/** A workflow of another package, with its own rights, limits and approvals (docs/agents/other-packages.md). `workflow` is its name there. */
+export interface OtherWorkflowStep extends WorkflowStepBase, OfOther {}
+export type WorkflowStep = OwnWorkflowStep | OtherWorkflowStep
 export interface EndStep extends StepBase { kind: 'end'; result: string; state?: 'done' | 'failed'; message?: string }
 
 export type Step =
@@ -639,7 +645,20 @@ const STEP_SCHEMAS = [
       if (given.length !== 1) ctx.addIssue({ code: 'custom', message: `A "remember" has exactly one of ${REMEMBER_WAYS.slice(0, -1).map((way) => `"${way}"`).join(', ')} and "forget". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
       if (value.only_if !== undefined && value.set === undefined) ctx.addIssue({ code: 'custom', message: '"only_if" belongs to "set".', path: ['only_if'] })
     }),
-  z.strictObject({ ...head('workflow'), workflow: IdSchema.describe('Another file in workflows/.'), with: withSchema, on_failure }),
+  z
+    .strictObject({
+      ...head('workflow'),
+      package: otherFields.package,
+      release: otherFields.release,
+      workflow: IdSchema.describe('Another file in workflows/, or with "package" the name of a workflow of that package.'),
+      expects: otherFields.expects,
+      with: withSchema,
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      const problem = otherProblem(value)
+      if (problem) ctx.addIssue({ code: 'custom', ...problem })
+    }),
   z.strictObject({
     ...head('end'),
     result: IdSchema.describe('How the case ended, in one word: "booked", "refused".'),
@@ -780,6 +799,8 @@ export interface Workflow {
   budget?: { money: Money; tokens?: number }
   on_failure?: { steps: Step[] }
   decides_about?: DecidesAbout
+  /** The names of the packages that may call it. Without it, only this package can. */
+  open_to?: string[]
 }
 
 /** This workflow decides about a person, such as a customer who wants money back. Each of its runs has a decision record (CNS-5). */
@@ -854,6 +875,7 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       .describe('What all agents of one case may cost together, also those of the workflows that a step starts. Without it, only the budget of each agent counts.')
       .optional(),
     on_failure: z.strictObject({ steps }).describe('What is done when the run fails or is overdue.').optional(),
+    open_to: CallersSchema.describe('The packages that may use this workflow as a step, by their names: [offers]. It runs with the rights, limits and approvals of this package, and only what stands in "output" goes back. Without it, no other package can.').optional(),
     decides_about: z
       .strictObject({
         person: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Who it is, for the people who work here: "the customer who wrote the letter".'),
@@ -902,6 +924,9 @@ export function listsInside(step: Step): { steps: Step[]; path: StepPath }[] {
   return lists
 }
 
+/** The workflow of this package that a step starts. Null: it starts none, or one of another package. */
+export const ownWorkflowOf = (step: Step): string | null => (step.kind === 'workflow' && step.package === undefined ? step.workflow : null)
+
 /** The agent that works in this step, or null. */
 export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' ? step.agent : null)
 
@@ -925,7 +950,8 @@ export function workflowsOf(workflows: Readonly<Record<string, Workflow>>, id: s
     const workflow = workflows[one]!
     found.set(one, workflow)
     walkSteps(workflow, (step) => {
-      if (step.kind === 'workflow') add(step.workflow)
+      const inside = ownWorkflowOf(step)
+      if (inside !== null) add(inside)
     })
   }
   add(id)
@@ -941,7 +967,7 @@ export function byPlace(workflows: Readonly<Record<string, Pick<Workflow, 'steps
   const known = new Map<string, Map<string, Known>>()
   const stepsOf = (id: string): Map<string, Known> => {
     const steps = new Map<string, Known>()
-    if (Object.hasOwn(workflows, id)) walkSteps(workflows[id]!, (step) => void steps.set(step.id, { number: steps.size, starts: step.kind === 'workflow' ? step.workflow : null }))
+    if (Object.hasOwn(workflows, id)) walkSteps(workflows[id]!, (step) => void steps.set(step.id, { number: steps.size, starts: ownWorkflowOf(step) }))
     known.set(id, steps)
     return steps
   }

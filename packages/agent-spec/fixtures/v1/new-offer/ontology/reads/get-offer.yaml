@@ -1,0 +1,21 @@
+id: get-offer
+title: Read an offer
+object: offer
+connection: offerly
+call: { method: GET, path: "/offers/{enquiryId}" }
+input:
+  type: object
+  properties:
+    enquiryId: { type: string, minLength: 1, maxLength: 40 }
+  required: [enquiryId]
+output:
+  type: object
+  properties:
+    enquiryId: { type: string }
+    text: { type: string }
+    state: { type: string, enum: [none, draft, sent] }
+  required: [enquiryId, text, state]
+state: approved
+source: { kind: service, ref: offerly, place: "GET /offers/{enquiryId}" }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

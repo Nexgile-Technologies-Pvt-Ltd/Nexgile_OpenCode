@@ -9,7 +9,7 @@
  */
 import { appOf, startOf, type AppCatalogue } from '../apps/index.ts'
 import { behindResult, MOST_FILE_ROWS, MOST_RESULT_ITEMS, orderOfResults } from '../data-step/index.ts'
-import { checkExpression, checkTemplate, checkValue, fieldOfData, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
+import { checkExpression, checkTemplate, checkValue, dataOfType, fieldOfData, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf, needsApproval } from '../schema/actions.ts'
@@ -304,6 +304,11 @@ class WorkflowPlaces {
         return
       }
       case 'workflow': {
+        if (step.package !== undefined) {
+          input(step.with, step.expects.input)
+          this.outputs.set(step.id, surely(step.expects.output ? typeOfData(step.expects.output) : { kind: 'object', fields: {} }))
+          return
+        }
         const workflow = own(this.known.workflows, step.workflow)
         input(step.with, workflow?.input)
         this.outputs.set(step.id, surely(workflow ? workflowOutput(workflow, this.known, this.levels) : UNKNOWN))
@@ -554,6 +559,18 @@ function workflowOutput(workflow: Workflow, known: Known, levels: number): ExprT
   let ofThis = all.get(workflow)
   if (!ofThis) all.set(workflow, (ofThis = []))
   return (ofThis[levels] ??= new WorkflowPlaces(workflow, known, levels - 1).outputType())
+}
+
+/** The shape of what a workflow gives, for one who calls it from another package. A field whose kind nobody can tell is left out: nobody can rely on it. */
+export function fieldsOfWorkflow(known: Known, id: string): ObjectData {
+  const workflow = own(known.workflows, id)
+  const type = workflow ? workflowOutput(workflow, known, MAX_WORKFLOWS) : UNKNOWN
+  const fields = type.kind === 'object' ? Object.entries(type.fields).flatMap(([name, field]) => {
+    const schema = dataOfType(field.type)
+    return schema ? [{ name, schema, isSure: !field.optional }] : []
+  }) : []
+  const required = fields.filter(({ isSure }) => isSure).map(({ name }) => name)
+  return { type: 'object', properties: Object.fromEntries(fields.map(({ name, schema }) => [name, schema])), ...(required.length > 0 && { required }) }
 }
 
 export function placesOfWorkflow(workflow: Workflow, known: Known): Place[] {

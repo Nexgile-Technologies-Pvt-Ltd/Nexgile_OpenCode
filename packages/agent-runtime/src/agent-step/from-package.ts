@@ -300,10 +300,11 @@ export function agentProblem(pkg: AgentPackage, agentId: string): string | null 
 }
 
 function teamProblem(pkg: AgentPackage, { id, team }: Agent, file: string): string | null {
-  for (const { agent } of team!.helpers) {
+  for (const { agent, package: other } of team!.helpers) {
+    if (other !== undefined) return `${file}: this version of the Runtime cannot ask an agent of another package ("${other}") yet.`
     if (agent === id) return `${file}: an agent cannot be its own helper.`
     const helper = Object.hasOwn(pkg.agents, agent) ? pkg.agents[agent] : undefined
-    if (helper?.team) return `${file}: the helper "${agent}" has helpers itself. A team has one level.`
+    if (helper?.team) return `${file}: the helper "${agent}" has helpers itself, and this version of the Runtime runs only teams with one level.`
     const problem = agentProblem(pkg, agent)
     if (problem) return problem
     if (!helper!.input) return `${filePath('agents', agent)}: a helper needs an "input", so that whoever asks it knows what to give it.`

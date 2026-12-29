@@ -727,7 +727,7 @@ An action calls something of a ready connection that only reads. A person would 
 
 ### RECORDED_DOES_NOT_FIT
 
-**A warning.** What a test holds as the recorded answer of a business system does not fit the read or the action any more. The answer is refused, or nobody ever asks for it, so the test says nothing about the case.
+**A warning.** What a test holds as the answer of a business system, or of another package, does not fit what this package asks and expects any more. The answer is refused, or nobody ever asks for it, so the test says nothing about the case.
 
 `tests/real-case.yaml`, where `-` is wrong and `+` is right:
 
@@ -933,20 +933,20 @@ A helper has a tool that the agent which asks it does not have. A helper may nev
 
 ### HELPER_HAS_HELPERS
 
-A helper has helpers of its own, or an agent is its own helper. A team has one level. The Runtime does not start the second one.
+Agents ask each other in a circle, or a team has more than three levels: an agent, its helpers, and theirs. A circle would ask until the budget is used up, and nobody can follow a deeper team in the record. The Runtime does not start the agent that is one too many.
 
-`agents/payments.yaml`, where `-` is wrong and `+` is right:
+`agents/orders.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
- tools: [read:find-payments]
+ tools: [read:find-orders]
 -team:
--  helpers: [{ agent: orders }]
--  tools: [read:find-orders]
+-  helpers: [{ agent: letters }]
+-  tools: [read:find-letters]
  input:
 ```
 
-- **The check says:** The helper "payments" has helpers of its own ("orders"). A team has one level.
-- **Repair:** Take "team" out of agents/payments.yaml, or let "lead" ask "orders" itself.
+- **The check says:** The team of "lead" has 4 levels, and at most 3 are possible: an agent, its helpers, and theirs.
+- **Repair:** Take "team" out of an agent below "payments", or let "lead" ask its helpers itself.
 
 ### HELPER_WITHOUT_INPUT
 
@@ -982,6 +982,30 @@ A helper does not say what it needs to know. The agent that asks it could not gi
 
 - **The check says:** "lead" hands "customer" over to the helper "payments", which has no action that changes it.
 - **Repair:** Take "customer" out of "hands_over" in line 14 of agents/lead.yaml.
+
+<!-- end -->
+
+## Calls to other packages
+
+A step or a helper can name a flow or an agent of another package. The check of this package reads what it expects of it, and Studio and the
+Runtime compare that with the releases that are there. The rules are in [Flows and agents of other packages](other-packages.md).
+
+<!-- codes: others -->
+
+### OTHER_PACKAGE_IS_THIS
+
+A step, a helper or "open_to" names this package as if it were another one. The release that runs would call itself as it stands in the area, which can be another release with other rights.
+
+`workflows/credit.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ time_zone: Europe/Berlin
+-open_to: [offers, credit]
+ case: { key: "${input.requestId}", keep: 90d }
+```
+
+- **The check says:** "credit" is this package. It uses its own workflows without "open_to".
+- **Repair:** Take "credit" out in line 4 of workflows/credit.yaml.
 
 <!-- end -->
 

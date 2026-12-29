@@ -6,9 +6,10 @@ import { conditionText, describing, passedOn, root, touch, type Condition, type 
 import { checkOf, judgedText, type JudgeCheckSpec, type Judged, type JudgeEntry } from './judges.ts'
 import { isKept, type Kept } from './kept.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
+import { otherAnswerOf, type OtherAnswerSpec } from './others.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'faults', 'recorded', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'faults', 'recorded', 'others', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles'],
   memory: ['agent', 'about', 'text'],
@@ -143,6 +144,8 @@ interface TestBase<I extends Shape> {
     /** The name of a function of a worker, which a step `code` called. */
     | { function: string; read?: undefined; action?: undefined }
   ))[]
+  /** What flows and agents of other packages answer: `{ of: checkCustomer, gave: { onAccount: false }, takes: '2h' }`. One without an answer here is asked for real, when the test is given its package. */
+  others?: readonly OtherAnswerSpec[]
   /** What is true at the end. It is read from the business systems and the ledger, never from what the agent says. */
   expect: {
     /** The result of the "end" step that was reached. */
@@ -268,6 +271,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
           after: one.after,
         })
       }),
+      others: spec.others?.map((one, index) => otherAnswerOf(one, `others[${index}]`)),
       expect: said({
         result: expect.result,
         state: expect.state,

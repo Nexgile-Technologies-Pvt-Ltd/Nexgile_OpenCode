@@ -30,7 +30,9 @@ budget: { money: { amount: "2.00", currency: USD } }
 - **`tools` under `team`** are what only the helpers use. The supervisor has the right to them, and its model does not see them.
 - **`hands_over`** names the objects that this helper may change while it works.
 - **`at_once`** says how many helpers work side by side. Those that can change something work one after the other.
-- **A team has one level.** A helper has no helpers.
+- **A helper can have helpers too**, and so can a helper of [another package](other-packages.md). A team has at most three levels, with the
+  supervisor itself, and nobody asks over others for itself. The Runtime of today still runs one level: it refuses to install a package with
+  more.
 
 The whole package is in `packages/agent-spec/fixtures/v1/credit`. In TypeScript, a team is written with the entries themselves:
 

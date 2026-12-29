@@ -303,10 +303,17 @@ timeout: 5m
 | `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
-| `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |
-| `team.helpers[].hands_over` |  | list: text | The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. |
+| `team.helpers[].agent` | yes | text | Another agent of the package, or with "package" an agent of that one. What it is for stands in its own file: the title, the description and the input. |
+| `team.helpers[].package` |  | text | Only for one of another package: the name of that package. Its release says who may call it, and it runs with its own rights, limits and approvals. |
+| `team.helpers[].release` |  | text | Which releases are taken: "^3.2" is 3.2 and every later one up to 4.0, "~3.2" is 3.2 with its corrections, "3.2.0" is this one alone. Which one it is, is decided when the run begins, and stays so. |
+| `team.helpers[].expects` |  | fields | Only for one of another package: what this package relies on. The check of this package knows it from here, and the Runtime compares it with the release. |
+| `team.helpers[].expects.input` | yes | [shape](#shapes-of-data) of the type `object` | What it is given. |
+| `team.helpers[].expects.output` |  | [shape](#shapes-of-data) of the type `object` | What has to come back. What else the other one gives is left out. Without it, only that it is done. |
+| `team.helpers[].expects.changes` |  | `true`, `false` | true: it may change something in a business system. Without it, a release that changes something is not taken. |
+| `team.helpers[].hands_over` |  | list: text | The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. Not for an agent of another package: it has rights of its own. |
 | `team.tools` |  | list: text | What only its helpers use. A helper may never do more than the agent that asks it, so each tool of a helper stands here or in "tools". |
-| `team.at_once` |  | whole number | How many helpers work side by side. 4 when nothing is written. Those that can change something work one after the other. |
+| `team.at_once` |  | whole number | How many helpers work side by side, those of its helpers too. 4 when nothing is written. Those that can change something work one after the other. |
+| `open_to` |  | list: text | The packages whose agents may ask this one as a helper, by their names: [offers]. It works with the rights, limits and approvals of this package, and only its answer goes back. Without it, no other package can. |
 | `budget` | yes | fields | What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it. |
 | `budget.money` | yes | fields | What the calls of models may cost in one step. |
 | `budget.money.amount` | yes | text | How much, in quotes: "0.10". |
@@ -537,6 +544,7 @@ decides_about:
 | `budget.tokens` |  | whole number | Tokens of one case, read and written. |
 | `on_failure` |  | fields | What is done when the run fails or is overdue. |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
+| `open_to` |  | list: text | The packages that may use this workflow as a step, by their names: [offers]. It runs with the rights, limits and approvals of this package, and only what stands in "output" goes back. Without it, no other package can. |
 | `decides_about` |  | fields | Only for a workflow that decides about a person. Then each run has a decision record: what was decided, why, with which data, and how to ask for a review. The "message" of each "end" says to the person what was decided. |
 | `decides_about.person` | yes | text | Who it is, for the people who work here: "the customer who wrote the letter". |
 | `decides_about.review` | yes | fields | A decision about a person can be looked at again by another person. |
@@ -918,7 +926,13 @@ For `classify`, `rank`, `improve`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `workflow` | yes | text | Another file in workflows/. |
+| `package` |  | text | Only for one of another package: the name of that package. Its release says who may call it, and it runs with its own rights, limits and approvals. |
+| `release` |  | text | Which releases are taken: "^3.2" is 3.2 and every later one up to 4.0, "~3.2" is 3.2 with its corrections, "3.2.0" is this one alone. Which one it is, is decided when the run begins, and stays so. |
+| `workflow` | yes | text | Another file in workflows/, or with "package" the name of a workflow of that package. |
+| `expects` |  | fields | Only for one of another package: what this package relies on. The check of this package knows it from here, and the Runtime compares it with the release. |
+| `expects.input` | yes | [shape](#shapes-of-data) of the type `object` | What it is given. |
+| `expects.output` |  | [shape](#shapes-of-data) of the type `object` | What has to come back. What else the other one gives is left out. Without it, only that it is done. |
+| `expects.changes` |  | `true`, `false` | true: it may change something in a business system. Without it, a release that changes something is not taken. |
 
 **`kind: end`**
 
@@ -2145,6 +2159,16 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `recorded[].refused.code` | yes | text | The word for it, such as "not_found". |
 | `recorded[].refused.message` | yes | text | What an agent reads. |
 | `recorded[].after` |  | text | It holds only after the test has waited so long, for an answer of a person or for a day. |
+| `others` |  | list: fields | What flows and agents of other packages answer. One without an answer here is asked for real, when the test is given its package, and fails when it is not. |
+| `others[].package` | yes | text | The other package, as a step or a helper names it. |
+| `others[].workflow` |  | text | Its workflow that a step calls. |
+| `others[].agent` |  | text | Its agent that a helper names. |
+| `others[].with` |  | by name: any value | Only when it is asked with this. A field that is not named here may have any value. |
+| `others[].gave` |  | by name: any value | What comes back, as "expects" says it. |
+| `others[].refused` |  | fields | It fails. |
+| `others[].refused.code` | yes | text | The word for it, such as "budget_used_up". |
+| `others[].refused.message` | yes | text | What the record says, and an agent reads. |
+| `others[].takes` |  | text | How long it takes, such as "2h" when a person has to approve something there. |
 | `expect` | yes | fields | What is true at the end. |
 | `expect.result` |  | text | The result of the "end" step that was reached. |
 | `expect.state` |  | `done`, `failed`, `overdue`, `waiting` | How the run stands at the end. |

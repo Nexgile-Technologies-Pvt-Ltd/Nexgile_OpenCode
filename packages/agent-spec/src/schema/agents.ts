@@ -2,8 +2,9 @@
 import { z } from 'zod'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { AnswerSourcesSchema } from './answer-sources.ts'
-import { ObjectDataSchema } from './data.ts'
+import { type ObjectData, ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
@@ -48,28 +49,57 @@ const PromptsSchema = z
 /** The reads of the prompts of an agent, as its file would name a tool. */
 export const promptReadsOf = ({ prompts = [] }: Pick<Agent, 'prompts'>): string[] => prompts.map(({ read }) => `read:${read}`)
 
-/** Several agents on one piece of work: this one asks its helpers, and each of them answers it. A helper has no helpers. */
+const HelperSchema = z
+  .strictObject({
+    agent: IdSchema.describe('Another agent of the package, or with "package" an agent of that one. What it is for stands in its own file: the title, the description and the input.'),
+    package: otherFields.package,
+    release: otherFields.release,
+    expects: otherFields.expects,
+    hands_over: z
+      .array(IdSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.tools)
+      .superRefine(noneTwice)
+      .describe('The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. Not for an agent of another package: it has rights of its own.')
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    const problem = otherProblem(value)
+    if (problem) ctx.addIssue({ code: 'custom', ...problem })
+    else if (value.expects && !value.expects.output) ctx.addIssue({ code: 'custom', message: 'Say in "output" what the answer of this agent holds.', path: ['expects'] })
+    else if (value.package !== undefined && value.hands_over) ctx.addIssue({ code: 'custom', message: `An agent of "${value.package}" changes things with the rights of its own package. Take "hands_over" out.`, path: ['hands_over'] })
+  })
+/** One that this agent can ask. */
+export type Helper = { agent: string } & ((OfOwn & { hands_over?: string[] }) | (OfOther & { expects: { output: ObjectData }; hands_over?: undefined }))
+/** Its name in the team. An agent of another package can have the name of one of this package. */
+export const nameOfHelper = ({ agent, package: name }: Pick<Helper, 'agent' | 'package'>): string => (name === undefined ? agent : `${name}/${agent}`)
+
+/** The helpers of an agent that belong to the same package. */
+export const ownHelpersOf = ({ team }: { team?: { helpers: readonly Pick<Helper, 'agent' | 'package'>[] } | undefined }): string[] => (team?.helpers ?? []).flatMap((helper) => (helper.package === undefined ? [helper.agent] : []))
+
+/** An agent, its helpers, and theirs: every agent of the same package that works for it, by its id, with itself first. One that is not there is left out. */
+export function agentsOfTeam<One extends Parameters<typeof ownHelpersOf>[0]>(agents: Readonly<Record<string, One>>, id: string): string[] {
+  const found = new Set<string>()
+  const add = (one: string): void => {
+    if (found.has(one) || !Object.hasOwn(agents, one)) return
+    found.add(one)
+    ownHelpersOf(agents[one]!).forEach(add)
+  }
+  add(id)
+  return [...found]
+}
+
+/** Several agents on one piece of work: this one asks its helpers, and each of them answers it. A helper can have helpers too, at most `teamLevels` in all. */
 export const TeamSchema = z.strictObject({
-  helpers: z
-    .array(
-      z.strictObject({
-        agent: IdSchema.describe('Another agent of the package. What it is for stands in its own file: the title, the description and the input.'),
-        hands_over: z
-          .array(IdSchema)
-          .min(1)
-          .max(PACKAGE_LIMITS.tools)
-          .superRefine(noneTwice)
-          .describe('The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them.')
-          .optional(),
-      }),
-    )
+  helpers: (z.array(HelperSchema) as unknown as z.ZodArray<z.ZodType<Helper>>)
     .min(1)
     .max(PACKAGE_LIMITS.agents)
     .superRefine((helpers, ctx) => {
       const seen = new Set<string>()
-      helpers.forEach(({ agent }, index) => {
-        if (seen.has(agent)) ctx.addIssue({ code: 'custom', message: `"${agent}" stands here twice.`, path: [index, 'agent'] })
-        seen.add(agent)
+      helpers.forEach((helper, index) => {
+        const name = nameOfHelper(helper)
+        if (seen.has(name)) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: [index, 'agent'] })
+        seen.add(name)
       })
     })
     .describe('The agents that this one can ask.'),
@@ -79,7 +109,7 @@ export const TeamSchema = z.strictObject({
     .superRefine(noneTwice)
     .describe('What only its helpers use. A helper may never do more than the agent that asks it, so each tool of a helper stands here or in "tools".')
     .optional(),
-  at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe('How many helpers work side by side. 4 when nothing is written. Those that can change something work one after the other.').optional(),
+  at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe('How many helpers work side by side, those of its helpers too. 4 when nothing is written. Those that can change something work one after the other.').optional(),
 })
 export type Team = z.infer<typeof TeamSchema>
 
@@ -240,6 +270,7 @@ export const AgentSchema = z
     sources: AnswerSourcesSchema.describe('Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent.').optional(),
     chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),
     team: TeamSchema.describe('Only for an agent that asks others: its helpers, and what they may do.').optional(),
+    open_to: CallersSchema.describe('The packages whose agents may ask this one as a helper, by their names: [offers]. It works with the rights, limits and approvals of this package, and only its answer goes back. Without it, no other package can.').optional(),
     budget: BudgetSchema.describe('What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it.'),
     sign_of_life: SignOfLifeSchema.describe('Only for an agent that is to be asked from time to time whether it answers. The agent gets no tool for it, so it can look at nothing and change nothing. All questions of one day cost at most 0.01 US dollars.').optional(),
     max_model_calls: z.int().min(1).max(PACKAGE_LIMITS.modelCalls).describe('The most calls of a model in one step.'),

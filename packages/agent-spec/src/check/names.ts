@@ -94,8 +94,8 @@ export function checkNames(known: Known, add: Add): void {
     agent.skills?.forEach((name, index) => file(from, ['skills', index], 'skills', name))
     agent.prompts?.forEach(({ read }, index) => file(from, ['prompts', index, 'read'], 'reads', read))
     agent.write_files?.templates?.forEach(({ template }, index) => file(from, ['write_files', 'templates', index, 'template'], 'templates', template))
-    agent.team?.helpers.forEach(({ agent: helper, hands_over }, index) => {
-      file(from, ['team', 'helpers', index, 'agent'], 'agents', helper)
+    agent.team?.helpers.forEach(({ agent: helper, package: other, hands_over }, index) => {
+      if (other === undefined) file(from, ['team', 'helpers', index, 'agent'], 'agents', helper)
       hands_over?.forEach((name, at) => file(from, ['team', 'helpers', index, 'hands_over', at], 'objects', name))
     })
     agent.team?.tools?.forEach((ref, index) => {
@@ -257,7 +257,7 @@ function checkAnswers(known: Known, from: string, test: PackageTest, add: Add): 
   const steps = [own, ...inner].flat()
   const asking = [...new Set(steps.filter((step) => canAsk(known, step)).map(({ id }) => id))]
   // the steps of a workflow that is not there or cannot be read are not known
-  const isWhole = steps.every((step) => step.kind !== 'workflow' || known.is('workflows', step.workflow) === 'there')
+  const isWhole = steps.every((step) => step.kind !== 'workflow' || (step.package === undefined && known.is('workflows', step.workflow) === 'there'))
   test.answers.forEach(({ step }, index) => {
     const named = steps.find(({ id }) => id === step)
     if (asking.includes(step) || (!named && !isWhole)) return
@@ -284,7 +284,8 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
     case 'read': return { part: 'reads', id: step.read, field: 'read' }
     case 'rule': return { part: 'rules', id: step.rule, field: 'rule' }
     case 'action': return { part: 'actions', id: step.action, field: 'action' }
-    case 'workflow': return { part: 'workflows', id: step.workflow, field: 'workflow' }
+    // one of another package stands in none of these files
+    case 'workflow': return step.package === undefined ? { part: 'workflows', id: step.workflow, field: 'workflow' } : null
     default: return null
   }
 }

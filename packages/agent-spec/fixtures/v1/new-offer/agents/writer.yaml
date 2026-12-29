@@ -1,0 +1,41 @@
+id: writer
+title: Writes offers
+role: You work in the sales team of a shop, and write offers that people like to read.
+instructions: |
+  Write an offer for what the customer wants. With "onAccount" the customer pays within 30 days, and without it before we deliver.
+  When you are not sure how to say why somebody has to pay first, ask the credit expert of the finance team, and never name a reason that it did not give.
+model: main
+mode: read
+tools: []
+team:
+  helpers:
+    - agent: credit-expert
+      package: credit-check
+      release: ^3.2
+      expects:
+        input:
+          type: object
+          properties:
+            customerId: { type: string, minLength: 1, maxLength: 40 }
+            question: { type: string, minLength: 1, maxLength: 500 }
+          required: [customerId, question]
+        output:
+          type: object
+          properties:
+            why: { type: string }
+          required: [why]
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+    wishes: { type: string, maxLength: 4000 }
+    onAccount: { type: boolean, title: May the customer buy on account? }
+  required: [customerId, wishes, onAccount]
+output:
+  type: object
+  properties:
+    text: { type: string, maxLength: 4000 }
+  required: [text]
+budget: { money: { amount: "0.60", currency: USD } }
+max_model_calls: 8
+max_tool_calls: 4

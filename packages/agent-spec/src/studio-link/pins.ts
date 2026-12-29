@@ -19,7 +19,7 @@ import type { StepKind } from '../schema/step-kinds.ts'
 import { ID_PATTERN } from '../schema/text.ts'
 import { outputOfClassify, outputOfImprove } from '../scores/output.ts'
 import type { Json } from '../schema/values.ts'
-import { type Step, walkSteps, type Workflow } from '../schema/workflows.ts'
+import { ownWorkflowOf, type Step, walkSteps, type Workflow } from '../schema/workflows.ts'
 import { takeFilesOut } from './files.ts'
 
 export const PIN_LIMITS = {
@@ -54,7 +54,7 @@ export function stepAtPlace(workflows: AgentPackage['workflows'], workflow: stri
     const found = stepIn(workflows[inside]!, id!)
     if (!found || found.loops !== rounds.length || rounds.some((round) => !/^\d+$/.test(round))) return null
     step = found.step
-    inside = step.kind === 'workflow' ? step.workflow : null
+    inside = ownWorkflowOf(step)
   }
   return step
 }

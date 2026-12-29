@@ -5,7 +5,7 @@ import type { PartName } from '../schema/package.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
 import { saidInTest } from '../schema/tests.ts'
-import { agentOfStep, walkSteps } from '../schema/workflows.ts'
+import { agentOfStep, ownWorkflowOf, walkSteps } from '../schema/workflows.ts'
 import type { ValuePath } from './types.ts'
 
 export interface FileReference {
@@ -40,7 +40,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     agent.prompts?.forEach(({ read }, index) => add('reads', read, ['prompts', index, 'read']))
     agent.write_files?.templates?.forEach(({ template }, index) => add('templates', template, ['write_files', 'templates', index, 'template']))
     agent.team?.helpers.forEach((helper, index) => {
-      add('agents', helper.agent, ['team', 'helpers', index, 'agent'])
+      if (helper.package === undefined) add('agents', helper.agent, ['team', 'helpers', index, 'agent'])
       helper.hands_over?.forEach((object, at) => add('objects', object, ['team', 'helpers', index, 'hands_over', at]))
     })
     agent.team?.tools?.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['team', 'tools', index]))
@@ -55,7 +55,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       if (step.kind === 'read') add('reads', step.read, [...path, 'read'], here)
       if (step.kind === 'rule') add('rules', step.rule, [...path, 'rule'], here)
       if (step.kind === 'action') add('actions', step.action, [...path, 'action'], here)
-      if (step.kind === 'workflow') add('workflows', step.workflow, [...path, 'workflow'], here)
+      add('workflows', ownWorkflowOf(step), [...path, 'workflow'], here)
       if (step.kind === 'script') add(step.language, step.script, [...path, 'script'], here)
       if (step.kind === 'write-file' && step.template !== undefined) add('templates', step.template, [...path, 'template'], here)
       if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)

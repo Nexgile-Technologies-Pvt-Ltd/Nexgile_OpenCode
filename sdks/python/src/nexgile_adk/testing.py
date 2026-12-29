@@ -24,6 +24,7 @@ from nexgile_adk.errors import WrongPackage
 from nexgile_adk.expr import StepReference
 from nexgile_adk.judging import Check, Judge
 from nexgile_adk.keeping import Kept
+from nexgile_adk.others import OtherAgent, OtherWorkflow
 from nexgile_adk.part import (
     Condition,
     Duration,
@@ -59,6 +60,7 @@ __all__ = [
     "kept",
     "kept_list",
     "made_from",
+    "other",
     "other_change",
     "package_test",
     "person",
@@ -164,6 +166,38 @@ def recorded(
     if after is not None:
         value["after"] = json_of(maybe_duration(after))
     return Recorded(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class OtherAnswer:
+    value: Mapping[str, Json]
+
+
+def other(
+    asked: OtherWorkflow | OtherAgent,
+    gave: Values | None = None,
+    *,
+    with_: Values | None = None,
+    refused: tuple[str, str] | None = None,
+    takes: Duration | None = None,
+) -> OtherAnswer:
+    """What a flow or an agent of another package answers: ``testing.other(check_customer, {"onAccount": False}, takes="2h")``.
+
+    A field that ``with_`` does not name may have any value. ``refused`` stands in place of an answer when it fails: its code and its words.
+    ``takes`` says how long it takes, such as "2h" when a person has to approve something there.
+    """
+    if refused is not None and gave is not None:
+        raise WrongPackage('It either gave something or failed: take one of "gave" and "refused" out.')
+    value: dict[str, Json] = {"package": asked.package, ("workflow" if isinstance(asked, OtherWorkflow) else "agent"): asked.id}
+    if with_ is not None:
+        value["with"] = json_of(with_)
+    if gave is not None:
+        value["gave"] = json_of(gave)
+    if refused is not None:
+        value["refused"] = {"code": refused[0], "message": refused[1]}
+    if takes is not None:
+        value["takes"] = json_of(maybe_duration(takes))
+    return OtherAnswer(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -397,6 +431,7 @@ def package_test(
     answers: Sequence[Answer] | None = None,
     faults: Sequence[Fault] | None = None,
     recorded: Sequence[Recorded] | None = None,
+    others: Sequence[OtherAnswer] | None = None,
     expect: Expect,
     made_from: MadeFrom | None = None,
 ) -> PackageTest:
@@ -409,6 +444,7 @@ def package_test(
     ``input`` is needed, unless a person talks with an agent that has ``chat``: then ``talk`` holds their messages, one after the other, and the
     agent gets no input. A message that says more than its text is a ``said``. Without ``person``, somebody with the first role of ``open_to`` writes.
     With ``recorded``, what the systems answered in a real case, the test reaches no system at all, and ``start`` holds documents alone.
+    ``others`` is what flows and agents of other packages answer. One without an answer there is asked for real, when the test is given its package.
     """
     if input is None and talk is None:
         raise WrongPackage(f'The test "{id}" has no "input": what does the {of.kind} "{of.id}" get?')
@@ -421,7 +457,8 @@ def package_test(
         talk=None if talk is None else [one if isinstance(one, str) else one.value for one in talk],
         answers=None if answers is None else [one.value for one in answers],
         faults=None if faults is None else [one.value for one in faults],
-        recorded=None if recorded is None else [one.value for one in recorded], expect=expect.value,
+        recorded=None if recorded is None else [one.value for one in recorded],
+        others=None if others is None else [one.value for one in others], expect=expect.value,
     )  # fmt: skip
     groups: tuple[Sequence[Fault | Remembered | KeptThen | Recorded | Said], ...] = (
         faults or (), memory or (), kept or (), recorded or (), [one for one in talk or () if isinstance(one, Said)],

@@ -247,7 +247,8 @@ describe('an agent that cannot run', () => {
     ['its helper is not there', asks({}, 'nobody'), 'The release has no agent "nobody".'],
     ['its helper cannot run', asks({ tools: ['read:nowhere'] }), 'agents/helper.yaml: the release has no read "nowhere".'],
     ['it asks itself', asks({}, 'letter-reader'), 'agents/letter-reader.yaml: an agent cannot be its own helper.'],
-    ['its helper has helpers', asks({ team: { helpers: [{ agent: 'letter-reader' }] } }), 'the helper "helper" has helpers itself. A team has one level.'],
+    ['its helper has helpers', asks({ team: { helpers: [{ agent: 'letter-reader' }] } }), 'the helper "helper" has helpers itself, and this version of the Runtime runs only teams with one level.'],
+    ['its helper is of another package', changed({ team: { helpers: [{ agent: 'credit-expert', package: 'credit-check', release: '^3.2', expects: { input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } } }] } }), 'cannot ask an agent of another package ("credit-check") yet'],
     ['its helper takes nothing', asks({ input: undefined }), 'agents/helper.yaml: a helper needs an "input"'],
   ])('with a team: %s', (_what, pkg, message) => {
     expect(agentProblem(pkg, 'letter-reader')).toContain(message)

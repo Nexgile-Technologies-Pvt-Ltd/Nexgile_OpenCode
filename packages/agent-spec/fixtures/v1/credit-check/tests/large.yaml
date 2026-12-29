@@ -1,0 +1,16 @@
+id: large
+title: Above 5,000 euros a person decides
+workflow: check-customer
+start:
+  ledgerly:
+    customers:
+      - { customerId: C-1, name: Ada Lind, note: "" }
+    payments:
+      - { number: P-1, customerId: C-1, late: false }
+input: { customerId: C-1, amount: "7200.00" }
+answers:
+  - { step: ask-finance, by: role:finance-lead, value: { may: "yes" } }
+expect:
+  state: done
+  actions:
+    - { action: write-note, times: 1 }

@@ -9,7 +9,7 @@
  */
 import { canJudge } from '../places/index.ts'
 import { type AgentPackage, type PackageTest, walkSteps, type Workflow, workflowsOf } from '../schema/index.ts'
-import { agentsOfSteps, teamsOf } from './at-work.ts'
+import { agentsAtWork, agentsOfSteps, teamsOf } from './at-work.ts'
 import { aloneInCase } from './alone-in-case.ts'
 import { Impossible, type NotPossible } from './impossible.ts'
 import { withoutHelpers } from './without-helpers.ts'
@@ -33,6 +33,8 @@ export function oneAgentOf(pkg: AgentPackage): OneAgent {
     if (agents.length === 0) return
     const [first] = agents
     try {
+      const other = agentsAtWork(pkg, workflow.id).flatMap((id) => pkg.agents[id]!.team?.helpers ?? []).find((helper) => helper.package !== undefined)
+      if (other) throw new Impossible('other_package', `An agent of the package "${other.package}" helps here ("${other.agent}"), and what it does stands in that package.`)
       if (agents.length === 1 && first!.team) {
         const { agent, notes: more } = withoutHelpers(pkg, first!)
         made = { ...made, agents: { ...made.agents, [agent.id]: agent } }

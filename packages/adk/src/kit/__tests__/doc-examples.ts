@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -555,6 +555,29 @@ export const isItPaid = wish('is-it-paid', {
 })
 // @end
 
+// @example others.ts otherWorkflow
+const checkCustomer = otherWorkflow('credit-check', 'check-customer', {
+  release: '^3.2', input: { customerId: 'text', amount: decimal({ currency: 'EUR' }) }, output: { onAccount: 'boolean' }, changes: true,
+})
+// @end
+// @example others.ts otherAgent
+const creditExpert = otherAgent('credit-check', 'credit-expert', {
+  release: '^3.2', input: { customerId: 'text', question: 'text' }, output: { why: 'text' },
+})
+// @end
+export const offerWriter = agent('offer-writer', {
+  role: 'You write offers.', instructions: 'Ask the credit expert why somebody has to pay first.', model: 'main', mode: 'read', tools: [], team: { helpers: [creditExpert] },
+  input: { customerId: 'text' }, output: { text: 'text' }, budget: { money: money('0.20', 'EUR') }, maxModelCalls: 4,
+})
+export const offering = workflow('offering', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.customerId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { customerId: 'text', total: decimal({ currency: 'EUR' }) }, deadline: '9d' }, (w) => {
+  // @example workflow.ts StepBuilder.workflow
+  const check = w.workflow('check-customer', checkCustomer, { customerId: w.input.customerId, amount: w.input.total }, { onFailure: 'stop' })
+  // what this package expects back, and nothing else
+  w.end('pays-first', { when: check.output.onAccount.is(false) })
+  // @end
+  w.agent('write', offerWriter, { customerId: w.input.customerId })
+})
+
 // @example package.ts agentPackage
 export default agentPackage({
   name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back in a letter.',
@@ -573,7 +596,7 @@ export const everyExample = agentPackage({
   owner: role('finance-head'),
   connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, askSales, findLetter, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters],
+  contents: [turnover, askSales, findLetter, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering],
 })
 
 /** Writes the package into a folder. */

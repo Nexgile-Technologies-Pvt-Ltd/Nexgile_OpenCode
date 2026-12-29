@@ -48,6 +48,8 @@ from nexgile_adk import (
     limit,
     model,
     money,
+    other_agent,
+    other_workflow,
     person,
     policy,
     questions,
@@ -376,6 +378,53 @@ def test_the_rows_of_a_file() -> None:
         "prices": {"rows_of": "${input.file}", "sheet": 2, "columns": {"part": {}}},
         "count": "len(${steps.order.output.lines})",
     }
+
+
+def test_flows_and_agents_of_other_packages() -> None:
+    check_it = other_workflow(
+        "credit-check", "check-customer", release="^3.2", input={"id": data.text()}, output={"ok": data.boolean()}, changes=True
+    )
+    expert = other_agent("credit-check", "credit-expert", release="3.2.0", input={"id": data.text()})
+    lead = agent(
+        "lead", role="R.", instructions="I.", model="main", mode="read", output={"a": data.text()}, budget=money("1", "USD"), max_model_calls=1,
+        team=team(expert, "own", at_once=2), input={"a": data.text()}, open_to=["sales"],
+    )  # fmt: skip
+    assert lead.value["open_to"] == ["sales"]
+    assert lead.value["team"] == {
+        "helpers": [
+            {
+                "agent": "credit-expert", "package": "credit-check", "release": "3.2.0",
+                "expects": {"input": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+            },
+            {"agent": "own"},
+        ],
+        "at_once": 2,
+    }  # fmt: skip
+
+    @workflow("one", time_zone="Europe/Berlin", case_key=lambda c: c.input.id, input={"id": data.text()}, deadline="1d", open_to=("sales",))
+    def one(w: Steps) -> Mapping[str, Value]:
+        done = w.workflow("check", check_it, {"id": w.input.id}, on_failure="continue")
+        return {"ok": done.output.ok}
+
+    assert one.value["open_to"] == ["sales"]
+    step = cast("list[dict[str, Any]]", one.value["steps"])[0]
+    assert (step["package"], step["release"], step["workflow"], step["on_failure"]) == (
+        "credit-check",
+        "^3.2",
+        "check-customer",
+        "continue",
+    )
+    assert step["expects"]["changes"] is True
+    # what is not said is not written: without "changes" it may only read
+    assert "changes" not in expert.value["expects"]  # type: ignore[operator]
+
+    assert testing.other(expert, with_={"id": "C-1"}, refused=("too_slow", "Too slow."), takes=timedelta(hours=2)).value == {
+        "package": "credit-check", "agent": "credit-expert", "with": {"id": "C-1"}, "refused": {"code": "too_slow", "message": "Too slow."}, "takes": "2h",
+    }  # fmt: skip
+    assert 'take one of "gave" and "refused" out' in says(lambda: testing.other(expert, {}, refused=("a", "b")))
+    assert "Which releases" in says(lambda: other_agent("credit-check", "a", release="", input={}))
+    assert "another package" in says(lambda: other_agent("Credit check", "a", release="^1", input={}))
+    assert "the workflow" in says(lambda: other_workflow("credit-check", "A b", release="^1", input={}))
 
 
 def test_a_value_that_is_kept() -> None:

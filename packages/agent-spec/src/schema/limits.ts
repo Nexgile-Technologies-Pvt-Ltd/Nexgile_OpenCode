@@ -129,6 +129,10 @@ export const PACKAGE_LIMITS = {
   resultFields: 100,
   /** Items or branches that run side by side. */
   atOnce: 100,
+  /** Packages that may call one flow or ask one agent. */
+  callers: 100,
+  /** Levels of a team, with the agent that asks first: a helper may have helpers, and those have none. */
+  teamLevels: 3,
   /** Attempts of one step, with the first. */
   attempts: 10,
 

@@ -1,6 +1,7 @@
 /** What a person says about a file of past cases: which column holds what, how it writes numbers and days, and what is personal in it. */
 import { z } from 'zod'
 import type { DataSchema, ObjectData } from '../../schema/data.ts'
+import { agentsOfTeam } from '../../schema/agents.ts'
 import type { AgentPackage } from '../../schema/package.ts'
 import { IdSchema } from '../../schema/text.ts'
 import { DateSchema, JsonSchema } from '../../schema/values.ts'
@@ -98,7 +99,7 @@ export function rulesOf(pkg: AgentPackage, { kind, id }: PastReading['tests']): 
     })
   }
   // what its helpers ask, belongs to its answer too
-  for (const agent of [...agents]) for (const { agent: helper } of own(pkg.agents, agent)?.team?.helpers ?? []) agents.add(helper)
+  for (const agent of [...agents]) for (const helper of agentsOfTeam(pkg.agents, agent)) agents.add(helper)
   for (const agent of agents) for (const tool of own(pkg.agents, agent)?.tools ?? []) if (tool.startsWith('rule:')) rules.add(tool.slice('rule:'.length))
   return [...rules]
 }

@@ -10,6 +10,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
 from nexgile_adk.expr import Expr
+from nexgile_adk.others import OtherAgent
 from nexgile_adk.part import (
     Amount,
     Duration,
@@ -87,14 +88,17 @@ class Team:
     uses: tuple[Part, ...]
 
 
-def team(*helpers: Helper | Agent | str, tools: Sequence[Read | Action | Rule | str] | None = None, at_once: int | None = None) -> Team:
+def team(
+    *helpers: Helper | Agent | OtherAgent | str, tools: Sequence[Read | Action | Rule | str] | None = None, at_once: int | None = None
+) -> Team:
     """The agents that an agent can ask: ``team(payments, helper(clerk, hands_over=[customer]), tools=[find_payments, write_note])``.
 
     A helper may never do more than the agent that asks it, so each tool of a helper stands here or in the ``tools`` of the agent. ``at_once``
-    helpers work side by side, 4 when nothing is written. A helper has no helpers.
+    helpers work side by side, those of its helpers too, 4 when nothing is written. A team has at most three levels. An agent of another package
+    stands here as `other_agent` gave it: it works with its own tools, so none of them stands in ``tools``.
     """
     used = Used()
-    all = [one if isinstance(one, Helper) else helper(one) for one in helpers]
+    all = [one if isinstance(one, Helper) else Helper(one.value, ()) if isinstance(one, OtherAgent) else helper(one) for one in helpers]
     value = written(
         helpers=[one.value for one in all], tools=None if tools is None else [used.ref(tool) for tool in tools], at_once=at_once
     )
@@ -323,6 +327,7 @@ def agent(
     sources: AnswerSources | bool | None = None,
     chat: Chat | None = None,
     team: Team | None = None,
+    open_to: Sequence[str] | None = None,
     budget: Money,
     budget_tokens: int | None = None,
     sign_of_life: str | None = None,
@@ -346,7 +351,8 @@ def agent(
     rules that it ``knows``. An answer of another shape than ``output`` is refused. ``budget``, ``max_model_calls`` and ``timeout`` are for one
     step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
     ``memory`` what it remembers from one case for the next one, ``calculate`` that it may calculate with code,
-    ``write_files`` which files it writes into the case, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
+    ``write_files`` which files it writes into the case, and ``chat`` who may talk with it. ``open_to`` names the packages whose agents may ask
+    this one as a helper: without it, no other package can. ``sign_of_life`` is a question that changes
     nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
@@ -365,7 +371,7 @@ def agent(
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
         calculate=None if calculate is None else calculate.value, write_files=None if write_files is None else write_files.value,
         input=maybe_shape(input), output=shape_of(output), sources=None if held is None else held.value, chat=None if chat is None else chat.value,
-        team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens),
+        team=None if team is None else team.value, open_to=open_to, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),
     )  # fmt: skip

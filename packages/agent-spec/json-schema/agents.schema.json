@@ -484,7 +484,40 @@
                     "type": "string",
                     "pattern": "^[a-z0-9][a-z0-9-]*$",
                     "maxLength": 64,
-                    "description": "Another agent of the package. What it is for stands in its own file: the title, the description and the input."
+                    "description": "Another agent of the package, or with \"package\" an agent of that one. What it is for stands in its own file: the title, the description and the input."
+                  },
+                  "package": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "Only for one of another package: the name of that package. Its release says who may call it, and it runs with its own rights, limits and approvals."
+                  },
+                  "release": {
+                    "type": "string",
+                    "pattern": "^(?:[\\^~](?:0|[1-9][0-9]{0,8})(?:\\.(?:0|[1-9][0-9]{0,8})){0,2}|(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})(?:-[0-9A-Za-z-]{1,40}(?:\\.[0-9A-Za-z-]{1,40}){0,5})?)$",
+                    "description": "Which releases are taken: \"^3.2\" is 3.2 and every later one up to 4.0, \"~3.2\" is 3.2 with its corrections, \"3.2.0\" is this one alone. Which one it is, is decided when the run begins, and stays so."
+                  },
+                  "expects": {
+                    "type": "object",
+                    "properties": {
+                      "input": {
+                        "description": "What it is given.",
+                        "$ref": "#/$defs/ObjectData"
+                      },
+                      "output": {
+                        "description": "What has to come back. What else the other one gives is left out. Without it, only that it is done.",
+                        "$ref": "#/$defs/ObjectData"
+                      },
+                      "changes": {
+                        "type": "boolean",
+                        "description": "true: it may change something in a business system. Without it, a release that changes something is not taken."
+                      }
+                    },
+                    "required": [
+                      "input"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Only for one of another package: what this package relies on. The check of this package knows it from here, and the Runtime compares it with the release."
                   },
                   "hands_over": {
                     "minItems": 1,
@@ -495,7 +528,7 @@
                       "pattern": "^[a-z0-9][a-z0-9-]*$",
                       "maxLength": 64
                     },
-                    "description": "The objects that this helper may change while it works, such as \"invoice\". In that time nobody else in the case may change them."
+                    "description": "The objects that this helper may change while it works, such as \"invoice\". In that time nobody else in the case may change them. Not for an agent of another package: it has rights of its own."
                   }
                 },
                 "required": [
@@ -518,7 +551,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "description": "How many helpers work side by side. 4 when nothing is written. Those that can change something work one after the other."
+              "description": "How many helpers work side by side, those of its helpers too. 4 when nothing is written. Those that can change something work one after the other."
             }
           },
           "required": [
@@ -526,6 +559,17 @@
           ],
           "additionalProperties": false,
           "description": "Only for an agent that asks others: its helpers, and what they may do."
+        },
+        "open_to": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "The packages whose agents may ask this one as a helper, by their names: [offers]. It works with the rights, limits and approvals of this package, and only its answer goes back. Without it, no other package can."
         },
         "budget": {
           "type": "object",
