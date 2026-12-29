@@ -7,6 +7,7 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import { entryFromApp } from '@nexgile/agent-spec/apps'
 import type { FakeApps } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_SUCCESSFACTORS, successfactorsPerson } from '../../../../infra/dev/fake-apps/successfactors.ts'
 import { DEV_WORKDAY, workdayPerson } from '../../../../infra/dev/fake-apps/workday.ts'
 import { AccountsWorld } from './accounts-world.ts'
 import type { TestBrowser } from './browser.ts'
@@ -16,7 +17,7 @@ import { until } from './test-runs.ts'
 const AREA = '/api/v1/areas/finance'
 const DAY = '2026-01-01'
 const OWNED = { state: 'approved', owner: 'role:finance-lead' }
-type System = 'workday'
+type System = 'workday' | 'successfactors'
 interface Of {
   settings: string
   secret(apps: FakeApps): Promise<string>
@@ -26,6 +27,8 @@ interface Of {
   /** The states of the requests that this program has made for a person, and the days that are off. */
   requests(state: any, name: string): string[]
   daysOff(state: any, name: string): string[]
+  /** What it says about a weekend. */
+  noWork: string
 }
 const OF: Record<System, Of> = {
   workday: {
@@ -34,6 +37,15 @@ const OF: Record<System, Of> = {
     person: workdayPerson, asks: { method: 'POST', path: '/ccx/api/absenceManagement' },
     requests: ({ requests }, name) => requests.filter((one: any) => one.person === name && one.by === DEV_WORKDAY.account).map(({ status }: any) => status),
     daysOff: ({ entries }, name) => entries.filter((one: any) => one.person === name).map(({ date }: any) => date),
+    noWork: 'works on none of these days',
+  },
+  successfactors: {
+    settings: `sign_in: { certificate: { client_id: ${DEV_SUCCESSFACTORS.clientId}, user: ${DEV_SUCCESSFACTORS.user} } }, fields: { host: ${DEV_SUCCESSFACTORS.host}, company: ${DEV_SUCCESSFACTORS.company} }`,
+    secret: async (apps) => ((await apps.do('successfactors', 'certificate')) as { secret: string }).secret,
+    person: successfactorsPerson, asks: { method: 'POST', path: '/odata/v2/upsert' },
+    requests: ({ absences }, name) => absences.filter((one: any) => one.person === name && one.by === DEV_SUCCESSFACTORS.user).map(({ status }: any) => status),
+    daysOff: ({ entries }, name) => entries.filter((one: any) => one.person === name).map(({ date }: any) => date),
+    noWork: 'The employee has no planned working time in this period.',
   },
 }
 const SYSTEMS = Object.keys(OF) as System[]
@@ -132,7 +144,7 @@ async function start(system: System, person: string, from: string, to = from): P
 }
 
 describe.each(SYSTEMS)('in %s', (system) => {
-  const { asks, requests, daysOff } = OF[system]
+  const { asks, requests, daysOff, noWork } = OF[system]
   const state = () => world.apps.state(system)
 
   test('one day goes in by itself and once, also when the answer is lost, when it takes five seconds, and when two ask for the same day', async () => {
@@ -160,7 +172,7 @@ describe.each(SYSTEMS)('in %s', (system) => {
 
   test('a weekend is refused with its reason, and after Stop a yes that comes late asks for nothing', async () => {
     const from = monday()
-    expect(await over(await start(system, 'mia', after(from, 5)))).toContain('works on none of these days')
+    expect(await over(await start(system, 'mia', after(from, 5)))).toContain(noWork)
     const run = await start(system, 'mia', from, after(from, 1))
     const { id } = await waits(run)
     expect((await world.ask(otto, 'POST', `${AREA}/stops`, { covers: 'run', id: run, form: 'end', reason: 'The wrong week' })).status).toBeLessThan(300)

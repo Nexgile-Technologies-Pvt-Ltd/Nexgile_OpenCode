@@ -3,7 +3,8 @@
  * before and removes it, and an agent works with it from the same moment on. What is special to one kind stands in `http-services`, `databases`, `mcp` and
  * `other-agents.e2e.ts`.
  */
-import type { BrowserContext, Page } from '@playwright/test'
+import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { settled } from './support/settled.ts'
@@ -31,6 +32,19 @@ async function nothingIsCut(page: Page): Promise<void> {
   )
   expect(over).toEqual([])
 }
+/** The words in the names of all ready connections that the list would have to break, because one of them is wider than its column. */
+const brokenNames = (list: Locator) =>
+  list.getByRole('row').nth(1).getByRole('cell').first().evaluate((cell, names) => {
+    const was = cell.textContent
+    const broken = names.flatMap((name) => name.split(/[ /-]/)).filter((word) => {
+      cell.textContent = word
+      const text = document.createRange()
+      text.selectNodeContents(cell)
+      return new Set([...text.getClientRects()].map(({ top }) => top)).size > 1
+    })
+    cell.textContent = was
+    return broken
+  }, SUMMARIES.map(({ name }) => name))
 /** The day in so many days, in Tokyo, where the areas are. */
 const inDays = (days: number): string => new Date(Date.now() + 9 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10)
 /** Whether it answers, its certificate is right, it takes the account, the account can read, and it can change nothing. */
@@ -717,6 +731,14 @@ for (const [width, height, colorScheme, locale] of [[1440, 900, 'light', 'de-DE'
   test(`${width} pixels wide, ${colorScheme}, ${locale}: every kind and every form, and nothing is cut`, async ({ browser, bench }) => {
     const context = await browser.newContext({ viewport: { width, height }, colorScheme, locale, ...(width < 500 && { hasTouch: true, isMobile: true }) })
     const { page } = await open(bench, context, 'bellfoundry')
+    for (const place of ['connections', 'connections/all/shop']) {
+      await page.goto(`${bench.address}/areas/bellfoundry/${place}`)
+      // on a phone the page of one connection has no list beside it
+      if (place !== 'connections' && width < 1200) continue
+      const list = main(page).getByRole('table')
+      await expect(list.getByRole('row').nth(1)).toBeVisible()
+      expect(await brokenNames(list)).toEqual([])
+    }
     for (const place of PLACES) {
       await page.goto(`${bench.address}/areas/bellfoundry/${place}`)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

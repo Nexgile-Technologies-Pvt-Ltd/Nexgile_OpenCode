@@ -22,6 +22,12 @@ export function dayIn(value: Json | undefined, name: string): string {
   if (Number.isNaN(at) || !new Date(at).toISOString().startsWith(day)) throw new BadInput(`"${name}" has to be a day, such as "2027-03-31".`)
   return day
 }
+/** The first and the last day of something, as "from" and "to" of an input. */
+export function daysIn(input: JsonObject): { from: string; to: string } {
+  const [from, to] = [dayIn(input.from, 'from'), dayIn(input.to, 'to')]
+  if (to < from) throw new BadInput('"to" lies before "from".')
+  return { from, to }
+}
 /** How a day goes in the body of a request. */
 export const asDay = (day: string): string => `${day}T00:00:00`
 export const dayLiteral = (day: string): string => `datetime'${day}T00:00:00'`
@@ -76,10 +82,13 @@ export const below = (row: JsonObject, name: string): JsonObject[] => {
 }
 export const versionOf = (row: JsonObject): string | null => { const { etag } = (row.__metadata ?? {}) as { etag?: Json }; return isText(etag) ? etag : null }
 
-/** The rows of a question, page by page, and at least one more than is wanted when there are more. */
-export async function rowsOf(parts: Pick<FunctionParts, 'ask'>, { at, set, filter, ...query }: { at?: string; set: string; select?: readonly string[]; expand?: string; filter?: readonly string[]; order?: string }, most: number): Promise<JsonObject[]> {
+/**
+ * The rows of a question, page by page, and at least one more than is wanted when there are more. `page`: a system that gives so many at once takes no
+ * larger "$top" either. Then its pages say how it goes on.
+ */
+export async function rowsOf(parts: Pick<FunctionParts, 'ask'>, { at, set, filter, page: largest = Infinity, ...query }: { at?: string; set: string; select?: readonly string[]; expand?: string; filter?: readonly string[]; order?: string; page?: number }, most: number): Promise<JsonObject[]> {
   const found: JsonObject[] = []
-  const asked: Query = { $select: query.select?.join(','), $expand: query.expand, $filter: filter && filter.length > 0 ? filter.join(' and ') : undefined, $orderby: query.order, $top: String(most + 1) }
+  const asked: Query = { $select: query.select?.join(','), $expand: query.expand, $filter: filter && filter.length > 0 ? filter.join(' and ') : undefined, $orderby: query.order, $top: most < largest ? String(most + 1) : undefined }
   for (let link: string | undefined; ; ) {
     const page = link === undefined ? await got(parts, `/${set}`, { ...(at !== undefined && { at }), query: asked }) : (await parts.ask({ method: 'GET', ...(at !== undefined && { at }), path: `/${set}` }, {}, { link })).value
     const { results, __next: next } = (page as { d: { results: JsonObject[]; __next?: string } }).d
