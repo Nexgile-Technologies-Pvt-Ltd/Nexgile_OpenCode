@@ -222,13 +222,16 @@ export function StepsEditor({ steps, faults, busy, onChange }: { steps: readonly
   )
 }
 
-/** A failed call's sentence, with Retry when a retry may work. */
-export function TestsProblemNotice({ problem, onRetry, retrying = false }: { problem: TestsProblem | null; onRetry?: () => void; retrying?: boolean }) {
+/**
+ * A failed call's sentence, with Retry when a retry may work. `stays`: nothing else is on the page because its read
+ * failed, so the sentence stands there and does not go away as a toast does.
+ */
+export function TestsProblemNotice({ problem, onRetry, retrying = false, stays = false }: { problem: TestsProblem | null; onRetry?: () => void; retrying?: boolean; stays?: boolean }) {
   const { t } = useTranslation()
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-tests-problem={problem.key}>
-      <OrConnectAi problem={problem}>{onRetry && problem.retryable ? <Notice>{t(problem.key, problem.values)}</Notice> : <RequestError problem={problem} />}</OrConnectAi>
+      <OrConnectAi problem={problem}>{stays || (onRetry && problem.retryable) ? <Notice>{t(problem.key, problem.values)}</Notice> : <RequestError problem={problem} />}</OrConnectAi>
       {onRetry && (problem.retryable ?? false) && (
         <SecondaryButton onClick={onRetry} disabled={retrying} aria-disabled={retrying}>
           {retrying ? t('specs.project.retrying') : t('specs.project.retry')}

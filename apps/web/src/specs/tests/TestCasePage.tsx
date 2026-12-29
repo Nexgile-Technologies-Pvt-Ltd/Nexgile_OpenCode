@@ -986,7 +986,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.page.loading')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">
-          <TestsProblemNotice problem={testsProblem(state.error)} />
+          <TestsProblemNotice problem={testsProblem(state.error)} stays />
           <SecondaryButton onClick={() => void load()} data-case-load-retry="">{t('specs.project.retry')}</SecondaryButton>
         </div>
       )}

@@ -152,6 +152,8 @@ export interface ViewsWorkspaceProps {
   phases?: readonly WorkItemPhase[]
   /** WRK-4: whether they were read; the list waits for them, because they decide what is folded. */
   phasesRead?: boolean
+  /** They could not be read: the page says so, instead of offering to make the first ones. */
+  phasesFailed?: boolean
   /** WRK-4, on the new screens: where the bar of the page goes, and what a new item can be given. */
   bar?: { slot: HTMLElement | null; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[] }
   /** More buttons beside the views, before Export CSV. */
@@ -432,6 +434,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const phases = props.phases ?? lookups.phases
   const listPhases = props.phases ?? NO_PHASES
   const phasesRead = props.phasesRead ?? true
+  const phasesFailed = props.phasesFailed ?? false
   // A project without phases has nothing to put them under: the plain list
   const group = myWork ? null : kind === 'board' ? field : kind === 'roadmap' ? null : asList && state.group === 'phase' && phases.length === 0 ? null : state.group
   // a project's own statuses are the board's columns and the table's status groups: those wait until they are read
@@ -894,6 +897,12 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
       {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
+      {phasesFailed && (
+        <div className="flex flex-wrap items-center gap-2" data-phases-failed="">
+          <Notice>{t('specs.views.phases.failed')}</Notice>
+          <SecondaryButton onClick={() => void onPhasesChanged?.()}>{t('specs.project.retry')}</SecondaryButton>
+        </div>
+      )}
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
       {isBare && props.whenEmpty}
       {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} onClear={() => setState({ ...state, filters: {} })} />}
@@ -905,7 +914,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
       {asList && project && snap.status === 'ready' && !waiting && !isBare && !findsNothing && workList.lines.length > 0 && (
         <>
-          {state.group === 'phase' && phases.length === 0 && canChangePhases && !(empty && filtered) && (
+          {state.group === 'phase' && phases.length === 0 && !phasesFailed && canChangePhases && !(empty && filtered) && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-offer-phases="">
               {t('specs.views.list.offerPhases')}
               <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={() => setManaging(true)} data-make-phases="">{t('specs.views.list.makePhases')}</SecondaryButton>

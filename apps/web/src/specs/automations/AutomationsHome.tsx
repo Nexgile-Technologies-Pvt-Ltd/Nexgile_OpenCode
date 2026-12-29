@@ -72,7 +72,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   const drawer = useAgentDrawer()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [repositories, setRepositories] = useState<ReadonlyMap<string, string>>(new Map())
-  const [connected, setConnected] = useState<Array<{ id: string; fullName: string }> | null>(null)
+  const [connected, setConnected] = useState<Array<{ id: string; fullName: string }> | 'failed' | null>(null)
   const [busy, setBusy] = useState<AutomationLineId | null>(null)
   const busyRef = useRef(false)
   const [asking, setAsking] = useState<AutomationLineId | null>(null)
@@ -113,7 +113,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
         setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName])))
         setConnected(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
       },
-      () => live && setConnected([]),
+      (error: unknown) => live && setConnected(specsProblem(error).retryable ? 'failed' : []),
     )
     return () => {
       live = false

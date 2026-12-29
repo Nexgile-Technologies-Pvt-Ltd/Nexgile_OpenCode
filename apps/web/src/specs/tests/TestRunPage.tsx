@@ -492,7 +492,7 @@ export function TestRunView(props: TestRunViewProps) {
         <SkeletonRows rows={4} label={t('specs.tests.run.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
-          <TestsProblemNotice problem={list.problem} />
+          <TestsProblemNotice problem={list.problem} stays />
           <SecondaryButton onClick={props.onRetry} data-run-retry="">{t('specs.project.retry')}</SecondaryButton>
         </div>
       ) : list.items.length === 0 ? (
@@ -1028,7 +1028,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       {status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.run.loading')} />}
       {status === 'error' && (
         <div className="flex flex-col items-start gap-2">
-          <TestsProblemNotice problem={loadProblem} />
+          <TestsProblemNotice problem={loadProblem} stays />
           <SecondaryButton onClick={() => void loadRun()} data-run-load-retry="">{t('specs.project.retry')}</SecondaryButton>
         </div>
       )}

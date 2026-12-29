@@ -476,6 +476,10 @@ describe('the skill page', () => {
     const html = skillView({ role: 'admin' })
     expect(html).toContain('aria-label="Install in Docs site"')
     expect(html).not.toContain(en('specs.skillsLibrary.installs.workspaces.viewOnly'))
+    // the server could not say which there are: that is not "none"
+    const failed = skillView({ workspaces: 'failed' })
+    expect(textOf(failed)).toContain(en('specs.skillsLibrary.installs.workspaces.failed'))
+    expect(failed).not.toContain('data-library-no-workspaces')
   })
 
   test('For everyone and no approved version are said under Installs', () => {

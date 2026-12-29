@@ -50,7 +50,7 @@ function NoWork({ org, project, client, onWrite }: { org: CurrentOrg; project: S
 
 function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
   const { people, assignees } = useProjectPeople(client, org.orgId, project)
-  const [phases, reloadPhases, phasesRead] = usePhases(client, org.orgId, project.id)
+  const [phases, reloadPhases, phasesRead, phasesFailed] = usePhases(client, org.orgId, project.id)
   const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
   const lookups = useMemo<TableLookups>(
@@ -65,7 +65,7 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={newScreens ? <div ref={setSlot} className="bar-place" data-bar-place="" /> : undefined}>
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} {...(newScreens ? { bar: { slot, features: specs.items, assignees }, whenEmpty: <NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} phasesFailed={phasesFailed} {...(newScreens ? { bar: { slot, features: specs.items, assignees }, whenEmpty: <NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
       {writing && <NewWorkItemDialog org={org} project={project} client={client} features={specs.items} assignees={assignees} onClose={() => setWriting(false)} />}
     </ProjectFrame>
   )

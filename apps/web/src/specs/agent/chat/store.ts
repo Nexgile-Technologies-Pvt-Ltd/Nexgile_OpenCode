@@ -160,6 +160,8 @@ const readingOf = (a: AgentChatAttachment): Pick<DraftFile, 'readingReport'> => 
 export interface ChatState {
   /** The chats of the scope, newest first; undefined until the first read answered. */
   chats: AgentChat[] | undefined
+  /** The chats could not be read yet: `chats` is empty and nobody knows whether there are any. */
+  chatsFailed?: boolean
   /** The chat open; null: a new chat (made on the first question). */
   chatId: string | null
   messages: AgentChatMessage[]
@@ -1045,11 +1047,11 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       const current = state.current ? items.find((c) => c.id === state.current?.id) : undefined
       const over = listProblem !== null && state.problem === listProblem
       listProblem = null
-      set({ chats: items, nextCursor: page.nextCursor, ...(current ? { current } : {}), ...(over ? { problem: null } : {}) })
+      set({ chats: items, chatsFailed: false, nextCursor: page.nextCursor, ...(current ? { current } : {}), ...(over ? { problem: null } : {}) })
     } catch (error) {
       if (stopped || gen !== listGen) return
       listProblem = problemOf(error)
-      set({ chats: state.chats ?? [], problem: listProblem })
+      set({ chats: state.chats ?? [], ...(state.chats === undefined ? { chatsFailed: true } : {}), problem: listProblem })
     }
     pollList()
   }

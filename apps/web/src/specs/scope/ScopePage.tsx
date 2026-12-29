@@ -40,13 +40,13 @@ type PlannedRelease = Pick<Release, 'id' | 'name'>
 /** What can change a board: what is decided (on the page Goals too), the text it is decided about, what a release takes, and the items made of it. */
 const BOARD_EVENTS: ReadonlySet<string> = new Set(['scope.changed', 'goals.changed', 'document.changed', 'document.restored', 'spec.changed', 'release.changed', 'work_item.changed', 'work_items.bulk_updated'])
 
-/** The project's planned releases; an empty list while releases are switched off. Null while they are read. */
-function usePlannedReleases(orgId: string, projectId: string, client: SpecsClient): { items: readonly PlannedRelease[] | null; reload(): void } {
+/** The project's planned releases; an empty list while releases are switched off, and when they could not be read (`failed`). Null while they are read. */
+function usePlannedReleases(orgId: string, projectId: string, client: SpecsClient): { items: readonly PlannedRelease[] | null; failed: boolean; reload(): void } {
   const isOn = useFlag('specs.releases', orgId)
-  const [items, setItems] = useState<readonly PlannedRelease[] | null>(null)
+  const [read, setRead] = useState<{ items: readonly PlannedRelease[] | null; failed: boolean }>({ items: null, failed: false })
   const [round, setRound] = useState(0)
   useEffect(() => {
-    if (!isOn) return setItems([])
+    if (!isOn) return setRead({ items: [], failed: false })
     let current = true
     void (async () => {
       const found: PlannedRelease[] = []
@@ -58,15 +58,15 @@ function usePlannedReleases(orgId: string, projectId: string, client: SpecsClien
       } while (cursor && found.length < 1_000)
       return found
     })().then(
-      (found) => current && setItems(found),
-      // the specs are still there to choose from
-      () => current && setItems((now) => now ?? []),
+      (found) => current && setRead({ items: found, failed: false }),
+      // the specs are still there to choose from, and the page says that the releases are missing
+      (error: unknown) => current && setRead((now) => (now.items === null || now.failed ? { items: [], failed: scopeProblem(error).retryable === true } : now)),
     )
     return () => {
       current = false
     }
   }, [client, isOn, orgId, projectId, round])
-  return { items, reload: useCallback(() => setRound((n) => n + 1), []) }
+  return { ...read, reload: useCallback(() => setRound((n) => n + 1), []) }
 }
 
 const valueOf = (of: BoardOf) => `${of.type}:${of.id}`
@@ -371,6 +371,12 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const board = shown !== null && shown.of === at ? shown.board : null
   const date = board?.plan.until ? formatDate(board.plan.until, { timeZone: 'UTC' }) : null
   const picker = of && <BoardPicker of={of} title={board?.of.title ?? null} releases={releases.items ?? []} specs={specs.items} quiet={isNew} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />
+  // One of the two lists of the choice is missing: the page says which, or a person takes another board for theirs
+  const missing = !isListed || !of ? null : releases.failed ? 'specs.scope.releasesMissing' : specs.status === 'error' && scopeProblem(specs.error).retryable ? 'specs.scope.specsMissing' : null
+  const readAgain = () => {
+    if (releases.failed) releases.reload()
+    if (specs.status === 'error') void store.refresh()
+  }
   return (
     <ProjectFrame
       orgSlug={org.slug}
@@ -403,12 +409,18 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
             )}
           </div>
         )}
+        {missing && (
+          <div className="flex flex-wrap items-center gap-2" data-scope-missing="">
+            <Notice>{t(missing)}</Notice>
+            <SecondaryButton onClick={readAgain}>{t('specs.project.retry')}</SecondaryButton>
+          </div>
+        )}
         {of ? (
           <Board key={at} org={org} project={project} client={client} of={of} onBoard={onBoard} plan={isNew ? { id: `${id}-plan`, isOpen: isPlanOpen } : null} isSetting={isSetting} onSetting={setSetting} />
         ) : !isListed ? (
           <SkeletonRows rows={5} label={t('specs.scope.loading')} />
         ) : specs.status === 'error' ? (
-          <SpecsProblemNotice problem={scopeProblem(specs.error)} onRetry={() => void store.refresh()} />
+          <SpecsProblemNotice problem={scopeProblem(specs.error)} onRetry={readAgain} />
         ) : (
           <ProjectEmpty icon={Scale} data-scope-empty="specs"><p className="text-label-sm text-muted-foreground">{t('specs.scope.emptyProject')}</p></ProjectEmpty>
         )}

@@ -953,7 +953,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.bugs.loadingOne')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">
-          <TestsProblemNotice problem={loadProblem} />
+          <TestsProblemNotice problem={loadProblem} stays />
           {/* Retry only where it may help: not while Tests are off, nor for a refusal */}
           {loadProblem && !loadProblem.silent && !loadProblem.notAllowed && loadProblem.key !== 'specs.tests.errors.disabled' && (
             <SecondaryButton onClick={() => void load()} data-bug-load-retry="">{t('specs.project.retry')}</SecondaryButton>
