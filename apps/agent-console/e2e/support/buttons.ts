@@ -6,6 +6,7 @@ import { expect, type BrowserContext, type Locator, type Page } from '@playwrigh
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
+import { type GivenIndex, INDEX_AREA, testedWell, typeIndex } from './indexes.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
 import { began, studioOfModels } from './studio-of-models.ts'
@@ -172,6 +173,22 @@ async function ofBase(bench: Bench, context: BrowserContext, path: string, { fil
   }
   const its = (more = ''): Promise<any> => get(`knowledge-bases/${id}${more}`)
   return { page, id, button, confirm, its }
+}
+
+/** The page that connects an index of the company, with everything typed for one (KBS-7). `isTested`: and tested. */
+async function ofIndex(bench: Bench, context: BrowserContext, { isTested = false } = {}) {
+  const id = await madeBase(bench, { area: INDEX_AREA, title: 'Help desk' })
+  const given = (await bench.tell('index')) as GivenIndex
+  const { page, get } = await at(bench, context, INDEX_AREA, `knowledge-bases/${id}/index?store=qdrant`, ['administrator'])
+  const button = (name: string) => (): Locator => main(page).getByRole('button', { name, exact: true })
+  await expect(button('Test it')()).toBeVisible()
+  await typeIndex(page, given)
+  await settled(page)
+  if (isTested) {
+    await button('Test it')().click()
+    await testedWell(page)
+  }
+  return { page, id, given, button, now: async (): Promise<any> => (await get(`knowledge-bases/${id}/index`)).now }
 }
 
 /** One with a question whose answer is known (#1998). */
@@ -2870,6 +2887,37 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => dialog(page).getByLabel('Last day')
       await written().fill('2030-03-31')
       return { page, written, words: '2030-03-31', button: () => dialog(page).getByRole('button', { name: 'Approve now' }), shows: () => expect(main(page).locator('[data-version="1"]')).toContainText('until 31 Mar 2030'), count: async () => ((await get(`knowledge-bases/${id}/versions`)).versions[0].decision.until === '2030-03-31' ? 1 : 0) }
+    },
+  },
+  'the test of an index of the company': {
+    route: 'knowledge_bases.test_index',
+    hears: /^Answered in \d+ ms, 6 parts, 3 test questions found something\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, id, button } = await ofIndex(bench, context)
+      return { page, button: button('Test it'), shows: () => testedWell(page), count: async () => ((await bench.tell('indexes', { base: id })).tests > 0 ? 1 : 0) }
+    },
+  },
+  'an index of the company in which a knowledge base is searched': {
+    route: 'knowledge_bases.save_index',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, given, button, now } = await ofIndex(bench, context, { isTested: true })
+      const form = await inDialog(page, button('Keep it')(), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(main(page).getByRole('region', { name: /Used now$/ })).toContainText(given.index), count: async () => ((await now()) === null ? 0 : 1) }
+    },
+  },
+  'an index of the company that is taken away': {
+    route: 'knowledge_bases.take_index_away',
+    hears: /^The index was taken away\./,
+    async open(bench, context) {
+      const { page, button, now } = await ofIndex(bench, context, { isTested: true })
+      const { button: keep } = await inDialog(page, button('Keep it')(), 'Reason, for the record', 'Save now')
+      await keep().click()
+      await expect(button('Take the index away')()).toBeVisible()
+      await settled(page)
+      const form = await inDialog(page, button('Take the index away')(), 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: isGone(button('Take the index away')), count: async () => ((await now()) === null ? 1 : 0) }
     },
   },
   'a website that a knowledge base reads': {

@@ -279,7 +279,7 @@ describe('with the switch on', () => {
     await change(base, { limits: 'The refund is 95 euros for a night.' })
     const path = `${AREA}/runs/${runId}/searches/${event.receipt}`
     const asked = await good(as('olga', 'GET', path))
-    expect(asked).toMatchObject({ base, version: 1, question: 'What is the refund for a night?', by: null, limit: 2, where: [], whereOfCase: [], isForDecision: false })
+    expect(asked).toMatchObject({ base, version: 1, inIndex: false, question: 'What is the refund for a night?', by: null, limit: 2, where: [], whereOfCase: [], isForDecision: false })
     const { by, limit, question, version } = asked
     const again = await good(as('olga', 'POST', `${BASES}/${base}/search`, { question, version, ...(by && { by }), limit, as: asked.person ? { person: asked.person.id } : 'nobody' }))
     expect(again.parts.map(({ text }: any) => text)).toEqual(event.output.map(({ text }: any) => text))

@@ -97,8 +97,6 @@ export function ownWayText({ t }: T, settings: Way['settings']): string {
   return [t(`bases.how.by.${settings.by}`), settings.draft && settings.by !== 'words' && t('bases.test.way.draft'), settings.sort && t('bases.test.way.sort')].filter(Boolean).join(', ')
 }
 
-/** Why a question does not count in a measurement. */
-export const WHY_NOT: Record<NonNullable<NonNullable<MeasuredQuestion['ways'][number]>['why']>, TextKey> = { gone: 'bases.measured.why.gone', text_gone: 'bases.measured.why.textGone', not_marked: 'bases.measured.why.notMarked' }
 export const ONLY = ['all', 'missed', 'lost', 'won', 'gone', 'wrong'] as const
 export type Only = (typeof ONLY)[number]
 export const isOnly = (word: string | null): word is Only => (ONLY as readonly (string | null)[]).includes(word)
@@ -111,15 +109,8 @@ const NOT_SORTED: Readonly<Record<string, TextKey>> = { no_model: 'bases.how.noS
 const NOT_DRAFTED: Readonly<Record<string, TextKey>> = {
   no_model: 'bases.how.noDrafts', no_price: 'bases.how.noDrafts', no_money: 'bases.test.notDrafted.noMoney', away: 'bases.test.notDrafted.away', late: 'bases.test.notDrafted.away', kept: 'bases.test.notDrafted.kept', for_decision: 'bases.test.notDrafted.decision',
 }
-const wordIn = (words: Readonly<Record<string, TextKey>>, code: string | null, other: TextKey): TextKey | null => (code === null ? null : Object.hasOwn(words, code) ? words[code]! : other)
+/** `other`: a newer Runtime can have a code that this page does not know. */
+export const wordIn = (words: Readonly<Record<string, TextKey>>, code: string | null, other: TextKey): TextKey | null => (code === null ? null : Object.hasOwn(words, code) ? words[code]! : other)
 /** What a search did without, in sentences. */
 export const lacksOf = ({ withoutMeaning, notSorted, notDrafted }: Pick<Answered, 'withoutMeaning' | 'notSorted' | 'notDrafted'>): TextKey[] =>
   [wordIn(WITHOUT, withoutMeaning, 'bases.test.without.away'), wordIn(NOT_SORTED, notSorted, 'bases.test.notSorted.away'), wordIn(NOT_DRAFTED, notDrafted, 'bases.test.notDrafted.away')].filter((key) => key !== null)
-
-/** Why a model wrote fewer questions than somebody wanted. */
-const DRAFTING_ENDS: Readonly<Record<string, TextKey>> = { no_text: 'bases.known.drafting.noText', stopped: 'bases.known.drafting.stopped', no_model: 'bases.known.drafting.noModel', no_price: 'bases.known.drafting.noModel', no_money: 'bases.known.drafting.noMoney', kept: 'bases.known.drafting.kept', away: 'bases.known.drafting.away' }
-export const draftingEnd = ({ why }: Pick<Drafting, 'why'>): TextKey | null => wordIn(DRAFTING_ENDS, why, 'bases.known.drafting.away')
-
-export const ROW_PROBLEMS: Record<BroughtTable['problems'][number]['why'], TextKey> = {
-  broken: 'bases.known.bring.broken', not_right_or_wrong: 'bases.known.bring.notRightOrWrong', no_question: 'bases.known.bring.noQuestion', too_long: 'bases.known.bring.tooLong', no_words: 'bases.known.bring.noQuestion', no_document: 'bases.known.bring.noDocument', no_text: 'bases.known.bring.noText', too_many: 'bases.known.bring.tooMany',
-}

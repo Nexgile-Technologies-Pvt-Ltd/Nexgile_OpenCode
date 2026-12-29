@@ -20,6 +20,8 @@ import { packageOf } from './packages.ts'
 export interface SearchOfRun {
   base: string
   version: number | null
+  /** It was asked in an index of the company, which has no versions. */
+  inIndex: boolean
   question: string
   by: SearchWay | null
   limit: number | null
@@ -79,7 +81,10 @@ export async function searchOfRun(runtime: Runtime, area: string, caller: Caller
   if (!filled.ok || (version === undefined && seen.version !== null)) throw noSuch()
   const names = seen.forPerson === null ? null : await namesIn(runtime, area, [seen.forPerson])
   return {
-    base, version: version === undefined ? null : Number(version), question: typeof filled.value === 'string' ? filled.value : JSON.stringify(filled.value), by, limit,
+    base, version: version === undefined ? null : Number(version),
+    // a base that was empty then has shown no document. When nothing was found, the index of today is the better guess
+    inIndex: version === undefined && ((seen.documents ?? []).length > 0 || runtime.indexDesk.isRead(area, base)),
+    question: typeof filled.value === 'string' ? filled.value : JSON.stringify(filled.value), by, limit,
     where: where.flatMap(({ field, is, value, today = false, or_empty: orEmpty = false, case: ofCase }) => (ofCase === undefined ? [{ field, is, values: today ? [] : (valuesOf(value) ?? []), today, orEmpty }] : [])),
     whereOfCase: where.flatMap(({ field, case: ofCase }) => (ofCase === undefined ? [] : [{ field, case: ofCase }])),
     isForDecision: read!.use === 'decide', person: seen.forPerson === null ? null : { id: seen.forPerson, name: names!.get(seen.forPerson) ?? null }, at: seen.at,

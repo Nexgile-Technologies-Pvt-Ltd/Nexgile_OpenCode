@@ -71,6 +71,18 @@ export class IndexDesk {
     return this.parts.indexes.connectionOf(areaId, base)?.name ?? connectionOfBase(base)
   }
 
+  /** Whether its documents stand in an index of the company. */
+  isRead = (areaId: string, base: string): boolean => this.parts.indexes.whereIs(areaId, base)?.use === 'read'
+
+  /** The base of each connection with an index, for whoever looks at the connections. One that is not there any more has no title. */
+  async bases(areaId: string): Promise<Map<string, { id: string; title: string }>> {
+    const all = this.parts.indexes.connections(areaId)
+    if (all.length === 0) return new Map()
+    const rows = await this.parts.store.inArea(areaId, (tx) => listBases(tx, all.map(({ base }) => base)), 'indexes.bases')
+    const titles = new Map(rows.map(({ id, title }) => [id, title]))
+    return new Map(all.flatMap(({ name, base }) => (titles.has(base) ? [[name, { id: base, title: titles.get(base)! }] as const] : [])))
+  }
+
   /** Documents that the base has here, or is about to have, or the sources that bring some. Whoever connected an index of the company would hide them. */
   async ownDocuments(areaId: string, base: string): Promise<number> {
     const { row, sources } = await this.parts.store.inArea(areaId, async (tx) => ({ row: (await listBases(tx, [base]))[0], sources: (await listSources(tx, base)).length }), 'indexes.documents')
@@ -131,7 +143,9 @@ export class IndexDesk {
     const whole = { ...form, base }
     const may = await this.parts.saved.toTry(areaId, { kind: 'index', name, settings: whole, secret, test: false, replaces, by })
     if (may.kind !== 'ready') return may
-    const key = createHmac('sha256', this.ofThisProgram).update(JSON.stringify([areaId, base, inOrder(settings), may.secret])).digest('hex')
+    // whom it is opened to says nothing about what a search finds in it
+    const { open_to_all: _, ...tested } = settings
+    const key = createHmac('sha256', this.ofThisProgram).update(JSON.stringify([areaId, base, inOrder(tested), may.secret])).digest('hex')
     return { kind: 'ready', key, name, settings: whole, matched, secret: may.secret }
   }
 

@@ -9,6 +9,8 @@ import { ReadPage, SavedPage, type SavedPageProps, Shown } from '../../http-serv
 import { SettingsShown } from '../../http-services/pages/Settings.tsx'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import { wordsOfKind } from '../../http-services/words.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { indexPath } from '../../knowledge/address.ts'
 import { serverPath } from '../../mcp/address.ts'
 import { agentPath } from '../../other-agents/address.ts'
 import { type AreaOfMe, type ConsolePageProps, isHere } from '../../pages/index.ts'
@@ -27,6 +29,7 @@ interface OneConnectionProps extends Pick<ConsolePageProps, 'area' | 'me'> {
 }
 type Now = Parameters<SavedPageProps['children']>[1]
 /** Whoever only reads needs no form, and most connections have no account of a person. */
+const INDEX = { path: 'connections/index', load: async () => (await withLateTexts(import('../../knowledge/pages/IndexShown.tsx'), 'bases.index', 'connect')).IndexShown }
 const FORM = { path: 'connections/change', load: async () => (await import('./ChangeOne.tsx')).ChangeOne }
 const ACCOUNT = { path: 'connections/account', load: async () => (await import('./AccountOf.tsx')).AccountOf }
 /** Tools and skills are chosen on a page of their own, so nobody changes these here. */
@@ -71,12 +74,19 @@ export function OneConnection({ area, me, name, all, above, list }: OneConnectio
 function Settings({ area, name, data, now }: { area: AreaOfMe; name: string; data: Held; now: Now | null }) {
   const { t } = useTexts()
   const { kind } = data
-  const whole = kind === 'mcp' && isHere({ feature: 'mcp' }, area) ? serverPath(area.id, name) : kind === 'a2a' && isHere({ feature: 'a2a' }, area) ? agentPath(area.id, name) : null
+  const whole = wholePage(area, name, data)
   return (
-    <Shown area={area} name={name} data={data} now={now} elsewhere={whole === null ? null : { to: whole, words: kind === 'mcp' ? 'connect.whole.mcp' : 'connect.whole.a2a' }}>
-      {kind === 'sql' ? <DatabaseShown held={data} /> : <SettingsShown held={data} words={wordsOfKind(kind)} />}
+    <Shown area={area} name={name} data={data} now={now} elsewhere={whole === null ? null : { to: whole, words: `connect.whole.${kind as 'mcp' | 'a2a' | 'index'}` }}>
+      {kind === 'sql' ? <DatabaseShown held={data} /> : kind === 'index' ? <OpenPage page={INDEX} held={data} /> : <SettingsShown held={data} words={wordsOfKind(kind)} />}
     </Shown>
   )
+}
+
+/** Where somebody sees and changes more of it than here. Null: nowhere, or not this person. */
+function wholePage(area: AreaOfMe, name: string, { kind, settings }: Held): string | null {
+  if (kind === 'mcp') return isHere({ feature: 'mcp' }, area) ? serverPath(area.id, name) : null
+  if (kind === 'a2a') return isHere({ feature: 'a2a' }, area) ? agentPath(area.id, name) : null
+  return kind === 'index' && isHere({ feature: 'knowledge' }, area) && mayConnect(area) ? indexPath(area.id, String(settings.base)) : null
 }
 
 /** Of the area, or of each person. A key belongs to nobody, and stands beside the way to sign in. */

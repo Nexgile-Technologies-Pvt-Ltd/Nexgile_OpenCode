@@ -1,0 +1,84 @@
+/** For the browser tests of KBS-7 (#2000): a made-up Qdrant of the company, and in it an index for each test, filled as its owner did it long before the Runtime came. */
+import { startQdrant } from '../../../../infra/dev/fake-indexes/index.ts'
+
+/** Each test about an index has an area of its own where it needs one. The buttons are pressed in the first. */
+export const INDEX_AREAS = ['herbarium', 'arboretum', 'rosarium', 'fernery']
+/** And one whose settings file alone names an index, for the base `handbook`. */
+export const INDEX_OF_FILE = 'bindery'
+export const indexOfFile = (area: string): string =>
+  area === INDEX_OF_FILE
+    ? `      old-handbook: { kind: index, settings: { base: handbook, use: read, store: qdrant, url: https://vectors.example.com, sign_in: key, index: handbook-v3, fields: { text: content, vector: embedding, rights: groups }, rights: groups, everybody: all-staff }, secret: { env: NOBODYS_KEY } }\n`
+    : ''
+export const KEY_OF_STORE = 'made-up-key-of-the-store'
+
+const TEXTS = [
+  ['Refunds', 'The refund is 80 euros for a night.'],
+  ['Refunds of large groups', 'The refund of a large group is 900 euros, and the legal desk agrees first.'],
+  ['Urlaub', 'Jede Person hat 30 Tage Urlaub im Jahr.'],
+  ['Outages', 'Report an outage at once, by telephone.'],
+  ['Delivery', 'A delivery takes three days.'],
+  ['Prices', 'Our prices change on the first of January.'],
+] as const
+
+export interface GivenIndex {
+  /** Who may see its parts. Null: the index has no such field. */
+  groups?: string[] | null
+  /** So many parts. */
+  parts?: number
+  /** More fields than ours, as a large company has them. */
+  moreFields?: number
+  size?: number
+  /** Stands behind the name of the index. */
+  name?: string
+}
+
+export class MadeUpIndexes {
+  private started: ReturnType<typeof startQdrant> | null = null
+  private count = 0
+
+  /** `embed`: the model that made the vectors. */
+  constructor(private readonly embed: (texts: readonly string[], size: number) => Promise<number[][]>) {}
+
+  private store() {
+    return (this.started ??= startQdrant({ key: KEY_OF_STORE }))
+  }
+
+  private async send(method: string, path: string, body?: unknown): Promise<any> {
+    const { url } = await this.store()
+    const answer = await fetch(`${url}/collections${path === '' ? '' : `/${path}`}`, { method, headers: { 'api-key': KEY_OF_STORE, 'content-type': 'application/json' }, ...(body !== undefined && { body: JSON.stringify(body) }) })
+    if (!answer.ok) throw new Error(await answer.text())
+    return answer.json()
+  }
+
+  /** Another one, and what somebody types to connect it. */
+  async another({ groups = ['staff'], parts = TEXTS.length, moreFields = 0, size = 256, name = '' }: GivenIndex = {}) {
+    const index = `help-desk-v${++this.count}${name}`
+    const at = encodeURIComponent(index)
+    await this.send('PUT', at, { vectors: { size, distance: 'Cosine' } })
+    for (const [field_name, field_schema] of Object.entries({ ...(groups && { groups: 'keyword' }), changed: 'datetime', content: 'text', title: 'keyword' })) await this.send('PUT', `${at}/index?wait=true`, { field_name, field_schema })
+    const texts = Array.from({ length: parts }, (_, n) => TEXTS[n % TEXTS.length]!)
+    const vectors = parts === 0 ? [] : await this.embed(TEXTS.map(([, text]) => text), size)
+    const more = Object.fromEntries(Array.from({ length: moreFields }, (_, n) => [`custom_${String(n + 1).padStart(4, '0')}`, `value ${n}`]))
+    if (parts > 0) await this.send('PUT', `${at}/points?wait=true`, { points: texts.map(([title, content], n) => ({ id: n + 1, vector: vectors[n % TEXTS.length], payload: { title, content, ...(groups && { groups }), url: `https://help.example.test/${n + 1}`, changed: `2026-01-0${(n % 9) + 1}T09:00:00Z`, ...more } })) })
+    return { index, url: (await this.store()).url, key: KEY_OF_STORE }
+  }
+
+  /** The names of all indexes that are there now. */
+  async names(): Promise<string[]> {
+    return ((await this.send('GET', '')).result.collections as Array<{ name: string }>).map(({ name }) => name)
+  }
+
+  /** The next requests go wrong, or take so long. */
+  async order(fault: Parameters<Awaited<ReturnType<typeof startQdrant>>['order']>[0]): Promise<void> {
+    ;(await this.store()).order(fault)
+  }
+
+  /** Everything goes well again. */
+  async settle(): Promise<void> {
+    ;(await this.store()).settle()
+  }
+
+  async close(): Promise<void> {
+    await (await this.started)?.close()
+  }
+}

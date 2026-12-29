@@ -53,6 +53,7 @@ import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
 import { QualityWorld } from './quality-world.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { pressIn, shownIn } from './cards-there.ts'
+import { type GivenIndex, INDEX_AREAS, INDEX_OF_FILE, indexOfFile, MadeUpIndexes } from './made-up-indexes.ts'
 import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { madeUpBoxes } from './made-up-boxes.ts'
 import { activate } from './orders.ts'
@@ -383,6 +384,8 @@ const newWebsite = (options: Parameters<typeof startFakeWebsite>[0]): FakeWebsit
 }
 const membersSite = newWebsite({ pages: helpSite({ guides: 2 }) })
 const sitesIn = (area: string): string => (area === SITE_AREA ? `      members: { kind: http, settings: { url: '${membersSite.origin}/members/', sign_in: { basic: { user: ${FAKE_SITE_USER} } } }, secret: { env: MEMBERS_PASSWORD } }\n` : '')
+// and those whose bases are searched in an index of the company (KBS-7)
+BASE_AREAS.push(...INDEX_AREAS, INDEX_OF_FILE)
 BOOKING_AREAS.push(...BASE_AREAS)
 const embeddings = startEmbeddingVendors()
 /** The model of `papyrus` makes no vector while a test holds it. The one that writes there takes so long for each text. */
@@ -426,7 +429,7 @@ MEMORY_AREAS.push(...MOVING_AREAS)
 BOOKING_AREAS.push(...MEMORY_AREAS)
 const memoryService = madeUpMem0({ keys: { 'm0-first': 'first', 'm0-again': 'first', 'm0-other': 'other' } })
 await memoryService.service.open()
-for (const area of ['folklore', 'legends']) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
+for (const area of ['folklore', 'legends', ...INDEX_AREAS]) MODEL_AREAS[area] = MODEL_AREAS.papyrus!
 const peopleIn = (area: string): string => (MEMORY_AREAS.includes(area) ? '    memory: { people: { employee_email: email, employee_id: { group: "staff-*" } } }\n' : '')
 const withLetters = new Map<string, Promise<unknown>>()
 /** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
@@ -511,13 +514,13 @@ BOOKING_AREAS.push(...CITED_AREAS)
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'questions'] : CUSTOMER_AREAS.includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'questions'] : CUSTOMER_AREAS.includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${customers.connections(id)}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${customers.connections(id)}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -624,6 +627,11 @@ function nextConsole(): string {
 /** The made-up warehouses, and two accounts in the database of this Runtime. They start with the first test that asks for them. */
 const made: { databases?: ReturnType<typeof startDatabases> } = {}
 const databases = () => (made.databases ??= startDatabases())
+const indexes = new MadeUpIndexes(async (input, dimensions) => {
+  const answer = await fetch(`${embeddings.address}/v1/embeddings`, { method: 'POST', headers: { authorization: 'Bearer made-up-key', 'content-type': 'application/json' }, body: JSON.stringify({ model: 'text-embedding-3-small', input, dimensions, encoding_format: 'float' }) })
+  if (!answer.ok) throw new Error(await answer.text())
+  return ((await answer.json()) as { data: Array<{ index: number; embedding: number[] }> }).data.toSorted((a, b) => a.index - b.index).map(({ embedding }) => embedding)
+})
 /** What a read over a connection of the area brings, or what went wrong. */
 async function over(areaId: string, connection: string, operation: JsonObject, input: JsonObject = {}): Promise<unknown> {
   const found = await program!.runtime.connectors.of(areaId, connection)
@@ -733,6 +741,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** Whether somebody has tested a database under this name before it was kept. */
   async tried({ connection }) {
     return { isTried: installation.lines.some(({ event, connection: name }) => event === 'connection_tried' && name === connection) }
+  },
+  /** An index of the company, with what somebody types to connect it (KBS-7). */
+  async index(given: GivenIndex) {
+    return indexes.another(given)
+  },
+  /** `{ fault }`: the next requests to that store go wrong, until `settle` is said. It answers which indexes are there, and how often the page of the knowledge base `base` has tested one. */
+  async indexes({ base, fault, settle = false }: { base?: string; fault?: Parameters<MadeUpIndexes['order']>[0]; settle?: boolean }) {
+    if (settle) await indexes.settle()
+    if (fault) await indexes.order(fault)
+    return { names: await indexes.names(), tests: installation.lines.filter((line) => line.event === 'index_tested' && line.base === base).length }
   },
   /** The rows of a question, read over a connection of the area, or what went wrong. */
   async rows({ area, connection, query }) {
@@ -1916,6 +1934,7 @@ for await (const _ of Bun.stdin.stream()) {
 }
 await control.stop(true)
 await (await made.databases)?.close()
+await indexes.close()
 await installation.drop()
 await service.close()
 await holdable.stop(true)

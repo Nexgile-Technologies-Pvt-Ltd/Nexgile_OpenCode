@@ -7388,12 +7388,36 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "index": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "packages",
                     "runs",
-                    "bases"
+                    "bases",
+                    "index"
                   ],
                   "additionalProperties": false
                 }
@@ -54668,6 +54692,39 @@
                         "additionalProperties": false
                       }
                     },
+                    "entra": {
+                      "type": "object",
+                      "properties": {
+                        "token_url": {
+                          "type": "string"
+                        },
+                        "signed": {
+                          "type": "object",
+                          "properties": {
+                            "as": {
+                              "type": "string"
+                            },
+                            "algorithm": {
+                              "type": "string"
+                            },
+                            "certificate_as": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "as",
+                            "algorithm",
+                            "certificate_as"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "token_url",
+                        "signed"
+                      ],
+                      "additionalProperties": false
+                    },
                     "models": {
                       "type": "object",
                       "properties": {
@@ -54698,6 +54755,7 @@
                     "whyNot",
                     "documents",
                     "stores",
+                    "entra",
                     "models"
                   ],
                   "additionalProperties": false
@@ -62675,6 +62733,9 @@
                         }
                       ]
                     },
+                    "inIndex": {
+                      "type": "boolean"
+                    },
                     "question": {
                       "type": "string"
                     },
@@ -62808,6 +62869,7 @@
                   "required": [
                     "base",
                     "version",
+                    "inIndex",
                     "question",
                     "by",
                     "limit",

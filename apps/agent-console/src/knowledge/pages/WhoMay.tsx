@@ -10,8 +10,9 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basesPath } from '../address.ts'
 import { changedIn, differentIn, type SettingName, settingsOf, type Written, writtenOf, type Wrong, wrongIn } from '../settings.ts'
-import { type Allowed, allowedIn, makerName, type OneBase } from '../words.ts'
+import { type Allowed, allowedIn, makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
+import { SeeIndex } from './IndexPlace.tsx'
 import { Refused } from './Refused.tsx'
 import { AccessFields, ApprovalField, NameFields, OwnerField, RuleFields, useChoices } from './SettingsFields.tsx'
 
@@ -32,6 +33,7 @@ export function WhoMay(of: OfBase) {
   const id = useId()
   const { base } = of
   const { may, needsApproval, forTests, keepDays, madeBy, madeAt, timeZone, users } = base
+  const hasVersions = !standsOutside(base) || base.latest > 0
   return (
     <section aria-labelledby={id}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -55,11 +57,11 @@ export function WhoMay(of: OfBase) {
           ))}
         </Table>
       </div>
-      <p className="mt-2 max-w-prose text-label text-secondary">{t('bases.who.documents')}</p>
+      <p className="mt-2 max-w-prose text-label text-secondary">{t(standsOutside(base) ? 'bases.who.outside' : 'bases.who.documents')}</p>
       <dl className="mt-6 grid max-w-3xl gap-x-6 gap-y-2 text-label sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-        <Fact name={t('bases.fact.approval')}>{t(needsApproval ? 'bases.fact.approval.yes' : 'bases.fact.approval.no')}</Fact>
+        {hasVersions && <Fact name={t('bases.fact.approval')}>{t(needsApproval ? 'bases.fact.approval.yes' : 'bases.fact.approval.no')}</Fact>}
         <Fact name={t('bases.fact.tests')}>{t(forTests ? 'bases.fact.tests.yes' : 'bases.fact.tests.no')}</Fact>
-        <Fact name={t('bases.fact.keeps')}>{t('bases.fact.keeps.days', { count: keepDays })}</Fact>
+        {hasVersions && <Fact name={t('bases.fact.keeps')}>{t('bases.fact.keeps.days', { count: keepDays })}</Fact>}
         {users.length > 0 && <Fact name={t('bases.fact.users')}>{new Intl.ListFormat(language, { type: 'unit' }).format(users.map(({ title, id: name, kind }) => (kind === 'package' ? visible(title) : `${visible(title)} (${name})`)))}</Fact>}
         <Fact name={t('bases.fact.made')}>{t('bases.byAt', { who: makerName(texts, madeBy), at: momentIn(language, Date.parse(madeAt), timeZone) })}</Fact>
       </dl>
@@ -189,6 +191,11 @@ function Delete({ area, base, known, kept }: OfBase) {
       onDone={() => address.go(basesPath(area.id))}
     >
       <p className="text-label">{t('bases.delete.more', { count: documents })}</p>
+      {base.index !== null && (
+        <Notice title={t('bases.refused.hasIndex')}>
+          <SeeIndex area={area} base={base} />
+        </Notice>
+      )}
       {users.length > 0 && (
         <Notice title={t('bases.refused.inUse')}>
           <Users users={users} />

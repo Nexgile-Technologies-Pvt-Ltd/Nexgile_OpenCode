@@ -955,6 +955,10 @@ export interface ApiRoutes {
         id: string
         title: string
       }>
+      index: {
+        id: string
+        title: string
+      } | null
     }
   }
   /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
@@ -6733,6 +6737,14 @@ export interface ApiRoutes {
           }>
         }>
       }>
+      entra: {
+        token_url: string
+        signed: {
+          as: string
+          algorithm: string
+          certificate_as: string
+        }
+      }
       models: {
         area: string | null
         connections: Array<string>
@@ -7750,6 +7762,7 @@ export interface ApiRoutes {
     answer: {
       base: string
       version: number | null
+      inIndex: boolean
       question: string
       by: "words" | "meaning" | "both" | null
       limit: number | null

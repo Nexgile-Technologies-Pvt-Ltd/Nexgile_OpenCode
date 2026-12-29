@@ -108,5 +108,8 @@ export function allowedIn({ owner, editors, searchers, agents }: Pick<Base, 'own
   return all.filter((one) => one !== false)
 }
 
+/** Its documents stand in an index of the company: nobody changes them here, and there are no versions. */
+export const standsOutside = ({ index }: Pick<Base, 'index'>): boolean => index?.use === 'read'
+
 /** `finance, clerk or legal`, each name once. */
 export const listOf = (language: string, names: readonly string[]): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(new Set(names))

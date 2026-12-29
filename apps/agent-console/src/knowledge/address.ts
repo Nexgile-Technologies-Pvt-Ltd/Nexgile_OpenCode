@@ -40,3 +40,6 @@ export function numberIn(asked: URLSearchParams, name: string): number | null {
 }
 /** What stands behind the "?" of the address. */
 export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: asked.get('name') ?? '', version: numberIn(asked, 'version'), from: numberIn(asked, 'from') })
+
+/** Where an administrator connects an index of the company, or sees which one is used. */
+export const indexPath = (area: string, base: string, store: string | null = null): string => withQuery(areaPath(area, 'knowledge-bases', base, 'index'), { store })
