@@ -277,7 +277,12 @@ export function redactSecretsInMarkup(text: string): string {
  * The small words with which a sentence goes on after a colon: "Signed in with a wrong password: the lamp is still in the basket." Only a
  * bare one after `: `, with another word behind it, is no value; in quotes, after `=`, or alone it stays one.
  */
-const SENTENCE_GOES_ON = String.raw`(?<=:\s{1,3})(?:the|an?|its?|this|that|these|those|he|she|they|we|you|i|no|not|nothing|nobody|there|then|still|der|die|das|den|ein|eine|es|er|sie|wir|man|nichts|kein|keine|le|la|les|une?|il|elle|on|rien|el|los|las|una|se|nada)\s{1,3}[a-zà-ÿ]`;
+const SMALL_WORD = 'the|an?|its?|this|that|these|those|he|she|they|we|you|i|no|not|nothing|nobody|there|then|still|der|die|das|den|ein|eine|es|er|sie|wir|man|nichts|kein|keine|le|la|les|une?|il|elle|on|rien|el|los|las|una|se|nada';
+/** The words with which a rule goes on: "Password: must have a digit", "never write a secret: write where it is found". */
+const WORD_OF_A_RULE = 'must|may|should|shall|can|is|are|has|have|if|when|only|at|for|with|who|which|how|what|where|write|say|ask|use|see|muss|darf|soll|kann|ist|hat|nur|wenn|bei|mit|doit|peut|est|si|pour|avec|debe|puede|es|para|con';
+/** How much: "Password: at least 12 characters", "Passwort: mindestens 12 Zeichen". */
+const AN_AMOUNT = 'at least|at most|min(?:imum)?|max(?:imum)?|between|up to|mindestens|höchstens|zwischen|bis zu|au moins|au plus|entre|al menos|como mínimo';
+const SENTENCE_GOES_ON = String.raw`(?<=:\s{1,3})(?:(?:${SMALL_WORD}|${WORD_OF_A_RULE})\s{1,3}[a-zà-ÿ]|(?:${AN_AMOUNT})\s{1,3}(?:\d{1,4}(?![^\s.,;:)])|[a-zà-ÿ]))`;
 
 /**
  * Value patterns that look like credentials inside free text (log lines,
