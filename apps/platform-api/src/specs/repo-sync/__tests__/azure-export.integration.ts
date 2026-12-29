@@ -26,11 +26,13 @@ import { AZURE_WEBHOOK_JOB, registerAzureWebhookJob } from '../../../modules/git
 import { InMemoryGitEventBus } from '../../../modules/git/event-bus.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { createProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { gitBlobSha } from '../git-host.ts'
 import { azureHost } from '../hosts.ts'
 import { followOpenHostExports } from '../jobs.ts'
+import { lookAtDefaultBranch } from '../pushes.ts'
 import { registerRepoSyncPullRequests } from '../webhook.ts'
 
 setDefaultTimeout(60_000)
@@ -427,6 +429,52 @@ describe('an import from a repository on Azure DevOps', () => {
     expect([done.status, done.body.status]).toEqual([200, 'applied'])
     expect(await markdownOf(m.docs.design!)).toContain('A sign-in dialog.')
     expect(await markdownOf(m.docs.tasks!)).toContain('- [x] 1. Add the sign-in page')
+  })
+
+  test('a design with a path of its own, outside the folders of an export: exported again, noticed when somebody changed it there, and imported', async () => {
+    const m = await newProject()
+    const paths = ['docs/architecture/ledger.md', 'GATEWAY.md']
+    const designs = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const make = (name: string, exportPath: string) => createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, m.projectId, { kind: 'system_design', name, title: name, scope: 'service', exportPath, repositoryId: m.repositoryId })
+        return [await make('ledger', paths[0]!), await make('gateway', paths[1]!)]
+      },
+      { userId: P.owner.userId },
+    )
+    const [ledger, gateway] = designs.map((d) => d.id) as [string, string]
+    const changedThere = async () => (await w.t.admin`select path from spec_sync_states where repository_id = ${m.repositoryId} and changed_there_commit_sha is not null`).map((r: { path: string }) => r.path)
+    const mergedAll = async () => {
+      w.clock.now += 3_700_000
+      const row = await exported(m, { includeProjectDocuments: true })
+      expect([row.status, row.error]).toEqual(['opened', null])
+      m.repository.complete(row.prNumber)
+      await follow()
+    }
+    await mergedAll()
+    expect((await syncStates(m)).map((s) => s.path).filter((p) => paths.includes(p)).sort()).toEqual(['GATEWAY.md', 'docs/architecture/ledger.md'])
+
+    // changed here: the file is changed there, not made a second time
+    await edit(ledger, `${await markdownOf(ledger)}\nIt closes every night.\n`)
+    await mergedAll()
+    expect(show(m, 'main', paths[0]!)).toBe(await markdownOf(ledger))
+    // once more without a change: the repository has it all
+    w.clock.now += 3_700_000
+    const { exportId: again } = await start(m, { includeProjectDocuments: true })
+    await runExport(env(), A, again)
+    expect((await exportRow(again)).errorDetails).toMatchObject({ reason: 'already_in_repository' })
+
+    // changed there: the next export says so, and the import that it asks for has the file
+    const theirs = `${await markdownOf(gateway)}\nIt answers in 200 ms.\n`
+    m.repository.write('main', { 'GATEWAY.md': theirs })
+    expect(await lookAtDefaultBranch(env(), A, m.projectId, m.repositoryId)).toEqual(['GATEWAY.md'])
+    expect(await changedThere()).toEqual(['GATEWAY.md'])
+    expect((await refused(m, { includeProjectDocuments: true })).details).toMatchObject({ paths: ['GATEWAY.md'], choices: ['import_first', 'overwrite'] })
+    const plan = await preview(m)
+    expect(plan.body.files.filter((f: { status: string }) => f.status !== 'unchanged').map((f: { path: string; status: string }) => [f.path, f.status])).toEqual([['GATEWAY.md', 'fast_forward']])
+    expect((await call(app, P.owner, 'POST', `/spec-imports/${plan.body.id}/apply`, {})).body.status).toBe('applied')
+    expect(await markdownOf(gateway)).toBe(theirs)
+    expect(await changedThere()).toEqual([])
   })
 
   test('a branch and a commit are read by their names; one that is not there is said', async () => {

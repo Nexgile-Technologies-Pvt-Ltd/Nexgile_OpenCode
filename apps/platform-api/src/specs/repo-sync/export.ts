@@ -286,7 +286,7 @@ export async function changedInRepository(
   ours: ReadonlySet<string> = new Set(),
   roots?: readonly string[],
 ): Promise<string[]> {
-  const tree = new Map((await host.readTree(ref, treeSha, roots)).map((e) => [e.path, e]))
+  const tree = new Map((await host.readTree(ref, treeSha, roots, files.map((f) => f.path))).map((e) => [e.path, e]))
   const changed: string[] = []
   for (const f of files) {
     const there = tree.get(f.path)
@@ -317,7 +317,7 @@ export async function changedInRepository(
 
 /** Whether the tree has each of the files as the export writes it, so that a commit of them would change nothing. */
 export async function allInRepository(host: GitHostClient, ref: RepoRef, treeSha: string, files: readonly Pick<SpecExportFile, 'path' | 'blobSha'>[], roots?: readonly string[]): Promise<boolean> {
-  const tree = new Map((await host.readTree(ref, treeSha, roots)).map((e) => [e.path, e]))
+  const tree = new Map((await host.readTree(ref, treeSha, roots, files.map((f) => f.path))).map((e) => [e.path, e]))
   return files.every((f) => {
     const there = tree.get(f.path)
     return there?.type === 'blob' && there.mode !== '120000' && there.sha === f.blobSha
@@ -419,7 +419,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
   return { exportId }
 }
 
-/** The folders an export writes under (the GitLab client lists just these): the roots, the skills' folder (SSK-1), the features' (DOC-1.3) and that of the pages of Knowledge (KNW-2). */
+/** The folders an export writes under (a host that lists by folder reads just these, and a design document's own path beside them): the roots, the skills' folder (SSK-1), the features' (DOC-1.3) and that of the pages of Knowledge (KNW-2). */
 export const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT, KNOWLEDGE_EXPORT_ROOT]
 
 /** The calls whose 404 is about the repository itself: a branch or a file has calls of its own. */

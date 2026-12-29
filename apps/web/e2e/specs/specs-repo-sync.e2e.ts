@@ -10,6 +10,8 @@
  *   Download spec saves `demo.zip`.
  * - A person ticks task 1 on main (pushed through the fake's Git): the import preview says "Task states only" for
  *   tasks.md, and Apply writes the tick.
+ * - An import with folders named finds a design document outside the steering folder, says why the file of a deleted document
+ *   stays out, and calls the new ones by their heading.
  * - Roles: an Editor sees Export but not Import; a Viewer sees neither, and still Download spec.
  * - Accessibility: the dialogs have no serious or critical axe issue.
  *
@@ -186,6 +188,50 @@ test('the export forgets the refusal of one repository, and its offer to overwri
     await expect(overwrite).toHaveCount(0)
     await expect(exporting.locator('[data-export-start]')).toHaveText(en('specs.repo.export.start'))
   }
+})
+
+test('an import finds a design document in the folder that is named, says why the file of a deleted document stays out, and takes the rest', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const installed = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
+  const { project, repo } = await setUp(team, installed, 'RD')
+  const client = clientOf(team)
+  const tech = await client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'steering', name: 'tech', title: 'Tech' } })
+  await client.call('specs.projectDocs.delete', { params: { orgId: team.orgId, documentId: tech.id } })
+  await fakeGithub.pushCommit(
+    repo.fullName,
+    {
+      'docs/architecture/ledger.md': '---\nkind: system-design\nscope: service\n---\n\n# How money moves\n\nTwice a day.\n',
+      'docs/architecture/readme.md': '# Read me\n',
+      '.nexgile/steering/tech.md': '# Tech\n',
+      '.nexgile/steering/zeta.md': '# The last words\n',
+    },
+    'Documents',
+  )
+  await page.goto(`${specsPaths.project(team.orgSlug, 'RD')}${HAS_NEW_SCREENS ? '/requirements' : ''}`)
+  await pressTool(page, '[data-project-import]')
+  const importing = dialog(page, 'spec-import')
+  await expect(importing.getByText(en('specs.repo.import.foldersHint'))).toBeVisible()
+  await importing.locator('[data-import-folders]').fill('/docs/architecture/\n.nexgile/steering')
+  await importing.locator('[data-import-preview]').click()
+  const status = (path: string) => importing.locator(`[data-import-file="${path}"]`)
+  await expect(status('docs/architecture/ledger.md')).toHaveAttribute('data-import-status', 'new')
+  await expect(status('.nexgile/steering/zeta.md')).toHaveAttribute('data-import-status', 'new')
+  await expect(status('.nexgile/steering/tech.md')).toHaveAttribute('data-import-status', 'refused')
+  await expect(status('.nexgile/steering/tech.md')).toContainText(en('specs.repo.import.refusal.nameReservedDocument'))
+  // a file that is no document of ours is no news
+  await expect(status('docs/architecture/readme.md')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  await importing.locator('[data-import-apply]').click()
+  await expect(importing.locator('[data-import-applied]')).toBeVisible()
+  await importing.locator('[data-import-close]').click()
+
+  // each is called by its heading, and the design knows its file
+  await page.goto(`${specsPaths.project(team.orgSlug, 'RD')}/design/ledger`)
+  await expect(page.getByRole('heading', { level: 1, name: 'How money moves' }).first()).toBeVisible()
+  const named = async (kind: 'system_design' | 'steering') => (await client.call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId: project.id }, query: { kind } })).items.map((d) => [d.name, d.title, d.design?.exportPath ?? null])
+  expect(await named('system_design')).toEqual([['ledger', 'How money moves', 'docs/architecture/ledger.md']])
+  expect(await named('steering')).toContainEqual(['zeta', 'The last words', null])
 })
 
 test('an Editor may export but not import; a Viewer may only download', async ({ browser, specsTeam, fakeGithub }) => {

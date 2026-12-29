@@ -155,15 +155,16 @@ export interface GitHostClient {
   getReleaseCommit(repo: RepoRef, ref: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null>
   /**
    * Every entry of a tree, recursively; a tree too large for one read fails. `roots`: only the entries under these
-   * folders are needed (a host that lists by folder reads just those; GitHub reads the whole tree in one call).
+   * folders are needed (a host that lists by folder reads just those; GitHub reads the whole tree in one call). `files`:
+   * single paths that are needed too when they stand beside the folders, such as a design document with a path of its own.
    */
-  readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]>
+  readTree(repo: RepoRef, treeSha: string, roots?: readonly string[], files?: readonly string[]): Promise<GitTreeEntry[]>
   /**
    * The entries of a tree, recursively, as far as one read goes: `truncated` when the host stopped early (GitHub's
    * recursive tree stops at 100,000 entries or 7 MB), so a path not listed may still be there (SPC-09's link checks;
    * `readTreePart` has the rest).
    */
-  readTreeListing(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
+  readTreeListing(repo: RepoRef, treeSha: string, roots?: readonly string[], files?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
   readBlob(repo: RepoRef, sha: string): Promise<Uint8Array>
   /**
    * RPO-2.1: one page of a commit's whole tree, for a host that gives it in pages (GitLab). `cursor` is null for the first
@@ -211,7 +212,7 @@ export interface GitHostClient {
    * Blobs, a tree on `baseTreeSha` and one commit with `parentSha` as its parent. `branch` is where the commit goes:
    * GitHub makes a commit on no branch (`createBranch` and `updateBranch` move the branch to it next), GitLab commits
    * onto the branch (a new one from `parentSha`, or one whose head is still `parentSha`: `GitHostBranchMovedError`
-   * otherwise). `roots` are the folders the files are under.
+   * otherwise). `roots` are the folders most of the files are under; one beside them is looked for by its path.
    */
   createCommit(repo: RepoRef, c: NewGitCommit): Promise<{ commitSha: string }>
   createBranch(repo: RepoRef, branch: string, commitSha: string): Promise<void>

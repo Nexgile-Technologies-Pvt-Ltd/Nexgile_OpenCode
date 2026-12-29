@@ -108,7 +108,7 @@ export async function lookAtMerge(env: Pick<ExportEnv, 'db' | 'host'>, orgId: st
   const ref = repoRefOf(orgId, read.repo)
   const commit = await host.getCommit(ref, commitSha)
   if (!commit) return []
-  const there = new Map((await host.readTree(ref, commit.treeSha, rootsOfRepo(read.repo))).map((f) => [f.path, f.sha]))
+  const there = new Map((await host.readTree(ref, commit.treeSha, rootsOfRepo(read.repo), read.states.map((s) => s.path))).map((f) => [f.path, f.sha]))
   const changed = new Set(read.states.filter((s) => there.get(s.path) !== s.baseBlobSha).map((s) => s.path))
   if (changed.size === 0) return []
   await env.db.withOrg(

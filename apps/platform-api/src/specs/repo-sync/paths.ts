@@ -42,6 +42,9 @@ export interface ExportRoots {
   designPaths?: ReadonlySet<string>
 }
 
+/** The folder a path is in; `''` for one at the top. */
+export const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+
 /** Why `path` is not a safe relative path, or null. */
 export function unsafePathReason(path: string): string | null {
   if (path.length === 0 || path.length > REPO_SYNC_LIMITS.pathChars) return `is not 1 to ${REPO_SYNC_LIMITS.pathChars} characters`

@@ -219,6 +219,11 @@ export function refusalKey(file: Pick<SpecImportFile, 'reason' | 'kind' | 'path'
   if (file.reason === 'too_large' && file.path.endsWith('/contents.json')) return 'specs.repo.import.refusal.invalidContents'
   if (file.reason === 'too_large' && file.kind === 'feature') return 'specs.repo.import.refusal.tooLargeFeature'
   if (file.reason === 'name_reserved' && file.kind === 'feature') return 'specs.repo.import.refusal.nameReservedFeature'
+  if (file.kind === 'product' || file.kind === 'steering' || file.kind === 'system_design') {
+    if (file.reason === 'too_large') return 'specs.repo.import.refusal.tooLargeDocument'
+    if (file.reason === 'name_reserved') return 'specs.repo.import.refusal.nameReservedDocument'
+    if (file.reason === 'name_taken') return 'specs.repo.import.refusal.nameTakenDocument'
+  }
   return REFUSAL_KEYS[file.reason]
 }
 

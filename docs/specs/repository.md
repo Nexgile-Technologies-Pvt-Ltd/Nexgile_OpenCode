@@ -217,8 +217,8 @@ lose it: it carries on from the last step it finished, and opens exactly one pul
 commit (the default branch unless changed), and optionally some folders or files, one on a line. Nothing changes until the preview
 is applied.
 
-**The preview** reads the repository's tree once and lists every file of the spec folders and the steering folder
-with what applying would do:
+**The preview** reads the repository's tree once and lists every file of the spec folders and the steering folder,
+the features, the skills and the [system design documents](design-documents.md#where-it-is-exported) with what applying would do:
 
 | Result | Meaning |
 |---|---|
@@ -242,10 +242,20 @@ phase first), or a `sources.json` that is not a list of sources (`invalid_source
 folders as an export writes them, or more or deeper ones than a project can have (`invalid_contents`). A file of the steering folder is matched with the document last synced from that path first, then with
 the system design document exported to it (or the older `design-<name>.md` of the system design document `<name>`),
 then with the product or steering document of its name. A new file whose front matter says `kind: system-design`
-becomes a system design document (its scope from `scope:`, overview when there is none) exported to that path; any
-other new file becomes a steering document. The desktop's steering editor writes front matter with only its four
+becomes a system design document (its scope from `scope:`, overview when there is none; the category that `category:` names is made when the
+project has none of that name) exported to that path; any
+other new file becomes a steering document. A new document is titled by its first `# ` heading (its file's name when it has none).
+A file over 256 KB is `too_large`; a new one whose name or path a document deleted here in the last 30 days still holds is
+`name_reserved` (restore the document, or wait), and one whose place another document has `name_taken`. The desktop's steering editor writes front matter with only its four
 keys, so a design file edited there loses `kind`: the sync match keeps it a system design document, and the preview
 says "kind taken from the earlier export".
+
+**System design documents elsewhere.** A system design document can be exported to any folder
+([where it is exported](design-documents.md#where-it-is-exported)). The import reads those of the project wherever they are. A new one is found
+by its front matter (`kind: system-design`) anywhere below the steering folder, and in any other folder that is named under
+**Only these folders**, such as `docs/architecture`: the import does not search the whole repository for them. Up to 200
+Markdown files are looked at in this way, and those that say nothing of the kind are left out. A second file of the same name
+(`docs/ledger.md` beside `.nexgile/steering/design/ledger.md`) becomes the document `ledger-2`.
 
 **Skills.** Each `.nexgile/skills/<name>/SKILL.md` goes to the skill last synced from that path, else to the skill of
 that name, else becomes a new skill titled by its first heading. The folder's other files are left alone. A folder name
@@ -344,7 +354,7 @@ documents as one Markdown file (EDT-6):
 | Specs | **Requirements** | Each spec's requirements (or bugfix) document, under the spec's name, and at the end the project's **Features** in the same way: of a system that was read from its code they hold all its rules |
 | Specs | **All spec documents** | Each spec's requirements or bugfix, design and tasks documents, under the spec's name |
 | Product | **Download as one file** | The product documents, then the steering documents, each by name |
-| Design | **Download as one file** | The system design documents: overview, service, then module, each by name |
+| Design | **Download as one file** | The system design documents: overview, service, module, those of a category, the designs of features, then decisions, each by name |
 
 The file starts with a title (the project's name and the page), the date and how many documents it holds, then
 **Contents**: a list linking each document's heading (and each spec's). Each document follows with its headings moved
@@ -515,6 +525,7 @@ import takes back:
 - **Approving a phase** in `workflow.json` comes back as an approval of the person who imports, marked "imported from
   the repository".
 - **A new spec folder** comes back as a new spec, and a new steering file as a new steering document.
+- **Editing a system design document** comes back from wherever it is exported to.
 - Anything else they write (other files in a spec folder, files outside the two folders) is not imported, and an
   export never touches it.
 

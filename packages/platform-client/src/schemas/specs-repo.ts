@@ -207,7 +207,8 @@ export type SpecImportFileStatus = (typeof SPEC_IMPORT_FILE_STATUSES)[number]
  * not one (`invalid_sources`, TRC-1; read up to 8 MB), a spec whose type in the
  * repository is not its type here (`type_changed`), or an approved document here that the repository changed
  * (`document_locked`: reopen the phase, then import again). SSK-1: a new skill whose name a skill deleted here in the
- * last 30 days still holds (`name_reserved`: the name is free once the deleted skill is purged).
+ * last 30 days still holds (`name_reserved`: the name is free once the deleted skill is purged). The same for a feature, a
+ * product or steering document, and a system design document whose path a deleted one holds.
  *
  * SPC-17: an image of a spec folder's `assets/` that a document links to and that is not imported: over 10 MB
  * (`asset_too_large`), not a PNG, JPEG, GIF or WebP by its name and bytes (`asset_type_not_allowed`), more than 20,000
