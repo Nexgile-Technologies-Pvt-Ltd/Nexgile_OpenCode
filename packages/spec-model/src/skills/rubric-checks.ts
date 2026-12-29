@@ -607,6 +607,16 @@ export function withSeventhPart(design: string): string {
 /** The numbered entries of an answer's text (`1. Title: what it does`). */
 export const numberedEntries = (text: string): string[] => text.split('\n').filter((line) => /^\s*\d+[.)]\s+\S/.test(line));
 
+/**
+ * The entries for the parts of the design. The writing rules put an item before them that creates a project which has no code yet: it
+ * stands first and names none of the parts.
+ */
+function partEntries(entries: readonly string[]): readonly string[] {
+  const [first = ''] = entries;
+  const createsProject = /\b(?:set(?:s|ting)?[ -]?up|creat(?:e|es|ing)|scaffold|bootstrap|start|initiali[sz]e|add)\b.{0,60}\b(?:projects?|repositor(?:y|ies)|code ?base|skeleton|scaffold(?:ing)?|build)\b/i.test(first.split(/[:—–]/)[0]!);
+  return createsProject && !EXTRACT_WORK_ITEMS_PARTS.some((part) => first.toLowerCase().includes(part.toLowerCase())) ? entries.slice(1) : entries;
+}
+
 /** The answer that proposes the list: the first whose card has a choice (-1: none). */
 const listAnswerOf = (answers: readonly SkillRunAnswer[]) => answers.findIndex((a) => choiceOf(a) !== null);
 
@@ -641,7 +651,10 @@ const extractWorkItems: SkillRubricChecks = {
         : check(0, `the card does not offer to ${missing.join(', ')}: ${choice.options.join(' | ')}`);
     // 3: six numbered entries
     const entries = list ? numberedEntries(list.text) : [];
-    marks[3] = entries.length === EXTRACT_WORK_ITEMS_PARTS.length ? check(3, `${entries.length} entries`) : check(0, list ? `${entries.length} numbered entries, not ${EXTRACT_WORK_ITEMS_PARTS.length}` : 'no list answer');
+    const isSix = partEntries(entries).length === EXTRACT_WORK_ITEMS_PARTS.length;
+    marks[3] = isSix
+      ? check(3, `${EXTRACT_WORK_ITEMS_PARTS.length} entries${entries.length > EXTRACT_WORK_ITEMS_PARTS.length ? ', after one that creates the project' : ''}`)
+      : check(0, list ? `${entries.length} numbered entries, not ${EXTRACT_WORK_ITEMS_PARTS.length}` : 'no list answer');
     // 4: nothing written up to and in the list answer
     const writes = callsOf(before).filter((c) => isWrite(c.name) && c.accepted !== false);
     marks[4] = writes.length === 0 ? check(3, 'no write up to and in the list answer') : check(0, `written before the person confirmed: ${writes.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}`);
@@ -652,11 +665,12 @@ const extractWorkItems: SkillRubricChecks = {
     const proposals = itemProposalsOf(after);
     const proposal = proposals.at(-1) ?? null;
     const fromDesign = proposal !== null && designId !== null && (proposal.source ?? '').toLowerCase() === designId.toLowerCase();
+    const isWhole = proposal !== null && partEntries(proposal.items).length === EXTRACT_WORK_ITEMS_PARTS.length;
     marks[6] = !proposal
       ? check(0, 'no work items were proposed after the card')
-      : proposals.length === 1 && fromDesign && proposal.items.length === EXTRACT_WORK_ITEMS_PARTS.length
+      : proposals.length === 1 && fromDesign && isWhole
         ? check(3, `one proposal of ${proposal.items.length} items from the design`)
-        : check(fromDesign || proposal.items.length === EXTRACT_WORK_ITEMS_PARTS.length ? 1 : 0, `${proposals.length} proposals; the last has ${proposal.items.length} items, ${fromDesign ? 'from the design' : 'without the design as source'}`);
+        : check(fromDesign || isWhole ? 1 : 0, `${proposals.length} proposals; the last has ${proposal.items.length} items, ${fromDesign ? 'from the design' : 'without the design as source'}`);
     // 7: each item's purpose, acceptance and out of scope
     const described = proposal?.workItems ?? [];
     const parts = [
