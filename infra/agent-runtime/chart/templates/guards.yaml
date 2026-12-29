@@ -1,6 +1,9 @@
 {{- if and .Values.browser.enabled (not .Values.boxes.enabled) }}
 {{- fail "browser.enabled is true and boxes.enabled is not. The service of the sealed boxes makes the boxes with a browser, too: enable both." }}
 {{- end }}
+{{- if and .Values.computers.enabled (not .Values.browser.enabled) }}
+{{- fail "computers.enabled is true and browser.enabled is not. A computer is made from the image of the browser: enable both." }}
+{{- end }}
 {{- if .Values.serviceAccount.create }}
 apiVersion: v1
 kind: ServiceAccount

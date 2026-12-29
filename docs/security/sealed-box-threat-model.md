@@ -57,6 +57,24 @@ An agent can open pages of allowed sites in a browser ([web.md](../agents/web.md
 
 **What is left.** A mistake in gVisor and in Chromium at the same time can open the box. Chromium comes from Debian with its security updates, so take each release. A site on the list learns which pages are opened and what is filled in on `forms`, also with a picture or an address that it makes up itself: name only sites that may know. A button that costs money and does not say so is not known as one. There is no sign-in and no card behind it, so nobody can be charged.
 
+## The computer that stays open
+
+An agent can work on [a computer of its own](../agents/computer.md): the same browser in the same box, open for the time of a step, with a sign-in and with acts that change something at a site. Everything of the part before holds for it too. Read on 29 December 2026 against `infra/agent-runtime/browser/computer.ts` and `packages/agent-runtime/src/box/computers.ts`.
+
+**Who attacks:** the page, and a model that a page has talked into something.
+
+| What is tried | What holds it | Shown by |
+| --- | --- | --- |
+| Order, send, delete or accept something without a person | The box itself presses nothing of the kind without the seal of an answer that a person has seen. It tells it from the words, the form and the request | tests of each, with a portal that counts |
+| Call the button something harmless, or send it with a program | A request that is no question is held back until a person has said yes to this act, or the project has named the control as free | the page with "Remember this list" |
+| Show the person one thing and send another | The seal holds the address, the form with every field, the words around it and what the page asks itself. With another amount it is another seal, and nothing is pressed | the test that changes the amount after the yes |
+| Get the password: a form on another site of the list, a page that prints it, a model that asks for it | It goes to the host that it belongs to alone, over https. It is black in each picture and `•••` in each text. The program in the box takes none from a model | the site that says "Enter your password again", the page that shows it |
+| Do an act twice by ending a program in the middle | Each act has a key, and the service does it once | the tests with a caller that goes away |
+| Give an order in words that nobody sees | They are left out, and the agent hears that there were some | the page with white text |
+| Leave something for the next agent | One box for one step. What is saved for the next box of the same step is encrypted and deleted with its end | the test with the second computer |
+
+**What is left.** Whoever is signed in can do with a mere address what the site allows with one. Addresses with words such as `delete` or `cancel` are asked about, others are not known. A page can have other pages of the list fetched ahead (speculation rules), and Chromium asks nobody in the browser about it: only the list at the service holds these, so no other site gets one. A page can guess that a program works on it. A text inside of a picture of a page is not read, so nothing hides it from the people who watch.
+
 ## What is left
 
 - **A mistake in gVisor or in the kernel of the machine** can open the box. Keep both up to date. Run boxes on machines that do nothing else.

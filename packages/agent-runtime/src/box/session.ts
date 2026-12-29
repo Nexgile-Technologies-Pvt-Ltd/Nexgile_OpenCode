@@ -4,7 +4,7 @@ import { BadFrame, fileFrames, frameOf, FrameReader } from './frames.ts'
 import type { OpenBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { SiteLines, type SitesOptions } from './sites.ts'
-import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit, BROWSER } from '../contracts/index.ts'
+import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit, BROWSER, COMPUTER } from '../contracts/index.ts'
 
 const Line = z.int().min(1)
 const Said = z.discriminatedUnion('is', [
@@ -51,12 +51,17 @@ export class BoxSession {
     }
   }
 
-  /** Runs the program. The caller takes the box away afterwards, and when it takes too long. */
-  async run(call: BoxCall, sites: SitesOptions & { authorities?: string }, now: () => number): Promise<SessionEnd> {
+  /** For the standard input of a program that stays open. */
+  input(bytes: Uint8Array): void {
+    for (const frame of fileFrames({ do: 'input' }, bytes)) void this.box.write(frame)
+  }
+
+  /** Runs the program. The caller takes the box away afterwards, and when it takes too long. `output`: gets what it prints at once, and nothing of it is kept. */
+  async run(call: BoxCall, sites: SitesOptions & { authorities?: string }, now: () => number, output?: (piece: Uint8Array) => void): Promise<SessionEnd> {
     const { limits } = call
     const { authorities = '', ...ways } = sites
     // what is not encrypted, anybody on the way can change, and a browser does what stands on a page
-    const lines = new SiteLines(call.sites, { ...(call.language === BROWSER && { ports: [443] }), ...ways }, (head, body) => this.box.write(frameOf(head, body)), call.never)
+    const lines = new SiteLines(call.sites, { ...((call.language === BROWSER || call.language === COMPUTER) && { ports: [443] }), ...ways }, (head, body) => this.box.write(frameOf(head, body)), call.never)
     const texts = { out: [] as Uint8Array[], err: [] as Uint8Array[] }
     const files = new Map<string, Uint8Array[]>()
     let room = limits.output
@@ -71,6 +76,7 @@ export class BoxSession {
     try {
       for await (const { said, body } of this.said) {
         if (said.is === 'begun') begunAt ??= now()
+        else if (said.is === 'output' && said.of === 'out' && output) output(body)
         else if (said.is === 'output') {
           room -= body.byteLength
           if (room < 0) return ended({ code: null, signal: null, broke: 'output' })

@@ -2,7 +2,7 @@
  * Looks after the boxes of one machine or one cluster (SBX-1): some wait warm, so many are at work at the same time, and the others stand in
  * a line. It runs nothing before its own trial from the inside has found every way out closed (`probe.ts`), and tries that again each day.
  */
-import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock } from '../contracts/index.ts'
+import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock, COMPUTER } from '../contracts/index.ts'
 import { type BoxMaker, NoBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { type ProbePlace, PROBE_PLACES, probeAnswer, probeCall } from './probe.ts'
@@ -11,8 +11,8 @@ import { SITE, type SitesOptions } from './sites.ts'
 
 export interface KeeperOptions {
   maker: BoxMaker
-  /** What its boxes are for: programs, or the browser, which has an image of its own. Without it, programs. */
-  runs?: 'programs' | typeof BROWSER
+  /** What its boxes are for: programs, or the browser, which has an image of its own, for one call or to stay open. Without it, programs. */
+  runs?: BoxUse
   clock: Pick<Clock, 'now'>
   limits: BoxLimits
   /** So many work at the same time. */
@@ -30,6 +30,8 @@ export interface KeeperOptions {
   againMs?: number
 }
 
+export type BoxUse = 'programs' | typeof BROWSER | typeof COMPUTER
+
 export interface KeeperLog {
   info(event: string, details: Record<string, string | number | boolean | null>): void
   warn(event: string, details: Record<string, string | number | boolean | null>): void
@@ -46,7 +48,17 @@ const MOST_WAITING = 500
 const WARM_MS = 15 * 60_000
 const DAY_MS = 86_400_000
 const STARTS = 200
-const OVER: BoxEnd = { kind: 'refused', code: 'no_box', message: 'The service of the boxes is ending.' }
+type Refused = Extract<BoxEnd, { kind: 'refused' }>
+const BUSY: Refused = { kind: 'refused', code: 'busy', message: 'All boxes are at work, and none became free in time.' }
+const OVER: Refused = { kind: 'refused', code: 'no_box', message: 'The service of the boxes is ending.' }
+
+/** A box that stays open. */
+export interface HeldBox {
+  /** For the standard input of its program. */
+  input(bytes: Uint8Array): void
+  /** Ends it and takes it away, however often it is asked. */
+  end(): Promise<void>
+}
 
 interface WarmBox {
   session: BoxSession
@@ -95,16 +107,23 @@ export class BoxKeeper implements Boxes {
     }
   }
 
-  async run(call: BoxCall, signal?: AbortSignal): Promise<BoxEnd> {
-    signal?.throwIfAborted()
+  /** Why a call gets no box now. Null: nothing stands against it. */
+  private refusal(call: BoxCall): Refused | null {
     const { runs = 'programs', limits, maker } = this.options
     const wrong = whyNot(call, limits, runs)
     if (wrong) return { kind: 'refused', ...wrong }
     if (this.over.signal.aborted) return OVER
     if (this.why !== null) return { kind: 'refused', code: 'no_box', message: this.why }
-    if (call.writtenBy === 'agent' && maker.way !== 'gvisor') return { kind: 'refused', code: 'too_weak', message: `The walls of the boxes on this server are not strong enough for ${runs === BROWSER ? 'what a page of the web brings along' : 'code that an agent has written'}. That needs gVisor.` }
+    if (call.writtenBy === 'agent' && maker.way !== 'gvisor') return { kind: 'refused', code: 'too_weak', message: `The walls of the boxes on this server are not strong enough for ${runs === 'programs' ? 'code that an agent has written' : 'what a page of the web brings along'}. That needs gVisor.` }
+    return null
+  }
+
+  async run(call: BoxCall, signal?: AbortSignal): Promise<BoxEnd> {
+    signal?.throwIfAborted()
+    const refused = this.refusal(call)
+    if (refused) return refused
     const asked = performance.now()
-    if (!(await this.enter(signal))) return { kind: 'refused', code: 'busy', message: 'All boxes are at work, and none became free in time.' }
+    if (!(await this.enter(signal))) return BUSY
     try {
       const waitedMs = performance.now() - asked
       const first = await this.inBox(call, waitedMs, signal)
@@ -113,6 +132,37 @@ export class BoxKeeper implements Boxes {
     } finally {
       this.leave()
     }
+  }
+
+  /** A box that stays open and is spoken with (SBX-4), until somebody ends it, its program ends, or the time of the call is over. It has a place like any other box. */
+  async hold(call: BoxCall, { output, ended }: { output(piece: Uint8Array): void; ended(): void }): Promise<HeldBox | Refused> {
+    const refused = this.refusal(call)
+    if (refused) return refused
+    if (!(await this.enter())) return BUSY
+    let session: BoxSession
+    try {
+      session = await this.take()
+    } catch (error) {
+      this.leave()
+      if (this.over.signal.aborted) return OVER
+      if (!(error instanceof NoBox)) throw error
+      this.doesNotWork(error.message)
+      return { kind: 'refused', code: 'no_box', message: error.message }
+    }
+    const end = async (): Promise<void> => void (await this.takeAway(session))
+    const time = setTimeout(end, call.limits.seconds * 1000 + GRACE_MS)
+    const cancel = () => void end()
+    this.over.signal.addEventListener('abort', cancel, { once: true })
+    void session.run(call, this.options.sites ?? { inside: [] }, () => performance.now(), output).then(({ errors }) => {
+      if (errors !== '') this.options.log.warn('computer_said', { box: session.box.name, why: errors.slice(-1000) })
+    }, () => {}).finally(async () => {
+      clearTimeout(time)
+      this.over.signal.removeEventListener('abort', cancel)
+      ended()
+      await end()
+      this.leave()
+    })
+    return { input: (bytes) => session.input(bytes), end }
   }
 
   private async inBox(call: BoxCall, waitedMs: number, signal?: AbortSignal): Promise<BoxEnd> {
@@ -317,11 +367,11 @@ function endOf(said: SessionEnd, times: BoxTimes, wasEnded: boolean, outOfMemory
 }
 
 /** Why a call is no call for these boxes. */
-function whyNot({ language, program, files, sites, never = [], limits }: BoxCall, most: BoxLimits, runs: 'programs' | typeof BROWSER): { code: 'too_large' | 'bad_call'; message: string } | null {
+function whyNot({ language, program, files, sites, never = [], limits }: BoxCall, most: BoxLimits, runs: BoxUse): { code: 'too_large' | 'bad_call'; message: string } | null {
   const bad = (message: string) => ({ code: 'bad_call' as const, message })
   const large = (message: string) => ({ code: 'too_large' as const, message })
-  const isBrowser = runs === BROWSER
-  if (isBrowser ? language !== BROWSER : !BOX_LANGUAGES.includes(language as BoxLanguage)) return bad(isBrowser ? 'This box has a browser, and runs no program.' : 'There are boxes for Python and for JavaScript.')
+  const isBrowser = runs !== 'programs'
+  if (isBrowser ? language !== runs : !BOX_LANGUAGES.includes(language as BoxLanguage)) return bad(isBrowser ? 'This box has a browser, and runs no program.' : 'There are boxes for Python and for JavaScript.')
   for (const [name, value] of Object.entries(most) as Array<[keyof BoxLimits, number]>) {
     const asked = limits[name]
     if (!Number.isFinite(asked) || asked <= 0) return bad(`The limit ${name} is no number above 0.`)

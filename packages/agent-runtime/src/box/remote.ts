@@ -1,13 +1,18 @@
 /** The boxes as the Runtime sees them: a service on another machine, or in another container, that may be away. */
 import { z } from 'zod'
 import { BadFrame, FrameReader, piecesOf } from './frames.ts'
-import { FRAMES, framesOfCall } from './service.ts'
-import { BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type ServiceState } from '../contracts/index.ts'
+import { MOST_ANSWER, saidOf } from './computers.ts'
+import { FRAMES, framesOfCall, SAID } from './service.ts'
+import { BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type ComputerAnswer, type ComputerAsk, type ComputerCall, type ComputerOpened, type Computers, type ServiceState } from '../contracts/index.ts'
 import { whyNoName } from './names.ts'
 
 /** How long the way there and back may take, beside the program itself and its place in the line. */
 const WAY_MS = 60_000
 const STATE_MS = 3_000
+/** A new computer that opens the pages of the one before. */
+const OPEN_MS = 180_000
+/** An act, and the one before it. */
+const ACT_MS = 300_000
 
 const Count = z.number().min(0)
 const Limits = z.object({ seconds: Count, memory: Count, processes: Count, disk: Count, output: Count, files: Count })
@@ -21,8 +26,10 @@ const OneState = z.object({
   trials: z.array(Trial).max(200),
   triedAt: z.iso.datetime().nullable(),
 })
-// one of before the browser says nothing about it
-const State = OneState.extend({ browser: OneState.nullable().default(null) })
+// one of before the browser says nothing about it, and one of before the computers nothing about them
+const State = OneState.extend({ browser: OneState.nullable().default(null), computers: OneState.nullable().default(null) })
+const Opened = z.discriminatedUnion('kind', [z.object({ kind: z.literal('open'), isNew: z.boolean(), startMs: Count }), z.object({ kind: z.literal('refused'), code: z.enum(BOX_REFUSALS), message: z.string().max(2000) })])
+const Gone = z.object({ kind: z.literal('gone'), why: z.string().max(2000) })
 const Times = z.object({ waitedMs: Count, startMs: Count, tookMs: Count })
 const End = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ended'), code: z.number().nullable(), signal: z.number().nullable(), files: z.tuple([]), times: Times }),
@@ -47,6 +54,44 @@ export interface RemoteOptions {
 
 export class RemoteBoxes implements Boxes {
   constructor(private readonly options: RemoteOptions) {}
+
+  /** Those that stay open (SBX-4). */
+  readonly computers: Computers = {
+    open: (call, signal) => this.openComputer(call, signal),
+    act: (id, key, ask, signal) => this.actOn({ id, key, ask }, signal),
+    close: async (id) => void (await this.post('/v1/computers/close', { id }, AbortSignal.timeout(STATE_MS * 10)).catch(() => {})),
+  }
+
+  private async openComputer(call: ComputerCall, signal?: AbortSignal): Promise<ComputerOpened> {
+    const noBox = (message: string): ComputerOpened => ({ kind: 'refused', code: 'no_box', message })
+    try {
+      const response = await this.post('/v1/computers', call, within(signal, (this.options.waitMs ?? WAY_MS) + OPEN_MS))
+      if (response.status === 401) return noBox('The service of the sealed boxes does not take the key of this Runtime.')
+      if (response.status === 404) return noBox('The service of the sealed boxes is of an earlier version, which keeps no computers.')
+      if (response.status === 400 || response.status === 413) return { kind: 'refused', code: 'bad_call', message: 'The service of the sealed boxes does not take this call. Is it of the same version as this Runtime?' }
+      return response.ok ? Opened.parse(await response.json()) : noBox(`The service of the sealed boxes has a mistake (${response.status}).`)
+    } catch (error) {
+      signal?.throwIfAborted()
+      return noBox(error instanceof z.ZodError ? 'The service of the sealed boxes gave no answer that makes sense.' : 'The service of the sealed boxes does not answer.')
+    }
+  }
+
+  private async actOn(asked: { id: string; key: string; ask: ComputerAsk }, signal?: AbortSignal): Promise<ComputerAnswer> {
+    try {
+      const response = await this.post('/v1/computers/act', asked, within(signal, ACT_MS))
+      if (!response.ok) return { kind: 'away', why: `The service of the sealed boxes does not do this act (${response.status}).` }
+      if (response.headers.get('content-type') !== SAID) return Gone.parse(await response.json())
+      const text = await response.text()
+      return (text.length <= MOST_ANSWER && saidOf(text)) || { kind: 'gone', why: 'The computer gave no answer that makes sense.' }
+    } catch (error) {
+      signal?.throwIfAborted()
+      return { kind: 'away', why: error instanceof z.ZodError ? 'The service of the sealed boxes gave no answer that makes sense.' : 'The service of the sealed boxes does not answer.' }
+    }
+  }
+
+  private post(path: string, body: object, signal: AbortSignal): Promise<Response> {
+    return this.ask(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal })
+  }
 
   /** How the service is. Null: it does not answer. */
   async state(): Promise<ServiceState | null> {
@@ -86,6 +131,7 @@ export class RemoteBoxes implements Boxes {
   }
 }
 
+const within = (signal: AbortSignal | undefined, ms: number): AbortSignal => (signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms))
 const isRefused = (error: unknown): boolean => ['ConnectionRefused', 'ECONNREFUSED', 'ENOTFOUND', 'FailedToOpenSocket', 'ConnectionClosed', 'EHOSTUNREACH'].includes(String((error as { code?: unknown }).code))
 
 async function endOf(response: Response, { limits }: BoxCall): Promise<BoxEnd> {

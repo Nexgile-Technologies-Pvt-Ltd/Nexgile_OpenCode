@@ -1,6 +1,7 @@
 /** The made-up web as a whole, without a port: every request that comes to it, and what is answered. */
 import type { Listed, WebAnswer, WebRequest } from './core.ts'
 import { answerOfPage, isHere, listed } from './pages.ts'
+import { createPortal, type Portal } from './portal.ts'
 import { createSearches, HOSTS, SEARCH_NAMES, type SearchName, type Searches } from './searches.ts'
 
 export interface SeenRequest { method: string; host: string; path: string; body: string }
@@ -8,6 +9,8 @@ export interface MadeUpWeb {
   /** Of the pages and of the searches, in their order. Whoever counts what went past a list counts here. */
   seen: SeenRequest[]
   searches: Searches
+  /** The site that remembers what somebody did there. */
+  portal: Portal
   /** Null: there is no such host. */
   answer(request: WebRequest): WebAnswer | null
   /** As the `fetch` of a program. An address that is not there rejects, as on a real line. */
@@ -19,17 +22,19 @@ export interface MadeUpWeb {
 /** `more`: pages beside those that are always here. */
 export function createMadeUpWeb({ more = [] }: { more?: readonly Listed[] } = {}): MadeUpWeb {
   const seen: SeenRequest[] = []
+  const portal = createPortal()
   const searches = createSearches(() => [...listed(), ...more])
   const answer = (request: WebRequest): WebAnswer | null => {
     const { method, host, path, body } = request
     seen.push({ method, host, path, body })
     const service = SEARCH_NAMES.find((name) => HOSTS[name] === host)
     if (service) return searches.answer(service, request)
-    return isHere(host) ? answerOfPage(request) : null
+    return isHere(host) ? (portal.answer(request) ?? answerOfPage(request)) : null
   }
   return {
     seen,
     searches,
+    portal,
     answer,
     async fetch(input, init) {
       const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init)

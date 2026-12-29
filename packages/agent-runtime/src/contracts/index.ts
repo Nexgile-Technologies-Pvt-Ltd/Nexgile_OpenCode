@@ -11,7 +11,11 @@ export type { Clock } from './clock.ts'
 export type { AppEntry, AppStartWanted, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
 export type { AccountNeed } from './accounts.ts'
 export { type ConnectionTest, notAsked, notTested, type OldOne, type Said, saidNo, saidYes, TEST_QUESTIONS, type TestAsked, type TestQuestion, TestSheet, type TestStep, withOldOne } from './connection-test.ts'
-export { type AskedBoxes, BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, BROWSER, CODE_REFUSALS, type BoxCall, type Boxes, type BoxEnd, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxRefusal, type BoxState, type BoxTimes, type BoxTrial, type BoxTrialKind, type BoxWay, type CodeRefusal, type ServiceState } from './boxes.ts'
+export { type AskedBoxes, BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, BROWSER, CODE_REFUSALS, COMPUTER, type BoxCall, type Boxes, type BoxEnd, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxRefusal, type BoxState, type BoxTimes, type BoxTrial, type BoxTrialKind, type BoxWay, type CodeRefusal, type ServiceState } from './boxes.ts'
+export {
+  COMPUTER_KEYS, COMPUTER_REASONS, type ComputerAct, type ComputerAnswer, type ComputerAsk, type ComputerAsks, type ComputerCall, type ComputerHand, type ComputerKey, type ComputerOpened, type ComputerPage, type ComputerPlace, type ComputerReason,
+  type Computers, type ComputerSaid, type ComputerSight, type ComputerYes,
+} from './computers.ts'
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
 export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
 export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'

@@ -156,6 +156,22 @@
         }
       }
     },
+    "computers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "most": { "type": "integer", "minimum": 1 },
+            "processors": { "type": "number" },
+            "limits": { "type": "object" }
+          }
+        }
+      }
+    },
     "office": {
       "type": "object",
       "additionalProperties": false,

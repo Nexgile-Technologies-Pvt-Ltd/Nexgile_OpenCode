@@ -9,6 +9,8 @@ export const BOX_LANGUAGES = ['python', 'javascript'] as const
 export type BoxLanguage = (typeof BOX_LANGUAGES)[number]
 /** No program at all: the text of the call says which page of the web a browser opens, and what it does there (CNX-10, #2018). It has a box of its own. */
 export const BROWSER = 'browser'
+/** Neither: the browser stays open, and gets one act after the other (SBX-4, #2075, `computers.ts`). */
+export const COMPUTER = 'computer'
 
 /** What a call can reach the end of. The same words stand in the record, in the Console and in the problem of a step. */
 export const BOX_LIMITS = ['time', 'memory', 'processes', 'disk', 'output', 'files'] as const
@@ -38,7 +40,7 @@ export interface BoxFile {
 }
 
 export interface BoxCall {
-  language: BoxLanguage | typeof BROWSER
+  language: BoxLanguage | typeof BROWSER | typeof COMPUTER
   /** The text of the program. It works in a folder with `files`. */
   program: string
   files: readonly BoxFile[]
@@ -118,5 +120,5 @@ export type AskedBoxes = Boxes & {
   /** Null: the service does not answer. */
   state(): Promise<BoxState | null>
 }
-/** The same of the boxes with a browser, where the service makes them. Null: it makes none. */
-export type ServiceState = BoxState & { browser: BoxState | null }
+/** The same of the boxes with a browser, and of the computers that stay open, where the service makes them. Null: it makes none. */
+export type ServiceState = BoxState & { browser: BoxState | null; computers: BoxState | null }

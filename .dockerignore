@@ -116,6 +116,8 @@ infra/
 !infra/agent-runtime/box/packages.txt
 # CNX-10: the sealed box with a browser: what drives it, and the same list of licences (infra/agent-runtime/browser/Dockerfile)
 !infra/agent-runtime/browser/drive.ts
+!infra/agent-runtime/browser/computer.ts
+!infra/agent-runtime/browser/page.ts
 !infra/agent-runtime/browser/notices.mjs
 # What goes out of the packages of the agent Runtime's image (infra/Dockerfile.agent-runtime)
 !infra/agent-runtime/trim-packages.ts

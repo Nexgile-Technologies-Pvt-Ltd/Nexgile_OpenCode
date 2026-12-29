@@ -27,6 +27,9 @@ export interface BrowserSettings {
   limits: BoxLimits
 }
 
+/** Computers that agents work on (SBX-4): boxes with the same browser that stay open for the time of a step. */
+export type ComputersSettings = Omit<BrowserSettings, 'image' | 'warm'>
+
 export interface BoxesSettings {
   listen: { host: string; port: number }
   /** The Runtime sends it with each request. */
@@ -44,6 +47,8 @@ export interface BoxesSettings {
   sitesInside: string[]
   /** Null: no agent opens a page in a browser here. */
   browser: BrowserSettings | null
+  /** Null: no agent works on a computer of its own here. */
+  computers: ComputersSettings | null
   /** The company's proxy and its certificate authorities, for the lines to the sites that a call names. */
   network: NetworkSettings
   /** Where relative paths begin. */
@@ -65,9 +70,9 @@ function schemas(source: SettingsSource) {
   const words = z.string().min(1).max(253)
   const image = z.string().max(500).regex(IMAGE, 'is not the name of an image, such as registry.example.com/nexgile/agent-box@sha256:…')
   const processors = (usual: number) => z.number().min(0.1).max(64).default(usual)
-  const limits = (usual: Record<'seconds' | 'memoryMb' | 'processes' | 'diskMb' | 'outputKb' | 'files', number>) =>
+  const limits = (usual: Record<'seconds' | 'memoryMb' | 'processes' | 'diskMb' | 'outputKb' | 'files', number>, longest = 3600) =>
     z
-      .strictObject({ seconds: count(1, 3600, usual.seconds), memoryMb: count(64, 65_536, usual.memoryMb), processes: count(1, 4096, usual.processes), diskMb: count(1, 10_240, usual.diskMb), outputKb: count(1, 65_536, usual.outputKb), files: count(1, 10_000, usual.files) })
+      .strictObject({ seconds: count(1, longest, usual.seconds), memoryMb: count(64, 65_536, usual.memoryMb), processes: count(1, 4096, usual.processes), diskMb: count(1, 10_240, usual.diskMb), outputKb: count(1, 65_536, usual.outputKb), files: count(1, 10_000, usual.files) })
       .prefault({})
       .transform((v): BoxLimits => ({ seconds: v.seconds, memory: v.memoryMb * MB, processes: v.processes, disk: v.diskMb * MB, output: v.outputKb * 1024, files: v.files }))
   return {
@@ -103,6 +108,11 @@ function schemas(source: SettingsSource) {
       .strictObject({ image, most: count(1, 1000, 4), warm: count(0, 100, 1), processors: processors(2), limits: limits({ seconds: 80, memoryMb: 1536, processes: 400, diskMb: 300, outputKb: 256, files: 50 }) })
       .nullish()
       .transform((v): BrowserSettings | null => v ?? null),
+    // it is open while its agent thinks and while a person looks. After its time another one goes on from where it was
+    computers: z
+      .strictObject({ most: count(1, 1000, 4), processors: processors(2), limits: limits({ seconds: 5400, memoryMb: 1536, processes: 400, diskMb: 300, outputKb: 256, files: 50 }, 86_400) })
+      .nullish()
+      .transform((v): ComputersSettings | null => v ?? null),
     network: networkSettings.omit({ insideHosts: true }).nullish().transform((v): NetworkSettings => ({ ...networkSettings.parse({}), ...v })),
     sitesInside: z.array(z.string().max(300).regex(SITE, 'is not a site, such as prices.example.com or *.example.com')).max(100).default([]),
     endsWithInput: z.boolean().default(false),
@@ -114,6 +124,7 @@ function schemas(source: SettingsSource) {
 export function parseBoxesSettings(text: string, source: SettingsSource): BoxesSettings {
   const { given, found, problems, problem } = readGroups(text, schemas(source))
   if (('docker' in given) === ('kubernetes' in given)) problem(['docker' in given ? 'docker' : 'the file'], 'needs "docker" or "kubernetes", and not both: what makes the boxes')
+  if (found.computers && !found.browser) problem(['computers'], 'needs "browser", because a computer is made from its image')
   if (problems.length > 0) throw new SettingsError(problems)
   const { docker, kubernetes, waitSeconds, ...rest } = found as Omit<BoxesSettings, 'maker' | 'waitMs' | 'folder'> & { docker?: BoxMakerSettings; kubernetes?: BoxMakerSettings; waitSeconds: number }
   return { ...rest, folder: source.folder, maker: (docker ?? kubernetes)!, waitMs: waitSeconds * 1000 }
