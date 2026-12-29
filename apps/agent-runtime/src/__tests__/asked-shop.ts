@@ -18,7 +18,7 @@ export const RETURNS = flow('returns', { input: ORDER, steps: DONE, more: 'outpu
 /** Books a refund in the shop. The number of the order is its price, and from 500 euros on it needs a yes. */
 export const PAYS = flow('pays', {
   input: ORDER, more: 'output: { refund: "${steps.book.output.refundId}" }\n',
-  steps: `  - { id: order, title: Read the order, kind: read, read: get-order, with: { order: "\${input.order}" } }\n  - { id: book, title: Pay it back, kind: action, action: book-refund, with: { order: "\${input.order}", amount: "\${steps.order.output.amount}" }, on_failure: stop }\n${DONE}`,
+  steps: `  - { id: order, title: Read the order, kind: read, read: get-order, with: { order: "\${input.order}" } }\n  - { id: book, title: Pay it back, kind: action, action: book-refund, with: { order: "\${input.order}", amount: "\${steps.order.output.amount}" }, retry: { attempts: 3, wait: 1s, errors: before_effect }, on_failure: stop }\n${DONE}`,
 })
 /** Takes files, and writes one. */
 export const CLAIMS = flow('claims', {

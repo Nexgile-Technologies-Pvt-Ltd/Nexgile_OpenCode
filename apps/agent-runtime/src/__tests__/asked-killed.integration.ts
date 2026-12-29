@@ -39,6 +39,8 @@ let door: Bun.Server<undefined>
 let line: Proxy
 const running = new Set<OwnProcess>()
 const programs: OwnProcess[] = []
+/** Bookings that a program found done, because the one before was killed while the shop answered. */
+let seen = 0
 const anyone = (): OwnProcess | undefined => [...running][Math.floor(Math.random() * running.size)]
 
 beforeAll(async () => {
@@ -172,7 +174,10 @@ async function expectOnce({ way, order }: Job, id: string): Promise<void> {
   expect([order, count('run.finished'), count('question.answered'), count('action.done', 'book')]).toEqual([order, 1, way === 'answers' ? 1 : 0, ADDRESS[way] === 'pays' ? 1 : 0])
   if (ADDRESS[way] === 'pays') {
     expect([order, w.shop.booked.filter((one) => one === order).length]).toEqual([order, 1])
-    expect(task.artifacts[0].parts[0]).toEqual({ text: `R-${order}` })
+    // killed between the booking and the shop's answer: the next program has looked and seen that it is booked, and its number went with the answer
+    const [{ isSeen }] = (await w.t.owner`select answered_at is null as "isSeen" from action_attempts where run_id = ${id} and action = 'book-refund' and state = 'done'`) as [{ isSeen: boolean }]
+    if (isSeen) seen++
+    expect([order, task.artifacts[0].parts[0]]).toEqual([order, { text: isSeen ? 'taken' : `R-${order}` }])
   }
   if (way === 'answers') expect(task.artifacts[0].parts[0]).toEqual({ text: `Because of ${order}` })
   if (way === 'files') {
@@ -212,7 +217,8 @@ test('two programs are killed at random places while 50 tasks are handed in: non
   const said = JSON.stringify([...w.t.lines, ...programs.flatMap(({ lines }) => lines)])
   expect(said.length).toBeGreaterThan(5_000)
   for (const word of [w.partner.headers.authorization!.slice(7), secret, ...jobs.map(({ order }) => order)]) expect([word, said.includes(word)]).toEqual([word, false])
-  console.info(`${falls} kills, ${runs} runs for ${jobs.length} tasks, ${receiver.got.length} call backs`)
+  const [{ again }] = (await w.t.owner`select count(*)::int as again from action_attempts where state = 'failed'`) as [{ again: number }]
+  console.info(`${falls} kills, ${runs} runs for ${jobs.length} tasks, ${receiver.got.length} call backs, ${seen} bookings seen and not made again, ${again} that had not left and were made`)
 })
 
 test('the database is away for 30 seconds in the middle: whoever asks is told to come again, and each task is there once', async () => {
