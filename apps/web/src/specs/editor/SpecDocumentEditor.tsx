@@ -33,7 +33,7 @@ import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
@@ -69,7 +69,7 @@ import { availableModes, defaultMode, editingWithheldBecause, isSaveShortcut, mo
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, firstHeadingOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
-import { useUnderTitle } from './under-title'
+import { useBeforePaint, useUnderTitle } from './under-title'
 import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
 import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
@@ -672,17 +672,24 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
  * that wrote the name above the text, or took it away, while somebody types in that heading would move the line they are in.
  */
 function useFirstHeading(editor: Editor | null, onFirstHeading: SpecDocumentEditorProps['onFirstHeading']): void {
-  useEffect(() => {
+  useBeforePaint(() => {
     if (!editor || !onFirstHeading) return
+    let isGone = false
+    const heading = () => (editor.isDestroyed ? undefined : firstHeadingOf(editor.state.doc))
     const read = () => {
-      const words = editor.isDestroyed ? undefined : firstHeadingOf(editor.state.doc)
+      const words = heading()
       if (words === undefined) return
       editor.off('update', read)
-      onFirstHeading(words)
+      // The text has just come over the line. React would draw the page in a task of its own, and the browser the text before it
+      queueMicrotask(() => {
+        if (!isGone) flushSync(() => onFirstHeading(words))
+      })
     }
-    editor.on('update', read)
-    read()
+    const words = heading()
+    if (words === undefined) editor.on('update', read)
+    else onFirstHeading(words)
     return () => {
+      isGone = true
       editor.off('update', read)
     }
   }, [editor, onFirstHeading])
@@ -934,7 +941,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
     editor.view.setProps({ attributes })
   }, [editor, attributes])
 
-  useEffect(() => {
+  // Before the text of a copy on this device is drawn: what stands at its name is put into it, and the page reads whether it writes the name
+  useBeforePaint(() => {
     onEditor(editor)
     return () => onEditor(null)
   }, [editor, onEditor])

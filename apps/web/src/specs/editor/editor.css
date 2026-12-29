@@ -18,6 +18,8 @@
 
 /* The text is on its way: only its empty line is there, and what stands for the text begins at it (SpecDocumentEditor.tsx) */
 .spec-editor-waits .spec-editor-content { min-height: 0 !important; padding-bottom: 0 !important; }
+/* The text is drawn a moment before the page knows that it is there. What stood for it would stand below its end until then */
+.spec-editor-waits > :has(.spec-editor-content > :not(.spec-under-title, p), .spec-editor-content > p + p) ~ :is([data-editor-loading], [data-editor-not-here]) { display: none; }
 
 .spec-editor .spec-editor-content:focus-visible {
   box-shadow: 0 0 0 2px var(--accent-solid);
