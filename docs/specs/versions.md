@@ -11,7 +11,7 @@ Versions are made on their own; nobody has to save:
 
 | Kind | Made when |
 |---|---|
-| Automatic (`auto`) | 2 minutes after people stop changing an open document, at least every 30 minutes while they keep changing it, and when the last person closes it |
+| Automatic (`auto`) | 2 minutes after people stop changing an open document, at least every 30 minutes while they keep changing it, when the last person closes it, and right before **Accept all** if no version holds the text yet |
 | Named (`named`) | a person chooses **Name current version** |
 | Approval (`approval`) | a phase of the spec is approved (SPC-07) |
 | Import, Export (`import`, `export`) | the document is imported from or exported to a repository (SPC-13) |
@@ -110,6 +110,13 @@ version at or before the time you choose. The time is a minute and counts to its
 history shows at 12:37. The dialog lists what changes; documents whose text is already the same are
 left as they are. If any document is approved, or changed since the list was shown, nothing is restored. The spec's
 phase and approvals do not change.
+
+Open the version that you want to go back to first: the dialog then begins with the moment of that version, to the second, also when
+another version came in the same minute. Change the time and it counts by the minute again.
+
+**Somebody accepted everything, and the team wants the text from before.** Whoever accepted it takes it back with **Undo** for a day
+([suggestions](suggestions.md#undo-a-decision)). After that, an Admin or Owner opens the version before the accepted text in one of the
+documents and restores the spec from there. What a colleague typed just before **Accept all** is not lost with it: that text is a version of its own.
 
 One person can restore 10 times a minute.
 

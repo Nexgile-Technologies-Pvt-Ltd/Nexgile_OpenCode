@@ -35,7 +35,7 @@ import { compactDocument, loadDocument, storeUpdates } from '../../collab/persis
 import { writeDocumentVersion } from '../../collab/versions.ts'
 import { commentsEnv, startComments } from '../../comments.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
+import { decideSuggestions, startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { DEFAULT_VERSION_RETENTION, prunableVersions, pruneVersions, registerVersionJobs, VERSIONS_PRUNE_JOB, type VersionFacts } from '../prune.ts'
 
 setDefaultTimeout(30_000)
@@ -885,6 +885,77 @@ describe('restore (M2)', () => {
     expect(res.status).toBe(200)
     await until(async () => ((await w.t.admin`select status from spec_suggestions where id = ${suggestion.body.id}`) as Array<{ status: string }>)[0]?.status === 'outdated', 'the suggestion outdated', 10_000)
     await until(async () => ((await w.t.admin`select orphaned_at from spec_comment_threads where id = ${thread.body.id}`) as Array<{ orphaned_at: Date | null }>)[0]?.orphaned_at !== null, 'the thread orphaned', 10_000)
+  })
+
+  describe('"Accept all" (#1865)', () => {
+    /** Two suggestions of the Owner's: `First` becomes `Better`, and `sentence` becomes `line`. */
+    const suggestTwo = async (doc: Doc) => {
+      for (const [exact, text] of [['First', 'Better'], ['sentence', 'line']] as const) {
+        const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact } }, text })
+        expect(res.status).toBe(201)
+      }
+    }
+    const decideAll = (doc: Doc, decision: 'accept' | 'reject') => w.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions/decide`, { decision })
+    const idsOf = async (doc: Doc) => new Set((await history(P.viewer, doc)).map((v) => v.id))
+    const newOnes = async (doc: Doc, seen: ReadonlySet<string>) => (await history(P.viewer, doc)).filter((v) => !seen.has(v.id))
+
+    test('keeps what was typed a moment before as a version of its own: whoever goes back later loses the accepted text alone', async () => {
+      const doc = await newDoc('First sentence.')
+      const ana = await connect(P.ana, doc)
+      const seen = await idsOf(doc)
+      await suggestTwo(doc)
+      type(ana, doc, kept(' Typed by Ana just now.'))
+      await copyHolds(doc, 'Typed by Ana')
+      const res = await decideAll(doc, 'accept')
+      expect(res.status).toBe(200)
+      expect(res.body.decided).toHaveLength(2)
+      expect((await copyOf(doc.id)).markdown).toContain('Better line. Typed by Ana just now.')
+      const [before, ...others] = await newOnes(doc, seen)
+      expect(others).toEqual([])
+      expect(before).toMatchObject({ kind: 'auto', name: null })
+      expect(before!.authors.map((a) => a.id)).toContain(P.ana.userId)
+      expect((await versionRow(before!.id)).markdown).toContain('First sentence. Typed by Ana just now.')
+      // what was accepted is in the next one, with who accepted it
+      let after: DocumentVersionSummary | undefined
+      await until(async () => (after = (await newOnes(doc, seen)).find((v) => v.id !== before!.id)) !== undefined, 'the automatic version of what was accepted')
+      expect(after!.authors.map((a) => a.id)).toEqual([P.owner.userId])
+      // two days later
+      expect((await restore(P.owner, before!.id, (await copyOf(doc.id)).revision)).status).toBe(200)
+      await until(() => textOf(ana, doc).includes('First sentence. Typed by Ana just now.'), 'the text from before, for Ana too')
+    })
+
+    test('adds no version when the newest one holds the text, and none when everything is rejected', async () => {
+      const doc = await newDoc('First sentence.')
+      const count = await versionCount(doc)
+      await suggestTwo(doc)
+      expect((await decideAll(doc, 'reject')).body.decided).toHaveLength(2)
+      expect(await versionCount(doc)).toBe(count)
+      await suggestTwo(doc)
+      expect((await decideAll(doc, 'accept')).body.decided).toHaveLength(2)
+      const kinds = await newOnes(doc, new Set())
+      expect(kinds.filter((v) => v.sources.length === 0)).toHaveLength(1)
+      expect((await versionRow(kinds.at(-1)!.id)).markdown).toContain('First sentence.')
+    })
+
+    test('is not refused when that version cannot be written', async () => {
+      const doc = await newDoc('First sentence.')
+      const ana = await connect(P.ana, doc)
+      const seen = await idsOf(doc)
+      await suggestTwo(doc)
+      type(ana, doc, kept(' Typed before it.'))
+      await copyHolds(doc, 'Typed before it')
+      const full = () => {
+        throw new Error('no room for another version')
+      }
+      const env = { ...suggestionsEnv(w.deps), versions: { maxDocumentBytes: 524_288, onVersionWritten: full } }
+      const out = await decideSuggestions(env, { userId: P.owner.userId, source: 'person' }, A, doc.id, { decision: 'accept' })
+      expect(out.decided).toHaveLength(2)
+      expect((await copyOf(doc.id)).markdown).toContain('Better line. Typed before it.')
+      await until(async () => (await newOnes(doc, seen)).length > 0, 'the automatic version')
+      const [only, ...others] = await newOnes(doc, seen)
+      expect(others).toEqual([])
+      expect((await versionRow(only!.id)).markdown).toContain('Better line. Typed before it.')
+    })
   })
 
   test('a 512 KB document restores in under 1 s at the 95th percentile, versions included', async () => {

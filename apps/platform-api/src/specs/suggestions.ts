@@ -29,6 +29,7 @@
  *   out a program's suggestion whose marked text is no longer the text it proposed (`skipped`, `changed_after_proposal`;
  *   it can be accepted on its own), unless only the person who accepts wrote in the document since, those that write
  *   different words for the same text (`same_text`: a person takes one of them), and ones whose text is gone (`outdated`).
+ *   The text until then is kept as a version when no version holds it yet (`keepTextBefore`, #1865).
  * - #1345: accepting a suggestion takes the words of the others for the same text away with it, and these are `outdated`:
  *   they would stand beside the accepted ones. A replacement an Ask the agent chat makes for a text that its own pending
  *   one replaces takes the place of that one, which is `withdrawn` (`supersedeOwn`).
@@ -135,7 +136,8 @@ import { insertedAfter } from '../mcp/tools/quote-forms.ts'
 import { noteInAnsweredThread, reopenAnsweredThread, resolveAnsweredThread } from './comments.ts'
 import { onlyChangedBy } from './collab/authors.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeOptions, type ServerChangeSource } from './collab/index.ts'
-import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
+import { onDocumentMaterialized, offDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
+import { writeDocumentVersion, type VersionContext } from './collab/versions.ts'
 import { forgetUndone, keepDecision, keptDecisions, keptPlaces, wholePlaces, type KeptDecision, type KeptPlace } from './decision-undos.ts'
 import { documentLink, type DocumentLink } from './document-link.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
@@ -383,6 +385,8 @@ export interface SuggestionsEnv {
   rateLimits?: Pick<RateLimitStore, 'hit'>
   /** PLT-12's notifier for `specs.*` types; without one nobody is notified. */
   notifier?: SpecsNotifier
+  /** What a version needs (`keepTextBefore`); without it "Accept all" keeps none. */
+  versions?: Pick<VersionContext, 'maxDocumentBytes' | 'onVersionWritten'>
 }
 
 export function suggestionsEnv(deps: AppDeps): SuggestionsEnv {
@@ -404,6 +408,7 @@ export function suggestionsEnv(deps: AppDeps): SuggestionsEnv {
     maxPending: deps.config.specs.maxPendingSuggestions,
     rateLimits: deps.rateLimitStore,
     notifier: createSpecsNotifier(deps.notifier),
+    versions: { maxDocumentBytes: deps.config.specs.maxDocumentBytes, onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }) },
   }
 }
 
@@ -1641,6 +1646,23 @@ async function ownChanges(
   return out
 }
 
+/**
+ * "Accept all" keeps the text until then as a version, when no version holds it yet (SPC-06). The automatic one comes two minutes after the last
+ * word: it would hold what somebody typed just before together with everything that was accepted, and nobody could go back to the moment between.
+ * Runs right before the change. The decision does not depend on it: a text over the size limit, for one, can still be decided.
+ */
+async function keepTextBefore(env: SuggestionsEnv, orgId: string, documentId: string, userId: string): Promise<DocumentMaterialized | null> {
+  const { versions } = env
+  if (!versions) return null
+  try {
+    const kept = await env.db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, { kind: 'auto' }, { ...env.events, ...versions }), { userId, name: 'specs.suggestions.keep_text_before' })
+    return kept.materialized
+  } catch (err) {
+    env.logger.warn('The text before a bulk decision was not kept as a version', { event: 'specs.suggestion.version_not_kept', document_id: documentId, err })
+    return null
+  }
+}
+
 /** The text of a pending suggestion before and after a decision on another one inside it. */
 interface Nested {
   id: string
@@ -1805,6 +1827,7 @@ async function writeFills(tx: OrgTx, fills: readonly TextFill[], at: Date): Prom
 export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: BulkDecision, options: DecideOptions = {}): Promise<BulkResult> {
   await checkLockedDocument(env, actor, orgId, documentId, input)
   const callId = Bun.randomUUIDv7()
+  const kept: { event: DocumentMaterialized | null } = { event: null }
   const out = await env.db.withOrg(
     orgId,
     async (tx): Promise<BulkResult & { hidden: SuggestionRow[] }> => {
@@ -1865,7 +1888,11 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
             ;({ nested, overtaken, undo, places } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision, { typed: typedOf(chosen), undoOf: undoableOf(chosen, sourced), ...options }))
             if (sourced) texts.after = adapter.toMarkdown(live, kind)
           }
-          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, mutate, mine.before && { before: mine.before }))
+          const before = async () => {
+            await mine.before?.()
+            kept.event = await keepTextBefore(env, orgId, documentId, actor.userId)
+          }
+          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, mutate, input.decision === 'accept' ? { before } : undefined))
         } catch (err) {
           throw notApplied(env, documentId, pending.map((r) => r.id), err)
         }
@@ -1904,6 +1931,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
     },
     { userId: actor.userId, name: 'specs.suggestions.bulk_decide' },
   )
+  if (kept.event) await runMaterializedHandlers(kept.event, env.logger)
   await tellHidden(env, actor, orgId, out.hidden)
   if (out.decided.length > 0) env.metrics.decided.inc({ decision: input.decision }, out.decided.length)
   return { decided: out.decided, skipped: out.skipped }

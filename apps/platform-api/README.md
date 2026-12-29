@@ -227,7 +227,8 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
 5. Versions (`versions.ts`): `writeDocumentVersion(tx, documentId, { kind, name?, createdBy? }, ctx)` materializes
    the stored state and writes a `spec_document_versions` row with the CRDT state and its Markdown. A room writes an
    `auto` version after `SPECS_VERSIONS_AUTO_IDLE_SECONDS` without a change, at least every
-   `SPECS_VERSIONS_AUTO_MAX_SECONDS` of continuous change, and when it unloads with changes since its last version.
+   `SPECS_VERSIONS_AUTO_MAX_SECONDS` of continuous change, and when it unloads with changes since its last version. A bulk
+   accept of suggestions writes one of the text before it.
 6. Server changes: `applyServerChange(orgId, documentId, { kind, actorUserId?, ref? }, ({ doc, adapter, kind }) => …)`
    runs one CRDT transaction in the document's room (loading it when nobody has it open), under an advisory lock on
    the document, stores it as one `source = 'server'` update with `source_ref`, broadcasts it, materializes at once
@@ -406,6 +407,9 @@ automation, the MCP client and version, the token's id and name) come from the a
   `outdated` or `changed_after_proposal`: a bulk accept leaves a program's suggestion alone when its marked text is
   no longer what it proposed (SHA-256 of the inserted text, `after_sha256`), because someone typed in it; it can still
   be accepted on its own.
+  A bulk accept first keeps the text as an `auto` version when no version holds it yet (`keepTextBefore`): what somebody
+  typed in the last two minutes would otherwise first be in a version together with everything accepted. That it could not
+  be kept is logged (`specs.suggestion.version_not_kept`) and does not refuse the decision.
 - **Answering a comment thread** (SYNC-4, migration `0144_spec_suggestion_answers_thread.sql`): `answersThreadId` on
   create (also through the MCP tool `suggest_spec_change`'s `answersThread`) names an open comment thread of the same
   document that the suggestion answers, such as a drift comment it fixes; it is kept as the record's

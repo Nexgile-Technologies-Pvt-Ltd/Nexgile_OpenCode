@@ -219,6 +219,7 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
           client={deps.client}
           orgId={ctx.orgId}
           specId={ctx.specId}
+          shown={snapshot.items.find((v) => v.id === shownId)}
           onClose={() => setDialog(null)}
           onRestored={(result) => {
             setDialog(null)

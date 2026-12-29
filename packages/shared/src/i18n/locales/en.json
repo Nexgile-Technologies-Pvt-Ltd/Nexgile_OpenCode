@@ -37548,6 +37548,8 @@
   "specs.versions.source.restore": "a restore",
   "specs.versions.source.suggestions": "suggestions",
   "specs.versions.specRestore.at": "Restore to",
+  "specs.versions.specRestore.atMinute": "To the end of this minute. For the moment of one version, open that version in History first.",
+  "specs.versions.specRestore.atShown": "The moment of the version that you are looking at.",
   "specs.versions.specRestore.confirm_one": "Restore {{count}} document",
   "specs.versions.specRestore.confirm_other": "Restore {{count}} documents",
   "specs.versions.specRestore.description": "Each of the spec's documents goes back to its version at that time. Each restore can be undone from that document's history.",

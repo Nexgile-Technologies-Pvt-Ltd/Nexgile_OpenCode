@@ -7,6 +7,8 @@
  *   its exact bytes and restores it: both editors show the named text, the Editor sees who restored it, and restoring
  *   "Before restore" undoes it. axe finds no serious issue in the History panel, the compare view or the preview.
  * - A Viewer lists, opens and compares versions but cannot name or restore; an approved document is not restored.
+ * - Two suggestions in two documents are accepted at once, right after a colleague typed. The version from before holds what was typed; opened
+ *   first, it is where "Restore the spec to a point in time" begins, and one press gives both documents back without the accepted text (#1865).
  * - The project's history lists the versions of its documents, narrows by kind and opens a version on its document.
  */
 import type { Page } from '@playwright/test'
@@ -245,4 +247,46 @@ test("the project's history lists its documents' versions, narrows by kind and o
   await expect(owner.locator('[data-live-editor-area]')).toBeHidden()
   await owner.locator('[data-version-back]').click()
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+})
+
+test('what was accepted at once goes back for the whole spec, and what a colleague typed a moment before stays', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
+  const designId = target.documents.design!
+  await seedDocument(team, designId, '# Design\n\n## Overview\n\nA link is valid for 15 minutes.\n')
+  const client = clientOf(team)
+  const suggest = (id: string, exact: string, text: string) => client.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: id }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
+  const acceptAll = async (id: string) => expect((await client.call('specs.suggestions.decide', { params: { orgId: team.orgId, documentId: id }, body: { decision: 'accept' } })).decided).toHaveLength(1)
+  await suggest(documentId, 'refuse it', 'take it')
+  await suggest(designId, '15 minutes', '3 days')
+
+  const editor = team.people[EDITOR]!.page
+  await openDocument(editor, team, target, 'requirements')
+  await caretAtEndOf(editor, 'refuse it')
+  await editor.keyboard.type(ADDED)
+  await untilStored(team, documentId, md => md.includes(ADDED), 'what the Editor typed')
+  await acceptAll(documentId)
+  await acceptAll(designId)
+  await untilStored(team, documentId, md => md.includes(`take it${ADDED}`), 'the accepted text')
+
+  const owner = team.owner.page
+  await openDocument(owner, team, target, 'requirements')
+  await openHistory(owner)
+  // it stays right however soon an automatic version of the accepted text comes
+  const kept = []
+  for (const { id } of await versions(team, documentId)) if ((await client.call('specs.versions.get', { params: { orgId: team.orgId, versionId: id } })).markdown.includes(`refuse it${ADDED}`)) kept.push(id)
+  expect(kept).toHaveLength(1)
+  await panel(owner).locator(`[data-history-row="${kept[0]}"] [data-history-open]`).click()
+  await expect(owner.locator('[data-version-preview]')).toContainText(`refuse it${ADDED}`)
+  await panel(owner).locator('[data-spec-restore-open]').click()
+  const dialog = owner.locator('dialog[data-settings-dialog="spec-restore"]')
+  await expect(dialog).toContainText(en('specs.versions.specRestore.atShown'))
+  await dialog.locator('[data-spec-restore-preview]').click()
+  await expect(dialog.locator('[data-spec-restore-action="restore"]')).toHaveCount(2)
+  await dialog.locator('[data-spec-restore-confirm]').click()
+  await expect(dialog).toHaveCount(0)
+  await untilStored(team, documentId, md => md.includes(`refuse it${ADDED}`), 'the text from before, with what was typed')
+  await untilStored(team, designId, md => md.includes('valid for 15 minutes'), 'the design from before')
+  await expect(editorContent(editor)).toContainText(`refuse it${ADDED}`)
 })
