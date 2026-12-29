@@ -309,8 +309,8 @@ No third-party action gets a deploy job's token. `scripts/deploy/aws-oidc.ts` ex
 token for the environment's deploy role with STS (the role's trust policy names this repository, `main` and the
 environment), and `scripts/deploy/install-tools.sh` builds cosign and oras from their Go modules at pinned
 versions, checked against Go's checksum database. Until the repository variable `NEXGILE_CLOUD_DEPLOY` is `on`
-(#580 A: staging applied and its deploy role in place), a push to `main` builds nothing and the deploy jobs are
-skipped with a note, so `main` stays green.
+(#580 A: staging applied and its deploy role in place), a push to `main` builds nothing and every job is
+skipped without a machine, so `main` stays green and the other workflows do not wait for it.
 
 Every job that targets `staging` or `production` sets `deployment: false`, so GitHub makes no deployment of its own for
 it: the records `github-deployments.ts` writes, each with its release's manifest, are the only ones. A deployment

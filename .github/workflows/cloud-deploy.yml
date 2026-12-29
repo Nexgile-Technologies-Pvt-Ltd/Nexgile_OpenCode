@@ -4,8 +4,9 @@
 # production. What each step does is in scripts/deploy/; `deploy.ts plan` prints a deploy without the cloud.
 #
 # - route: which of the two this push is (deploy.ts route). Until the repository variable NEXGILE_CLOUD_DEPLOY is
-#   `on` (#580 A: staging applied, its deploy role and variables in place), every job after it is skipped with a
-#   note, so main stays green.
+#   `on` (#580 A: staging applied, its deploy role and variables in place), it and every job after it are skipped, so
+#   main stays green and a push waits for no machine only to hear that nothing deploys (450 such runs stood before the
+#   other workflows on 2026-12-29).
 # - images: each image built, scanned (cloud-ci's CRITICAL gate), pushed to staging's registry and named by digest,
 #   signed with cosign keyless signing (this workflow on main is the identity deploy.ts verifies), its CycloneDX
 #   SBOM attested.
@@ -51,6 +52,7 @@ env:
 
 jobs:
   route:
+    if: ${{ vars.NEXGILE_CLOUD_DEPLOY == 'on' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
