@@ -308,8 +308,10 @@ The order is always the same, for everybody and for the agent:
    you are to grade, as long as it has a rule for you, texts from restricted sources, a clause that is due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
    it does not wait for them after that), an application whose people [cannot send feedback](feedback.md#connect) because its address is not
    allowed, if you may allow it, decisions of a meeting that somebody asked you to put into pages.
-3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
-   agent says what is wrong with a text.
+3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, code of which somebody
+   [decided that it is wrong](drift-checks.md#what-follows-from-an-answer), as long as nobody has begun its bug, and a comment in which the
+   agent says what is wrong with a text. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
+   the project, and for the person who decided.
 4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for two
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, a page that is ready for approval; in this order. After
@@ -320,7 +322,7 @@ The order is always the same, for everybody and for the agent:
    points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
 
-Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document comes before
+Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document and the code that is wrong come before
 two documents, and those before a flag. What somebody hid on a page with **Not now** does not wait here either.
 
 | The button says | It leads to |
@@ -331,6 +333,8 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
+| **Assign** | the bug about wrong code that nobody has: choose who does it, or take it yourself |
+| **Begin** | your bug about wrong code: read it, and have the agent build it or say that you are at it |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
 | **Go on** | the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |

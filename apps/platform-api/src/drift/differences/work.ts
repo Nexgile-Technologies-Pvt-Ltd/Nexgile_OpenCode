@@ -282,6 +282,9 @@ const oneAtATime = (tx: OrgTx, projectId: string) => tx.named('drift.differences
 const saysTheSame = (item: Pick<WorkItemRow, 'title' | 'purpose' | 'acceptance'>, words: { title: string; description: { purpose: string; acceptance: string[] } }): boolean =>
   item.title === words.title && item.purpose === words.description.purpose && JSON.stringify(item.acceptance) === JSON.stringify(words.description.acceptance)
 
+/** A person said that the code is wrong today: of what is to be built it comes before what nobody waits for. Who has the bug may change it. */
+const BUG_PRIORITY = 'high'
+
 async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, row: DifferenceRow): Promise<void> {
   const known = await knownOf(tx, row)
   const { right } = known
@@ -310,7 +313,7 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
   else if (!item && earlier?.status === 'canceled' && !isStale) item = await restoreWorkItem(tx, env.workItems, by, earlier.id)
   if (!item) {
     const specId = known.documents.get(right.documentId ?? '')?.specId ?? null
-    item = await createWorkItem(tx, env.workItems, by, row.projectId, { ...words, type: 'bug', ...(specId ? { specId } : {}), ...(criterion ? { requirementIds: [criterion.id] } : {}), ...(author ? { assigneeId: author.id } : {}) } as never, { sourceRef: refOf(row.id) })
+    item = await createWorkItem(tx, env.workItems, by, row.projectId, { ...words, type: 'bug', priority: BUG_PRIORITY, ...(specId ? { specId } : {}), ...(criterion ? { requirementIds: [criterion.id] } : {}), ...(author ? { assigneeId: author.id } : {}) } as never, { sourceRef: refOf(row.id) })
   }
   await tx.named('drift.differences.bug_made')`
     update drift_differences set work_item_id = ${item.id}, made_item_id = ${item.id}, changes_problem = null where org_id = ${tx.orgId} and id = ${row.id}`

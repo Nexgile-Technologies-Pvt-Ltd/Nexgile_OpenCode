@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'wrong_code', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -187,6 +187,37 @@ export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirem
   return difference
 }
 
+interface WrongCode {
+  at?: Date
+  title?: string
+  /** Who has the bug; null: nobody. Left out: the person. */
+  assignee?: string | null
+  decidedBy?: string
+}
+/** The work item that a difference made once somebody said that the code is wrong. `same`: another difference that the same item is about. */
+export async function aWrongCode(sql: Admin, o: WaitsFor, of: WrongCode & { status?: string; priority?: string; dueOn?: string; same?: string } = {}): Promise<string> {
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const item = of.same ?? (await aWorkItem(sql, o, o.person, of.title ?? 'The basket is emptied after 90 days'))
+  if (!of.same) {
+    await sql`update work_items set type = 'bug', assignee_user_id = ${of.assignee === undefined ? o.person : of.assignee}, status = ${of.status ?? 'backlog'}, priority = ${of.priority ?? 'high'}, due_date = ${of.dueOn ?? null}::date where id = ${item}`
+  }
+  await sql`insert into drift_differences (id, org_id, project_id, number, question, sides, state, since, decided_by, decided_at, work_item_id, made_item_id, created_at, updated_at)
+    values (${id()}, ${o.orgId}, ${o.projectId}, (select coalesce(max(number), 0) + 1 from drift_differences where org_id = ${o.orgId} and project_id = ${o.projectId}), 'When is a basket emptied?', '{requirement,code}'::text[],
+      'code_wrong', ${at}, ${of.decidedBy ?? o.other}, ${at}, ${item}, ${item}, ${at}, ${at})`
+  return item
+}
+/** The bug under Tests that an open point about a rule of today made, once somebody said that it is to be fixed. */
+export async function aWrongRule(sql: Admin, o: WaitsFor, of: WrongCode & { status?: string; item?: string } = {}): Promise<string> {
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const bug = id()
+  await sql`insert into test_bugs (id, org_id, project_id, number, title, description, status, assignee_id, reporter_id, created_by) values (${bug}, ${o.orgId}, ${o.projectId},
+    (select coalesce(max(number), 0) + 1 from test_bugs where org_id = ${o.orgId} and project_id = ${o.projectId}), ${of.title ?? ''}, '## Cards are charged twice', ${of.status ?? 'unresolved'}, ${of.assignee === undefined ? o.person : of.assignee}, ${o.other}, ${o.other})`
+  if (of.item) await sql`insert into test_bug_work_items (org_id, project_id, bug_id, work_item_id, work_item_number, origin) select org_id, project_id, ${bug}, id, number, 'created' from work_items where id = ${of.item}`
+  const point = await anOpenPoint(sql, o, { at, title: 'Is the code wrong here?' })
+  await sql`update open_points set kind = 'behaviour', rule_text = 'A card is charged twice', rule_key = ${SHA}, evidence_keys = '{}', state = 'decided', verdict = 'fix', decision = 'A card is charged once.', bug_id = ${bug}, decided_by = ${of.decidedBy ?? o.other}, decided_at = ${at} where id = ${point}`
+  return bug
+}
+
 /** A meeting that an agent read for the person: a decision that is ticked and on no page yet, or one that somebody asked them to take over. */
 export async function aMeeting(sql: Admin, o: WaitsFor, of: { at?: Date; name?: string; asked?: boolean; decisions?: number; fileId?: string } = {}): Promise<string> {
   const [file, reading] = [of.fileId ?? id(), id()]
@@ -232,6 +263,8 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   out.page_alert = (await anUntestedPage(sql, o, { at: at.page_alert })).id
   out.chat_question = await aChatQuestion(sql, o, { at: at.chat_question })
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
+
+  out.wrong_code = await aWrongCode(sql, o, { at: at.wrong_code })
 
   // a clause waits from 14 days before its last day on: since yesterday
   const list = id()

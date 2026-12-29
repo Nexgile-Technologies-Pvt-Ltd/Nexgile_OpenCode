@@ -28,6 +28,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   open_point: { weight: 'stops_others', action: 'decide' },
   refused_feedback: { weight: 'stops_others', action: 'decide' },
   difference: { weight: 'differs', action: 'decide' },
+  wrong_code: { weight: 'differs', action: 'begin' },
   meeting: { weight: 'proposed', action: 'review' },
   chat_question: { weight: 'unfinished', action: 'answer' },
   page_alert: { weight: 'unfinished', action: 'read' },
@@ -52,13 +53,15 @@ export interface Special {
   isToAnswer?: boolean
   /** Somebody who may not do it themselves asked for it. */
   isAsked?: boolean
+  /** Nobody has it yet: the person says who does it. */
+  isNobodys?: boolean
 }
 
 export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
   const { weight, action } = WAIT_TABLE[kind]
   return {
     weight: is.isUrgent ? 'urgent' : is.isAsked ? 'stops_others' : is.isFlag ? 'differs' : weight,
-    action: is.isFlag || is.isBetweenDocuments ? 'settle' : is.isOnlyToRead ? 'read' : is.isToAnswer ? 'answer' : action,
+    action: is.isFlag || is.isBetweenDocuments ? 'settle' : is.isOnlyToRead ? 'read' : is.isToAnswer ? 'answer' : is.isNobodys ? 'assign' : action,
   }
 }
 
@@ -67,16 +70,17 @@ export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_
 
 /** What the order needs of an entry. */
 export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> &
-  Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'> & Pick<Extract<ProjectWait, { kind: 'chat_question' }>, 'chatId'>>
+  Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'> & Pick<Extract<ProjectWait, { kind: 'chat_question' }>, 'chatId'> & Pick<Extract<ProjectWait, { kind: 'wrong_code' }>, 'isMine'>>
 
 /**
- * Its place among those of the same weight: a difference with the code, one between two pages, a flag; a question of the agent, the
+ * Its place among those of the same weight: a difference with the code and code that was decided to be wrong, one between two pages, a flag; a question of the agent, the
  * alerts of a page in their order, an old system.
  */
 function rankOf(wait: Placed): number {
   if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert) + 1
   if (wait.weight === 'unfinished') return wait.chatId === undefined ? HOME_PAGE_ALERTS.length + 1 : 0
   if (wait.weight !== 'differs') return 0
+  if (wait.isMine !== undefined) return 0
   return wait.sides === undefined ? 2 : wait.sides.some((s) => s.kind === 'code') ? 0 : 1
 }
 

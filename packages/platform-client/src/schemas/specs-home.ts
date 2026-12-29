@@ -399,6 +399,7 @@ export const PROJECT_WAIT_KINDS = [
   'open_point',
   'refused_feedback',
   'difference',
+  'wrong_code',
   'chat_question',
   'page_alert',
   'old_system',
@@ -423,7 +424,7 @@ export const PROJECT_WAIT_WEIGHTS = ['urgent', 'stops_others', 'differs', 'unfin
 export type ProjectWaitWeight = (typeof PROJECT_WAIT_WEIGHTS)[number]
 
 /** What the person does with it: the word on its button. */
-export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock', 'draft_tests', 'ask_approval', 'go_on'] as const
+export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock', 'assign', 'begin', 'draft_tests', 'ask_approval', 'go_on'] as const
 export type ProjectWaitAction = (typeof PROJECT_WAIT_ACTIONS)[number]
 
 /** `<kind>:<id>`: what it is about, so that it is the same entry each time it is read. */
@@ -504,6 +505,11 @@ export const ProjectWait = z.discriminatedUnion('kind', [
     threadId: Id.nullable(),
     pullRequest: z.number().int().min(1).nullable(),
   }),
+  /**
+   * A bug about code of which a person decided that it is wrong, and which nobody has begun: it is the reader's (`isMine`), or nobody's,
+   * and they hand it out. `title` is the bug's, `person` decided. `place`: a work item, or a bug under Tests that is on no card yet.
+   */
+  z.strictObject({ ...WaitFields, kind: z.literal('wrong_code'), key: z.string().max(40), place: z.enum(['item', 'bug']), isMine: z.boolean() }),
   /** `title` is the chat's: the start of its first question. */
   z.strictObject({ ...WaitFields, kind: z.literal('chat_question'), chatId: Id, waiting: z.number().int().min(1) }),
   /** `count`: how many criteria, sources or finished specs it is about. */

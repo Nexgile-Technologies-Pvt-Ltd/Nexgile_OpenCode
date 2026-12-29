@@ -37,6 +37,15 @@ const DONE: Partial<Record<ProjectWaitKind, (tx: OrgTx, projectId: string, id: s
     select e.actor_user_id as by, e.at from work_items w
     join lateral (select a.actor_user_id, a.at from spec_activity a where a.org_id = w.org_id and a.project_id = w.project_id and a.object_type = 'work_item' and a.object_id = w.id::text order by a.id desc limit 1) e on true
     where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.id = ${id} and w.status <> 'blocked'`,
+  // whoever gave it to somebody, began it or closed it: of a work item, or of a bug under Tests
+  wrong_code: (tx, projectId, id) => tx.fragment`
+    select e.actor_user_id as by, e.at from work_items w
+    join lateral (select v.actor_user_id, v.at from work_item_events v where v.org_id = w.org_id and v.item_id = w.id and v.field in ('status', 'assignee') order by v.at desc, v.id desc limit 1) e on true
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.id = ${id}
+    union all
+    select e.actor_user_id, e.at from test_bugs b
+    join lateral (select v.actor_user_id, v.at from test_bug_events v where v.org_id = b.org_id and v.bug_id = b.id and v.field in ('status', 'assignee') order by v.at desc, v.id desc limit 1) e on true
+    where b.org_id = ${tx.orgId} and b.project_id = ${projectId} and b.id = ${id}`,
   automation_call: (tx, projectId, id, reader) => tx.fragment`
     select c.decided_by as by, c.decided_at as at from ${callsOf(tx, projectId, reader)} and c.id = ${id}`,
   urgent_fix: (tx, projectId, id) => tx.fragment`

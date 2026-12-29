@@ -48,6 +48,8 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${project}/feedback/connect?sender=${enc(wait.senderId)}`
     case 'difference':
       return `${project}/differences/${wait.number}`
+    case 'wrong_code':
+      return wait.place === 'item' ? `${project}/items/${enc(wait.key)}` : `${project}/tests/bugs/${enc(wait.key.slice(wait.key.indexOf('-') + 1))}`
     case 'meeting':
       return `${project}/knowledge/${enc(wait.fileId)}?panel=meeting`
     case 'chat_question':
