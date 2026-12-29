@@ -1000,8 +1000,8 @@ describe('somebody leaves', () => {
   })
 
   test('what was open to them by name closes with their membership: somebody invited again a month later does not see it in silence', async () => {
-    const [kim, alex] = [await newMember('kim'), await newMember('alex')]
-    const project = await aProject([[P.dana, 'editor'], [P.pat, 'admin']])
+    const [kim, alex, nora] = [await newMember('kim'), await newMember('alex'), await newMember('nora')]
+    const project = await aProject([[nora, 'editor'], [P.pat, 'admin']])
     const doc = (await aSpec(w.t.admin, { orgId: A, projectId: project.id })).documentId
     // a document shared with both, a security finding and a contract kept to named people, Kim among them
     for (const who of [kim, alex]) expect((await call(P.owner, 'PUT', `${org}/${A}/documents/${doc}/shares/${who.userId}`, { role: 'commenter' })).status).toBe(200)
@@ -1011,7 +1011,7 @@ describe('somebody leaves', () => {
     await w.t.admin`insert into restricted_findings (id, org_id, project_id, title, description, kind, severity, evidence, last_reported_at, created_at, updated_at)
       values (${finding}, ${A}, ${project.id}, 'Refunds are not checked', 'Anybody can refund.', 'access_check', 'high', ${JSON.stringify([{ repository: null, path: 'src/refund.ts', startLine: 1, endLine: 2, place: null }])}::text::jsonb, ${at}, ${at}, ${at})`
     await w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited) values (${list}, ${A}, ${project.id}, 'Contract', 'contract', true)`
-    for (const who of [kim, P.dana]) {
+    for (const who of [kim, nora]) {
       await w.t.admin`insert into restricted_finding_people (org_id, finding_id, user_id, via, created_at) values (${A}, ${finding}, ${who.userId}, 'added', ${at})`
       await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${A}, ${list}, ${who.userId})`
     }
@@ -1020,11 +1020,11 @@ describe('somebody leaves', () => {
         (select count(*)::int from restricted_finding_people where org_id = ${A} and user_id = ${who.userId}) as findings, (select count(*)::int from demand_list_members where org_id = ${A} and user_id = ${who.userId}) as lists`
       return [r.shares, r.findings, r.lists]
     }
-    expect([await open(kim), await open(P.dana), await open(alex)]).toEqual([[1, 1, 1], [0, 1, 1], [1, 0, 0]])
+    expect([await open(kim), await open(nora), await open(alex)]).toEqual([[1, 1, 1], [0, 1, 1], [1, 0, 0]])
 
     // the Owner who removes Kim is on neither list
     expect((await call(P.owner, 'DELETE', `${org}/${A}/members/${kim.userId}`)).status).toBe(204)
-    expect([await open(kim), await open(P.dana), await open(alex)]).toEqual([[0, 0, 0], [0, 1, 1], [1, 0, 0]])
+    expect([await open(kim), await open(nora), await open(alex)]).toEqual([[0, 0, 0], [0, 1, 1], [1, 0, 0]])
     // written down as if each was taken back, by whoever removed them; a project's activity says nothing of the finding
     const audited = await w.t.admin`select action, actor_id::text as by, details from audit_events where org_id = ${A} and action = any(${'{specs.document.unshared,specs.finding.person_removed,specs.demand_list.people_changed}'}::text[]) and details::text like ${`%${project.id}%`} order by action`
     expect(audited).toEqual([
@@ -1042,7 +1042,7 @@ describe('somebody leaves', () => {
     for (const path of [`shared-documents/${doc}`, `documents/${doc}`, `security-findings/${finding}`]) expect((await call(kim, 'GET', `${org}/${A}/${path}`)).status).toBe(404)
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, project.id, kim.userId, 'editor'), { userId: P.owner.userId })
     expect((await call(kim, 'GET', `${org}/${A}/security-findings/${finding}`)).status).toBe(404)
-    expect((await call(P.dana, 'GET', `${org}/${A}/security-findings/${finding}`)).status).toBe(200)
+    expect((await call(nora, 'GET', `${org}/${A}/security-findings/${finding}`)).status).toBe(200)
   })
 
   test('a change request that waits for them goes on with somebody else: the new person decides in it, and what was decided stays', async () => {
