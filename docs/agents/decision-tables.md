@@ -205,6 +205,20 @@ A rule that is read in part decides wrongly without a word. So nothing is guesse
 - **What Studio writes, it reads again as the same table**, with the names, the types, the names of the rows and their notes. A cell with a
   formula of Studio is marked with a language of its own: another program refuses such a file, and the page says so when it is saved.
 
+What another program makes of a file of Studio was tried with 864 made-up tables and 20,000 cases, in KIE 8.44 (the engine of Drools) and
+Camunda 7.24. Each file fits the schema of the standard. Wherever a row fits, KIE gives what Studio gives. Four things are worth knowing:
+
+- **Names.** A name in DMN is part of a calculation, so it cannot have every sign. A table with the title `Discount (2027)` is the decision
+  `Discount 2027` there, with the whole title as its `label`. An input has the name of its field, and a field that is called like a word of
+  the language has a `_` in front: `_for`.
+- **In all other cases.** KIE gives nothing at all when one of several results has no value there, and nothing for `COLLECT` without an
+  operator. Camunda 7 does not know the default result. Give each result a value there, or write a last row without conditions and take
+  the first row that fits.
+- **No row fits a list.** `RULE ORDER` and `OUTPUT ORDER` give `null` in KIE, and an empty list here.
+- **Camunda 7** knows neither `PRIORITY` nor `OUTPUT ORDER` and refuses the file, and it adds up no amounts of different currencies. Its
+  columns of days hold moments, so **a cell with a day, such as `date("2027-01-01")`, fits nothing there**. A moment with its zone fits when
+  the program hands over a `ZonedDateTime`.
+
 ## The library of the organisation
 
 Who is a key account, or how much a late delivery counts, is often decided in several projects. Such a table is written once, in the library:

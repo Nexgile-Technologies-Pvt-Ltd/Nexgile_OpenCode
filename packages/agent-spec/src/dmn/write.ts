@@ -1,12 +1,12 @@
 /** A rule with a decision table as a file of DMN 1.3, which most programs read. `readDmn` makes the same table of it again. */
 import type { DataSchema } from '../schema/data.ts'
-import { type Fits, hasOrder } from '../schema/fits.ts'
+import { type Fits, hasOrder, whenNoneFits } from '../schema/fits.ts'
 import type { Rule } from '../schema/rules.ts'
 import type { Json } from '../schema/values.ts'
 import { writeCondition, writeResult } from '../tables/cell-text.ts'
 import { columnsOf, wholeOf } from '../tables/columns.ts'
 import { feelValue, testsOf } from './feel.ts'
-import { OWN, OWN_CELLS, POLICIES } from './own.ts'
+import { OWN, OWN_CELLS, POLICIES, decisionName, feelName } from './own.ts'
 import { asXml } from '../xml/read.ts'
 
 export interface DmnWritten {
@@ -40,6 +40,8 @@ export function writeDmn({ id, title, description, input, output, table }: Pick<
   const formulas: DmnWritten['formulas'] = []
   const own = (fields: Readonly<Record<string, unknown>> | undefined, name: string): Json | undefined => (fields && Object.hasOwn(fields, name) ? (fields[name] as Json) : undefined)
   const entry = (tag: string, indent: string, text: string, isOwn = false) => `${indent}<${tag}${isOwn ? ` expressionLanguage="${OWN_CELLS}"` : ''}><text>${asXml(text)}</text></${tag}>`
+  // where no row fits, a sum is 0 here, and nothing at all for others who do not find it in the file
+  const nothing = fits === 'sum' && table?.otherwise === undefined ? (whenNoneFits(rule) ?? {}) : {}
   const result = (tag: string, indent: string, row: string, { name, title: column, schema }: (typeof columns)[number], value: Json | undefined): string => {
     if (value === undefined) return entry(tag, indent, '')
     const plain = typeof value === 'string' && value.includes('${') ? null : feelValue(value, schema)
@@ -65,24 +67,26 @@ export function writeDmn({ id, title, description, input, output, table }: Pick<
   const isPlain = whole?.isPlain === true
   // of a list, "items" says nothing that the columns do not say
   const wholeType = whole?.schema.type === 'array' ? typeOf({ ...whole.schema, items: { type: 'string' } }) : whole ? typeOf(whole.schema) : ''
+  // a name can be used in an expression and has only the signs that go there; the title stands beside it
+  const [names, called] = [inputs.map(({ name }) => feelName(name)), decisionName(title, inputs.map(({ name }) => feelName(name)))]
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="definitions" name="${asXml(title)}" namespace="urn:nexgile:agents:rules" exporter="Nexgile Studio">`,
-    ...inputs.flatMap(({ name, title: label, schema }) => [
-      `  <inputData id="data_${name}" name="${asXml(label)}">`,
-      `    <variable name="${name}" typeRef="${typeRef(schema)}"/>`,
+    `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="definitions" name="${asXml(feelName(title))}" namespace="urn:nexgile:agents:rules" exporter="Nexgile Studio">`,
+    ...inputs.flatMap(({ name, title: label, schema }, index) => [
+      `  <inputData id="data_${name}" name="${names[index]}" label="${asXml(label)}">`,
+      `    <variable name="${names[index]}" typeRef="${typeRef(schema)}"/>`,
       '  </inputData>',
     ]),
-    `  <decision id="rule_${id}" name="${asXml(title)}">`,
+    `  <decision id="rule_${id}" name="${asXml(called)}" label="${asXml(title)}">`,
     ...(description ? [`    <description>${asXml(description)}</description>`] : []),
-    `    <variable name="${asXml(whole?.name ?? (outputs.length === 1 ? outputs[0]!.name : title))}"${whole ? (fits === 'count' ? ' typeRef="number"' : '') : outputs.length === 1 ? ` typeRef="${typeRef(outputs[0]!.schema)}"` : ''}/>`,
+    `    <variable name="${asXml(called)}"${whole ? (fits === 'count' ? ' typeRef="number"' : '') : outputs.length === 1 ? ` typeRef="${typeRef(outputs[0]!.schema)}"` : ''}/>`,
     ...inputs.map(({ name }) => `    <informationRequirement id="needs_${name}"><requiredInput href="#data_${name}"/></informationRequirement>`),
     `    <decisionTable id="table" hitPolicy="${policy}"${aggregation ? ` aggregation="${aggregation}"` : ''}>`,
     ...(whole ? [`      <extensionElements>${ownOf('whole', whole, `${isPlain ? ' plain="true"' : ''}${whole.schema.title === undefined ? '' : ` title="${asXml(whole.schema.title)}"`}`, wholeType)}</extensionElements>`] : []),
-    ...inputs.flatMap((column) => [
+    ...inputs.flatMap((column, index) => [
       `      <input id="input_${column.name}" label="${asXml(column.title)}">`,
       `        ${about(column)}`,
-      `        <inputExpression typeRef="${typeRef(column.schema)}"><text>${column.name}</text></inputExpression>`,
+      `        <inputExpression typeRef="${typeRef(column.schema)}"><text>${names[index]}</text></inputExpression>`,
       ...values('inputValues', column.schema),
       '      </input>',
     ]),
@@ -91,6 +95,7 @@ export function writeDmn({ id, title, description, input, output, table }: Pick<
       `        ${about(column)}`,
       ...orderOf(column),
       ...(own(table?.otherwise, column.name) === undefined ? [] : [result('defaultOutputEntry', '        ', 'otherwise', column, own(table?.otherwise, column.name))]),
+      ...(own(nothing, column.name) === undefined ? [] : [`        <defaultOutputEntry><extensionElements><nexgile:nothing xmlns:nexgile="${OWN}"/></extensionElements><text>0</text></defaultOutputEntry>`]),
       '      </output>',
     ]),
     // the rows are counted by what they give, and each gives its own name
@@ -98,9 +103,9 @@ export function writeDmn({ id, title, description, input, output, table }: Pick<
     '      <annotation name="Note"/>',
     ...(table?.rows ?? []).flatMap((row) => [
       `      <rule id="row_${row.id}">`,
-      ...inputs.map(({ name, title: column, schema }) => {
+      ...inputs.map(({ name, title: column, schema, isRequired }) => {
         const cell = Object.hasOwn(row.when, name) ? row.when[name] : undefined
-        const tests = testsOf(name, cell, schema)
+        const tests = testsOf(name, cell, schema, isRequired)
         if (tests === null) formulas.push({ row: row.id, column })
         return entry('inputEntry', '        ', tests ?? writeCondition(name, cell, schema), tests === null)
       }),
