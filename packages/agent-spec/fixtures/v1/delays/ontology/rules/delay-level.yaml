@@ -1,0 +1,34 @@
+id: delay-level
+title: How fast somebody has to look at it
+input:
+  type: object
+  properties:
+    points: { type: integer, title: Points, minimum: 0 }
+    key_account: { type: boolean, title: Key account }
+  required: [points, key_account]
+output:
+  type: object
+  properties:
+    level: { type: string, title: Level, enum: [later, today, now] }
+  required: [level]
+table:
+  # Whatever fits, the fastest one counts.
+  fits: priority
+  order: { level: [now, today, later] }
+  rows:
+    - id: many-points
+      when: { points: { at_least: 60 } }
+      then: { level: now }
+    - id: key-account
+      when: { key_account: true }
+      then: { level: today }
+    - id: some-points
+      when: { points: { at_least: 20 } }
+      then: { level: today }
+    - id: everything-else
+      when: {}
+      then: { level: later }
+state: approved
+source: { kind: document, ref: delays.xlsx, place: "sheet 2" }
+owner: role:dispatch-lead
+valid: { from: 2028-01-01, until: null }

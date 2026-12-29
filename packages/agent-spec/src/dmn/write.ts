@@ -1,11 +1,12 @@
 /** A rule with a decision table as a file of DMN 1.3, which most programs read. `readDmn` makes the same table of it again. */
 import type { DataSchema } from '../schema/data.ts'
+import { type Fits, hasOrder } from '../schema/fits.ts'
 import type { Rule } from '../schema/rules.ts'
 import type { Json } from '../schema/values.ts'
 import { writeCondition, writeResult } from '../tables/cell-text.ts'
-import { columnsOf } from '../tables/columns.ts'
+import { columnsOf, wholeOf } from '../tables/columns.ts'
 import { feelValue, testsOf } from './feel.ts'
-import { OWN, OWN_CELLS } from './own.ts'
+import { OWN, OWN_CELLS, POLICIES } from './own.ts'
 import { asXml } from '../xml/read.ts'
 
 export interface DmnWritten {
@@ -26,8 +27,16 @@ function valuesOf(schema: DataSchema): string {
 }
 
 export function writeDmn({ id, title, description, input, output, table }: Pick<Rule, 'id' | 'title' | 'description' | 'input' | 'output' | 'table'>): DmnWritten {
-  const columns = columnsOf({ input, output })
-  const [inputs, outputs] = (['input', 'output'] as const).map((kind) => columns.filter((one) => one.kind === kind)) as [typeof columns, typeof columns]
+  const rule = { input, output, ...(table && { table }) }
+  const columns = columnsOf(rule)
+  const whole = wholeOf(rule)
+  const fits: Fits = table?.fits ?? 'one'
+  const [inputs, results] = (['input', 'output'] as const).map((kind) => columns.filter((one) => one.kind === kind)) as [typeof columns, typeof columns]
+  // DMN takes one result where one number comes out of all rows, so a currency that is the same in all of them stands beside the number
+  const currency = fits === 'sum' || fits === 'smallest' || fits === 'largest' ? results.find(({ name }) => results.some(({ schema }) => schema.type === 'string' && schema.currency_field === name)) : undefined
+  const currencies = currency ? [...(table?.rows ?? []).map(({ then }) => then), ...(table?.otherwise ? [table.otherwise] : [])].map((then) => (Object.hasOwn(then, currency.name) ? then[currency.name]! : null)) : []
+  const isBeside = currencies.length > 0 && typeof currencies[0] === 'string' && !currencies[0].includes('${') && currencies.every((one) => one === currencies[0])
+  const outputs = isBeside ? results.filter((one) => one !== currency) : results
   const formulas: DmnWritten['formulas'] = []
   const own = (fields: Readonly<Record<string, unknown>> | undefined, name: string): Json | undefined => (fields && Object.hasOwn(fields, name) ? (fields[name] as Json) : undefined)
   const entry = (tag: string, indent: string, text: string, isOwn = false) => `${indent}<${tag}${isOwn ? ` expressionLanguage="${OWN_CELLS}"` : ''}><text>${asXml(text)}</text></${tag}>`
@@ -37,11 +46,25 @@ export function writeDmn({ id, title, description, input, output, table }: Pick<
     if (plain === null) formulas.push({ row, column: column || name })
     return entry(tag, indent, plain ?? writeResult(value, schema), plain === null)
   }
-  const about = ({ name, schema, isRequired }: (typeof columns)[number]): string => {
-    const { title: _title, ...type } = schema
-    return `<extensionElements><nexgile:column xmlns:nexgile="${OWN}" name="${name}" required="${isRequired}">${asXml(JSON.stringify(type))}</nexgile:column></extensionElements>`
+  const typeOf = ({ title: _title, ...type }: DataSchema): string => asXml(JSON.stringify(type))
+  const ownOf = (tag: 'column' | 'beside' | 'whole', { name, isRequired }: Pick<(typeof columns)[number], 'name' | 'isRequired'>, more: string, text: string) => `<nexgile:${tag} xmlns:nexgile="${OWN}" name="${name}" required="${isRequired}"${more}>${text}</nexgile:${tag}>`
+  const about = (column: (typeof columns)[number]): string => {
+    const order = hasOrder(fits) && column.order ? ` order="${column.order.length}"` : ''
+    const beside = isBeside && column === outputs[0] ? ownOf('beside', currency!, ` value="${asXml(currencies[0] as string)}"${currency!.title === currency!.name ? '' : ` title="${asXml(currency!.title)}"`}`, typeOf(currency!.schema)) : ''
+    return `<extensionElements>${ownOf('column', column, order, typeOf(column.schema))}${beside}</extensionElements>`
   }
   const values = (tag: string, schema: DataSchema): string[] => (valuesOf(schema) === '' ? [] : [entry(tag, '        ', valuesOf(schema))])
+  /** What DMN goes by when it asks which row is more important: these values from left to right. A result without them does not count. */
+  const orderOf = ({ schema, order }: (typeof columns)[number]): string[] => {
+    if (!hasOrder(fits)) return values('outputValues', schema)
+    if (!order) return []
+    const others = (schema.type === 'string' || schema.type === 'integer') && schema.enum ? schema.enum.filter((one) => !order.includes(one)) : []
+    return [entry('outputValues', '        ', [...order, ...others].map((value) => feelValue(value, schema)).join(', '))]
+  }
+  const [policy, aggregation] = POLICIES[fits]
+  const isPlain = whole?.isPlain === true
+  // of a list, "items" says nothing that the columns do not say
+  const wholeType = whole?.schema.type === 'array' ? typeOf({ ...whole.schema, items: { type: 'string' } }) : whole ? typeOf(whole.schema) : ''
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="definitions" name="${asXml(title)}" namespace="urn:nexgile:agents:rules" exporter="Nexgile Studio">`,
@@ -52,9 +75,10 @@ export function writeDmn({ id, title, description, input, output, table }: Pick<
     ]),
     `  <decision id="rule_${id}" name="${asXml(title)}">`,
     ...(description ? [`    <description>${asXml(description)}</description>`] : []),
-    `    <variable name="${asXml(outputs.length === 1 ? outputs[0]!.name : title)}"${outputs.length === 1 ? ` typeRef="${typeRef(outputs[0]!.schema)}"` : ''}/>`,
+    `    <variable name="${asXml(whole?.name ?? (outputs.length === 1 ? outputs[0]!.name : title))}"${whole ? (fits === 'count' ? ' typeRef="number"' : '') : outputs.length === 1 ? ` typeRef="${typeRef(outputs[0]!.schema)}"` : ''}/>`,
     ...inputs.map(({ name }) => `    <informationRequirement id="needs_${name}"><requiredInput href="#data_${name}"/></informationRequirement>`),
-    `    <decisionTable id="table" hitPolicy="${table?.fits === 'first' ? 'FIRST' : 'UNIQUE'}">`,
+    `    <decisionTable id="table" hitPolicy="${policy}"${aggregation ? ` aggregation="${aggregation}"` : ''}>`,
+    ...(whole ? [`      <extensionElements>${ownOf('whole', whole, `${isPlain ? ' plain="true"' : ''}${whole.schema.title === undefined ? '' : ` title="${asXml(whole.schema.title)}"`}`, wholeType)}</extensionElements>`] : []),
     ...inputs.flatMap((column) => [
       `      <input id="input_${column.name}" label="${asXml(column.title)}">`,
       `        ${about(column)}`,
@@ -65,10 +89,12 @@ export function writeDmn({ id, title, description, input, output, table }: Pick<
     ...outputs.flatMap((column) => [
       `      <output id="output_${column.name}" label="${asXml(column.title)}" name="${column.name}" typeRef="${typeRef(column.schema)}">`,
       `        ${about(column)}`,
-      ...values('outputValues', column.schema),
+      ...orderOf(column),
       ...(own(table?.otherwise, column.name) === undefined ? [] : [result('defaultOutputEntry', '        ', 'otherwise', column, own(table?.otherwise, column.name))]),
       '      </output>',
     ]),
+    // the rows are counted by what they give, and each gives its own name
+    ...(fits === 'count' ? [`      <output id="output_${whole!.name}" name="${whole!.name}" typeRef="string"/>`] : []),
     '      <annotation name="Note"/>',
     ...(table?.rows ?? []).flatMap((row) => [
       `      <rule id="row_${row.id}">`,
@@ -79,6 +105,7 @@ export function writeDmn({ id, title, description, input, output, table }: Pick<
         return entry('inputEntry', '        ', tests ?? writeCondition(name, cell, schema), tests === null)
       }),
       ...outputs.map((column) => result('outputEntry', '        ', row.id, column, own(row.then, column.name))),
+      ...(fits === 'count' ? [entry('outputEntry', '        ', `"${row.id}"`)] : []),
       `        <annotationEntry><text>${asXml(row.note ?? '')}</text></annotationEntry>`,
       '      </rule>',
     ]),

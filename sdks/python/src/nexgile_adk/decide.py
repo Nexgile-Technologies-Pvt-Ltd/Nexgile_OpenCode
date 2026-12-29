@@ -60,6 +60,12 @@ class Row:
     value: Mapping[str, Json]
 
 
+Fits: TypeAlias = Literal[
+    "one", "any", "first", "priority", "list", "list_by_row", "list_by_priority", "sum", "count", "smallest", "largest"
+]
+"""What happens when several rows of a table fit."""
+
+
 def row(
     id: str, *, when: Mapping[str, Cell], then: Mapping[str, Value] | Callable[[Requested], Mapping[str, Value]], note: str | None = None
 ) -> Row:
@@ -78,17 +84,27 @@ def _cell(cell: Cell) -> Json:
 def table(
     rows: Sequence[Row],
     *,
-    fits: Literal["one", "first"] | None = None,
+    fits: Fits | None = None,
+    order: Mapping[str, Sequence[str | int | bool]] | None = None,
     otherwise: Mapping[str, Value] | Callable[[Requested], Mapping[str, Value]] | None = None,
 ) -> Decision:
-    """A decision table. Exactly one row has to fit, or with ``fits="first"`` the first one that does.
+    """A decision table. Exactly one row has to fit, or ``fits`` says what happens when several do.
 
-    ``otherwise`` is the output when no row fits. Without it, that is an error.
+    ``any``: all of them give the same. ``first``: the first one counts. ``priority``: the one with the most important result. ``list``: a list of
+    what they give, ``list_by_row`` in the order of the rows and ``list_by_priority`` the most important first. A row then gives one item: the
+    fields of an object, or a plain value under the name of the list. ``sum``, ``smallest`` and ``largest``: one number out of theirs. ``count``:
+    how many they are, and a row gives nothing.
+
+    ``order`` says for ``priority`` and ``list_by_priority`` what is more important: the values of a result, the most important first.
+    ``otherwise`` is what a row would give when no row fits. Without it, that is an error, an empty list, or 0.
     """
     return Decision(
         {
             "table": written(
-                fits=fits, rows=[one.value for one in rows], otherwise=None if otherwise is None else value_with(otherwise, Requested())
+                fits=fits,
+                order=None if order is None else {name: list(values) for name, values in order.items()},
+                rows=[one.value for one in rows],
+                otherwise=None if otherwise is None else value_with(otherwise, Requested()),
             )
         }
     )

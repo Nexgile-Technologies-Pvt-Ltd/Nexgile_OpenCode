@@ -4,6 +4,7 @@
  */
 import { checkExpression, evaluateCondition, typeOfData } from '../expr/index.ts'
 import { holdsOn, whyNotInUse } from '../schema/entry.ts'
+import { takesAll } from '../schema/fits.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Rule } from '../schema/rules.ts'
 import { withFilesAs } from '../schema/test-files.ts'
@@ -20,6 +21,8 @@ export interface RuleRun {
   message: string | null
   /** The row of the table that decided. */
   row: string | null
+  /** Of a table in which each row that fits has a part in the result: those that did. */
+  rows?: string[]
   output: JsonFields | null
 }
 
@@ -45,15 +48,16 @@ export function ruleRunner(pkg: Pick<AgentPackage, 'rules'>): (test: Pick<Packag
     const now = at ?? noon(valid.from)
     const day = dayOf(now)
     const decided = holdsOn({ valid }, day) ? evaluateRule(rule, input, runAt(now)) : { ok: false as const, message: whyNotInUse({ state: 'approved', valid }, day)! }
-    const [state, row, output] = decided.ok ? ['done', decided.row ?? null, decided.output as JsonFields] as const : ['failed', null, null] as const
-    if (expect.state !== undefined && expect.state !== state) return { result: 'failed', message: decided.ok ? 'The rule decides, and it should not.' : decided.message, row, output }
-    if (expect.output === undefined) return expect.state === undefined ? cannot('This test expects nothing that a rule can show.') : { result: 'passed', message: null, row, output }
-    if (!decided.ok) return { result: 'failed', message: decided.message, row, output }
+    const [state, output] = decided.ok ? ['done', decided.output as JsonFields] as const : ['failed', null] as const
+    const by = { row: decided.ok ? (decided.row ?? null) : null, ...(decided.ok && decided.rows && takesAll(pkg.rules[id]!.table?.fits ?? 'one') && { rows: decided.rows.map(({ row }) => row) }) }
+    if (expect.state !== undefined && expect.state !== state) return { result: 'failed', message: decided.ok ? 'The rule decides, and it should not.' : decided.message, ...by, output }
+    if (expect.output === undefined) return expect.state === undefined ? cannot('This test expects nothing that a rule can show.') : { result: 'passed', message: null, ...by, output }
+    if (!decided.ok) return { result: 'failed', message: decided.message, ...by, output }
     for (const text of expect.output) {
       const wrong = whyWrong(text, shape, { input, output: decided.output })
-      if (wrong) return { result: wrong.cannot ? 'could_not_run' : 'failed', message: wrong.message, row, output }
+      if (wrong) return { result: wrong.cannot ? 'could_not_run' : 'failed', message: wrong.message, ...by, output }
     }
-    return { result: 'passed', message: null, row, output }
+    return { result: 'passed', message: null, ...by, output }
   }
 }
 

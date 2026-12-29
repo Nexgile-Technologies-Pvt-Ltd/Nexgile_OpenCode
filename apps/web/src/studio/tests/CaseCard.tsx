@@ -10,6 +10,7 @@ import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { isGroup, isText, isTyped, keepUnsent, unsentOf } from '../unsent'
+import { decidedBy } from '../row-words'
 import { dayWords } from '../words'
 import { FIELD, LABEL, Refused, SUMMARY, ValueField, Values } from './parts'
 import { testsProblem } from './problems'
@@ -72,7 +73,7 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
             {said.times > 1 && ` ${t('studio.tests.case.times', { count: said.times })}`}
           </p>
         ))}
-        {now?.decision && <p dir="auto" className="wrap-anywhere" data-case-now={now.row ?? ''}>{t('studio.tests.case.now', { decision: decisionWords(t, now.decision, fields.decision) })}{now.row && ` ${t('studio.tests.case.row', { row: now.row })}`}</p>}
+        {now?.decision && <p dir="auto" className="wrap-anywhere" data-case-now={now.row ?? ''}>{t('studio.tests.case.now', { decision: decisionWords(t, now.decision, fields.decision) })}{decidedBy(t, now)}</p>}
         {now && !now.decision && <p dir="auto" className="wrap-anywhere" data-case-silent="">{t('studio.tests.case.silent')} {now.message}</p>}
       </div>
       {one.state === 'open' && one.because && <p className="font-medium" data-case-because={one.because}>{t(`studio.tests.case.because.${one.because}`)}</p>}
