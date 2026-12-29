@@ -1,7 +1,9 @@
 /** What a connection for the web lets a browser do (docs/agents/web.md), for the parts that open pages without a tool of the package. */
 import { sitesOfBoth } from '@nexgile/agent-spec/schema'
 import type { ContentShape, JsonObject } from '../contracts/index.ts'
-import { allowedSites, USUALLY_HIDDEN, type WebSettings } from '../connectors/web/index.ts'
+// not from the index: the Console reads types that come by here, and must not meet the connectors
+import { USUALLY_HIDDEN, type WebSettings } from '../connectors/web/settings.ts'
+import { allowedSites } from '../connectors/web/sites.ts'
 
 export interface WebRules {
   /** What the area allows and the package too. */
