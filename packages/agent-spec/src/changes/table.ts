@@ -5,7 +5,7 @@
 import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
-import { USUAL_GROUPS_AT_ONCE, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
+import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
 import { PICTURE_KIND } from '../schema/written-files.ts'
 import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
@@ -669,6 +669,9 @@ const inner: Field = { as: 'steps' }
 /** One of the classes of a step `classify`. Its words are what the model decides by. */
 const CLASS: Shape = { name: 'class', what: 'class', fields: { id, title: value(), description: { as: 'text', risk: unclear }, examples: { as: 'set', one: unclear, optional: true } } }
 const scored = { budget: { as: 'group', shape: budget('step.budget') }, retry, timeout: time(more(duration), optional), on_failure } satisfies Shape['fields']
+/** What one worker of a plan may use up, and who looks at the plan first. */
+const WORKER: Shape = { name: 'step.worker', fields: { model: value(unclear, optional), max_model_calls: value(neutral, optional), timeout: time(neutral, optional), budget: { as: 'group', shape: budget('step.worker.budget'), risk: guards(), optional: true } } }
+const PLAN_APPROVAL: Shape = { name: 'step.approval', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
 const branch = (fields: Shape['fields']): Shape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
 const byWeight: RiskRule = (before, after, around) => {
   if (around.weight === 'none') return 'neutral'
@@ -750,6 +753,17 @@ export const STEP: Shape = {
         agent: value(unclear), with: with_,
         score: value(unclear, { covers: ['judges', 'rule', 'with', 'field'] }),
         good_from: value(unclear), at_once: value(), max: value(more(count)), without_gain: value(neutral, absent(USUAL_WITHOUT_GAIN)),
+        budget: scored.budget, timeout: scored.timeout, on_failure,
+      }),
+      plan: step({
+        agent: value(unclear),
+        goal: { as: 'text', risk: unclear },
+        with: with_,
+        // without a list the workers have all tools of the agent
+        tools: value(unclear, optional),
+        at_once: value(), max: value(more(count)), rounds: value(more(count), absent(USUAL_PLANS)),
+        worker: { as: 'group', shape: WORKER, optional: true },
+        approval: { as: 'group', shape: PLAN_APPROVAL, risk: guards(), optional: true },
         budget: scored.budget, timeout: scored.timeout, on_failure,
       }),
       // several runs share it, so another way to change it is another behaviour of the runs after this one

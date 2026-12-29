@@ -77,6 +77,7 @@ import { startDocumentCompany } from '../../../../infra/dev/fake-document-compan
 import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../../../infra/dev/fake-document-company/connections.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
 import { SCORED_AREAS, ScoredLettersDesk } from './scored-letters-desk.ts'
+import { PARTS_AREAS, PartsDesk } from './parts-desk.ts'
 import { CITED_AREAS, SourcesDesk } from './sources-desk.ts'
 import { COUNT_AREAS, DRAWS, TALK_AREAS, TalkDesk, TALKS_OUTSIDE, WORK_AREAS } from './talk-desk.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
@@ -559,6 +560,9 @@ BOOKING_AREAS.push(...FIGURE_AREAS)
 // and those where letters are answered with scores (#2067)
 const scoredLetters = new ScoredLettersDesk()
 BOOKING_AREAS.push(...SCORED_AREAS)
+// and those where an agent plans how it works out an offer (#2068)
+const partsOffers = new PartsDesk()
+BOOKING_AREAS.push(...PARTS_AREAS)
 // and those where an agent answers the tickets of customers (#2016)
 const customers = new CustomersDesk(apps)
 BOOKING_AREAS.push(...CUSTOMER_AREAS)
@@ -579,7 +583,7 @@ const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${peopleIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS, ...CONNECTION_AREAS, ...MOVING_AREAS, ...INDEX_AREAS, SITE_AREA].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${id === TWO_AGREE ? '    twoPeople: [memoryServices]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${DRAWER_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n${OFFICE_AREAS.includes(id) ? officesAsConnections(offices.world.offices) : `      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : CITED_AREAS.includes(id) ? cited.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n`}${appsIn(id)}${customers.connections(id)}${partsOffers.systems(id)}${cited.connections(id)}${mcpIn(id)}${servicesIn(id)}${sitesIn(id)}${indexOfFile(id)}${databasesIn(id)}${agentsIn(id)}${FIGURE_AREAS.includes(id) ? `      ${figures.world.connection}\n` : ''}${everyKindIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -599,8 +603,8 @@ const CLINIC = `  clinic:
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
   `${text
-    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${figures.connection}${askedRuns.connection}${scoredLetters.connection}${customers.connection}${cited.connection}${offices.connection}${MODEL_CONNECTIONS()}`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => WITH_DESK.includes(id) ? `    ${id}: ${desk.models(id)}\n` : FIGURE_AREAS.includes(id) ? `    ${id}: ${figures.models}\n` : SCORED_AREAS.includes(id) ? `    ${id}: ${scoredLetters.models}\n` : CUSTOMER_AREAS.includes(id) ? `    ${id}: ${customers.models}\n` : CITED_AREAS.includes(id) ? `    ${id}: ${cited.models}\n` : OFFICE_AREAS.includes(id) ? `    ${id}: ${offices.models}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
+    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${figures.connection}${askedRuns.connection}${scoredLetters.connection}${partsOffers.connection}${customers.connection}${cited.connection}${offices.connection}${MODEL_CONNECTIONS()}`)
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => WITH_DESK.includes(id) ? `    ${id}: ${desk.models(id)}\n` : FIGURE_AREAS.includes(id) ? `    ${id}: ${figures.models}\n` : SCORED_AREAS.includes(id) ? `    ${id}: ${scoredLetters.models}\n` : PARTS_AREAS.includes(id) ? `    ${id}: ${partsOffers.models}\n` : CUSTOMER_AREAS.includes(id) ? `    ${id}: ${customers.models}\n` : CITED_AREAS.includes(id) ? `    ${id}: ${cited.models}\n` : OFFICE_AREAS.includes(id) ? `    ${id}: ${offices.models}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -1886,6 +1890,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async scoredLetters({ area }: { area: string }) {
     await scoredLetters.openIn(program!, area)
   },
+  /** An agent plans its own work there: `{ area }`. */
+  async partsOffer({ area }: { area: string }) {
+    await partsOffers.openIn(program!, area)
+  },
+  /** The workers with these shares of a request wait until they are let go: `{ request: "R-17", shares: ["P-1 to P-5"] }`. An empty list lets all of them go. */
+  async partsHeld({ request, shares }: { request: string; shares: string[] }) {
+    partsOffers.hold(request, shares)
+  },
   /** The agents whose every sentence rests on a source are there: `{ area }`. */
   async citedAnswers({ area }: { area: string }) {
     await cited.openIn(program!, area)
@@ -2079,6 +2091,7 @@ await desk.world.stop()
 await figures.world.stop()
 await askedRuns.stop()
 await scoredLetters.world.stop()
+await partsOffers.stop()
 await customers.world.stop()
 await cited.stop()
 await offices.stop()

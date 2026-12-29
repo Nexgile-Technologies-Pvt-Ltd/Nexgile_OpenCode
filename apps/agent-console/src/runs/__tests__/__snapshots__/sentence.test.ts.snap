@@ -250,6 +250,68 @@ exports[`every event has a sentence in every language en 1`] = `
     Round: 1"
 ,
   
+"plan.made: “offer”: the plan for the work is made.
+    (plain)
+    Reason: Ada Example wants it quickly.
+    Jobs: Prices for Ada Example Read them. For 2 workers."
+,
+  
+"plan.made: “offer”: the plan was changed. This is version 2.
+    (plain)
+    Reason: Ada Example wants it quickly.
+    Jobs: Prices for Ada Example Read them. For 2 workers."
+,
+  
+"plan.made: “offer”: the planner has looked at the results, and nothing more has to be done.
+    (plain)
+    Reason: Ada Example wants it quickly.
+    Missing: The price for Ada Example"
+,
+  
+"job.asked: Worker 3 begins.
+    (plain)
+    Job: prices
+    Its part: P-1 for Ada Example"
+,
+  
+"job.asked: Worker 3 begins.
+    (plain)
+    Job: prices"
+,
+  
+"job.stopped: Olivia Owner stopped Worker 3. The others go on.
+    (plain)"
+,
+  
+"plan.told: Olivia Owner said something to the planner of “offer”.
+    (plain)
+    Words: Ada Example wants no blue ones."
+,
+  
+"plan.ended: “offer”: the work is over, and the results are put together.
+    (good)"
+,
+  
+"plan.ended: “offer”: the plan was changed as often as the step allows. What is there is put together.
+    (plain)
+    Missing: The price for Ada Example"
+,
+  
+"plan.ended: “offer”: the budget for the work is used up. What is there is put together.
+    (plain)
+    Missing: The price for Ada Example"
+,
+  
+"plan.ended: “offer”: the time for the work is over. What is there is put together.
+    (plain)
+    Missing: The price for Ada Example"
+,
+  
+"plan.ended: “offer”: the planner could not look at the results once more. What is there is put together.
+    (plain)
+    Missing: The price for Ada Example"
+,
+  
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
     (plain)"
 ,
@@ -2389,6 +2451,68 @@ exports[`every event has a sentence in every language de 1`] = `
     Antwort: letter Dear Ada Example
     Warum diese Punktzahl: It greets Ada Example.
     Runde: 1"
+,
+  
+"plan.made: „offer“: Der Plan für die Arbeit steht.
+    (plain)
+    Begründung: Ada Example wants it quickly.
+    Aufgaben: Prices for Ada Example Read them. Für 2 Teilagenten."
+,
+  
+"plan.made: „offer“: Der Plan wurde geändert. Das ist Version 2.
+    (plain)
+    Begründung: Ada Example wants it quickly.
+    Aufgaben: Prices for Ada Example Read them. Für 2 Teilagenten."
+,
+  
+"plan.made: „offer“: Der Planer hat die Ergebnisse angesehen, und es ist nichts mehr zu tun.
+    (plain)
+    Begründung: Ada Example wants it quickly.
+    Es fehlt: The price for Ada Example"
+,
+  
+"job.asked: Teilagent 3 beginnt.
+    (plain)
+    Aufgabe: prices
+    Sein Teil: P-1 for Ada Example"
+,
+  
+"job.asked: Teilagent 3 beginnt.
+    (plain)
+    Aufgabe: prices"
+,
+  
+"job.stopped: Olivia Owner hat Teilagent 3 angehalten. Die anderen arbeiten weiter.
+    (plain)"
+,
+  
+"plan.told: Olivia Owner hat dem Planer von „offer“ etwas gesagt.
+    (plain)
+    Worte: Ada Example wants no blue ones."
+,
+  
+"plan.ended: „offer“: Die Arbeit ist getan, und die Ergebnisse werden zusammengestellt.
+    (good)"
+,
+  
+"plan.ended: „offer“: Der Plan wurde so oft geändert, wie der Schritt es erlaubt. Zusammengestellt wird, was da ist.
+    (plain)
+    Es fehlt: The price for Ada Example"
+,
+  
+"plan.ended: „offer“: Das Budget für die Arbeit ist aufgebraucht. Zusammengestellt wird, was da ist.
+    (plain)
+    Es fehlt: The price for Ada Example"
+,
+  
+"plan.ended: „offer“: Die Zeit für die Arbeit ist um. Zusammengestellt wird, was da ist.
+    (plain)
+    Es fehlt: The price for Ada Example"
+,
+  
+"plan.ended: „offer“: Der Planer konnte die Ergebnisse nicht noch einmal ansehen. Zusammengestellt wird, was da ist.
+    (plain)
+    Es fehlt: The price for Ada Example"
 ,
   
 "code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.

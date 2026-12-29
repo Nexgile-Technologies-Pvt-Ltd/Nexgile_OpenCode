@@ -85,6 +85,33 @@ describe('who may change what', () => {
     expect(finding!.message).toContain('The agent "clerk" is at work twice')
     expect(codes('credit', both('\n    at_once: 1'))).toEqual([])
   })
+  test('what the workers of a plan may change counts for its step', () => {
+    const plan = (id: string, more = '') => `{ id: ${id}, title: Notes, kind: plan, agent: clerk, goal: Write the notes., with: { customerId: x, note: Hello }, at_once: 2, max: 4, rounds: 2, budget: { money: { amount: "1.00", currency: USD } }${more} }`
+    const both = (more?: string) => swap(FLOW, '  - id: assess\n', `  - id: both
+    title: Both
+    kind: parallel
+    branches:
+      - { id: one, title: One, steps: [${plan('a')}] }
+      - { id: two, title: Two, steps: [${plan('b', more)}] }
+
+  - id: assess\n`)
+    const [finding, ...others] = found('credit', both())
+    expect(others).toEqual([])
+    expect(finding).toMatchObject({ code: 'TWO_WRITERS', file: FLOW, path: ['steps', 0, 'branches', 1] })
+    // the step says that they only read
+    expect(codes('credit', both(', tools: [read:get-customer]'))).toEqual([])
+
+    // a final action of a worker, and another action behind it
+    const final = [swap('ontology/actions/write-note.yaml', 'effect: reversible\nundo: remove-note', 'effect: final\nundo: null'), swap('ontology/actions/remove-note.yaml', 'effect: reversible\nundo: write-note', 'effect: final\nundo: null'), swap(POLICY, '// Each', 'permit (principal == Workflow::"credit", action == Action::"remove-note", resource);\n// Each')]
+    const remove = (id: string) => `  - { id: ${id}, title: Again, kind: action, action: remove-note, with: { customerId: x }, on_failure: continue }\n`
+    // the team of the step behind them writes a note too, so only the first of both is looked at
+    const first = (steps: string) => codes('credit', swap(FLOW, '  - id: assess\n', `${steps}  - id: assess\n`), ...final).filter((code) => code.endsWith(' steps[0]'))
+    expect(first(`  - ${plan('a')}\n${remove('b')}`)).toEqual([`FINAL_NOT_LAST ${FLOW} steps[0]`])
+    expect(first(`  - ${plan('a', ', tools: [read:get-customer]')}\n${remove('b')}`)).toEqual([])
+    // and one before the plan: whoever looks at the plan decides whether to go on
+    expect(first(`${remove('b')}  - ${plan('a')}\n`)).toEqual([`FINAL_NOT_LAST ${FLOW} steps[0]`])
+    expect(first(`${remove('b')}  - ${plan('a', ', approval: { to: role:finance-lead, deadline: 24h }')}\n`)).toEqual([])
+  })
   test('a helper with a final action before another action needs a person in between', () => {
     const final = swap('ontology/actions/write-note.yaml', 'effect: reversible\nundo: remove-note', 'effect: final\nundo: null')
     const again = swap(FLOW, '  - id: who\n', '  - { id: again, title: Again, kind: action, action: remove-note, with: { customerId: x }, on_failure: continue }\n\n  - id: who\n')

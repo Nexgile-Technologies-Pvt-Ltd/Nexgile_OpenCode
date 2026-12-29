@@ -396,6 +396,7 @@ export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { ke
 // @end
 
 export const writer = agent('writer', { role: 'You answer the customers of a shop.', instructions: 'Answer the letter in at most eight sentences.', model: 'main', mode: 'read', tools: [], input: { letter: 'text' }, output: { text: 'text' }, budget: { money: money('0.20', 'EUR') }, maxModelCalls: 2 })
+export const bookkeeper = agent('bookkeeper', { role: 'You know the invoices of the customers.', instructions: 'Say what is open.', model: 'main', mode: 'read', tools: [listInvoices, getInvoice], input: { customerId: 'text' }, output: { text: 'text' }, budget: { money: money('0.50', 'EUR') }, maxModelCalls: 8 })
 export const goodReply = judge('good-reply', { question: 'How good is the answer to this letter?', scale: { levels: ['Bad', 'It helps a little', 'It helps', 'Good', 'Very good', 'Nothing can be better'] }, goodFrom: 4 })
 
 /** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
@@ -504,6 +505,13 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
     score: { judges: [goodReply] }, goodFrom: '4.5', atOnce: 2, max: 6, budget: { money: money('0.60', 'EUR') },
   })
   w.end('needs-a-person', { when: reply.output.score.below('4.5') })
+  // @end
+  // @example workflow.ts StepBuilder.plan
+  const overview = w.plan('overview', bookkeeper, { customerId: w.input.customerId }, {
+    goal: 'One overview with a line for each open invoice.', tools: [listInvoices, getInvoice], atOnce: 8, max: 40,
+    worker: { model: 'small', maxModelCalls: 8 }, budget: { money: money('2.00', 'EUR') },
+  })
+  w.end('not-whole', { when: overview.output.complete.not() })
   // @end
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })

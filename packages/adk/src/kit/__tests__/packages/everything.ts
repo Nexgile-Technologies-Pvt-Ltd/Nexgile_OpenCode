@@ -404,7 +404,11 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       ...THEN, after: [best], score: { rule: mayClose, with: ({ output }) => ({ country: output.text }), field: 'who' }, goodFrom: '4.5', atOnce: 2, max: 6, withoutGain: 2,
       budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
     })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [better], onFailure: 'stop' })
+    const shared = w.plan('shared', helper, { orderId: 'a' }, {
+      ...THEN, after: [better], goal: 'Look at it.', tools: [oneOrder], atOnce: 2, max: 6, rounds: 2, worker: { model: 'main', maxModelCalls: 5, timeout: '2m', budget: { money: money('0.10', 'EUR'), tokens: 50_000 } },
+      approval: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
+    })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [shared], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },

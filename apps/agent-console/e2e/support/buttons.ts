@@ -407,6 +407,20 @@ async function aboutMe(bench: Bench, context: BrowserContext) {
   return { page, first, entries, inDialog }
 }
 
+/** The plan of a run whose workers for the prices wait for the test. */
+async function planned(bench: Bench, context: BrowserContext) {
+  const [area, number] = ['parts-large', unique('R')]
+  await bench.tell('partsOffer', { area })
+  await bench.tell('partsHeld', { request: number, shares: ['P-'] })
+  const { page, get } = await at(bench, context, area, 'overview', ['operator'])
+  const started = await context.request.post(`${bench.address}/api/v1/areas/${area}/workflows/offer/runs`, { headers: { origin: new URL(bench.address).origin }, data: { input: { number, request: `${number}: 2 parts, 1 for a worker` } } })
+  const { runId } = await started.json()
+  const events = async (type: string): Promise<number> => (await get(`runs/${runId}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === type).length
+  await expect.poll(() => events('job.asked')).toBeGreaterThan(1)
+  await page.goto(`${bench.address}/areas/${area}/runs/${runId}/plan`)
+  return { page, events }
+}
+
 /** The page of an address that is called. */
 async function hookPage(bench: Bench, context: BrowserContext) {
   const host = `${unique('erp')}.acme.test`
@@ -1174,6 +1188,28 @@ export const BUTTONS: Record<string, PressedButton> = {
         await expect(main(page).getByText('Repeats', { exact: true })).toBeVisible()
       }
       return { page, written, words, button: () => page.getByRole('button', { name: 'Repeat from “Book the refund”' }), shows, count: async () => (await get(`runs/${runId}`)).repeatedBy.length }
+    },
+  },
+  'a worker of a plan that is stopped': {
+    route: 'runs.stop_worker',
+    hears: /^Worker 1 is stopped\./,
+    async open(bench, context) {
+      const { page, events } = await planned(bench, context)
+      await main(page).getByText('Prices of 2 parts', { exact: true }).click()
+      await settled(page)
+      await main(page).getByRole('button', { name: 'Stop Worker 1' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Stop', exact: true }), shows: () => expect(main(page).locator('[data-worker="1"]')).toContainText('stopped · after'), count: () => events('job.stopped') }
+    },
+  },
+  'words for the planner': {
+    route: 'runs.tell_plan',
+    hears: /^The planner has your words, and looks at its plan once more\.$/,
+    async open(bench, context) {
+      const { page, events } = await planned(bench, context)
+      const written = (): Locator => main(page).getByRole('textbox', { name: 'Say something to the planner' })
+      const words = 'The customer wants to know the packing too.'
+      await written().fill(words)
+      return { page, written, words, button: () => main(page).getByRole('button', { name: 'Say it' }), shows: () => expect(main(page).getByRole('region', { name: 'How the plan came to be' })).toContainText(words), count: () => events('plan.told') }
     },
   },
   'many runs that go on together': {

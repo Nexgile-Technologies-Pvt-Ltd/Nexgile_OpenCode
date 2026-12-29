@@ -678,6 +678,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/retry-step`, body: { step: 'book', reason: 'The bank answers again' } }),
   },
+  // this run plans nothing. What they do with one that does is in run-plans.integration.ts
+  'runs.tell_plan': { who: ['operator'], keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/plan/words`, body: { step: 'book', words: 'The bank answers again' } }) },
+  'runs.stop_worker': { who: ['operator'], keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/plan/stop-worker`, body: { step: 'book/workers/1' } }) },
   'runs.repeat_look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat?step=${FIRST_STEP}` }) },
   'runs.repeat': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat`, body: { step: FIRST_STEP, reason: 'The shop answers again' } }) },
   'runs.failed': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/failed') },

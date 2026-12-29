@@ -262,6 +262,38 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       judges: personal(z.array(z.strictObject({ judge: name, result: z.number(), least: z.number(), most: z.number(), reason: z.string() })).max(100)),
     }),
   },
+  'plan.made': {
+    1: z.strictObject({
+      type: z.literal('plan.made'),
+      v: v1,
+      step: name,
+      version: count,
+      why: personal(words),
+      enough: z.boolean(),
+      missing: personal(z.array(words).max(1_000)),
+      jobs: personal(z.array(z.strictObject({ id: name, title: z.string(), what: z.string(), parts: z.array(z.string()), needs: z.array(name), tools: z.array(name) })).max(1_000)),
+    }),
+  },
+  'job.asked': {
+    1: z.strictObject({ type: z.literal('job.asked'), v: v1, step: name, plan: name, version: count, job: name, part: personal(words), tools: z.array(name).max(1_000) }),
+  },
+  'job.stopped': {
+    1: z.strictObject({ type: z.literal('job.stopped'), v: v1, step: name, person: name }),
+  },
+  'plan.told': {
+    1: z.strictObject({ type: z.literal('plan.told'), v: v1, step: name, person: name, words: personal(words) }),
+  },
+  'plan.ended': {
+    1: z.strictObject({
+      type: z.literal('plan.ended'),
+      v: v1,
+      step: name,
+      version: count,
+      stopped: z.enum(['enough', 'rounds', 'budget', 'time', 'planner']),
+      complete: z.boolean(),
+      missing: personal(z.array(words).max(1_000)),
+    }),
+  },
   'memory.used': {
     1: z.strictObject({
       type: z.literal('memory.used'),

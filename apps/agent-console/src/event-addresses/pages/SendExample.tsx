@@ -1,7 +1,7 @@
 /** Sends the address a message as the other system would, signed with the secret of now. It is a real event: a run begins when the address takes it. */
 import { useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import { namesOfRequests } from '../../starts/refusal.ts'
+import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'

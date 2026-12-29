@@ -40,6 +40,11 @@ export type RunEvent =
   | HelperAsked
   | RuleDecided
   | AnswerScored
+  | PlanMade
+  | JobAsked
+  | JobStopped
+  | PlanTold
+  | PlanEnded
   | MemoryUsed
   | MemoryProposed
   | KeptFound
@@ -471,6 +476,69 @@ export interface JudgeSaid {
   least: number
   most: number
   reason: string
+}
+
+/**
+ * A planner has written a plan, or has looked at one and changed it (FLW-7). Each version is an event of its own. What becomes of the jobs says
+ * `job.asked`, with the `step.finished` of its worker.
+ */
+interface PlanMade {
+  type: 'plan.made'
+  v: 1
+  step: string
+  /** Counted from 1. */
+  version: number
+  /** Why it is as it is, and from the second one on: why it was changed. */
+  why: string
+  /** The planner says that nothing more has to be done. Then `jobs` is empty, and what nobody had begun is not done. */
+  enough: boolean
+  missing: string[]
+  /** What has to be done from now on. `parts`: the shares for one worker each; empty, when one does all of it. */
+  jobs: Array<{ id: string; title: string; what: string; parts: string[]; needs: string[]; tools: string[] }>
+}
+
+/** A worker begins with one share of a job. How it ended says the `step.finished` with the same step. */
+interface JobAsked {
+  type: 'job.asked'
+  v: 1
+  /** The key of the worker's own step: `offer/workers/12`. */
+  step: string
+  /** The key of the step that plans. */
+  plan: string
+  version: number
+  job: string
+  /** Empty: all of the job. */
+  part: string
+  /** The tools that it may use, by their names in the package. */
+  tools: string[]
+}
+
+/** A person has stopped one worker. The others go on. */
+interface JobStopped {
+  type: 'job.stopped'
+  v: 1
+  step: string
+  person: string
+}
+
+/** A person has said something to the planner while the work goes on. No other worker begins, and the planner looks at its plan once more. */
+interface PlanTold {
+  type: 'plan.told'
+  v: 1
+  step: string
+  person: string
+  words: string
+}
+
+/** Nobody works on the plan any more, and what is there is put together. */
+interface PlanEnded {
+  type: 'plan.ended'
+  v: 1
+  step: string
+  version: number
+  stopped: 'enough' | 'rounds' | 'budget' | 'time' | 'planner'
+  complete: boolean
+  missing: string[]
 }
 
 /** One of several answers of an agent to the same input got its score (FLW-6). What became of the others, and which one went on, stands in the output of the step. */
@@ -1217,6 +1285,11 @@ export const RUN_EVENTS = {
   'helper.asked': [1],
   'rule.decided': [1],
   'answer.scored': [1],
+  'plan.made': [1],
+  'job.asked': [1],
+  'job.stopped': [1],
+  'plan.told': [1],
+  'plan.ended': [1],
   'memory.used': [1],
   'memory.proposed': [1],
   'kept.found': [1],
