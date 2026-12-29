@@ -352,7 +352,7 @@ Read (SPC-14). The search of the web app's box ([search.md](search.md)): spec do
 design documents, API contracts, comments and work items, with the person's own permissions (the projects they can view, decided
 before the search runs), so a client finds exactly what its person finds for the same words. With `project` (key or
 id), that project; without it, every project the person can view, in `organisation` or in each of their organisations.
-`query` is 1 to 200 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`), with the
+`query` is 1 to 200 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`; when nothing has all of the words, what has the most of them, with `partly: true` and a sentence that says so), with the
 filters of the box (`in:`, `project:`, `spec:`, `kind:`, `status:`, `assignee:me`, `is:open|resolved`); `type` keeps
 documents, comments or work items; `limit` is 1 to 50, default 10. Each result has `organisation`, `objectType`,
 `objectId`, `projectKey`, `documentKind`, `specSlug`, `specTitle` and `headingPath` where they apply, `title`, `snippet` (`text`
@@ -2934,6 +2934,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1955):** `search_specs` answers a query of several words of which no text has all with what has the most of them, says so in its
+  text and has `partly: true`. Before, it found nothing.
+- **2026-12 (#1955):** `read_what_waits` has the kind `wrong_code`: a bug about code that somebody decided to be wrong, with the actions `assign`
+  (nobody has it) and `begin` (it is the person's own).
 - **2026-12 (#1955):** `propose_open_point` answers `exists` for a point about the same sentence of a source beside another rule or passage
   too; `another: true` proposes one all the same.
 - **2026-12 (#1955):** `read_spec_document` says of a rule that was reworded since its code was read which lines those are and what the rule said

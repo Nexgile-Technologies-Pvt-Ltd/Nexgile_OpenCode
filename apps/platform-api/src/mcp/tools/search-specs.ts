@@ -32,6 +32,9 @@ import { countSearch, isSearchTimeout, SEARCHES_PER_TOKEN } from '../../specs/se
 import { defineSpecsTool } from './define.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
 
+/** What stands above passages that hold only some of the words: an agent must not take them for the answer to all of them. */
+export const SOME_OF_THE_WORDS = 'Nothing has all of these words in one place. These hold the most of them; read them before you rely on them, or look for other words, also in the language that the documents are written in.'
+
 /** One line of text for the summary. */
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
@@ -76,8 +79,11 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   const publicUrl = issuerOf(deps.app.config.publicUrl)
   let noWords = false
   const results: Array<SpecsSearchResult & { organisation: string; specState?: OpenSpecState; retirement?: SpecsMcpRetirementNote }> = []
-  for (const org of orgs) {
-    if (results.length >= limit) break
+  // what holds all of the words, in any of the organisations, goes before what holds only some of them
+  const tries = [false, true].flatMap((partly) => orgs.map((org) => ({ org, partly })))
+  let partlyFound = false
+  for (const { org, partly } of tries) {
+    if (results.length >= limit || (partly && !partlyFound && results.length > 0)) break
     if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
     try {
       const { items, open, retirements, skipped } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
@@ -91,6 +97,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
             ...(input.type ? { type: input.type } : {}),
             ...(placeId ? { placeId } : {}),
             limit: limit - results.length,
+            partly,
             // no test case and no open point while its kill switch is off
             without: hiddenSearchTypes((flag) => deps.app.flags.isEnabled(flag, { orgId: org.id, userId: ctx.principal.userId })),
           },
@@ -99,6 +106,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         const ofSpecs = answer.items.flatMap((r) => (r.objectType !== 'work_item' && r.specSlug ? [{ projectId: r.projectId, slug: r.specSlug }] : []))
         const told = deps.app.flags.isEnabled(FEATURE_RULES_FLAG, { orgId: org.id, userId: ctx.principal.userId })
         const ofFeatures = answer.items.flatMap((r) => (r.documentKind === 'feature' && r.documentId ? [r.documentId] : []))
+        if (answer.partly) partlyFound = true
         return { items: answer.items, skipped: answer.skipped, retirements: await retirementNotes(tx, ofFeatures), open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
       })
       if (skipped === 'no_words') noWords = true
@@ -129,6 +137,6 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   const text =
     results.length === 0
       ? nothingFound(input.query, noWords)
-      : results.map((r) => `- **${flat(r.title)}** (${where(r)}): ${flat(r.snippet.text)}`).join('\n')
-  return { result: { results }, text }
+      : [...(partlyFound ? [SOME_OF_THE_WORDS] : []), ...results.map((r) => `- **${flat(r.title)}** (${where(r)}): ${flat(r.snippet.text)}`)].join('\n')
+  return { result: { results, ...(partlyFound ? { partly: true as const } : {}) }, text }
 })

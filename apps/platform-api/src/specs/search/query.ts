@@ -12,6 +12,7 @@
  *   Thai by pairs of characters (`text-search/`); English passages are asked as they always were, and every passage is
  *   while the kill switch `specs.search_languages` is off. A query with no word an index can find (only stop words,
  *   punctuation, emoji, or only excluded words) answers an empty page without searching.
+ * - Nothing holds all of the words, and the caller takes less (`partly`): the passages that hold the most of them (`someWords`).
  * - The filters of the box (`parseSpecsSearchQuery`) narrow the object types, projects, specs, document kinds, item
  *   statuses and assignee, and thread state; ones that cannot all hold answer an empty page.
  * - SGN-4: a result of a programme says its name, and the name of a programme typed alone puts its documents first.
@@ -20,7 +21,7 @@
  *
  * Every value is a bound parameter; the query text is never part of the SQL.
  */
-import type { OrgTx, SpecProjectKind } from '@nexgile/db'
+import { isDbUnavailable, type OrgTx, type SpecProjectKind } from '@nexgile/db'
 import {
   encodeSpecsSearchCursor,
   openPointKey,
@@ -41,8 +42,8 @@ import { NOT_YET } from '@nexgile/spec-model/places'
 import { viewableProjectCondition, wholeProjectCondition } from '../authz.ts'
 import { placeProject, statesInPlace } from '../places/store.ts'
 import { findMarks, markedSnippet } from '../../text-search/highlight.ts'
-import { begunQueries, questionQueries, type QuestionQueries } from '../../text-search/store.ts'
-import { readQuestion, type Question } from '../../text-search/words.ts'
+import { begunQueries, questionQueries, someWords, type QuestionQueries, type SomeWords } from '../../text-search/store.ts'
+import { readQuestion, someWordsQuestion, type Question } from '../../text-search/words.ts'
 import { corrected, titlesOf, wordsOfTitles } from './instead.ts'
 import { MARK_END, MARK_START, snippetMarks } from './marks.ts'
 import { thingsNamed } from './named.ts'
@@ -69,6 +70,8 @@ export interface SpecsSearchInput {
   without?: readonly SpecsSearchObjectType[]
   cursor?: SpecsSearchCursor | null
   limit?: number
+  /** When nothing holds all of the words, what holds the most of them. A further page of these says so in its cursor. */
+  partly?: boolean
 }
 
 export interface SpecsSearchOptions {
@@ -89,6 +92,8 @@ export interface SpecsSearchAnswer {
   named?: SpecsSearchNamed[]
   /** With `options.named`, when nothing was found: the same search with its mistyped words as they are written here. */
   instead?: string
+  /** Nothing holds all of the words: `items` hold some of them (`SpecsSearchInput.partly`). */
+  partly?: true
   nextCursor: string | null
   /** Why nothing was searched: no word to search, or filters that leave nothing. */
   skipped?: 'no_words' | 'no_scope'
@@ -203,11 +208,15 @@ export function keyTyped(text: string, projectKeys: readonly string[]): string |
 
 /** The page of results for `input`, as `viewer` may see them, in `tx` (a `withOrg` transaction). */
 export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: SpecsSearchInput, options: SpecsSearchOptions = {}): Promise<SpecsSearchAnswer> {
-  const { answer, scope, text, filters } = await searchPassages(tx, viewer, input, options)
+  const { answer, scope, text, filters, some } = await searchPassages(tx, viewer, input, options)
+  const orSome = async (found: SpecsSearchAnswer): Promise<SpecsSearchAnswer> => {
+    const partly = input.partly && some ? await some() : null
+    return partly ? { ...found, ...partly } : found
+  }
   const isFirst = (input.cursor?.page ?? 1) === 1 && (input.cursor?.offset ?? 0) === 0
   // a filter that keeps to documents, items or comments leaves nothing of the other places
   const isWide = input.type === undefined && input.placeId === undefined && Object.keys(filters).every((key) => key === 'projectKeys')
-  if (!options.named || !viewer.userId || !isFirst || !text) return answer
+  if (!options.named || !viewer.userId || !isFirst || !text) return orSome(answer)
   let named: SpecsSearchNamed[] | undefined
   if (isWide) {
     const [org] = await tx.named('specs.search.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
@@ -222,10 +231,10 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const isFound = (a: SpecsSearchAnswer) => a.items.length > 0 || (a.named?.length ?? 0) > 0
   if (isFound(found) || options.named.isAgain) return found
   const instead = corrected(input.q, wordsOfTitles(await titlesOf(tx, scope.map((p) => p.id))))
-  if (instead === null || [...instead].length > SPECS_SEARCH_LIMITS.queryChars) return found
+  if (instead === null || [...instead].length > SPECS_SEARCH_LIMITS.queryChars) return orSome(found)
   // named only when it finds something: a second search that finds nothing helps nobody
   const other = await searchSpecs(tx, viewer, { ...input, q: instead, limit: 1 }, { ...options, named: { ...options.named, isAgain: true } })
-  return isFound(other) ? { ...found, instead } : found
+  return isFound(other) ? { ...found, instead } : orSome(found)
 }
 
 interface Passages {
@@ -235,6 +244,8 @@ interface Passages {
   /** The words, without the filters. */
   text: string
   filters: SpecsSearchFilters
+  /** With nothing found: what holds the most of the words, or null. */
+  some?: () => Promise<SpecsSearchAnswer | null>
 }
 
 async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: SpecsSearchInput, options: SpecsSearchOptions): Promise<Passages> {
@@ -328,21 +339,79 @@ async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: Specs
       ${limit - lead.length + 1}::integer,
       ${offset}::integer
     ) s ${sleep}`
+  const pageOf = async (rows: HitRow[], words?: number): Promise<SpecsSearchAnswer> => {
+    await readUnmarked(tx, rows, question.marks)
+    const room = limit - lead.length
+    const more = rows.length > room && page < SPECS_SEARCH_LIMITS.pages
+    // The leading passages come once, on the first page.
+    const first = new Set([...lead, ...ofName].map((h) => h.id))
+    const found = await resultsOf(tx, [...lead, ...rows.slice(0, room).filter((h) => !first.has(h.id))], known, question.marks)
+    return {
+      items: input.placeId === undefined ? found : await withPlace(tx, found, input.placeId),
+      nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + room, ...(words === undefined ? {} : { words }) }) : null,
+      ...(words === undefined ? {} : { partly: true }),
+    }
+  }
+  const askSome = async (of: SomeWords, count: number): Promise<HitRow[]> => {
+    const asked = await questionQueries(tx, readQuestion(someWordsQuestion(of.words, count, of.kept)), { asWritten: true })
+    const found = asked ? await ask(asked) : []
+    // The skills that every project is given say much about contracts, customers and days: none of it is what somebody looks for with
+    // some words of a sentence. They are the last of the rows.
+    return filters.kinds?.includes('skill') ? found : withoutGiven(tx, found)
+  }
+  if (input.cursor?.words !== undefined) {
+    // a further page of what holds so many of the words
+    const less = await someWords(tx, text)
+    const count = Math.min(input.cursor.words, less?.words.length ?? 0)
+    return of(await pageOf(less ? await askSome(less, count) : [], count))
+  }
+
   let rows = await ask(questions)
   // Nothing has all of these words: the last one may still be half typed ("total is wro"). A further page of such a search comes
   // here too: one of whole words is asked for only when it has a row.
   const begun = rows.length === 0 ? await begunQueries(tx, text) : null
   if (begun) rows = await ask(begun)
-  await readUnmarked(tx, rows, question.marks)
-  const room = limit - lead.length
-  const more = rows.length > room && page < SPECS_SEARCH_LIMITS.pages
-  // The leading passages come once, on the first page.
-  const first = new Set([...lead, ...ofName].map((h) => h.id))
-  const hits = [...lead, ...rows.slice(0, room).filter((h) => !first.has(h.id))]
-  const found = await resultsOf(tx, hits, known, question.marks)
-  const items = input.placeId === undefined ? found : await withPlace(tx, found, input.placeId)
-  return of({ items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + room }) : null })
+  const answer = await pageOf(rows)
+  // a key that is no item's is not two words
+  if (answer.items.length > 0 || page > 1 || offset > 0 || key) return of(answer)
+
+  /** The passages that hold the most of the words, one word less each time; null when that takes too long: that nothing holds all of them is known. */
+  const some = async (): Promise<SpecsSearchAnswer | null> => {
+    const less = await someWords(tx, text)
+    if (!less) return null
+    const until = performance.now() + SOME_WORDS_MS
+    await tx.named('specs.search.some_begin')`savepoint some_words`
+    try {
+      for (let count = less.most; count >= less.least; count--) {
+        const left = Math.floor(until - performance.now())
+        if (left < 1) break
+        await tx.named('specs.search.timeout')`select set_config('statement_timeout', ${String(left)}, true)`
+        const some = await askSome(less, count)
+        if (some.length === 0) continue
+        await tx.named('specs.search.timeout')`select set_config('statement_timeout', ${String(SPECS_SEARCH_LIMITS.timeoutMs)}, true)`
+        return await pageOf(some, count)
+      }
+    } catch (err) {
+      if (!isDbUnavailable(err) || err.reason !== 'statement_timeout') throw err
+    }
+    await tx.named('specs.search.some_undo')`rollback to savepoint some_words`
+    return null
+  }
+  return { ...of(answer), some }
 }
+
+/** The passages without those of the skills that every project is given from the catalogue. */
+async function withoutGiven(tx: OrgTx, hits: HitRow[]): Promise<HitRow[]> {
+  const ids = [...new Set(hits.flatMap((h) => (h.objectType === 'document' && h.documentId ? [h.documentId] : [])))]
+  if (ids.length === 0) return hits
+  const given = await tx.named('specs.search.given')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[]) and skill_source is not null`
+  const out = new Set(given.map((d) => d.id))
+  return hits.filter((h) => !(h.objectType === 'document' && out.has(h.documentId!)))
+}
+
+/** The time for what holds only some of the words, beside the time of the search itself. */
+const SOME_WORDS_MS = 1_500
 
 /**
  * `ts_headline` marks the words with the letters that were asked for. A passage found by the same word with other accents

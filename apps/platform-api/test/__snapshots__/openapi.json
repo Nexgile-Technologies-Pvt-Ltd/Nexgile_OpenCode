@@ -54396,6 +54396,18 @@
               "minimum": 1,
               "maximum": 50
             }
+          },
+          {
+            "name": "partly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
           }
         ],
         "responses": {
@@ -54716,6 +54728,10 @@
                     "instead": {
                       "type": "string",
                       "maxLength": 800
+                    },
+                    "partly": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "nextCursor": {
                       "anyOf": [

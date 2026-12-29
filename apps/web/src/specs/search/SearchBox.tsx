@@ -6,7 +6,7 @@
  * that have the words as their name (`boxEntries`), then "See all results", which opens the search page with the words (so does Enter with no result chosen). Up and Down choose a
  * result, Enter opens it, Escape closes the list. Results are the ones the server answers for this person; snippets
  * are text with `<mark>` (`Snippet.tsx`). A search stopped at 3 s says `specs.search.errors.timeout`; PostgreSQL down
- * says `specs.project.errors.unavailable`.
+ * says `specs.project.errors.unavailable`. When nothing holds all of the words, the list says so above what holds the most of them.
  */
 import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -75,7 +75,8 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
   const results = boxEntries(state)
   const found = results.filter(entry => entry.instead === undefined).length
   const shown = open && query !== ''
-  const status = state.status === 'loading' && results.length === 0 ? t('specs.search.box.searching') : state.status === 'done' ? (found === 0 ? t('specs.search.box.none') : t('specs.search.box.count', { count: found })) : ''
+  const isPartly = state.partly && found > 0
+  const status = state.status === 'loading' && results.length === 0 ? t('specs.search.box.searching') : state.status === 'done' ? (found === 0 ? t('specs.search.box.none') : `${isPartly ? `${t('specs.search.partly', { count: found })} ` : ''}${t('specs.search.box.count', { count: found })}`) : ''
   return (
     <div className="relative w-full max-w-md" data-search-box="">
       <label htmlFor={`${id}-input`} className="sr-only">
@@ -122,6 +123,11 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
         {shown && state.status === 'done' && found === 0 && (
           <p className="px-2 py-1.5 text-label-sm text-foreground/70" data-search-none="">
             {t(hasOnlyFilters(query) ? 'specs.search.onlyFilters' : 'specs.search.box.none')}
+          </p>
+        )}
+        {shown && isPartly && (
+          <p className="px-2 py-1.5 text-label-sm text-foreground/70" data-search-partly="">
+            {t('specs.search.partly', { count: found })}
           </p>
         )}
         <ul id={listId} role="listbox" aria-label={t('specs.search.box.results')} className="flex flex-col">

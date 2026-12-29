@@ -21,6 +21,9 @@
  *   page, and each opens; a viewer finds the same and a member without a role nothing. A mistyped word leads to the search it was
  *   meant to be, and a search without a result to those of Knowledge and Feedback.
  *
+ * - Not all of the words: "contract ends because nobody pays" stands nowhere so. The box and the page say it, above what has the most of
+ *   the words; a result opens at its section with the words marked; a word in quotes has to be there. Also on a phone.
+ *
  * Search allows 30 requests a minute per person, so the polls below wait at least 500 ms between reads. A seeded
  * document is written by a script, not through the running API, so the tests that need it indexed run SPC-14's
  * reindex script for the project. Screenshots of the box, the page and the timeout go to the test's output folder.
@@ -400,6 +403,71 @@ test('what a project holds beside its documents is found by its name or its key,
   const kinds = async (as: Parameters<typeof clientOf>[1], q: string) => ((await clientOf(team, as).call('specs.search.query', { params: { orgId: team.orgId }, query: { q } })).named ?? []).map(thing => thing.kind)
   expect(await kinds(team.people[VIEWER]!, 'winter release')).toEqual(['release'])
   for (const q of ['winter release', 'storefront', 'SHOP', 'FB-8']) expect(await kinds(team.people[OUTSIDER]!, q)).toEqual([])
+})
+
+test('no text has all of the words: the box and the page say so above what has the most of them, and it opens at its place', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: OUTSIDER, orgRole: 'editor' }])
+  const target = await editorSpec(team, {}, 'SR')
+  await seedDocument(team, target.documents.requirements!, requirements('end the contract when an invoice stays open for sixty days'))
+  await platformScript(['scripts/specs-search-reindex.ts', '--project', target.project.id, '--restart'])
+  await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Say why a contract ends' } })
+  const typed = 'contract ends because nobody pays'
+  // the skills that every project is given say "contract" too
+  const own = async (q: string) => (await search(team, q)).filter(r => r.documentKind !== 'skill').map(r => r.objectType).sort()
+  await expect.poll(() => own('contract'), { message: 'the document and the item are indexed', timeout: 30_000, intervals: [1_000, 2_000] }).toEqual(['document', 'work_item'])
+  expect(await search(team, typed)).toEqual([])
+
+  // the box
+  const says = popup(page).locator('[data-search-partly]')
+  await openDocument(page, team, target, 'design')
+  await openSearchBox(page)
+  await searchBox(page).fill(typed)
+  await expect(says).toHaveText(en('specs.search.partly_other'))
+  await expect(page.locator('[data-search-status]')).toContainText(en('specs.search.partly_other'))
+  await expect(options(page)).toHaveCount(2)
+  const section = popup(page).locator('[data-search-option="document"]')
+  await expect(section.locator('mark')).toHaveText(['end', 'contract'])
+  await expectNoSeriousViolations(page)
+  await shot(page, 'partly-box')
+  // the sentence goes when something has all of the words
+  await searchBox(page).fill('contract ends')
+  await expect(says).toHaveCount(0)
+  await expect(section.first()).toBeVisible()
+  await searchBox(page).fill(typed)
+  await expect(says).toBeVisible()
+  await section.click()
+  await expect(page).toHaveURL(new RegExp(`${escape(specsPaths.spec(team.orgSlug, 'SR', target.spec.slug, 'requirements'))}`))
+  await expect(editorContent(page).locator('mark.spec-search-hit').first()).toBeInViewport()
+
+  // the page: the sentence, the results, and below them the way to Knowledge and feedback with the same words
+  const onPage = page.locator('[data-search-page] [data-search-partly]')
+  await openShown(page, team, searchAddress(team.orgSlug, `project:SR ${typed}`), onPage)
+  await expect(onPage).toHaveText(en('specs.search.partly_other'))
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '2')
+  await expect(group(page, 'document')).toBeVisible()
+  await expect(group(page, 'work_item')).toContainText('Say why a contract ends')
+  await expect(page.locator('[data-search-elsewhere]').getByRole('link').first()).toHaveAttribute('href', /q=contract/)
+  await expectNoSeriousViolations(page)
+  await shot(page, 'partly-page')
+  // in quotes a word has to be there
+  await searchPageInput(page).fill('project:SR contract ends "nobody"')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '1')
+  await expect(group(page, 'document')).toBeVisible()
+  await searchPageInput(page).fill('project:SR contract ends "zirconium"')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
+  await expect(onPage).toHaveCount(0)
+
+  // on a phone
+  await page.setViewportSize({ width: 360, height: 780 })
+  await openShown(page, team, searchAddress(team.orgSlug, typed), onPage)
+  await expectNoHorizontalScroll(page, 'what has some of the words')
+  await shot(page, 'partly-phone')
+
+  // who is not in the project reads that nothing was found
+  const outsider = team.people[OUTSIDER]!
+  await outsider.page.goto(searchAddress(team.orgSlug, typed))
+  await expect(outsider.page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
+  await expect(outsider.page.locator('[data-search-partly]')).toHaveCount(0)
 })
 
 test('AC13: a search stopped at 3 s says so after one request, in the box and on the page; another 503 says the service is unavailable', async ({ page, browser, specsTeam, consoleGuard }) => {

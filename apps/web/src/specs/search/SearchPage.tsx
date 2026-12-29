@@ -247,6 +247,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
           </span>
         )}
         <p role="status" className="max-w-2xl text-label font-medium wrap-anywhere text-muted-foreground" data-search-count={done ? count : undefined}>
+          {done && state.partly && count > 0 && <span className="block text-foreground" data-search-partly="">{t('specs.search.partly', { count })}</span>}{' '}
           {query === '' ? t('specs.search.page.empty') : done ? (count === 0 ? (hasOnlyFilters(query) ? t('specs.search.onlyFilters') : t('specs.search.page.none', { query })) : state.nextCursor ? t('specs.search.page.resultsMore', { count }) : t('specs.search.page.results', { count })) : ''}
         </p>
         {done && count === 0 && state.instead !== null && (
@@ -289,6 +290,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
           )}
         </div>
       )}
+      {done && state.partly && count > 0 && <OtherSearches orgSlug={orgSlug} query={query} />}
     </SpecsScreen>
   )
 }

@@ -240,6 +240,58 @@ export function readQuestion(typed: string): Question {
   return { groups, german, marks: { words: [...new Set(marks.words)], runs: [...new Set(marks.runs)] } }
 }
 
+/** The words of a question that finds nothing with all of them (`someWordsQuestion`). */
+export interface TypedWords {
+  /** Each may be missing: a word, or a term of a run. */
+  words: string[]
+  /** Phrases and excluded words, as they are typed: whoever writes one means it. */
+  kept: string[]
+  /** How many of `kept` are phrases. */
+  phrases: number
+}
+
+/** The words that may be missing and what may not; null for a question that already says with `or` what is enough. */
+export function typedWords(typed: string): TypedWords | null {
+  const out: TypedWords = { words: [], kept: [], phrases: 0 }
+  for (const m of breakTags(usualForms(typed)).matchAll(TERM)) {
+    const phrase = m[2] !== undefined
+    const minus = (phrase ? m[1] : m[3])!
+    const term = (phrase ? m[2]! : m[4]!).trim()
+    if (!phrase && !minus && term.toLowerCase() === 'or') return null
+    if (!/[\p{L}\p{N}]/u.test(term)) continue
+    if (phrase || minus) {
+      out.kept.push(phrase ? `${minus}"${term}"` : `-${term}`)
+      if (!minus) out.phrases += 1
+      continue
+    }
+    const plain = term.replace(RAW_RUN, ' ').trim()
+    if (/[\p{L}\p{N}]/u.test(plain)) out.words.push(...plain.split(/\s+/))
+    out.words.push(...runsOf(term).flatMap((run) => runTerms(run)))
+  }
+  return out
+}
+
+/** More words are not tried: each one doubles the ways to leave some out. */
+export const MOST_WORDS_TRIED = 6
+
+/** The words that say the most: those with a digit, then the longest, in the order they were typed. */
+export function wordsToTry(words: readonly string[]): string[] {
+  if (words.length <= MOST_WORDS_TRIED) return [...words]
+  const weight = (word: string) => (/\d/.test(word) ? 1_000 : 0) + [...word].length
+  const chosen = new Set(words.map((word, at) => ({ at, weight: weight(word) })).toSorted((a, b) => b.weight - a.weight || a.at - b.at).slice(0, MOST_WORDS_TRIED).map(({ at }) => at))
+  return words.filter((_, at) => chosen.has(at))
+}
+
+/** Every way to take `count` of `words`, in their order. */
+function waysToTake(words: readonly string[], count: number): string[][] {
+  if (count === 0) return [[]]
+  return words.flatMap((word, at) => waysToTake(words.slice(at + 1), count - 1).map((rest) => [word, ...rest]))
+}
+
+/** The question for what holds any `count` of `words`, and all that is `kept`. */
+export const someWordsQuestion = (words: readonly string[], count: number, kept: readonly string[]): string =>
+  waysToTake(words, count).map((taken) => [...taken, ...kept].join(' ')).join(' or ')
+
 /**
  * The runs of an agent's text (a spec's name, titles and first lines) as one `tsquery` literal that needs any of their
  * pairs; null without one. Pairs of hiragana alone ("する", "です") are in every sentence and say nothing.

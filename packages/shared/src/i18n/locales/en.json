@@ -31944,6 +31944,8 @@
   "specs.search.page.results_other": "{{count}} results",
   "specs.search.page.syntax": "Search syntax",
   "specs.search.page.title": "Search",
+  "specs.search.partly_one": "Nothing has all of these words. This has the most of them.",
+  "specs.search.partly_other": "Nothing has all of these words. These have the most of them.",
   "specs.search.result.commentOn": "Comment on {{title}}",
   "specs.search.result.inPlace": "In {{place}}: {{state}}",
   "specs.search.result.resolved": "Resolved",

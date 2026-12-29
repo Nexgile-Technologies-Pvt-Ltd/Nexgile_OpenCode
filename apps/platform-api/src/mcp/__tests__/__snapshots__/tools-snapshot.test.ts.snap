@@ -3845,6 +3845,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         {
           "additionalProperties": false,
           "properties": {
+            "partly": {
+              "const": true,
+              "description": "No result has all of the words: these have the most of them.",
+              "type": "boolean",
+            },
             "results": {
               "items": {
                 "additionalProperties": false,

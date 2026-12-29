@@ -90,6 +90,29 @@ describe('the search box', () => {
     expect(page('quokka', searched([], { query: 'quokka' }))).not.toContain('data-search-instead')
   })
 
+  test('nothing has all of the words: the box and the page say so above what has the most of them, also to a screen reader', () => {
+    const some = searched([documentResult(), itemResult()], { query: 'contract nobody pays', partly: true })
+    const says = en('specs.search.partly', { count: 2 })
+    const html = box({ value: 'contract nobody pays', open: true, state: some })
+    expect(html.indexOf('data-search-partly')).toBeGreaterThan(0)
+    expect(html.indexOf('data-search-partly')).toBeLessThan(html.indexOf('data-search-option'))
+    expect(html).toMatch(new RegExp(`data-search-status="">${says} ${en('specs.search.box.count', { count: 2 })}<`))
+    const onPage = page('project:NEX contract nobody pays', searched([documentResult(), itemResult()], { query: 'project:NEX contract nobody pays', partly: true }))
+    expect(onPage).toMatch(new RegExp(`data-search-count="2"><span[^>]*data-search-partly="">${says}</span>`))
+    expect(textOf(onPage)).toContain(en('specs.search.page.results', { count: 2 }))
+    // what stands in Knowledge and feedback may have all of them: the way there comes after the results
+    expect(onPage.indexOf('data-search-elsewhere')).toBeGreaterThan(onPage.indexOf('data-search-results'))
+    // of one
+    expect(textOf(box({ value: 'contract nobody', open: true, state: searched([itemResult()], { query: 'contract nobody', partly: true }) }))).toContain(en('specs.search.partly', { count: 1 }))
+    // closed, and with everything found, nothing of it is there
+    expect(box({ value: 'contract nobody pays', open: false, state: some })).not.toContain('data-search-partly')
+    const all = searched([documentResult()], { query: 'contract' })
+    for (const view of [box({ value: 'contract', open: true, state: all }), page('contract', all)]) {
+      expect(view).not.toContain('data-search-partly')
+      expect(view).not.toContain('data-search-elsewhere')
+    }
+  })
+
   test('no results, and while searching', () => {
     expect(textOf(box({ value: 'quokka', open: true, state: searched([]) }))).toContain(en('specs.search.box.none'))
     expect(textOf(box({ value: 'quokka', open: true, state: { ...IDLE_SEARCH, query: 'quokka', status: 'loading' } }))).toContain(en('specs.search.box.searching'))

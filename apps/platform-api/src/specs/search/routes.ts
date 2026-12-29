@@ -97,13 +97,14 @@ export function searchHandlers(deps: AppDeps): Handlers<R> {
               ...(query.place ? { placeId: query.place } : {}),
               cursor,
               limit: query.limit,
+              partly: query.partly === 'true',
               // no test case and no open point while its kill switch is off for the caller
               without: hiddenSearchTypes((flag) => deps.flags.isEnabled(flag, caller)),
             },
             { sleepSeconds, languages: deps.flags.isEnabled('specs.search_languages', { orgId: params.orgId }), ...named },
           )
           if (answer.items.length === 0 && !answer.named?.length && cursor === null) deps.metrics.specsSearchResultsEmpty.inc({ route: 'rest' })
-          return { items: answer.items, nextCursor: answer.nextCursor, ...(answer.named ? { named: answer.named } : {}), ...(answer.instead ? { instead: answer.instead } : {}) }
+          return { items: answer.items, nextCursor: answer.nextCursor, ...(answer.named ? { named: answer.named } : {}), ...(answer.instead ? { instead: answer.instead } : {}), ...(answer.partly ? { partly: true } : {}) }
         } catch (err) {
           if (err instanceof SpecsSearchNotFound) throw new ApiError('not_found')
           if (isSearchTimeout(err)) {

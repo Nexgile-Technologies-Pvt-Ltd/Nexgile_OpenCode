@@ -32,6 +32,7 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../store.ts'
 import { SEARCH_HANDLER, startSearchIndex } from '../index.ts'
+import { SOME_OF_THE_WORDS } from '../../../mcp/tools/search-specs.ts'
 import { searchTestHooks } from '../routes.ts'
 
 setDefaultTimeout(60_000)
@@ -494,7 +495,7 @@ async function connectMcp(token: string, via: Pick<WorldApp, 'fetch'> = app): Pr
 
 interface ToolAnswer {
   isError?: boolean
-  structuredContent?: { results: Array<SpecsSearchResult & { organisation: string }> }
+  structuredContent?: { results: Array<SpecsSearchResult & { organisation: string }>; partly?: true }
   content: Array<{ type: string; text: string }>
 }
 
@@ -568,6 +569,36 @@ describe('the MCP tool and API tokens (AC9)', () => {
     const ok = await search(null, 'unlocking', { projectId: m.projectId }, { headers: { authorization: `Bearer ${reading}` } })
     expect(ok.status).toBe(200)
     expect(ok.body.items).toEqual((await found(owner, 'unlocking', { projectId: m.projectId })).items)
+  })
+
+  test('QAL-2: when no text has all of the words an agent gets what has the most of them and reads so; a text with all of them in another organisation goes before', async () => {
+    const both = await w.signIn(`srq-most-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, both, 'admin')
+    await addMember(w, B, both, 'admin')
+    const word = secret('axolotlade')
+    const inA = await aProject()
+    const inB = await aProject({ orgId: B, by: c.members.B.owner })
+    await writeDoc(A, inA.docs.requirements!, `${REQUIREMENTS}\nThe ${word} contract ends.\n`, word)
+    await writeDoc(B, inB.docs.requirements!, `${REQUIREMENTS}\nThe ${word} contract ends when nobody pays.\n`, word, c.members.B.owner)
+    const grant = await issueTestGrant({ db: w.t.db, userId: both.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const client = await connectMcp(grant.accessToken)
+    const ask = async (args: Record<string, unknown>) => {
+      const out = (await client.callTool({ name: 'search_specs', arguments: args })) as ToolAnswer
+      const { results, partly } = out.structuredContent!
+      return { keys: [...new Set(results.map((r) => r.projectKey))].toSorted(), partly, saysSo: out.content[0]!.text.startsWith(SOME_OF_THE_WORDS), text: out.content[0]!.text }
+    }
+    try {
+      expect(await ask({ query: `${word} contract ends because nobody pays` })).toMatchObject({ keys: [inB.key], partly: undefined, saysSo: false })
+      const some = await ask({ project: inA.key, query: `${word} contract ends because nobody pays` })
+      expect(some).toMatchObject({ keys: [inA.key], partly: true, saysSo: true })
+      expect(some.text).toContain(`\n- **`)
+      // of each organisation
+      expect(await ask({ query: `${word} contract quokkaquokka` })).toMatchObject({ keys: [inA.key, inB.key].toSorted(), partly: true, saysSo: true })
+      expect(await ask({ query: `${word} contract quokkaquokka`, limit: 1 })).toMatchObject({ keys: [expect.any(String)], partly: true })
+      expect(await ask({ query: `${word}x quokkaquokka` })).toMatchObject({ keys: [], partly: undefined, saysSo: false, text: expect.stringContaining('Nothing has all of these words') })
+    } finally {
+      await client.close()
+    }
   })
 
   test('the kill switch: an organisation with specs.enabled off is left out of the tool and its route answers 403', async () => {
@@ -848,6 +879,23 @@ describe('timings (200,000 chunks)', () => {
     console.log(
       `[spc-14] 100 searches over ${count!.n} chunks (avg ${count!.chars} chars, seeded in ${(seedMs / 1000).toFixed(1)} s): p50 ${p(0.5).toFixed(1)} ms, p95 ${p(0.95).toFixed(1)} ms, max ${times[times.length - 1]!.toFixed(1)} ms, ${(results / 100).toFixed(1)} results a search (${machine})`,
     )
+
+    // QAL-2: a question of which one word stands nowhere, so that what holds the most of the others is looked for
+    const slow: Array<{ ms: number; q: string }> = []
+    let partly = 0
+    for (let i = 0; i < 50; i++) {
+      const few = Array.from({ length: 2 + (i % 7) }, () => words(sentences[Math.floor(next() * sentences.length)]!)).map((ws) => ws[Math.floor(next() * ws.length)] ?? 'system')
+      const q = `${few.join(' ')} quokkaquokka`
+      const t0 = performance.now()
+      const res = await search(perfOwner, q, { partly: 'true' }, { orgId: org.id })
+      slow.push({ ms: performance.now() - t0, q })
+      expect([q, res.status]).toEqual([q, 200])
+      if (res.body.partly) partly += 1
+    }
+    slow.sort((x, y) => x.ms - y.ms)
+    expect(partly).toBe(50)
+    expect(slow[47]!.ms).toBeLessThan(1_500)
+    console.log(`[qal-2] 50 searches of 3 to 9 words that stand nowhere together: ${partly} answered with some of the words, p50 ${slow[24]!.ms.toFixed(0)} ms, p95 ${slow[47]!.ms.toFixed(0)} ms, longest ${slow[49]!.ms.toFixed(0)} ms ("${slow[49]!.q}")`)
 
     // the plan of the function's query as PostgreSQL runs it (a SQL function's body is planned without its parameter
     // values: a generic plan), for a word of the first measured search. LNG-2: the search calls `spec_search_languages`,

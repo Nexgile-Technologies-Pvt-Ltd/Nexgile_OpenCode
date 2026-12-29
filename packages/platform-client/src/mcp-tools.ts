@@ -3741,6 +3741,7 @@ const ReadSpecDocumentOutput = z.strictObject({
 
 const SearchSpecsOutput = z.strictObject({
   results: z.array(SpecsSearchResult.extend({ organisation: z.string().max(40), specState: z.enum(['planned', 'in_work']).optional().describe('The spec changes rules that hold today and is not finished: what it says is not in the code yet'), retirement: RetirementNote.optional() })).max(SPECS_MCP_LIMITS.searchResultsMax),
+  partly: z.literal(true).optional().describe('No result has all of the words: these have the most of them.'),
 })
 
 /** DRD-1: what was found while a file was read, in plain words (no text, little text); absent when there is nothing to say. */
