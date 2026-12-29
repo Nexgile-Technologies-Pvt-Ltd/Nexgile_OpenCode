@@ -11,7 +11,7 @@
  *   workspaces/<workspaceId>/sessions/<sessionId>.json   session bundles from the runner's `sessions:export`
  *   tables/<table>.jsonl                            the organisation's other rows, one per line (export-tables.ts)
  *   audit-log.jsonl                                 PLT-10's export of the organisation's sealed audit rows
- *   objects/<class>/<objectId>-<file name>          objects of lasting classes that the person who asked may read (SRC-6)
+ *   objects/<class>/<objectId>-<file name>          objects of lasting classes that the person who asked may read (SRC-6), but for files of people's own chats
  *
  * What people keep for themselves in their private areas (KNW-3) is in none of these, that of the person who asks neither: it is
  * theirs, and in their own archive.
@@ -411,7 +411,8 @@ const isRealTestData = (tx: OrgTx) => tx.fragment`exists (
 
 /**
  * Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes.
- * SRC-6, SCP-2: without the knowledge files that the person who asked may not read, and without real test data; the notes say how many.
+ * SRC-6, SCP-2: without the knowledge files that the person who asked may not read, without what people gave to their own chats with the agent,
+ * and without real test data; the notes say how many.
  */
 export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)
@@ -419,6 +420,7 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
     .map(([name]) => name)
   let n = 0
   let closed = 0
+  let ofChats = 0
   if (lasting.length > 0) {
     const rows = await ctx.db.withOrg(
       ctx.orgId!,
@@ -430,7 +432,8 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
     )
     for (const r of rows) {
       if (r.closed) {
-        closed++
+        if (r.class === 'agent_chat_attachment') ofChats++
+        else closed++
         continue
       }
       const body = await ctx.deps.objects.read(ctx.orgId!, r.id)
@@ -449,9 +452,10 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
     (tx) => tx.named('privacy.export_real_test_data')<{ n: number }>`select count(*)::int as n from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and ${isRealTestData(tx)}`,
     { name: 'privacy.export_real_test_data' },
   )
-  if (real!.n > 0) ctx.note('objects', `tables of real test data not included: ${real!.n}, which are promised to be deleted on the last day of their set`)
-  if (elsewhere[0]!.n > 0) ctx.note('objects', `knowledge files not included: ${elsewhere[0]!.n} (every version counts), whose originals stay in their document system`)
-  if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), which the person who asked may not open: they are for named people here, or closed to them in the document system they come from`)
+  if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), which the person who asked may not open: they are for named people here, closed to them in the document system they come from, deleted, or wait for a decision about personal data in them`)
+  if (elsewhere[0]!.n > 0) ctx.note('objects_elsewhere', `knowledge files not included: ${elsewhere[0]!.n} (every version counts), whose originals stay in their document system`)
+  if (real!.n > 0) ctx.note('objects_test_data', `tables of real test data not included: ${real!.n}, which are promised to be deleted on the last day of their set`)
+  if (ofChats > 0) ctx.note('objects_chats', `files that people gave to their own chats with the agent not included: ${ofChats}. Each person finds theirs in their personal export`)
   ctx.count('objects', n)
 }
 

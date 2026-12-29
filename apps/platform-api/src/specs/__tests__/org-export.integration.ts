@@ -216,6 +216,9 @@ describe('the specs of an organisation in its export', () => {
       await t.admin`
         insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, ready_at)
         values (${id}, ${f.orgA.id}, ${kind}, 'objects', ${`${f.orgA.id}/${id}`}, ${`knowledge_file:${fileId}`}, 'Vogelsang contract.pdf', 'application/pdf', 9, 'ready', now())`
+      if (kind === 'knowledge_recording') {
+        await t.admin`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes, agreed_by, seconds, finished_at, object_id) values (${f.orgA.id}, ${fileId}, 1, 'audio/mpeg', 9, ${admin}, 60, now(), ${id})`
+      }
       if (kind === 'knowledge') {
         await t.admin`insert into knowledge_versions (org_id, file_id, version, object_id, sha256, size_bytes, content_type) values (${f.orgA.id}, ${fileId}, ${version + 1}, ${id}, ${sha('contract')}, 9, 'application/pdf')`
       }

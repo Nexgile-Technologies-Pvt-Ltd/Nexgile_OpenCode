@@ -86,6 +86,8 @@ export interface FillOptions {
   target?: (from: Table, reference: Reference, variant: number) => Row | null
   /** What a table's row holds, whatever the filler would write. */
   fixed?: (table: string, variant: number) => Row | null
+  /** What stands in a jsonb column around its word, where the export reads into it. */
+  shape?: (table: string, column: string, word: string, row: Row) => unknown
   /** Tables that stay empty. */
   skip?: ReadonlySet<string>
   /** Only these tables, and what they need. */
@@ -161,6 +163,8 @@ export class Filler {
     }
     if (type === 'jsonb' || type === 'json') {
       const word = this.word(table, column, row)
+      const shape = this.options.shape?.(table.name, column.name, word, row)
+      if (shape !== undefined) return shape
       return column.json === 'array' ? [{ text: word }] : { text: word }
     }
     if (/^(text|character varying)\[\]$/.test(type)) return [this.word(table, column, row)]

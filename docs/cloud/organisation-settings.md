@@ -123,7 +123,10 @@ holds for a [list of demands](../specs/demands.md) that is for named people, wit
 one of them, and for what a frozen release recorded of it. The manifest says how many files and lists were left out.
 An impact report counts what it found in a project that you may not open and does not name it, as its page does. Where the
 agent reads only repositories that the person can open on the Git host, the names that it found in the code are not there.
-What the agent made of somebody's answer is in it once that person said yes to it, and nothing of anybody's private area is.
+What the agent made of somebody's answer is in it once that person said yes to it. What people have for themselves is not in
+it: their private area with its attachments, and the files that they gave to their own chats with the agent. Each person finds
+these in their own export. A file that waits for a decision about personal data in it, or that was refused for it, is left
+out too.
 [Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in
 nobody's.
 

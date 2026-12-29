@@ -21,10 +21,13 @@ type Fragment = ReturnType<OrgTx['fragment']>
 
 export const afterKey = (after: Row | null, key = 'id') => (after ? (after[key] as string | number) : null)
 
-/** SQL: whether the transaction's reader may open the document `id` of the row `t` (only a knowledge document can be closed). */
-export const ofReadableDocument = (tx: OrgTx, id: Fragment): Fragment => tx.fragment`not exists (
-          select 1 from spec_documents kd where kd.org_id = t.org_id and kd.id = ${id} and kd.kind = 'knowledge'
-            and not exists (select 1 from knowledge_files kf where kf.org_id = kd.org_id and kf.document_id = kd.id))`
+/**
+ * SQL: whether the transaction's reader may open the document `id` of the row `t` (only a knowledge document can be closed); a row without one is
+ * open. A page that only named people may read is not even seen as a document, so the question is whether it is there, not whether it is closed.
+ */
+export const ofReadableDocument = (tx: OrgTx, id: Fragment): Fragment => tx.fragment`(${id} is null or exists (
+          select 1 from spec_documents kd where kd.org_id = t.org_id and kd.id = ${id}
+            and (kd.kind <> 'knowledge' or exists (select 1 from knowledge_files kf where kf.org_id = kd.org_id and kf.document_id = kd.id))))`
 
 /** Written as `tables/<table>.jsonl`, in this order. */
 export const SPEC_TABLE_FILES: Record<string, TableFile> = {
@@ -217,7 +220,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         select t.id, t.org_id, t.project_id, t.target_type, t.target_id, t.document_id, t.content_type, t.size_bytes::float8 as size_bytes, t.sha256, t.width,
           t.height, t.created_at, t.deleted_at, t.wireframe_id, t.wireframe_version, t.name, t.created_by, t.object_id
         from spec_attachments t
-        where t.org_id = ${tx.orgId}
+        where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.document_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },

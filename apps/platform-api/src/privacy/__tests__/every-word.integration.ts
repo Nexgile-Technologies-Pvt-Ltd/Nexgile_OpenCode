@@ -19,7 +19,7 @@ import { MetricsRegistry } from '../../observability/metrics.ts'
 import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
-import { TABLE_FILES } from '../export-tables.ts'
+import { TABLE_FILES, type TableFile } from '../export-tables.ts'
 import { privacyMetricsFor } from '../metrics.ts'
 import { Filler, readCatalogue, withoutChecks, type FillOptions, type Table } from './fill-every-table.ts'
 
@@ -60,7 +60,7 @@ afterAll(async () => {
 })
 
 /** The zip that `userId` gets of the organisation, made by the job itself: each file by its name. */
-async function zipOf(userId: string): Promise<Record<string, string>> {
+async function zipOf(userId: string, stored = new Map<string, Stored>()): Promise<Record<string, string>> {
   const id = Bun.randomUUIDv7()
   await t.admin`insert into data_exports (id, kind, org_id, requested_by, status, created_at) values (${id}, 'org', ${f.orgA.id}, ${userId}, 'queued', now())`
   const registry = new MetricsRegistry()
@@ -73,7 +73,8 @@ async function zipOf(userId: string): Promise<Record<string, string>> {
     auditMetrics: auditMetricsFor(registry),
     now: () => Date.now(),
     objects: {
-      classes: {},
+      classes: Object.fromEntries(Object.values(CLASS_OF).map((name) => [name, { retentionDays: null }])),
+      read: async (_org: string, id: string) => new Response(stored.get(id)!.bytes).body!,
       putFromServer: async ({ body }: { body: ReadableStream<Uint8Array> }) => {
         zip = new Uint8Array(await new Response(body).arrayBuffer())
         return { id: Bun.randomUUIDv7(), sizeBytes: zip.byteLength, createdAt: new Date(), expiresAt: null }
@@ -89,14 +90,79 @@ async function zipOf(userId: string): Promise<Record<string, string>> {
 
 const wordsIn = (files: Record<string, string>) => new Set(Object.values(files).flatMap((text) => text.match(/zq[0-9a-z]+qz/g) ?? []))
 
+/** The kind of stored file that a table points to; those that only a table of Studio or a job has are not here. */
+const CLASS_OF: Record<string, string> = {
+  knowledge_versions: 'knowledge',
+  knowledge_recordings: 'knowledge_recording',
+  spec_attachments: 'spec_attachment',
+  spec_agent_chat_attachments: 'agent_chat_attachment',
+  feedback_attachments: 'feedback_attachment',
+  library_skill_versions: 'skill_bundle',
+  figma_frame_versions: 'figma_picture',
+  work_item_run_films: 'run_film',
+}
+interface Stored {
+  table: string
+  variant: number
+  name: string
+  bytes: string
+}
+
+/** What hangs on something that is locked and says nothing of what is in it. */
+const NOT_ITS_WORDS = new Set([
+  // the words of the requirement, not of the file or the page that it names
+  ...['requirement_sources.anchor', 'requirement_sources.anchor_text', 'requirement_sources.source_ref', 'requirement_sources.confirm_note'],
+  // keys and ids
+  ...['open_point_sides.passage_keys', 'knowledge_removal_places.kind', 'knowledge_removal_places.object_id'],
+  // written by a person for the whole project, which reads it in the app too
+  ...['open_points', 'design_standard_exceptions', 'control_proofs', 'spec_past_versions'],
+  // why somebody gave a component a verdict: the project reads it, also who may not open the notes that it names
+  ...['vendor_upgrade_findings.object_key', 'vendor_upgrade_findings.reason'],
+  // the place that somebody has compared with the documents of the project: the app names it to the whole project
+  ...['old_spec_plans.name', 'old_spec_plans.error'],
+  // of documents that are never a page of Knowledge
+  ...['config_tables', 'cutover_runs', 'expert_questions', 'expert_statements', 'feature_recheck_items', 'feature_retirements', 'feature_rules', 'fork_comparison_items', 'lost_programs', 'lost_program_tries'],
+  ...['old_spec_decisions', 'old_spec_findings', 'parity_items', 'parity_plans', 'parity_targets', 'rule_checks', 'rule_sample_layers', 'rule_sample_rules', 'rule_verdicts', 'source_questions', 'spec_api_change_plans', 'word_change_texts'],
+  ...['spec_phase_approvals', 'approval_signatures', 'spec_phase_reopens', 'spec_release_documents', 'document_summaries', 'drift_differences', 'drift_difference_places', 'feedback_themes', 'skill_proposals', 'spec_drawings'],
+  ...['demand_requirements', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
+])
+
 /** Tables that the job itself reads and writes, or that are not of Specs and have a test of their own. */
 const LEFT_EMPTY = new Set([...['data_exports', 'memberships', 'workspaces', 'jobs', 'objects'], ...['audit_events', 'audit_seals', 'audit_anchors', 'audit_chain_heads', 'audit_export_locks']])
 
-async function fill(options: Partial<FillOptions>): Promise<Filler> {
-  const filler = new Filler(t.admin, tables, { orgId: f.orgA.id, userId: f.people.commenter.userId, skip: LEFT_EMPTY, ...options })
+async function fill(options: Partial<FillOptions>): Promise<{ filler: Filler; stored: Map<string, Stored> }> {
+  const stored = new Map<string, Stored>()
+  const target: FillOptions['target'] = (from, reference, variant) => {
+    if (reference.table !== 'objects') return null
+    const id = Bun.randomUUIDv7()
+    if (CLASS_OF[from.name]) stored.set(id, { table: from.name, variant, name: `wqn${stored.size.toString(36)}qw`, bytes: `wqb${stored.size.toString(36)}qw` })
+    return { id, org_id: f.orgA.id }
+  }
+  // the names that a maker's notes gave a component, each with its file
+  const shape: FillOptions['shape'] = (table, column, word, row) => (table === 'vendor_upgrade_findings' && column === 'names' ? [{ name: word, goes: true, file: row.said_file, passage: 1 }] : undefined)
+  const filler = new Filler(t.admin, tables, { orgId: f.orgA.id, userId: f.people.commenter.userId, skip: LEFT_EMPTY, target, shape, ...options })
   await filler.fill()
   expect(Object.fromEntries(filler.refused)).toEqual({})
-  return filler
+  const file = options.fixed?.('knowledge_files', 0)?.id ?? 'more than one'
+  await t.admin.begin(async (tx) => {
+    await tx`set local session_replication_role = 'replica'`
+    for (const [id, one] of stored) await tx`
+      insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, created_by, created_at)
+      values (${id}, ${f.orgA.id}, ${CLASS_OF[one.table]!}, 'objects', ${id}, ${CLASS_OF[one.table]!.startsWith('knowledge') ? `knowledge_file:${file}` : one.table}, ${`${one.name}.txt`}, 'text/plain', 1, 'ready', ${f.people.commenter.userId}, now())`
+  })
+  return { filler, stored }
+}
+
+/** The tables whose stored files are in the zip, by their name or by their bytes, with how many of how many. */
+function storedIn(stored: Map<string, Stored>, files: Record<string, string>): Record<string, string> {
+  const text = Object.entries(files).flat().join('\n')
+  const by: Record<string, [number, number]> = {}
+  for (const one of stored.values()) {
+    const n = (by[one.table] ??= [0, 0])
+    n[1]++
+    if (text.includes(one.name) || text.includes(one.bytes)) n[0]++
+  }
+  return Object.fromEntries(Object.entries(by).map(([table, [found, all]]) => [table, `${found}/${all}`]))
 }
 
 /** Of each column: how many of its words there are, and how many are in `found`. */
@@ -114,51 +180,123 @@ function count(filler: Filler, found: Set<string>): Map<string, { all: number; f
 /** The one thing that is locked: everything else hangs on it. */
 const LOCK = Bun.randomUUIDv7()
 const PAGE = Bun.randomUUIDv7()
+const SOURCE = Bun.randomUUIDv7()
 const PROJECT = { kind: 'project', private_of: null, private_to: null, private_left_at: null }
 const FILE = { access_state: 'open', attached_to: null, source_id: null, status: 'ready' }
 
+/** A folder that a sync made: nobody is its maker, and its name is for who may read a file in it. */
+const SYNCED = { created_by: null }
+
+/** Nothing is locked. */
+const OPEN: Partial<FillOptions> = {
+  fixed: (table, at) => {
+    // a meeting and a thread of a chat name their file by what the other system calls it
+    const there = { source_id: SOURCE, external_id: `there-${at}` }
+    if (table === 'knowledge_meetings' || table === 'knowledge_threads') return there
+    return table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, ...there } : table === 'demand_lists' ? { is_limited: false } : null
+  },
+}
+
 describe('an organisation with something in every table', () => {
   test('each exported column of each table is in the zip', async () => {
-    const filler = await fill({
-      fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'demand_lists' ? { is_limited: false } : null),
-    })
-    const by = count(filler, wordsIn(await zipOf(f.people.owner.userId)))
+    const { filler, stored } = await fill(OPEN)
+    const files = await zipOf(f.people.owner.userId, stored)
+    const by = count(filler, wordsIn(files))
     const missing = [...by].filter(([name, n]) => { const [table, column] = name.split('.') as [string, string]; return n.found === 0 && TABLE_FILES[table]?.columns.includes(column) })
     expect(missing.map(([name]) => name)).toEqual([])
+    // the stored files too, but for what people gave to their own chats, and versions that wait for a decision about personal data or were refused for it
+    const states = tables.get('knowledge_versions')!.columns.find((c) => c.name === 'personal_data')!.values!
+    const closed = [...stored.values()].filter((one) => one.table === 'spec_agent_chat_attachments' || (one.table === 'knowledge_versions' && ['held', 'hide', 'refused'].includes(states[Math.floor(one.variant / 2) % states.length]!)))
+    const text = Object.entries(files).flat().join('\n')
+    const isThere = (one: Stored) => text.includes(one.name) || text.includes(one.bytes)
+    expect(closed.length).toBeGreaterThan(10)
+    expect(closed.filter(isThere)).toEqual([])
+    expect([...stored.values()].filter((one) => !closed.includes(one) && !(text.includes(one.name) && text.includes(one.bytes)))).toEqual([])
+    expect(JSON.parse(files['manifest.json']!).notes).toMatchObject({ objects_chats: expect.stringMatching(/not included: \d+\. Each person finds theirs/), objects: expect.stringMatching(/^knowledge files not included: \d+ /) })
   })
 
-  const LOCKED: Record<string, { on: string; options: () => Partial<FillOptions> }> = {
+  test('a table that is read in small pages has the same rows, each once and in the same order', async () => {
+    await fill(OPEN)
+    const userId = f.people.owner.userId
+    const read = (file: TableFile, limit: number) =>
+      t.db.withOrg(f.orgA.id, async (tx) => {
+        const rows: Record<string, unknown>[] = []
+        for (let after: Record<string, unknown> | null = null; ; ) {
+          const page: Record<string, unknown>[] = await file.page(tx, after, limit)
+          rows.push(...page)
+          if (page.length < limit || rows.length > 5000) return rows.map((row) => JSON.stringify(row))
+          after = page.at(-1)!
+        }
+      }, { name: 'test.pages', userId, files: { userId } })
+    let withMore = 0
+    for (const [table, file] of Object.entries(TABLE_FILES)) {
+      const whole = await read(file, 1000)
+      if (whole.length < 3) continue
+      withMore++
+      expect({ table, rows: await read(file, 2) }).toEqual({ table, rows: whole })
+    }
+    expect(withMore).toBeGreaterThan(150)
+  })
+
+  const LOCKED: Record<string, { on: string; closedFiles: string[]; shown?: string[]; options: () => Partial<FillOptions> }> = {
     'a private area of somebody else': {
       on: 'spec_projects',
-      options: () => ({ fixed: (table) => (table === 'spec_projects' ? { id: LOCK, kind: 'private', private_of: f.people.commenter.userId, private_to: f.people.commenter.userId, private_left_at: null, visibility: 'private' } : table === 'knowledge_files' ? FILE : null) }),
+      closedFiles: ['knowledge_versions', 'knowledge_recordings', 'spec_attachments'],
+      options: () => ({ fixed: (table) => (table === 'spec_projects' ? { id: LOCK, kind: 'private', private_of: f.people.commenter.userId, private_to: f.people.commenter.userId, private_left_at: null, visibility: 'private' } : table === 'knowledge_files' ? { ...FILE, id: LOCK } : null) }),
     },
     'a file that is for others only': {
       on: 'knowledge_files',
-      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, id: LOCK, access_state: 'unknown', document_id: PAGE } : table === 'spec_documents' ? { kind: 'requirements' } : null) }),
+      closedFiles: ['knowledge_versions', 'knowledge_recordings'],
+      // a list of demands is the project's, and everybody in it reads its demands, whoever may open the file at its source
+      shown: ['demand_sections', 'demands'],
+      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, id: LOCK, access_state: 'unknown', document_id: PAGE } : table === 'knowledge_folders' ? SYNCED : table === 'spec_documents' ? { kind: 'requirements' } : null) }),
     },
     'the page of such a file': {
       on: 'spec_documents',
-      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, id: LOCK, access_state: 'unknown', document_id: PAGE } : table === 'spec_documents' ? { kind: 'knowledge', id: PAGE } : null) }),
+      closedFiles: ['knowledge_versions', 'knowledge_recordings', 'spec_attachments'],
+      shown: ['demand_sections', 'demands'],
+      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? { ...FILE, id: LOCK, access_state: 'unknown', document_id: PAGE } : table === 'knowledge_folders' ? SYNCED : table === 'spec_documents' ? { kind: 'knowledge', id: PAGE } : null) }),
     },
     'the page of a file that only named people may read': {
       on: 'spec_documents',
+      closedFiles: ['knowledge_versions', 'knowledge_recordings', 'spec_attachments'],
       options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'demand_lists' ? { is_limited: true, file_ids: [LOCK] } : table === 'knowledge_files' ? { ...FILE, id: LOCK, document_id: PAGE } : table === 'spec_documents' ? { kind: 'knowledge', id: PAGE } : null) }),
     },
     'a file that only named people may read': {
       on: 'knowledge_files',
+      closedFiles: ['knowledge_versions', 'knowledge_recordings'],
       options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'demand_lists' ? { is_limited: true, file_ids: [LOCK] } : table === 'knowledge_files' ? { ...FILE, id: LOCK, document_id: PAGE } : table === 'spec_documents' ? { kind: 'requirements' } : null) }),
     },
     'a list for named people': {
       on: 'demand_lists',
+      closedFiles: ['knowledge_versions', 'knowledge_recordings'],
       options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'demand_lists' ? { is_limited: true, file_ids: [LOCK] } : table === 'knowledge_files' ? { ...FILE, id: LOCK, document_id: PAGE } : null) }),
     },
   }
-  for (const [name, { on, options }] of Object.entries(LOCKED)) {
+  for (const [name, { on, closedFiles, shown = [], options }] of Object.entries(LOCKED)) {
     test(`nothing of ${name} is in the zip`, async () => {
-      const filler = await fill(options())
-      const by = count(filler, wordsIn(await zipOf(f.people.owner.userId)))
-      const hangsOn = (table: string) => table === on || tables.get(table)!.references.some((r) => r.table === on)
-      console.log('==', name, [...by].filter(([column, n]) => n.found > 0 && hangsOn(column.split('.')[0]!)).map(([column, n]) => `${column} ${n.found}/${n.all}`).join(', '))
+      const { filler, stored } = await fill(options())
+      const files = await zipOf(f.people.owner.userId, stored)
+      const by = count(filler, wordsIn(files))
+      // a private area holds pages and files, never a spec or a work item: only what the database keeps apart
+      const canHold = on === 'spec_projects' ? new Set(((await t.admin`select distinct tablename from pg_policies where policyname like 'private_area%'`) as Array<{ tablename: string }>).map((p) => p.tablename)) : null
+      const found = new Set([...by].filter(([, n]) => n.found > 0).map(([column]) => column))
+      const tablesFound = new Set([...found].map((column) => column.split('.')[0]!))
+      // what hangs on something that is not in the zip is not in it either
+      const shut = new Set([on])
+      for (let more = true; more; ) {
+        more = false
+        for (const table of filler.ofOrg()) {
+          if (shut.has(table.name) || tablesFound.has(table.name) || !TABLE_FILES[table.name] || !table.references.some((r) => shut.has(r.table))) continue
+          shut.add(table.name)
+          more = true
+        }
+      }
+      const through = [...found].filter((column) => !shown.includes(column.split('.')[0]!) && (shut.has(column.split('.')[0]!) || tables.get(column.split('.')[0]!)!.references.some((r) => shut.has(r.table))))
+      const its = through.filter((column) => !NOT_ITS_WORDS.has(column) && !NOT_ITS_WORDS.has(column.split('.')[0]!) && (canHold === null || canHold.has(column.split('.')[0]!)))
+      expect(its).toEqual([])
+      const inZip = storedIn(stored, files)
+      expect(closedFiles.filter((table) => !inZip[table]!.startsWith('0/'))).toEqual([])
     })
   }
 })

@@ -10,6 +10,7 @@
  * private area or to a project that is only theirs is left out: the database hides these files and projects, and each
  * query below asks for the one that its row is about.
  */
+import { hiddenFolders } from '../knowledge/readers/folders.ts'
 import type { TableFile } from './export-tables.ts'
 
 type Row = Record<string, unknown>
@@ -22,13 +23,25 @@ export const KNOWLEDGE_TABLE_FILES: Record<string, TableFile> = {
   // is not here while it can still be brought back; a scanned page is, when somebody corrected what was read of it
   knowledge_folders: {
     columns: ['id', 'org_id', 'project_id', 'parent_id', 'name', 'page_id', 'position', 'created_by', 'created_at', 'updated_at'],
-    page: (tx, after, limit) => tx.named('privacy.export_t_knowledge_folders')<Row>`
-        select t.id, t.org_id, t.project_id, t.parent_id, t.name, t.page_id, t.position, t.created_by, t.created_at, t.updated_at
-        from knowledge_folders t
-        where t.org_id = ${tx.orgId}
-          and (t.project_id is null or exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id))
-          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
-        order by t.id limit ${limit}`,
+    page: async (tx, after, limit) => {
+      const told: Row[] = []
+      for (let last = after; ; ) {
+        const rows = await tx.named('privacy.export_t_knowledge_folders')<Row>`
+          select t.id, t.org_id, t.project_id, t.parent_id, t.name, t.page_id, t.position, t.created_by, t.created_at, t.updated_at
+          from knowledge_folders t
+          where t.org_id = ${tx.orgId}
+            and (t.project_id is null or exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id))
+            and (${afterKey(last)}::uuid is null or t.id > ${afterKey(last)}::uuid)
+          order by t.id limit ${limit}`
+        // a name can say as much as a file: the folder of a page that only others may read, and one from a source whose files they may not read
+        for (const place of new Set(rows.map((r) => r.project_id as string | null))) {
+          const hidden = await hiddenFolders(tx, place)
+          told.push(...rows.filter((r) => r.project_id === place && !hidden.has(r.id as string)))
+        }
+        if (rows.length < limit || told.length >= limit) return told.sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : 1))
+        last = rows.at(-1)!
+      }
+    },
   },
   knowledge_files: {
     columns: [
