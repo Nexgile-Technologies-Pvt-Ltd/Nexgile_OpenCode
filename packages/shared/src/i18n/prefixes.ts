@@ -270,6 +270,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   suggestions: 'specs',
   versions: 'specs',
   views: 'specs',
+  // QAL: what tells two things of one name apart
+  sameName: 'specs',
   // Specs product: the new screens (#1848). The side sheet (UIK-2)
   sheet: 'specs',
   // Specs product: SAG epic.

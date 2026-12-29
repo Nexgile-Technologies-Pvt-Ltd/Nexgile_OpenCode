@@ -23,6 +23,7 @@ import { useInDocumentMenu } from '../editor/document-menu'
 import { useNameWords } from '../hooks/useDocumentNames'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
+import { useToldApart } from '../use-told-apart'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget, type PointsOfSpec } from './ApproveDialog'
 import { dropLeftToApprove, useLeftToApprove } from './left-to-approve'
@@ -111,7 +112,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const words = useNameWords()
   const { state: read, reload } = useSpecApprovals(client, orgId, specId)
   const alone = useOptionalCurrentOrg()?.personal === true
-  const state = useMemo(() => (alone && read?.status === 'ready' ? { ...read, value: withNobodyElse(read.value) } : read), [alone, read])
+  const toldApart = useToldApart(client, orgId, { id: projectId }, read)
+  const state = useMemo(() => (alone && toldApart?.status === 'ready' ? { ...toldApart, value: withNobodyElse(toldApart.value) } : toldApart), [alone, toldApart])
   const [open, setOpen] = useState<Open>(null)
   /** What became of it, for who only hears the page: the button that opened the dialog is mostly gone. */
   const [said, setSaid] = useState('')
@@ -305,7 +307,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       {open?.action === 'sendBack' && <SendBackDialog target={target} {...stepNow(open)} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'sentBack')} onStale={readAgain} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} {...stepNow(open)} also={alsoReopened(stepsOf(approvals, words), open.step)} contracts={contractsReopened(stepsOf(approvals, words), open.step)} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'reopened')} onStale={readAgain} />}
       {open?.action === 'requestReview' && <RequestReviewDialog target={target} {...stepNow(open)} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'asked')} onStale={readAgain} />}
-      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={() => done(t('specs.approvals.said.policy'))} />}
+      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} projectId={projectId} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={() => done(t('specs.approvals.said.policy'))} />}
     </div>
   )
 }

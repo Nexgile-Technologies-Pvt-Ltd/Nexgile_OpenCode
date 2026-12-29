@@ -813,6 +813,8 @@ export const MentionTarget = z.strictObject({
    * null (or absent) for a document (its `documentId`) and a component.
    */
   itemId: Id.nullable().optional(),
+  /** A knowledge file of the whole organisation, not of this project; absent for every other. */
+  ofOrganisation: z.literal(true).optional(),
 })
 export type MentionTarget = z.infer<typeof MentionTarget>
 

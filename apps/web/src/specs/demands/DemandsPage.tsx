@@ -26,6 +26,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { asRead } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -84,7 +85,7 @@ function Demands({ org, project, client }: PageProps) {
         </div>
       </ProjectFrame>
     )
-    return <OneList key={list.id} org={org} at={{ projectId: project.id, projectKey: project.key, path: demandsPath(org.slug, project.key) }} client={client} list={list} me={me} mayEdit={mayEdit} mayManage={project.allowed.includes('project.manage')} mayLimit={mayLimit} isControls={controlsOn && list.kind === 'regulation'} reload={() => reload(true)} frame={frame} />
+    return <OneList key={list.id} org={org} at={{ projectId: project.id, projectKey: project.key, path: demandsPath(org.slug, project.key) }} client={client} list={list} isTwin={lists.some((l) => l.id !== list.id && asRead(l.name) === asRead(list.name))} me={me} mayEdit={mayEdit} mayManage={project.allowed.includes('project.manage')} mayLimit={mayLimit} isControls={controlsOn && list.kind === 'regulation'} reload={() => reload(true)} frame={frame} />
   }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="demands" own={listId === null && outside === null ? own : undefined}>

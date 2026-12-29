@@ -34,6 +34,7 @@ import {
   weekWords,
   type Words,
 } from '../model'
+import { twinsTold } from '../../../connections/connections-model'
 import { changeEach, changeOfMove, changeOfUndo, movableItem, movableReport, type Movable } from '../moves'
 import { historyOf } from '../ThemeHistory'
 import { given, ITEM, verdict } from './fixtures'
@@ -248,6 +249,12 @@ describe('what it is connected with', () => {
     ])
     expect(rows.map((r) => r.href)).toEqual(['/o/acme/specs/SHOP/s/saved-basket/requirements#001', '/o/acme/specs/SHOP/items/SHOP-2', '/o/acme/specs/SHOP/s/saved-basket/design'])
     expect(rows.every((r) => !('document' in r) && !('spec' in r))).toBe(true)
+  })
+
+  test('two pages of one name are told apart', () => {
+    const page = (n: number, name: string) => node({ ref: `feature:${n}`, kind: 'feature', key: null, title: 'Basket', place: { name, documentId: uuid('d0c0', n), documentKind: 'feature' } })
+    const rows = connectedRows(at([]), twinsTold({ nodes: [page(3, 'basket'), page(4, 'basket-2')] } as unknown as Connections), place)
+    expect(rows.map((r) => [r.name, r.href])).toEqual([['Basket (basket)', '/o/acme/specs/SHOP/features/basket'], ['Basket (basket-2)', '/o/acme/specs/SHOP/features/basket-2']])
   })
 
   test('without the connections the theme itself still says what it knows; text and name that are the same are said once', () => {

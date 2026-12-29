@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { checkThemeFields, FEEDBACK_LIMITS, type FeatureTreeNode, type SpecProjectMember, type ThemeDetail } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { feedbackProblem, NO_THEME_FILTERS, searchOfThemeFilters, themeFiltersOfSearch, themesQueryOf } from '../model'
-import { BriefOfOthers, featureOptionLabel, ThemeDetails, ThemeFieldsLine, triagersOf } from '../theme-fields'
+import { BriefOfOthers, featureOptionLabel, featureOptions, ThemeDetails, ThemeFieldsLine, triagersOf } from '../theme-fields'
 import { withOrgAdmins } from '../../project-people'
 import { ThemesView } from '../ThemesPage'
 import { NO_ANSWER, NO_LOOK, NOT_LIVE, theme, uuid } from './fixtures'
@@ -120,6 +120,10 @@ describe('a row of the themes list', () => {
   test('a feature under another is indented in the selects', () => {
     expect(featureOptionLabel(feature(2, { level: 3 }))).toBe('\u00a0\u00a0\u00a0\u00a0Feature 2')
     expect(featureOptionLabel(feature(1, { title: '' }))).toBe('f1')
+  })
+
+  test('two features of one title are told apart in the selects', () => {
+    expect(featureOptions([feature(1, { title: 'Basket' }), feature(2, { title: 'Basket', level: 2 }), feature(3)]).map((f) => f.label)).toEqual(['Basket (f1)', '\u00a0\u00a0Basket (f2)', 'Feature 3'])
   })
 })
 

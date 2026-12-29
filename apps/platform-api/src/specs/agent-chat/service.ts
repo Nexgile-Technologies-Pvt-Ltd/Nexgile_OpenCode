@@ -123,6 +123,8 @@ import {
   createProposedNote,
   createProposedTestCases,
   deleteProposedComment,
+  documentLabel,
+  isTwin,
   knowledgeNameTaken,
   mayManageKnowledge,
   nextProposalNumber,
@@ -989,11 +991,11 @@ export async function checkedProposals(tx: OrgTx, chat: Pick<AgentChatRow, 'user
     const summary = fitText(p.summary, 300)
     if (p.kind === 'suggestion') {
       if ((await documentAccess(tx, { userId: chat.userId }, p.documentId)) === 'none') continue
-      const rows = await tx.named('specs.agent_chat.proposal_document')<{ title: string }>`
-        select title from spec_documents where id = ${p.documentId} and org_id = ${tx.orgId} and deleted_at is null`
+      const rows = await tx.named('specs.agent_chat.proposal_document')<{ title: string; name: string | null; isTwin: boolean }>`
+        select d.title, d.name, ${isTwin(tx)} as "isTwin" from spec_documents d where d.id = ${p.documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null`
       const changes = p.changes.filter((c) => c.find.length <= 4000 && c.replace.length <= 65_536).slice(0, AGENT_CHAT_LIMITS.changesPerProposal)
       if (!rows[0] || changes.length === 0) continue
-      out.push({ id, kind: 'suggestion', documentId: p.documentId, documentTitle: fitText(rows[0].title, 300), summary, changes, applied: null })
+      out.push({ id, kind: 'suggestion', documentId: p.documentId, documentTitle: documentLabel(rows[0], 300), summary, changes, applied: null })
     } else {
       let specId: string | null = null
       if (p.specId) {

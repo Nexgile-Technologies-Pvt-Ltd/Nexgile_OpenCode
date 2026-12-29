@@ -12,7 +12,7 @@ import { RowList } from '../components/RowList'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { dayWords } from '../deputies/model'
 import { questionAnswersPath, questionSetPath } from '../paths'
-import { answersSearch, GAP_WORDS, gapsBesideDate, lacksDate, partsOf } from './model'
+import { answersSearch, GAP_WORDS, gapsBesideDate, lacksDate, partsOf, setsApart } from './model'
 import { SetStateBadge, useSetFacts } from './parts'
 import type { Place } from './SetFields'
 import { startSearch } from './start'
@@ -36,6 +36,7 @@ export function SetRows({ items, at, chosen, onChosen, onSend, onAction }: SetRo
   const id = useId()
   const factsOf = useSetFacts()
   const { unsent, open, closed } = partsOf(items)
+  const titles = setsApart(items)
   const picked = unsent.filter((s) => chosen.has(s.id))
   const isAll = picked.length === unsent.length
 
@@ -56,7 +57,7 @@ export function SetRows({ items, at, chosen, onChosen, onSend, onAction }: SetRo
     ]
     return {
       id: set.id,
-      name: set.title,
+      name: titles.get(set.id)!,
       href,
       symbol: <Symbol />,
       second: [...missing, factsOf(set, null).join(' · ')].join(' '),

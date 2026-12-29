@@ -47335,6 +47335,10 @@
                             "type": "string",
                             "maxLength": 2000
                           },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
                           "proposed": {
                             "type": "integer",
                             "minimum": 0,

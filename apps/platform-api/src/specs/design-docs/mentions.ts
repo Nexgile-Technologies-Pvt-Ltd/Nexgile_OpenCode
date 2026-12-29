@@ -360,11 +360,11 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
   }
   if (want.has('work_item')) await keyed('work_item')
   if (want.has('knowledge')) {
-    const rows = await tx.named('specs.mentions.targets.knowledge')<{ id: string; name: string; status: string }>`
-      select f.id, f.name, f.status from knowledge_files f
+    const rows = await tx.named('specs.mentions.targets.knowledge')<{ id: string; name: string; status: string; ofOrganisation: boolean }>`
+      select f.id, f.name, f.status, f.project_id is null as "ofOrganisation" from knowledge_files f
       where f.org_id = ${tx.orgId} and ${ofProject(tx, projectId)} and f.status <> 'deleted' and f.name ilike ${like}
       order by (f.name ilike ${prefix}) desc, (f.project_id is null), length(f.name), f.id limit ${take}`
-    for (const r of given('knowledge', rows)) out.push(item('knowledge', r.id, r.name, r.status, r.id))
+    for (const r of given('knowledge', rows)) out.push({ ...item('knowledge', r.id, r.name, r.status, r.id), ...(r.ofOrganisation ? { ofOrganisation: true as const } : {}) })
   }
   if (want.has('feedback')) await keyed('feedback')
   if (want.has('theme')) await keyed('theme')

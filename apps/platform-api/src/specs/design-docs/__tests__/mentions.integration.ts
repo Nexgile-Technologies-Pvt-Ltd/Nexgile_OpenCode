@@ -331,6 +331,16 @@ describe('the picker', () => {
     expect((await search('e')).more).toContain('document')
   })
 
+  test('a file of the organisation says so, beside one of the project with the same name; no other entry has the field', async () => {
+    const m = await aProject()
+    const targets = async (q: string) => MentionTargetList.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=${encodeURIComponent(q)}`)).body).items
+    await workItem(m, 'Checkout button')
+    const own = await knowledgeFile(m.projectId, 'packing-rules.pdf')
+    const orgs = await knowledgeFile(null, 'packing-rules.pdf')
+    expect((await targets('packing-rules')).map((i) => [i.itemId, i.title, i.ofOrganisation])).toEqual([[own, 'packing-rules.pdf', undefined], [orgs, 'packing-rules.pdf', true]])
+    expect((await targets('checkout')).map((i) => ['ofOrganisation' in i, i.kind]).filter(([, kind]) => kind !== 'document')).toEqual([[false, 'work_item']])
+  })
+
   test('a title that starts with the query comes first, a project document\'s too; one that only holds it comes after', async () => {
     // main's CI, 19 December: a new project's built-in skills ("Review design") came before the spec's Design for
     // "Design", because a project document's spec title is null and null sorted first

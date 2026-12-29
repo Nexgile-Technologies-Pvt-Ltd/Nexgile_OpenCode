@@ -29,7 +29,7 @@ import { cellWords, placeName } from '../places/model'
 import { PlaceOptions } from '../places/parts'
 import { useVersionTimes } from '../versions/parts'
 import { openSearchResult } from './jump'
-import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, onlyProject, PAGE_RESULTS, queryFilters, resultPlace, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
+import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, onlyProject, PAGE_RESULTS, queryFilters, resultPlace, resultTells, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
 import { NamedThings } from './NamedThings'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
@@ -56,7 +56,7 @@ const CHIP = 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full b
 const ACTIVE_CHIP = 'border-accent/30 bg-accent-tint font-medium text-accent hover:bg-accent-tint-strong'
 const GROUP_ICONS = { document: FileText, comment: MessageSquareText, work_item: ListTodo, test_case: FlaskConical, open_point: CircleHelp }
 
-function ResultItem({ orgSlug, result, inPlace, onOpen }: { orgSlug: string; result: SpecsSearchResult; /** The name of the place the search is for. */ inPlace: string | null; onOpen(result: SpecsSearchResult): void }) {
+function ResultItem({ orgSlug, result, tell, inPlace, onOpen }: { orgSlug: string; result: SpecsSearchResult; /** What tells its document from another one of its name. */ tell: string | undefined; /** The name of the place the search is for. */ inPlace: string | null; onOpen(result: SpecsSearchResult): void }) {
   const { t } = useTranslation()
   const { day } = useVersionTimes()
   const place = resultPlace(result)
@@ -73,7 +73,7 @@ function ResultItem({ orgSlug, result, inPlace, onOpen }: { orgSlug: string; res
           }}
           data-search-result-link=""
         >
-          {resultTitle(t, result)}
+          {resultTitle(t, result, tell)}
         </a>
         <KeyBadge projectKey={result.projectKey} />
         {result.programme && <span className="inline-flex max-w-full items-center rounded-full bg-accent-tint px-2 py-0.5 text-caption wrap-anywhere text-accent" data-search-programme="">{result.programme}</span>}
@@ -145,6 +145,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
   const chipTokens = new Set<string>(chips.map(chip => chip.token))
   const others = present.filter(token => !chipTokens.has(token))
   const groups = groupResults(state.items)
+  const tells = resultTells(state.items)
   const count = state.items.length + state.named.length
   const done = state.status === 'done'
   const loading = state.status === 'loading' && count === 0
@@ -282,7 +283,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
                 </h2>
                 <ul className="divide-y divide-border">
                   {results.map((result, index) => (
-                    <ResultItem orgSlug={orgSlug} key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} inPlace={inPlace} onOpen={onOpen} />
+                    <ResultItem orgSlug={orgSlug} key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} tell={tells.get(result)} inPlace={inPlace} onOpen={onOpen} />
                   ))}
                 </ul>
               </section>

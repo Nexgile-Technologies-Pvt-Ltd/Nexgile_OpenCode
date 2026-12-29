@@ -64,7 +64,7 @@ import {
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, TEXTAREA, ThemeStatusBadge } from './parts'
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { CaseStateBadge } from './theme-case'
-import { featureOptionLabel, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
+import { featureOptions, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -125,7 +125,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
       </LabelledSelect>
       <LabelledSelect id={`${id}-feature`} label={t('specs.feedback.themes.field.feature')} value={f.feature ?? ''} onChange={(event) => set({ feature: event.target.value || null })} data-filter="theme-feature">
         <option value="">{t('specs.feedback.filters.any')}</option>
-        {(choices?.features ?? []).map((x) => <option key={x.id} value={x.id}>{featureOptionLabel(x)}</option>)}
+        {featureOptions(choices?.features ?? []).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
         {!featureKnown && f.feature && <option value={f.feature}>{t('specs.feedback.themes.filter.otherFeature')}</option>}
         <option value="none">{t('specs.feedback.themes.field.noFeature')}</option>
       </LabelledSelect>

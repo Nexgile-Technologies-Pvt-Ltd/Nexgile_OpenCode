@@ -83,6 +83,11 @@ describe('the table', () => {
     expect(list.map((p) => p.name)).toEqual(['Zoo', 'alpha 10', 'Alpha 2', 'Bee'])
   })
 
+  test('two of one name have their key beside it', () => {
+    const twins = [{ ...project('Shop', {}), id: 'a', key: 'SHOP' }, { ...project('shop', {}), id: 'b', key: 'SHOPB' }, { ...project('Bee', {}), id: 'c' }]
+    expect(sortProjects(twins, { by: 'name', isDown: false }, 'en').map((p) => p.name)).toEqual(['Bee', 'Shop (SHOP)', 'shop (SHOPB)'])
+  })
+
   test('the first press shows the largest numbers, the next one turns it round', () => {
     expect(nextSort(BY_NAME, 'cost')).toEqual({ by: 'cost', isDown: true })
     expect(nextSort({ by: 'cost', isDown: true }, 'cost')).toEqual({ by: 'cost', isDown: false })

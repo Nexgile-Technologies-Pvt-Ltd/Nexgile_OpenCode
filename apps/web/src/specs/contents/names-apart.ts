@@ -4,6 +4,8 @@
  * off before it.
  */
 
+import { projectDocNameOf } from '@nexgile/spec-model/project-docs'
+
 /** What is shown whole: longer ends leave nothing of the name itself. */
 const LONGEST_END = 20
 
@@ -20,4 +22,16 @@ export function endsApart(names: Iterable<string>): ReadonlyMap<string, string> 
     }
   }
   return ends
+}
+
+/**
+ * What the tree shows of the short name of one of two documents that have the same title ("Basket (basket)", "Basket (basket-2)"): what the
+ * title does not say already, "" and " (…-2)". The whole of it would leave nothing of the title.
+ */
+export function restOfName(title: string, name: string): string {
+  const said = projectDocNameOf(title)
+  if (name === said) return ''
+  const rest = said !== null && name.startsWith(said) ? name.slice(said.length) : name
+  const shown = rest.slice(-LONGEST_END)
+  return ` (${shown === name ? '' : '…'}${shown})`
 }

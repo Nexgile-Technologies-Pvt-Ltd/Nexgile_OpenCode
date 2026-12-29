@@ -7,6 +7,7 @@
 import { RESULT_NUMBERS, RESULT_PERIODS, type OrgResults, type OrgResultsProject, type ProjectResults, type ResultNumberName, type ResultsQuery } from '@nexgile/platform-client'
 import { resultPeriodAt, resultPeriodFrom, resultPeriodName, resultPeriodStep, resultPeriodWords, resultPoints, sayResult, type ResultPeriod, type ResultPeriodKind, type ResultWords } from '@nexgile/shared/specs/project-results'
 import { dateTimeFormat } from '../../format'
+import { projectsApart, withNames } from '../by-name'
 
 /** The kind of the side sheet that lists what a number was counted from: `?sheet=result:cost`. */
 export const RESULT_SHEET = 'result'
@@ -72,8 +73,9 @@ export const isHardlyCounted = (numbers: ProjectResults['numbers']): boolean => 
 
 export const hasNumbers = (p: OrgResultsProject): boolean => RESULT_NUMBERS.some((name) => p.numbers[name].state === 'counted')
 
-/** By a number: projects without one stand last whichever way it goes, and among equals the names decide. */
-export function sortProjects(projects: readonly OrgResultsProject[], sort: ResultSort, locale: string): OrgResultsProject[] {
+/** By a number: projects without one stand last whichever way it goes, and among equals the names decide. Two of one name have their key beside it. */
+export function sortProjects(all: readonly OrgResultsProject[], sort: ResultSort, locale: string): OrgResultsProject[] {
+  const projects = withNames(all, projectsApart(all))
   const byName = (a: OrgResultsProject, b: OrgResultsProject) => a.name.localeCompare(b.name, locale, { numeric: true, sensitivity: 'base' }) || a.id.localeCompare(b.id)
   if (sort.by === 'name') return projects.toSorted((a, b) => (sort.isDown ? byName(b, a) : byName(a, b)))
   const { by } = sort

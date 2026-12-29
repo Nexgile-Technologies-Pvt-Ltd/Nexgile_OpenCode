@@ -348,7 +348,7 @@ organisation's), feedback items and themes, at most eight of each, grouped by ki
 under the list: more of the name finds the others. Arrow keys move, Enter chooses,
 Escape closes the picker and keeps the `@` as typed. An `@` inside a word (an email address such as
 `ana@example.com`) or in code never opens it. **Mention** in the document's menu, under **Add to the text**, opens the same picker, and puts the
-mention at the cursor.
+mention at the cursor. Of two documents of one name each has its short name below it, or its file where that is the same too.
 
 Choosing a document offers its headings next: **Whole document**, then each heading in order (Backspace or **Back**
 returns to the search). The `@` becomes an ordinary Markdown link, so the repository, GitHub and the desktop app read

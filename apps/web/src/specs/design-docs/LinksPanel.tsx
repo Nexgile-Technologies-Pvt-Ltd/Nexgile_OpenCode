@@ -28,6 +28,7 @@ import { DocumentReleaseField } from './DocumentReleaseField'
 import { checkSentence, CODE_OF_TODAY, LINK_KIND_KEYS, linkCodeOf, missingText, notConnected, offersCheck, opensAsLink, releaseGone, shortSha, type LinkCode } from './links-model'
 import type { LinkedDocumentPath } from './LinkStatusDecorations'
 import { followCheck, LINKS_REBUILD_MS, loadLinks, useDocumentLinks, useProjectEventsOf } from './links-store'
+import { backlinkNames } from './mentions-model'
 
 const STATUS_KEYS: Record<DocumentLinkStatus, string> = {
   ok: 'specs.designDocs.status.found',
@@ -241,11 +242,12 @@ export function BacklinksPanel({ ctx, client = platform }: { ctx: SpecDocumentCo
   if (state.status === 'error') return <p className="text-label-sm" role="alert">{t(specsProblem(state.error).key)}</p>
   if (state.items.length === 0) return <p className="text-label-sm text-foreground/70" data-backlinks="0">{t('specs.designDocs.backlinks.none')}</p>
   const key = projectKeyOfPage()
+  const names = backlinkNames(state.items, t)
   return (
     <ul className="flex flex-col gap-3" aria-label={t('specs.designDocs.backlinks.title')} data-backlinks={state.items.length}>
       {state.items.map(b => {
         const href = backlinkPath(org?.slug ?? null, key, b)
-        const title = b.specTitle ? t('specs.designDocs.backlinks.inSpec', { title: b.title, spec: b.specTitle }) : b.title
+        const title = names.get(b.documentId)
         return (
           <li key={b.documentId} className="flex flex-col gap-0.5" data-backlink={b.documentId}>
             {href ? <a href={href} className="text-label-sm font-medium">{title}</a> : <span className="text-label-sm font-medium">{title}</span>}

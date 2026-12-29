@@ -16,7 +16,7 @@
  * AGT-4.3: Ask the agent's box opens the same dialog for its `@` (`MentionPickerDialog` with `kinds`, without
  * components, and `people`: the project's members, matched by name as the person types).
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
@@ -33,9 +33,10 @@ import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { folded } from '../../shell/find-words'
 import { blockNamesOf } from './DesignBlockView'
-import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, typedAfterAt, type PickedHeading } from './mentions-model'
+import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, targetName, tellTargetsApart, typedAfterAt, type PickedHeading } from './mentions-model'
 import { rememberMention } from './mentions-store'
 import { linksView } from './links-store'
+import { nameAndTell } from '../by-name'
 import { afterCodeBlock, focusAfterDialog } from './CodeLinkPicker'
 
 export type MentionMode = 'item' | 'component'
@@ -263,7 +264,8 @@ export interface MentionPickerProps {
   onChoosePerson?(person: MentionPerson): void
   /** AGT-4.3: the dialog's title, instead of "Mention". */
   title?: string
-  onChoose(target: MentionTarget, heading: PickedHeading | null): void
+  /** `tell`: what tells the document or file from another one of its name (null: no other has it). */
+  onChoose(target: MentionTarget, heading: PickedHeading | null, tell: string | null): void
   onClose(): void
 }
 
@@ -274,6 +276,9 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
   const [q, setQ] = useState(initialQuery)
   const components = mode === 'component'
   const [targets, setTargets] = useState<MentionTarget[]>([])
+  /** What the search found, with the document itself, from which another one of its name is told apart too. */
+  const [found, setFound] = useState<readonly MentionTarget[]>([])
+  const tells = useMemo(() => tellTargetsApart(found, t('specs.search.named.kind.orgKnowledge')), [found, t])
   /** More were found than the server gives of a kind. */
   const [hasMore, setHasMore] = useState(false)
   /** The words `targets` were found for: they stay on the screen until those of the words typed since then come. */
@@ -325,12 +330,13 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
     const timer = setTimeout(async () => {
       setState('loading')
       try {
-        const found = await client.call('specs.designDocs.mentionTargets', { params: { orgId, projectId }, query: { q: query.slice(0, MENTION_LIMITS.queryChars), ...(components ? { kind: 'component' as const } : {}) } })
+        const answer = await client.call('specs.designDocs.mentionTargets', { params: { orgId, projectId }, query: { q: query.slice(0, MENTION_LIMITS.queryChars), ...(components ? { kind: 'component' as const } : {}) } })
         if (stale) return
         const order = (k: MentionTarget['kind']) => MENTION_TARGET_KINDS.indexOf(k)
+        setFound(answer.items)
         // a document does not mention itself; a component it defines may be named in it
-        setTargets(found.items.filter(i => (i.kind === 'component' || documentId === null || i.documentId !== documentId) && (kindsKey === null || kindsKey.split(',').includes(i.kind))).sort((a, b) => order(a.kind) - order(b.kind)))
-        setHasMore((found.more ?? []).some(kind => kindsKey === null || kindsKey.split(',').includes(kind)))
+        setTargets(answer.items.filter(i => (i.kind === 'component' || documentId === null || i.documentId !== documentId) && (kindsKey === null || kindsKey.split(',').includes(i.kind))).sort((a, b) => order(a.kind) - order(b.kind)))
+        setHasMore((answer.more ?? []).some(kind => kindsKey === null || kindsKey.split(',').includes(kind)))
         setFoundFor(query)
         setActive(0)
         setState('ready')
@@ -380,9 +386,9 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
     // a choice closes the dialog now too, as Escape does (`cancel`): the editor takes the focus back at once, so a key
     // typed right after the link is not lost on the page's body (WebKit, " or " after a theme's link, #818)
     if (ref.current?.open) ref.current.close()
-    if (row.type === 'heading') return onChoose(chosen!.target, row.heading)
+    if (row.type === 'heading') return onChoose(chosen!.target, row.heading, tells.get(chosen!.target) ?? null)
     if (row.type === 'person') return onChoosePerson?.(row.person)
-    onChoose(row.target, null)
+    onChoose(row.target, null, tells.get(row.target) ?? null)
   }
 
   useEffect(() => {
@@ -403,7 +409,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
     event.preventDefault()
   }
 
-  const title = chosen ? t('specs.mentions.picker.headingsTitle', { title: chosen.target.title }) : components ? t('specs.mentions.picker.componentTitle') : (titleOverride ?? t('specs.mentions.picker.title'))
+  const title = chosen ? t('specs.mentions.picker.headingsTitle', { title: nameAndTell(chosen.target.title, tells.get(chosen.target)) }) : components ? t('specs.mentions.picker.componentTitle') : (titleOverride ?? t('specs.mentions.picker.title'))
   const listId = `${id}-list`
   const status =
     state === 'error' && errorKey
@@ -482,14 +488,14 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
               }
               const kind = row.type === 'target' ? row.target.kind : null
               const startsGroup = kind !== null && (previous?.type !== 'target' || previous.target.kind !== kind)
-              const label = row.type === 'heading' ? (row.heading ? row.heading.text : t('specs.mentions.picker.wholeDocument')) : row.target.kind === 'document' ? row.target.specTitle ? `${row.target.specTitle}: ${row.target.title}` : row.target.title : row.target.title
+              const label = row.type === 'heading' ? (row.heading ? row.heading.text : t('specs.mentions.picker.wholeDocument')) : targetName(row.target)
               const sk = row.type === 'target' ? statusKey(row.target.kind, row.target.status) : null
               const detail =
                 row.type !== 'target'
                   ? ''
                   : row.target.kind === 'component'
                     ? [sk ? t(sk) : null, row.target.specTitle ? t('specs.mentions.picker.definedIn', { title: row.target.specTitle }) : null].filter(Boolean).join(' · ')
-                    : [row.target.kind === 'document' || row.target.kind === 'knowledge' ? null : row.target.ref, sk ? t(sk) : null].filter(Boolean).join(' · ')
+                    : [row.target.kind === 'document' || row.target.kind === 'knowledge' ? tells.get(row.target) : row.target.ref, sk ? t(sk) : null].filter(Boolean).join(' · ')
               return (
                 <li
                   key={row.type === 'target' ? `${row.target.kind}:${row.target.ref ?? row.target.documentId}` : `h:${row.heading?.slug ?? ''}`}

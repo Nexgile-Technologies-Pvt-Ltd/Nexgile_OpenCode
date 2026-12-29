@@ -8,6 +8,7 @@ import { DESIGN_MAP_SHOWS, type DesignMap, type DesignMapShow } from '@nexgile/p
 import { LINKS_REBUILD_MS, useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { twinsApart } from './map-twins'
 
 export const SYSTEM = 'system'
 const KEPT_MAX = 40
@@ -49,7 +50,7 @@ export function useMapLevel(client: Pick<SpecsClient, 'call'>, orgId: string, pr
     setState((was) => (was?.key === key ? { ...was, isReading: true } : { key, map: kept.get(key) ?? null, problem: null, isReading: true }))
     let next: Partial<State>
     try {
-      const map = await client.call('specs.designMap.get', { params: { orgId, projectId }, query: { level, show } })
+      const map = twinsApart(await client.call('specs.designMap.get', { params: { orgId, projectId }, query: { level, show } }))
       keep(key, map)
       next = { map, problem: null }
     } catch (error) {

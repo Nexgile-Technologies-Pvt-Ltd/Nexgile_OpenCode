@@ -13,6 +13,7 @@ import { PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, type CreateProjectDo
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf, detailString } from '../../shell/errors'
+import { documentsApart } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
 import { allRepositories } from '../every-page'
@@ -304,9 +305,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest 
             data-new-design-doc-field="feature"
           >
             {!feature && <option value="">{t('specs.designDocs.new.chooseFeature')}</option>}
-            {features.map(f => (
-              <option key={f.id} value={f.id}>{f.title}</option>
-            ))}
+            {Array.from(documentsApart(features), ([key, title]) => <option key={key} value={key}>{title}</option>)}
           </select>
           {errorOf('feature') && <p id={`${id}-feature-error`} className="text-label-sm text-destructive" role="alert">{errorOf('feature')}</p>}
         </div>

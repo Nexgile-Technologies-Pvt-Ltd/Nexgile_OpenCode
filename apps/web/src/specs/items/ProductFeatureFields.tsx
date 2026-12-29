@@ -10,7 +10,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { ruleLabel } from '../feature-rules/model'
 import { RulesError } from '../feature-rules/RulesError'
 import { useQuietRead, type ReadState } from '../feature-rules/useQuietRead'
-import { featureOptionLabel } from '../feedback/theme-fields'
+import { featureOptions } from '../feedback/theme-fields'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FIELD, Labelled } from '../urgent/parts'
 
@@ -38,7 +38,7 @@ export function FeatureGroups({ specs, features }: { specs: ReactNode; features:
     <>
       <optgroup label={t('specs.workItems.new.group.specs')}>{specs}</optgroup>
       <optgroup label={t('specs.workItems.new.group.features')}>
-        {features.map((f) => <option key={f.id} value={f.id}>{featureOptionLabel(f)}</option>)}
+        {featureOptions(features).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
       </optgroup>
     </>
   )

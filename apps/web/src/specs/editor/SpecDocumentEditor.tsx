@@ -114,6 +114,7 @@ import { RestoreNotice } from '../versions/RestoreNotice'
 import { useLinkedVersion } from '../versions/linked-version'
 import { setVersionView, useVersionView } from '../versions/store'
 import { VersionStage } from '../versions/VersionStage'
+import { useToldApart } from '../use-told-apart'
 import { useProjectVariants } from '../variants/project-variants'
 import { RuleVariantsHost } from '../variants/RuleVariantsHost'
 import { hasVariantTexts } from '../variants/kinds'
@@ -723,7 +724,9 @@ function Presence(props: PresenceProps) {
 
 /** PGE-1: the bar over the document. Who is alone here is not told so. */
 function BarWithPeople({ bar, ctx, ...of }: PresenceProps & { bar: DocumentBar; ctx: SpecDocumentContext }) {
-  const people = usePeopleHere(of)
+  const here = usePeopleHere(of)
+  const named = useToldApart(platform, ctx.orgId, ctx.shared ? null : { id: ctx.projectId, ...(ctx.guest ? { guest: true as const } : {}) }, useMemo(() => here.map(({ id, name }) => ({ userId: id, name })), [here]))
+  const people = useMemo(() => here.map((person, at) => (named[at]?.userId === person.id ? { ...person, name: named[at].name } : person)), [here, named])
   return (
     <div className="contents" data-presence={people.length}>
       <DocumentPageBar bar={bar} ctx={ctx} people={people.length > 1 ? people : []} />

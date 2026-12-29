@@ -41,6 +41,16 @@ Commenter or Viewer. They see nothing of the rest, and what they may do there is
 
 Creating a project is an organisation action: organisation owners, admins and editors may; the view-only role may not.
 
+### Two people of one name
+
+When two members of a project have the same name, every list that you choose a person from says which one is which: by the role
+and by the day they were added, "Anna Berg (Editor, since Mar 3, 2026)", with the time when that is one day too. The same words
+stand where the two are named beside each other, as among those who approve or who have a document open. An address is not shown,
+because only the organisation's owners and admins may see it. Two who have the same role and were added in one go are numbered,
+"Anna Berg (Editor, since Mar 3, 2026, 9:12 AM) · 2": each list has the same number for the same person, but nothing says who that
+is. Ask one of them to change the name in their account. The agent does not guess: when two have the name that you say, it asks
+you for the address.
+
 ### When your role changes while a page is open
 
 An open page follows by itself within a few seconds: buttons that you cannot use any more go, new ones come, and a note says

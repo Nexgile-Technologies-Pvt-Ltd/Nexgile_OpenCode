@@ -16,6 +16,7 @@ import { FoldFailed, ItemFold } from '../items/ItemFold'
 import { ownDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
+import { backlinkNames } from './mentions-model'
 
 export type MentionedInKind = 'work_item' | 'knowledge' | 'feedback' | 'theme' | 'component'
 
@@ -29,11 +30,12 @@ export function mentionerPath(b: Backlink, orgSlug: string, projectKey: string):
 export function MentionedInList({ items, orgSlug, projectKey, kind }: { items: readonly Backlink[]; orgSlug: string; projectKey: string; kind: MentionedInKind }) {
   const { t } = useTranslation()
   if (items.length === 0) return <p className="text-label-sm text-foreground/70" data-mentioned-in-none="">{t(kind === 'component' ? 'specs.mentions.mentionedIn.noneOfComponent' : 'specs.mentions.mentionedIn.none')}</p>
+  const names = backlinkNames(items, t)
   return (
     <ul className="flex flex-col gap-1" data-mentioned-in-list="">
       {items.map(b => {
         const path = mentionerPath(b, orgSlug, projectKey)
-        const label = b.specTitle ? t('specs.designDocs.backlinks.inSpec', { title: b.title, spec: b.specTitle }) : b.title
+        const label = names.get(b.documentId)
         return (
           <li key={b.documentId} className="text-label-sm" data-mentioned-in={b.documentId}>
             {path ? (

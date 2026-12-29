@@ -6,8 +6,8 @@
  */
 import type { Member, PlatformClient } from '@nexgile/platform-client'
 import { folded } from '../shell/find-words'
-import { peopleOf } from './areas/model'
-import { byPersonName, inOrderOfNames } from './people-order'
+import { peopleAsKnown } from './areas/model'
+import { byPersonName, peopleToChoose } from './people-order'
 
 export const ORG_PEOPLE_MAX_PAGES = 20
 export const PICKER_MAX_SHOWN = 50
@@ -21,29 +21,33 @@ export interface OrgPeople<P extends Pickable = Member> {
   truncated: boolean
 }
 
-export async function loadOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<OrgPeople> {
+/** As the server names them. */
+export async function readOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<OrgPeople> {
   const people: Member[] = []
   let cursor: string | undefined
   for (let page = 0; page < maxPages; page += 1) {
     const answer = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
     people.push(...answer.items)
-    if (!answer.nextCursor || answer.nextCursor === cursor) return { people: inOrderOfNames(people), truncated: false }
+    if (!answer.nextCursor || answer.nextCursor === cursor) return { people, truncated: false }
     cursor = answer.nextCursor
   }
-  return { people: inOrderOfNames(people), truncated: true }
+  return { people, truncated: true }
 }
 
+/** By name, two of one name told apart. */
+export const loadOrgPeople = (...of: Parameters<typeof readOrgPeople>): Promise<OrgPeople> => readOrgPeople(...of).then(({ people, truncated }) => ({ people: peopleToChoose(people), truncated }))
+
 /** SGN-10: the people of one project with their names, for a guest, who does not see who is in the organisation. */
-export async function loadProjectPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<ReturnType<typeof peopleOf>> {
-  const people: ReturnType<typeof peopleOf> = []
+export async function loadProjectPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<ReturnType<typeof peopleAsKnown>> {
+  const people: ReturnType<typeof peopleAsKnown> = []
   let cursor: string | undefined
   for (let page = 0; page < maxPages; page += 1) {
     const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-    people.push(...peopleOf(answer))
+    people.push(...peopleAsKnown(answer))
     if (!answer.nextCursor || answer.nextCursor === cursor) break
     cursor = answer.nextCursor
   }
-  return inOrderOfNames(people)
+  return peopleToChoose(people)
 }
 
 export function personLabel(person: Pick<Member, 'displayName' | 'email'>, unnamed: string): string {

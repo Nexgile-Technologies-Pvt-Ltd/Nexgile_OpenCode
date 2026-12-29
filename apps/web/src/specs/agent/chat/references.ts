@@ -14,6 +14,7 @@
  */
 import { AGENT_CHAT_LIMITS, withoutBidiControls, type AgentChatMessageAttachment, type AgentChatMessageReference, type AgentChatReference, type AgentChatTurnChange, type MentionTarget } from '@nexgile/platform-client'
 import type { PickedHeading } from '../../design-docs/mentions-model'
+import { nameAndTell, tellTwins } from '../../by-name'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
 import { feedbackItemPath, knowledgePath, projectSettingsPath, themePath, workItemPath } from '../../paths'
 import type { ChatPlace } from './answer'
@@ -67,11 +68,11 @@ export function documentLabel(target: Pick<MentionTarget, 'title' | 'specTitle'>
   return target.specTitle ? `${target.specTitle}: ${target.title}` : target.title
 }
 
-/** The chip of what the picker offers (a component is no reference: null), or null without the item's id. */
-export function refOfTarget(target: MentionTarget, heading: PickedHeading | null = null): DraftReference | null {
+/** The chip of what the picker offers (a component is no reference: null), or null without the item's id. `tell`: what tells it from another one of its name. */
+export function refOfTarget(target: MentionTarget, heading: PickedHeading | null = null, tell: string | null = null): DraftReference | null {
   if (target.kind === 'document') {
     if (!target.documentId) return null
-    const label = documentLabel(target)
+    const label = nameAndTell(documentLabel(target), tell)
     const headingId = heading && HEADING_SLUG.test(heading.slug) ? heading.slug : null
     const ref: AgentChatReference = headingId ? { kind: 'document', id: target.documentId, headingId } : { kind: 'document', id: target.documentId }
     return { key: referenceKey(ref), ref, kind: headingId ? 'heading' : 'document', label: headingId ? `${label} › ${heading!.text}` : label }
@@ -90,7 +91,7 @@ export function refOfTarget(target: MentionTarget, heading: PickedHeading | null
     case 'theme':
       return keyed('theme')
     case 'knowledge':
-      return refOfFile({ id, name: target.title })
+      return refOfFile({ id, name: nameAndTell(target.title, tell) })
     default:
       return null
   }
@@ -237,6 +238,12 @@ export function messageRefLabel(ref: AgentChatMessageReference): string {
     case 'member':
       return ref.name
   }
+}
+
+/** The words of a sent question's chips: of two documents that would say the same ("Requirements"), each with the short name of its spec or its own. */
+export function messageRefLabels(refs: readonly AgentChatMessageReference[]): string[] {
+  const told = tellTwins(refs, messageRefLabel, [(ref) => (ref.kind === 'document' ? ref.specSlug ?? ref.documentName ?? '' : '')], (ref) => `${ref.kind}:${ref.id}`)
+  return refs.map((ref) => nameAndTell(messageRefLabel(ref), ref.kind === 'document' ? told.get(ref) : null))
 }
 
 /** A sent question's chip: its kind word. */

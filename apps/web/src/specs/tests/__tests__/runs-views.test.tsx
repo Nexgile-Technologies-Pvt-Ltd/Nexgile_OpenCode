@@ -7,6 +7,7 @@
  * ticked, the note of Select all) and a case's runs.
  */
 import { describe, expect, test } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import type { TestCaseSummary, TestExecution, TestExecutionAnswer, TestExecutionSummary, TestRun, TestRunAnswer, TestsAction } from '@nexgile/platform-client'
 import { en, i18n, namesInBar, render, textOf } from '../../__tests__/fixtures'
 import { CasePickerView, type CasePickerViewProps } from '../CasePicker'
@@ -18,6 +19,8 @@ import { countsSentence, runActions, runInBar, TestRunView, type TestRunViewProp
 import { runsInBar, TestRunsView, type TestRunsViewProps } from '../TestRunsPage'
 import { rebaseRunValues, runChanges } from '../EditTestRunDialog'
 import { NO_SYSTEM } from '../run-system'
+
+setupI18n()
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = Date.parse('2026-12-19T12:00:00.000Z')
@@ -454,5 +457,12 @@ describe("a case's runs", () => {
     expect(html).toContain(`href="/o/acme-dev/specs/NEX/tests/runs/${ID(1)}?execution=${ID(101)}"`)
     expect(html).toContain('data-result="fail"')
     expect(textOf(render(<CaseRunsView orgSlug="acme-dev" projectKey="NEX" items={[]} status="ready" hasMore={false} loadingMore={false} now={now} onMore={noop} onRetry={noop} />))).toContain(en('specs.tests.page.noRuns'))
+  })
+
+  test('two runs of one name are told apart; one run that stands there for two variants is one', () => {
+    const run = (n: number, runId: number, createdAt: string, variant: string[] = []) => ({ id: ID(n), runId: ID(runId), runName: 'Before the release', runStatus: 'draft' as const, runSystem: null, runSystemName: null, variant, result: 'untested' as const, tester: null, finishedAt: null, createdAt })
+    const names = (items: ReturnType<typeof run>[]) => [...render(<CaseRunsView orgSlug="acme-dev" projectKey="NEX" items={items} status="ready" hasMore={false} loadingMore={false} now={now} onMore={noop} onRetry={noop} />).matchAll(/data-case-run-link="">(.*?)<\/a>/g)].map((m) => textOf(m[1]!))
+    expect(names([run(1, 1, '2026-12-10T10:00:00.000Z'), run(2, 2, '2026-12-12T10:00:00.000Z')])).toEqual(['Before the release (created Dec 10, 2026)', 'Before the release (created Dec 12, 2026)'])
+    expect(names([run(1, 1, '2026-12-10T10:00:00.000Z', ['DE']), run(2, 1, '2026-12-10T10:00:00.000Z', ['FR'])])).toEqual(['Before the release', 'Before the release'])
   })
 })

@@ -6,12 +6,15 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { COMMENT_LIMITS, commentMentions } from '@nexgile/platform-client'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentComposer, MentionPicker } from '../MentionPicker'
 import { membersOf } from '../model'
 import { projectCommentPeople } from '../people'
 import { appendMention, charactersLeft, commentSince, insertMention, mentionCandidates, mentionQuery, mentionTyped, NO_COMMENT, shownComment, withAuthors, writtenComment } from '../model'
 import { ANA, BEN, CHEN, comment, memoryDrafts, thread } from './fixtures'
+
+setupI18n()
 
 const PEOPLE = [
   { userId: CHEN, name: 'Chen Wei' },
@@ -96,6 +99,16 @@ describe('typing a mention', () => {
     const same = appendMention(appendMention(NO_COMMENT, { userId: ANA, name: 'Ana' }), { userId: BEN, name: 'Ana' })
     expect(same.text).toBe(`@Ana @[Ana](user:${BEN}) `)
     expect(commentMentions(writtenComment(same))).toEqual([ANA, BEN])
+    // as `projectCommentPeople` tells the two apart: no id stands in the box, and both ways back name the same two
+    const [editor, viewer] = ['Anna Berg (Editor, since 3 Mar 2026)', 'Anna Berg (Viewer, since 3 Mar 2026)']
+    const told = appendMention(appendMention(NO_COMMENT, { userId: ANA, name: editor }), { userId: BEN, name: viewer })
+    expect(told.text).toBe(`@${editor} @${viewer} `)
+    expect(commentMentions(writtenComment(told))).toEqual([ANA, BEN])
+    expect(shownComment(writtenComment(told)).text).toBe(told.text)
+    expect(mentionTyped({ ...told, text: `@${editor} please` }, `@${editor} please`.length)).toBeNull()
+    expect(mentionCandidates([{ userId: ANA, name: editor }, { userId: BEN, name: viewer }], 'berg').map((p) => p.userId)).toEqual([ANA, BEN])
+    // whoever types the bare name of two has mentioned nobody: the list was open, and none was picked
+    expect(commentMentions(writtenComment({ ...told, text: 'Hello @Anna Berg' }))).toEqual([])
     const against = `@[Ana](user:${ANA})s and x@[Ben](user:${BEN})`
     expect(writtenComment(shownComment(against))).toBe(against)
   })
@@ -149,6 +162,26 @@ describe('who can be mentioned', () => {
       ['specs.members.list', { params: { orgId: 'org', projectId: 'project' }, query: { limit: 100, documentId: 'document', cursor: 'more' } }],
     ])
   })
+})
+
+test('of two members of one name each is told by their role and the day, never by an address; a page of the list may lie between them', async () => {
+  const [marta, martaToo] = [CHEN.replace(/.$/, '7'), CHEN.replace(/.$/, '8')]
+  const since = { addedAt: '2026-03-03T10:00:00.000Z' }
+  const client = {
+    call: async (_route: string, input: { query: { cursor?: string } }) =>
+      input.query.cursor
+        ? { items: [{ userId: BEN, displayName: 'anna berg', role: 'viewer', addedAt: '2026-11-09T10:00:00.000Z', email: 'two@acme.test' }, { userId: martaToo, displayName: 'مرتا', role: 'viewer', ...since }], nextCursor: null }
+        : { items: [{ userId: ANA, displayName: 'Anna Berg', role: 'editor', ...since, email: 'one@acme.test' }, { userId: CHEN, displayName: 'Chen Wei', role: 'viewer', ...since }, { userId: marta, displayName: 'مرتا', role: 'editor', ...since }], nextCursor: 'more' },
+  } as unknown as Parameters<typeof projectCommentPeople>[0]
+  const { mention } = await projectCommentPeople(client, 'org', 'project', null)
+  const names = Object.fromEntries(mention.map((p) => [p.userId, p.name]))
+  expect(names[CHEN]).toBe('Chen Wei')
+  expect(names[ANA]).toMatch(/^Anna Berg \(Editor, since .*2026\)$/)
+  expect(names[BEN]).toMatch(/^anna berg \(Viewer, since .*2026\)$/)
+  // what is saved in a comment has no invisible marks
+  expect(names[marta]).toMatch(/^مرتا \(Editor, since .*2026\)$/)
+  expect(names[martaToo]).toMatch(/^مرتا \(Viewer, since .*2026\)$/)
+  expect(JSON.stringify(mention)).not.toContain('acme.test')
 })
 
 describe('the list and the text box', () => {

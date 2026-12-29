@@ -12,7 +12,7 @@ import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { plainClick } from './answer-changes'
 import type { AskAgentViewProps } from './AskAgentPanel'
 import { waitingProblemKey } from './model'
-import { attachmentFileHref, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey } from './references'
+import { attachmentFileHref, messageRefHref, messageRefKind, messageRefLabels, referenceKindKey } from './references'
 import { skillTitles } from './skill-menu'
 
 type PersonMessageProps = Pick<AskAgentViewProps, 'state' | 'place' | 'locale' | 'orgId' | 'onFollow' | 'onRemoveQueued'>
@@ -23,12 +23,13 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: Perso
   const refs = message.references ?? []
   const files = message.attachments ?? []
   if (refs.length === 0 && files.length === 0) return null
+  const labels = messageRefLabels(refs)
   const chip = 'inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-label-sm'
   return (
     <ul className="flex min-w-0 flex-wrap gap-1" aria-label={t('specs.agent.chat.refs.sentList')} data-chat-sent-chips="">
       {refs.map((r, i) => {
         const href = messageRefHref(r, props.place)
-        const label = messageRefLabel(r)
+        const label = labels[i]
         const kind = <span className="shrink-0 text-foreground/65">{t(referenceKindKey(messageRefKind(r)))}</span>
         return (
           <li key={`r${i}`} className={chip} data-chat-sent-ref={r.kind}>

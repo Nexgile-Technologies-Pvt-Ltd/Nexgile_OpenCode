@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { RETIREMENT_LIMITS as L, RETIREMENT_WORK_DECISIONS, type FeatureRetirement, type PlanRetirementBody, type RetirementPlan, type RetirementWorkAnswer, type RetirementWorkDecision } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { byName } from '../by-name'
+import { byName, documentsApart } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { SavedMeanwhile, useOpenedWith } from '../components/SavedMeanwhile'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
@@ -12,6 +12,7 @@ import { useEditVersion } from '../edit-version'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
+import { useToldApart } from '../use-told-apart'
 import { useVersionTimes } from '../versions/parts'
 import { DECISION_KEYS, lastDay, PLAN_FIELDS, planBody, planChange, planFaults, planForm, retirementProblem, textFault, type PlanField, type Words } from './model'
 
@@ -56,7 +57,7 @@ const TEXTS = {
 } as const
 
 /** The project's other features, one of which may replace this one. */
-export type OtherFeatures = ReadonlyArray<{ id: string; title: string }>
+export type OtherFeatures = ReadonlyArray<{ id: string; title: string; name: string }>
 
 export function PlanFields({ id, form, faults, answer, others, busy, onChange }: { id: string; form: ReturnType<typeof planForm>; faults: Partial<Record<PlanField, Words>>; answer: FeatureRetirement; others: OtherFeatures; busy: boolean; onChange(field: PlanField, value: string): void }) {
   const { t } = useTranslation()
@@ -81,7 +82,7 @@ export function PlanFields({ id, form, faults, answer, others, busy, onChange }:
       <Labelled {...words('replacedById')} label={t('specs.retirement.field.replacedBy')} hint={hints.replacedById}>
         <select id={`${id}-replacedById`} className={SELECT} value={form.replacedById} disabled={busy} onChange={(event) => set('replacedById')(event.target.value)} {...describedBy(`${id}-replacedById`, { hint: hints.replacedById })}>
           <option value="">{t('specs.retirement.field.nothing')}</option>
-          {features.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}
+          {Array.from(documentsApart(features), ([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select>
       </Labelled>
       {text('touched')}
@@ -103,6 +104,7 @@ export function PlanDialog({ client, params, projectId, answer, onClose, onDone,
   const { busy, problem, run } = useSend(onStale)
   // what the person changed is told from the plan as it was when the dialog opened
   const [opened] = useState<RetirementPlan | null>(answer.plan)
+  const named = useToldApart(client, params.orgId, { id: projectId }, answer)
   const versionOf = useEditVersion(opened ?? undefined, (plan) => planBody(planForm(plan)))
   const [form, setForm] = useState(() => planForm(opened))
   const [tried, setTried] = useState(false)
@@ -153,7 +155,7 @@ export function PlanDialog({ client, params, projectId, answer, onClose, onDone,
         </>
       }
     >
-      <PlanFields id={id} form={form} faults={tried ? faults : {}} answer={answer} others={others === 'failed' ? [] : others} busy={busy} onChange={(field, value) => setForm((now) => ({ ...now, [field]: value }))} />
+      <PlanFields id={id} form={form} faults={tried ? faults : {}} answer={named} others={others === 'failed' ? [] : others} busy={busy} onChange={(field, value) => setForm((now) => ({ ...now, [field]: value }))} />
       {others === 'failed' && <p className="text-label-sm text-foreground/70" data-retirement-no-features="">{t('specs.retirement.plan.featuresFailed')}</p>}
       {answer.approvers.length === 0 && <p role="status" className="text-label-sm text-destructive" data-retirement-nobody="">{t('specs.retirement.plan.nobody')}</p>}
       <SpecsProblemNotice problem={problem} />

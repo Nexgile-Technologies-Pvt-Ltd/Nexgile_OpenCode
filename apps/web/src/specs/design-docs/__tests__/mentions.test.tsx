@@ -15,7 +15,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { MentionedInList, mentionerPath } from '../MentionedIn'
 import { mentionChipsKey, mentionChipsPlugin, mentionDecorations } from '../MentionChips'
 import { insertMention, MentionPickerDialog, mentionTriggerPlugin, typedMention } from '../MentionPicker'
-import { chipOfTarget, chipText, headingsOfMarkdown, mentionLink, mentionPath, startsMention, statusKey, typedAfterAt } from '../mentions-model'
+import { chipOfTarget, chipText, headingsOfMarkdown, mentionLink, mentionPath, startsMention, statusKey, targetName, tellTargetsApart, typedAfterAt } from '../mentions-model'
 
 const docOf = (markdown: string, kind: SpecDocumentKind) => ProseMirrorNode.fromJSON(specSchema(kind), parseSpecMarkdown(markdown, kind).doc)
 const t = (key: string, values?: Record<string, unknown>) => (values ? `${key}(${JSON.stringify(values)})` : key)
@@ -276,6 +276,29 @@ describe('the picker dialog', () => {
   })
 })
 
+describe('two of one name in the picker', () => {
+  const document = (n: number, over: Partial<MentionTarget>) => target({ kind: 'document', documentId: `${DOC_ID.slice(0, -2)}${n}0`, documentKind: 'feature', title: 'Basket', documentName: 'basket', path: 'docs/features/basket.md', ...over })
+  const file = (n: number, over: Partial<MentionTarget>) => target({ kind: 'knowledge', ref: `f${n}`, itemId: `f${n}`, title: 'Rules.pdf', status: 'ready', ...over })
+  const tells = (...targets: MentionTarget[]) => {
+    const told = tellTargetsApart(targets, 'of all')
+    return targets.map((one) => told.get(one))
+  }
+
+  test('documents by their short name, or their file where that is the same too; two specs by the short name of the spec', () => {
+    expect(tells(document(1, {}), document(2, { documentName: 'basket-2' }), document(3, { title: 'Till', documentName: 'till' }))).toEqual(['basket', 'basket-2', undefined])
+    expect(tells(document(1, {}), document(2, { documentKind: 'system_design', title: 'basket ', path: 'docs/design/basket.md' }))).toEqual(['docs/features/basket.md', 'docs/design/basket.md'])
+    const part = (n: number, specSlug: string) => document(n, { title: 'Requirements', specTitle: 'Basket', specSlug, documentName: null })
+    expect(tells(part(1, 'basket'), part(2, 'basket-2'), document(3, {}))).toEqual(['basket', 'basket-2', undefined])
+    expect(targetName(part(1, 'basket'))).toBe('Basket: Requirements')
+  })
+
+  test("a file of the organisation beside the project's; what has a key, and another kind of the same name, go without", () => {
+    expect(tells(file(1, {}), file(2, { ofOrganisation: true }), file(3, { title: 'Prices.pdf' }))).toEqual([undefined, 'of all', undefined])
+    expect(tells(target({ ref: 'NEX-1', title: 'Basket' }), target({ ref: 'NEX-2', title: 'Basket' }), document(1, {}))).toEqual([undefined, undefined, undefined])
+    expect(tells(document(1, {}), file(1, { title: 'Basket' }))).toEqual([undefined, undefined])
+  })
+})
+
 describe('Mentioned in', () => {
   const b = (over: Partial<Backlink>): Backlink => ({ documentId: DOC_ID, kind: 'requirements', title: 'Requirements', name: null, specId: null, specSlug: 'checkout', specTitle: 'Checkout', links: [], ...over })
   test('each document a link to its page; none says how to mention', () => {
@@ -284,6 +307,11 @@ describe('Mentioned in', () => {
     expect(html).toContain('href="/o/acme/specs/NEX/product/rules"')
     expect(textOf(html)).toContain('Requirements (Checkout)')
     expect(textOf(render(<MentionedInList items={[]} orgSlug="acme" projectKey="NEX" kind="work_item" />))).toContain('No document mentions this yet. Type @ in')
+    // two documents of one name
+    const twins = textOf(render(<MentionedInList items={[b({}), b({ documentId: FILE, specSlug: 'checkout-2' }), b({ documentId: ORIGIN, kind: 'steering', name: 'rules', title: 'House rules', specSlug: null, specTitle: null })]} orgSlug="acme" projectKey="NEX" kind="work_item" />))
+    expect(twins).toContain('Requirements (Checkout) (checkout)')
+    expect(twins).toContain('Requirements (Checkout) (checkout-2)')
+    expect(twins).toEndWith('House rules')
     // the @ picker offers no components: # does
     expect(textOf(render(<MentionedInList items={[]} orgSlug="acme" projectKey="NEX" kind="component" />))).toContain('No document mentions this yet. Type # and the name')
     expect(mentionerPath(b({ specSlug: null, name: null }), 'acme', 'NEX')).toBeNull()

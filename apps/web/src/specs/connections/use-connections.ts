@@ -7,7 +7,7 @@ import type { ConnectionKind, Connections } from '@nexgile/platform-client'
 import { statusOf } from '../../shell/errors'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { withMore } from './connections-model'
+import { twinsTold, withMore } from './connections-model'
 
 /** From a requirement to the meeting and to the pull request: three steps. */
 export const CONNECTIONS_DEPTH = 3
@@ -51,7 +51,7 @@ export async function readConnections(client: SpecsClient, at: ConnectionsAt, of
       return pages
     }),
   )
-  return withMore(answer, rest.flat())
+  return twinsTold(withMore(answer, rest.flat()))
 }
 
 export interface ReadConnections {

@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { CLAUSE_DELIVERIES, DEMAND_LIMITS, DEMAND_STATES } from '@nexgile/platform-client'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ClauseFacts, ClauseFields, clauseFormOf, ClauseLine, DeliveryCounts, DeliveryState } from '../clause'
 import { DemandSourceLine } from '../DemandDialog'
@@ -19,6 +20,9 @@ import { Quote, RequirementName, StateBadge, type DemandsClient } from '../parts
 import { SectionsView } from '../SectionsView'
 import { WaitingRow } from '../WaitingRow'
 import { AT, clause, demand, EDDIE, id, list, ORG, outside, PROJECT, requirement, section } from './fixtures'
+
+// the days that tell two of one name apart are written with the texts of the app
+setupI18n()
 
 const noop = () => undefined
 const client = { call: () => Promise.reject(new Error('no request here')), download: () => Promise.reject(new Error('no request here')) } as unknown as DemandsClient
@@ -36,6 +40,11 @@ describe('the lists of a project', () => {
     expect(text).toContain(en('specs.demands.list.waiting_other', { count: 7 }))
     expect(markup).not.toContain('<b>Contract')
     expect(markup).toContain(`/o/acme-dev/specs/NEX/demands?list=${id(30)}`)
+  })
+  test('two lists of one name are told apart by the day they are from, also in the link', () => {
+    const markup = lists([list({ editionStartedAt: '2026-12-01T10:00:00.000Z' }), list({ id: id(33), name: list().name.toUpperCase(), editionStartedAt: '2026-12-20T10:00:00.000Z' }), list({ id: id(34), name: 'Another' })])
+    const links = [...markup.matchAll(/data-demand-list-link="">(.*?)<\/a>/g)].map((m) => textOf(m[1]!))
+    expect(links).toEqual([`${list().name} (since Dec 1, 2026)`, `${list().name.toUpperCase()} (since Dec 20, 2026)`, 'Another'])
   })
   test('a regulation: only what is not relevant is counted, since its other states are worked out; a list of the organisation says so', () => {
     const regulation = list({ kind: 'regulation', isOrganisations: true, counts: { ...list().counts, listed: 60, open: 58, met: 0, refused: 0, not_a_demand: 2 } })

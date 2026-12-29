@@ -87,7 +87,7 @@ test('an administrator sets what agents may spend, and the next refusal says who
   await clientOf(team).call('specs.agentJobs.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { kind: 'draft', target: 'requirements', specId: other.id } })
   await runDocumentAction(editor, 'agent.draft')
   await panel.locator('[data-agent-submit]').click()
-  await expect(panel).toContainText(en('specs.agent.errors.dailyCostRaisable'), { timeout: 15_000 })
+  await expect(panel).toContainText(en('specs.agent.errors.dailyCostHeldRaisable'), { timeout: 15_000 })
   await expectNoSeriousViolations(editor)
   await editor.screenshot({ path: testInfo.outputPath('refused.png') })
   await admin.reload()

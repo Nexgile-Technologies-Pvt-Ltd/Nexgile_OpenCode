@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CONNECTION_KINDS, CONNECTION_MEANINGS, CONNECTION_PARTS, type ConnectionKind, type Connections, type OpenConnectionNode } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
-import { dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, relationsOf, shownConnections, titleOf, wholeTitle, withMore, type WordsAt } from '../connections-model'
+import { dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, relationsOf, shownConnections, titleOf, twinsTold, wholeTitle, withMore, type WordsAt } from '../connections-model'
 
 const words = en as Record<string, string>
 /** The strings file, as i18next reads it. */
@@ -75,6 +75,23 @@ describe('the words of a box', () => {
     for (const meaning of CONNECTION_MEANINGS) expect([t(MEANING_KEYS[meaning].out), t(MEANING_KEYS[meaning].in)].every(Boolean)).toBe(true)
     for (const part of CONNECTION_PARTS) expect(t(PART_KEYS[part])).toBeTruthy()
   })
+  test('two of one name and one kind go by the short name, a place in them too; the thing asked about is one of them, and what has a key needs nothing', () => {
+    const page = (n: number, name: string, more: Partial<OpenConnectionNode> = {}) => node('feature', { ref: `feature:${n}`, title: 'Basket', place: { name }, ...more })
+    const place = (n: number, name: string) => node('criterion', { ref: `criterion:${n}/1.3`, key: '1.3', title: 'It is kept', place: { name, page: 'Basket' } })
+    const design = (n: number, spec: string) => node('design', { ref: `design:${n}`, title: 'Design', place: { spec, page: 'Basket' } })
+    const items = [node('work_item', { ref: 'work_item:1', key: 'SHOP-1', title: 'Basket' }), node('work_item', { ref: 'work_item:2', key: 'SHOP-2', title: 'Basket' }), node('source', { ref: 'source:1', title: 'A mail' }), node('source', { ref: 'source:2', title: 'A mail' })]
+    const answer = answerOf([page(1, 'basket'), page(2, 'basket-2', { title: 'basket' }), node('page', { ref: 'page:3', title: 'Basket', place: { name: 'what-a-basket-is' } }), place(4, 'basket'), place(5, 'basket-2'), design(6, 'basket'), design(7, 'basket-again'), { ref: 'code:9', kind: 'code', hidden: true }, ...items])
+    const told = twinsTold(answer)
+    const open = told.nodes.filter((one): one is OpenConnectionNode => !('hidden' in one))
+    expect(open.map(titleOf)).toEqual(['Basket (basket)', 'basket (basket-2)', 'Basket', 'Basket (basket) 1.3', 'Basket (basket-2) 1.3', 'Basket (basket)', 'Basket (basket-again)', 'SHOP-1 Basket', 'SHOP-2 Basket', 'A mail', 'A mail'])
+    expect([wholeTitle(open[4]!), pageTitle(open[4]!), pageTitle(open[1]!)]).toEqual(['Basket (basket-2) 1.3 It is kept', 'Basket (basket-2)', 'basket (basket-2)'])
+    // the title itself stays as it is: a form begins with it
+    expect(open[1]!.title).toBe('basket')
+    expect(told.nodes).toHaveLength(answer.nodes.length)
+    const alone = answerOf([page(1, 'basket')])
+    expect(twinsTold(alone)).toBe(alone)
+  })
+
   test('the title is short in the box and whole beside it', () => {
     expect([titleOf(criterion), wholeTitle(criterion), pageTitle(criterion)]).toEqual(['Saved basket 1.3', 'Saved basket 1.3 If the same item is in both, the higher number is kept.', 'Saved basket'])
     expect(titleOf(node('criterion', { key: '1.2~2', place: { page: 'Saved basket' } }))).toBe('Saved basket 1.2')

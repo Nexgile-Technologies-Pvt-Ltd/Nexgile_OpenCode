@@ -69,7 +69,7 @@ import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
 import { NewChecksOffer } from '../differences/ChecksOffer'
 import { WaitingLine } from '../differences/WaitingLinks'
-import { peopleOf } from '../areas/model'
+import { peopleAsKnown } from '../areas/model'
 import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
@@ -86,6 +86,7 @@ import { WaitsForYou } from '../home/WaitsForYou'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
 import { addressOfNewKey, projectPath, searchPath, specsHomePath } from '../paths'
+import { toldApart } from '../people-order'
 import { projectAllows, seesLess } from '../permissions'
 import { useSearchShortcut } from '../search/search-shortcut'
 import { SpecsSearchBar } from '../search/SearchBox'
@@ -142,9 +143,9 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const [activity, activityList] = usePagedList<SpecActivityEntry>(`activity:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 20, ...(cursor ? { cursor } : {}) } }),
   )
-  const [members] = usePagedList<ReturnType<typeof peopleOf>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
+  const [members] = usePagedList<ReturnType<typeof peopleAsKnown>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
     const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-    return { items: peopleOf(page), nextCursor: page.nextCursor }
+    return { items: peopleAsKnown(page), nextCursor: page.nextCursor }
   })
   const refreshAll = () => {
     void store.refresh()
@@ -159,7 +160,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   const lookup = useMemo<ActivityLookup>(() => {
     const people = new Map<string, string>()
-    for (const m of members.items) if (m.displayName) people.set(m.userId, m.displayName)
+    for (const m of toldApart(members.items)) if (m.displayName) people.set(m.userId, m.displayName)
     if (session?.user.displayName) people.set(session.user.id, session.user.displayName)
     const specs = new Map(snapshot.items.map(s => [s.id, s.title]))
     return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null, document: documentName, isGuest: Boolean(org.guest) }

@@ -51,10 +51,10 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem, updateWorkItem } from '../../work-items/service.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
-import { addTurnProposal, type NewAgentChatProposal, type NewDocumentProposal } from '../proposals.ts'
+import { addTurnProposal, findProposalTarget, type NewAgentChatProposal, type NewDocumentProposal } from '../proposals.ts'
 import { messageJson } from '../store.ts'
 import { agentChatsPersonalPart, deleteAgentChatsOf, purgeAgentChats } from '../privacy.ts'
-import { finishTurn, type AgentChatEnv, type AgentChatTurnStart } from '../service.ts'
+import { checkedProposals, finishTurn, type AgentChatEnv, type AgentChatTurnStart } from '../service.ts'
 
 setDefaultTimeout(30_000)
 
@@ -1456,6 +1456,63 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const later = await created('p4')
     expect(await featuresOf(early.specId)).toEqual([later.id])
     expect(await featuresOf((await created('p5')).specId)).toEqual([])
+  })
+
+  test('QAL: of two features with the title of a proposed spec or design none is taken silently, unless one is of the same answer or has the name; a card says which of the two it changes', async () => {
+    const tag = `twins${Date.now().toString(36)}`
+    const feature = (name: string, title = `Basket ${tag}`) => documentProposal({ documentType: 'feature', title, name: `${name}-${tag}`, markdown: '## Overview\n\nWhat somebody wants to buy.\n' })
+    const spec = (title = `Basket ${tag}`) => documentProposal({ documentType: 'spec', title, flow: 'requirements-first', markdown: '## Introduction\n\nWhat somebody wants to buy.\n' })
+    const create = async (at: { chatId: string; messageId: string }, id = 'p1') => {
+      const res = await apply(P.features, at.chatId, at.messageId, id)
+      expect([res.status, res.body.error ?? null]).toEqual([200, null])
+      return res.body.proposal.applied.created as NonNullable<AgentChatApplied['created']>
+    }
+    const featuresOf = async (specId: string | null) => ((await w.t.admin`select document_id as id from spec_feature_links where spec_id = ${specId}`) as Array<{ id: string }>).map((r) => r.id)
+    const target = (id: string) => w.t.db.withOrg(A, (tx) => findProposalTarget(tx, projectId, P.features.userId, { type: 'document', id }), { userId: P.features.userId })
+
+    // one alone is taken, whatever its name is, and has no more than its title on a card
+    const older = await create(await proposed(P.features, [feature('first')]))
+    const alone = await create(await proposed(P.features, [spec()]))
+    expect(await featuresOf(alone.specId)).toEqual([older.id])
+    expect((await target(older.id))!.label).toBe(`Basket ${tag}`)
+    await w.t.admin`update specs set title = 'done', slug = ${`done-${tag}`} where id = ${alone.specId}`
+
+    // the answer makes a second one and its spec: that one is meant, not the older
+    const both = await proposed(P.features, [feature('second', `BASKET ${tag}`), spec()])
+    const younger = await create(both, 'p1')
+    const own = await create(both, 'p2')
+    expect(await featuresOf(own.specId)).toEqual([younger.id])
+    await w.t.admin`update specs set title = 'done', slug = ${`done-too-${tag}`} where id = ${own.specId}`
+    expect([(await target(older.id))!.label, (await target(younger.id))!.label]).toEqual([`Basket ${tag} (first-${tag})`, `BASKET ${tag} (second-${tag})`])
+
+    // a later answer names neither: a person chooses
+    const neither = await create(await proposed(P.features, [spec()]))
+    expect(await featuresOf(neither.specId)).toEqual([])
+    // a design by its title: neither; by the name of one: that one
+    const design = (name: string) => documentProposal({ documentType: 'system_design', title: `Basket ${tag} design`, name, scope: 'module', markdown: '## Overview\n\nA list for each person.\n' })
+    const featureOf = async (id: string) => ((await w.t.admin`select design_feature_id as id from spec_documents where id = ${id}`) as Array<{ id: string | null }>)[0]!.id
+    expect(await featureOf((await create(await proposed(P.features, [design(`how-${tag}`)]))).id)).toBeNull()
+    expect(await featureOf((await create(await proposed(P.features, [design(`second-${tag}-design`)]))).id)).toBe(younger.id)
+
+    // what the agent suggests for one of the two says which one, also when the title is as long as titles are
+    const suggested = (documentId: string) => w.t.db.withOrg(A, (tx) => checkedProposals(tx, { userId: P.features.userId, projectId }, [{ kind: 'suggestion', documentId, summary: 's', changes: [{ find: 'a', replace: 'b' }] } as never]), { userId: P.features.userId })
+    expect(await suggested(younger.id)).toMatchObject([{ kind: 'suggestion', documentTitle: `BASKET ${tag} (second-${tag})` }])
+    const long = '🧺'.repeat(160) + tag
+    await w.t.admin`update spec_documents set title = ${long} where id = any(${[older.id, younger.id]})`
+    for (const [id, name] of [[older.id, 'first'], [younger.id, 'second']] as const) {
+      const label = (await target(id))!.label
+      expect(label.endsWith(` (${name}-${tag})`)).toBe(true)
+      expect(label.length).toBeLessThanOrEqual(300)
+    }
+    // once one of them is gone, or retired, the other is one alone again
+    const isAlone = async () => {
+      const last = (await target(younger.id))!.label
+      return [last.endsWith('…'), last.length <= 300, last.includes(`second-${tag}`)]
+    }
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${older.id}`
+    expect(await isAlone()).toEqual([true, true, false])
+    await w.t.admin`update spec_documents set deleted_at = null, retired_at = now() where id = ${older.id}`
+    expect(await isAlone()).toEqual([true, true, false])
   })
 
   test('MAP-4: the design that Reverse engineering writes for a feature is the design of that feature, whichever is created first; one that is no feature\'s, a second one and another scope stay what they are', async () => {

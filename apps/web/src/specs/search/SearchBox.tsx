@@ -20,7 +20,7 @@ import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
-import { boxEntries, BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, resultPlace, resultTitle, searchableQuery, searchShortcutLabel } from './model'
+import { boxEntries, BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, namedTells, resultPlace, resultTells, resultTitle, searchableQuery, searchShortcutLabel } from './model'
 import { NamedLine } from './NamedThings'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
@@ -45,7 +45,7 @@ export interface SearchBoxViewProps {
   onActive(index: number): void
 }
 
-function BoxResult({ result }: { result: SpecsSearchResult }) {
+function BoxResult({ result, tell }: { result: SpecsSearchResult; tell: string | undefined }) {
   const { t } = useTranslation()
   const place = resultPlace(result)
   return (
@@ -55,7 +55,7 @@ function BoxResult({ result }: { result: SpecsSearchResult }) {
         <KeyBadge projectKey={result.projectKey} />
         {result.programme && <span className="min-w-0 truncate text-caption text-muted-foreground" data-search-programme="">{result.programme}</span>}
         <span className="min-w-0 break-words font-medium [overflow-wrap:anywhere]" data-search-title="">
-          {resultTitle(t, result)}
+          {resultTitle(t, result, tell)}
         </span>
         {result.objectType === 'comment' && result.anchor.resolved && <span className="text-label-sm text-foreground/70">{t('specs.search.result.resolved')}</span>}
       </div>
@@ -73,6 +73,8 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
   const optionId = (index: number) => `${id}-option-${index}`
   const query = searchableQuery(value)
   const results = boxEntries(state)
+  const tells = resultTells(state.items)
+  const namedTell = namedTells(state.named, t)
   const found = results.filter(entry => entry.instead === undefined).length
   const shown = open && query !== ''
   const isPartly = state.partly && found > 0
@@ -144,7 +146,7 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
                 onClick={() => (entry.instead !== undefined ? onChange(entry.instead) : entry.named ? onOpenNamed(entry.named) : onOpen(entry.result))}
                 data-search-option={entry.instead !== undefined ? 'instead' : entry.named ? entry.named.kind : entry.result.objectType}
               >
-                {entry.instead !== undefined ? <span className="text-label-sm font-medium wrap-anywhere">{t('specs.search.instead', { query: entry.instead })}</span> : entry.named ? <NamedLine thing={entry.named} /> : <BoxResult result={entry.result} />}
+                {entry.instead !== undefined ? <span className="text-label-sm font-medium wrap-anywhere">{t('specs.search.instead', { query: entry.instead })}</span> : entry.named ? <NamedLine thing={entry.named} tell={namedTell.get(entry.named)} /> : <BoxResult result={entry.result} tell={tells.get(entry.result)} />}
               </li>
             ))}
           {shown && (

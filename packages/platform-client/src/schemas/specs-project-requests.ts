@@ -111,9 +111,9 @@ export const ProjectRequestList = Page(ProjectRequestSummary).extend({
 })
 export type ProjectRequestList = z.infer<typeof ProjectRequestList>
 
-/** A project that takes requests: its name, whatever the caller may see there. */
+/** A project that takes requests: its name, whatever the caller may see there; its key only for someone with a role there. */
 export const ProjectRequestTargets = z.strictObject({
-  items: z.array(z.strictObject({ id: Id, name: z.string().max(120) })).max(PROJECT_REQUEST_LIMITS.targetsPage),
+  items: z.array(z.strictObject({ id: Id, name: z.string().max(120), key: z.string().max(6).optional() })).max(PROJECT_REQUEST_LIMITS.targetsPage),
   /** More projects match: the caller should type more of the name. */
   more: z.boolean(),
 })

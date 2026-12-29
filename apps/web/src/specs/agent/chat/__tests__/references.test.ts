@@ -15,6 +15,7 @@ import {
   messageRefHref,
   messageRefKind,
   messageRefLabel,
+  messageRefLabels,
   passageBytesOf,
   passageQuote,
   referenceKey,
@@ -65,6 +66,14 @@ describe('the picker’s choices', () => {
     expect(refOfTarget(doc)!.key).not.toBe(refOfTarget(doc, { text: 'Lock out', slug: 'lock-out' })!.key)
     expect(refOfTarget(doc, { text: 'x', slug: 'a'.repeat(101) })!.ref).toEqual({ kind: 'document', id: ID(20) })
     expect(refOfTarget(doc, { text: 'x', slug: 'has space' })!.kind).toBe('document')
+  })
+
+  test('what the picker says beside one of two of one name stands on its chip too', () => {
+    const basket = target({ kind: 'document', ref: null, documentId: ID(20), title: 'Basket', itemId: null })
+    expect(refOfTarget(basket, null, 'basket-2')!.label).toBe('Basket (basket-2)')
+    expect(refOfTarget(basket, { text: 'Rules', slug: 'rules' }, 'basket-2')!.label).toBe('Basket (basket-2) › Rules')
+    expect(refOfTarget(basket, null, null)!.label).toBe('Basket')
+    expect(refOfTarget(target({ kind: 'knowledge', ref: ID(3), title: 'Brief.pdf', itemId: ID(3) }), null, "Organisation's knowledge")!.label).toBe("Brief.pdf (Organisation's knowledge)")
   })
 
   test('a component, or an item without its id (an older platform), is no reference', () => {
@@ -237,5 +246,12 @@ describe('a sent question’s chips', () => {
     expect(messageRefLabel({ kind: 'feedbackItem', id: ID(7), number: 7, title: 'Slow' })).toBe('FB-7 Slow')
     expect(messageRefLabel({ kind: 'theme', id: ID(2), number: 2, title: 'Speed' })).toBe('THM-2 Speed')
     expect(messageRefLabel({ kind: 'member', id: ID(9), name: 'Ana' })).toBe('Ana')
+  })
+
+  test('two documents that would say the same: each by the short name of its spec, or its own; one document twice, and what has no such name, stay as they are', () => {
+    const feature = (n: number, name: string) => doc({ id: ID(n), title: 'Basket', documentKind: 'feature', specId: null, specSlug: null, documentName: name })
+    expect(messageRefLabels([doc(), doc({ id: ID(21), specSlug: 'sign-out' }), feature(30, 'basket'), feature(31, 'basket-2')])).toEqual(['Requirements (sign-in)', 'Requirements (sign-out)', 'Basket (basket)', 'Basket (basket-2)'])
+    expect(messageRefLabels([doc(), doc(), doc({ id: ID(21), headingId: 'a', heading: 'A' })])).toEqual(['Requirements', 'Requirements', 'Requirements › A'])
+    expect(messageRefLabels([{ kind: 'member', id: ID(9), name: 'Ana' }, { kind: 'member', id: ID(10), name: 'Ana' }])).toEqual(['Ana', 'Ana'])
   })
 })

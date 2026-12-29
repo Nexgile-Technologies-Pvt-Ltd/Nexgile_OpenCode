@@ -15,6 +15,7 @@ import {
   TEST_CASE_KEY_PATTERN,
 } from '@nexgile/platform-client'
 import { apart } from '../../shell/display'
+import { documentsApart } from '../by-name'
 import { type ActivityPlace, type ActivityPlaceAt, thingOfEntry } from '../components/activity-place'
 import { changePath, isDocumentKind, knowledgeNotePath, openPointPath, ownDocPath, SPEC_DOCUMENT_KINDS, specContractPath, specPath, testBugPath, testCasePath, workItemPath } from '../paths'
 
@@ -172,7 +173,8 @@ export function timelineDocuments(
     }
   // DSI-1: the API contracts of the specs, by their file names
   for (const one of contracts) out.set(one.id, { id: one.id, label: `${apart(one.specTitle)} — ${apart(one.name)}`, href: specContractPath(orgSlug, projectKey, one.specSlug, one.id), specId: one.specId })
-  for (const doc of projectDocs) out.set(doc.id, { id: doc.id, label: doc.title, href: ownDocPath(orgSlug, projectKey, doc), specId: null, ...(doc.kind === 'skill' ? { skill: true } : {}) })
+  const titles = documentsApart(projectDocs)
+  for (const doc of projectDocs) out.set(doc.id, { id: doc.id, label: titles.get(doc.id)!, href: ownDocPath(orgSlug, projectKey, doc), specId: null, ...(doc.kind === 'skill' ? { skill: true } : {}) })
   // KB-3: the knowledge notes, in the editor
   for (const note of notes) out.set(note.id, { id: note.id, label: note.name, href: knowledgeNotePath(orgSlug, note.id), specId: null })
   return out

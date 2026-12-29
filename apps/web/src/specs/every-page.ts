@@ -6,7 +6,7 @@
  */
 import type { PlatformClient } from '@nexgile/platform-client'
 import { byTitle } from './by-name'
-import { inOrderOfNames } from './people-order'
+import { peopleToChoose } from './people-order'
 
 /** The most entries of one page. */
 export const PAGE_ENTRIES = 100
@@ -37,9 +37,9 @@ interface OfProject {
 export const allRepositories = (client: Client, { orgId, projectId }: OfProject) =>
   everyPage((cursor) => client.call('specs.repositories.list', { params: { orgId, projectId }, query: pageAt(cursor) }))
 
-/** The people of the project, by name. */
+/** The people of the project, by name, two of one name told apart. */
 export const allMembers = (client: Client, { orgId, projectId }: OfProject) =>
-  everyPage((cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: pageAt(cursor) })).then(inOrderOfNames)
+  everyPage((cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: pageAt(cursor) })).then(peopleToChoose)
 
 /** The project's specs, by name. */
 export const allSpecs = (client: Client, { orgId, projectId }: OfProject) =>

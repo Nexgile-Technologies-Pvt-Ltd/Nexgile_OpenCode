@@ -21,6 +21,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { documentsApart } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows } from '../components/parts'
@@ -120,6 +121,7 @@ export function TestLinksView({ list, feature, onFeature, onAsk, ...row }: TestL
   const { items, total, counts, mayDecide } = list
   const groups = useMemo(() => groupLinks(items), [items])
   const coverage = coverageWords(counts)
+  const titles = documentsApart(list.features.map((f) => ({ id: f.documentId, title: f.title, name: f.name ?? '' })))
   const waiting = list.features.filter((f) => f.proposed > 0 || f.documentId === feature)
   const chosen = items.filter((l) => ticked.has(l.id)).map((l) => l.id)
   return (
@@ -136,7 +138,7 @@ export function TestLinksView({ list, feature, onFeature, onAsk, ...row }: TestL
           <label htmlFor={`${id}-feature`} className="text-label-sm font-medium">{t('specs.tests.rules.feature')}</label>
           <select id={`${id}-feature`} className={`${SELECT} max-w-full`} value={feature ?? ''} onChange={(event) => onFeature(event.target.value || null)} data-rules-feature="">
             <option value="">{t('specs.tests.rules.allFeatures')}</option>
-            {waiting.map((f) => <option key={f.documentId} value={f.documentId}>{t('specs.tests.rules.featureOption', { feature: f.title, proposed: f.proposed })}</option>)}
+            {waiting.map((f) => <option key={f.documentId} value={f.documentId}>{t('specs.tests.rules.featureOption', { feature: titles.get(f.documentId), proposed: f.proposed })}</option>)}
             {feature !== null && !waiting.some((f) => f.documentId === feature) && <option value={feature}>{t('specs.tests.rules.oneFeature')}</option>}
           </select>
         </div>

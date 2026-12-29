@@ -31,6 +31,7 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useConnectAi } from '../agent/connect-ai'
 import { mayConnect } from '../agent/missing-ai'
+import { projectsApart, withNames } from '../by-name'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
 import { useCanConnectSystems, useProjectSystems } from '../knowledge/use-connected-systems'
@@ -292,7 +293,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
                   }}
                 >
                   {!isRead && <option value={NEW}>{t('specs.start.projectsLoading')}</option>}
-                  {projects.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
+                  {withNames(projects, projectsApart(projects)).map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
                   {isRead && mayCreate && <option value={NEW}>{t('specs.start.newProject')}</option>}
                 </select>
               </div>

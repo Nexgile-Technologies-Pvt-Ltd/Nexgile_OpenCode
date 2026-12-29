@@ -25,6 +25,8 @@ import {
 } from '@nexgile/platform-client'
 import { formatDate, formatDay, formatNumber } from '../../../format'
 import { codeOf, reasonOf } from '../../../shell/errors'
+import { nameAndTell } from '../../by-name'
+import { tellOf } from '../../connections/connections-model'
 import { partHash } from '../../contents/spec-tree'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../../items/model'
 import { trackerOfKey } from '../../trackers/words'
@@ -331,10 +333,10 @@ export function connectedRows(theme: Pick<ThemeDetail, 'look' | 'links'>, connec
   }
   for (const node of connections?.nodes ?? []) {
     if ('hidden' in node) continue
-    if (node.kind === 'spec' && node.place.spec) rows.set(`spec:${node.place.spec}`, { id: `spec:${node.place.spec}`, kind: 'page', name: node.title, title: null, href: specPath(orgSlug, projectKey, node.place.spec), state: stateOf(SPEC_STATES, node.state) })
+    if (node.kind === 'spec' && node.place.spec) rows.set(`spec:${node.place.spec}`, { id: `spec:${node.place.spec}`, kind: 'page', name: nameAndTell(node.title, tellOf(node)), title: null, href: specPath(orgSlug, projectKey, node.place.spec), state: stateOf(SPEC_STATES, node.state) })
     if ((node.kind === 'feature' || node.kind === 'page' || node.kind === 'design') && node.place.documentId) {
       const { documentKind = node.kind, spec, name, page } = node.place
-      add({ id: `doc:${node.place.documentId}`, kind: node.kind === 'design' ? 'design' : 'page', name: spec && page ? page : node.title, title: null, href: documentHref(documentKind, spec, name), state: stateOf(DOCUMENT_STATES, node.state), document: node.place.documentId, spec })
+      add({ id: `doc:${node.place.documentId}`, kind: node.kind === 'design' ? 'design' : 'page', name: nameAndTell(spec && page ? page : node.title, tellOf(node)), title: null, href: documentHref(documentKind, spec, name), state: stateOf(DOCUMENT_STATES, node.state), document: node.place.documentId, spec })
     }
   }
   // a requirement says more than the document it stands in, and a document more than its spec

@@ -1861,8 +1861,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           people={people}
           title={t('specs.agent.chat.refs.pickerTitle')}
           typedSoFar={typedSoFar}
-          onChoose={(target, heading) => {
-            const ref = refOfTarget(target, heading)
+          onChoose={(target, heading, tell) => {
+            const ref = refOfTarget(target, heading, tell)
             if (ref) store.addReferences([ref])
             closePicker(true)
           }}

@@ -14,7 +14,7 @@ The button **Connection map** stands at the top of a spec, a feature, a design, 
 - **From top to bottom in the order of the work:** what was decided and asked for, the feature and the spec, the requirement, the
   design, the work, the pull requests, the code. Tests stand at the side. A kind is always in the same column, so nothing jumps.
 - **A box** has the symbol of its kind, the kind with one fact ("Test, passed today", "Spec, 1 of 4 done"), and the title. The text of
-  the page stands in a green box.
+  the page stands in a green box. Two pages of one title have their short name behind it, "Basket (basket-2)".
 - **What is not proved** says so in words, has an orange border, and a dashed line leads to it: a test that failed or never ran, one
   that passed before the last change of the text, code that is no longer in the repository or that a push changed, and code that was
   **named for an earlier wording**: the rule says something else since somebody read its lines.

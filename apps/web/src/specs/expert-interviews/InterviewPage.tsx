@@ -18,6 +18,7 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { JobTrouble } from '../agent/JobTrouble'
+import { documentsApart } from '../by-name'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -103,7 +104,7 @@ function StatementRow({ statement, place, actions }: { statement: ExpertStatemen
               <span className="font-medium">{t('specs.expertInterviews.place.feature')}</span>
               <select className={PEOPLE_SELECT} value={feature} disabled={busy || areas.status !== 'ready'} onChange={(event) => setFeature(event.target.value)} data-place-feature="">
                 <option value="">{t(statement.feature ? 'specs.expertInterviews.place.same' : 'specs.expertInterviews.place.choose')}</option>
-                {areas.status === 'ready' && areas.data.areas.filter((a) => a.feature.id !== statement.feature?.id).map((a) => <option key={a.feature.id} value={a.feature.id}>{a.feature.title}</option>)}
+                {areas.status === 'ready' && Array.from(documentsApart(areas.data.areas.map((a) => a.feature)), ([key, title]) => key !== statement.feature?.id && <option key={key} value={key}>{title}</option>)}
               </select>
             </label>
           )}

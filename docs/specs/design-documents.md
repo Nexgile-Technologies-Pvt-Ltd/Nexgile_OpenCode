@@ -669,6 +669,8 @@ several parts use, the designs of the features, the decisions, and what must not
   same order, with their lines, what is known of the code, and their arrows. In a window of less than 768 pixels, and with
   text of twice the size, the list comes first. **Text** is the documents behind it: of the whole system the lists below, of an open part
   its own document.
+- **Two of one name** are told apart by the short name of their document: "Checkout service" and "Checkout service (…-2)", on the
+  map, in the list, at the left and where an arrow is drawn. The form that changes a box has its name as it is written.
 - **At most 12 boxes** on a level. Of more, those with the fewest arrows are joined, each kind into one box with a number ("9 more
   services"), and a press shows them. A box that differs from the code, or that somebody works on, is joined last; a group says how many
   in it differ.

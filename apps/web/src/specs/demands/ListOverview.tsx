@@ -4,6 +4,7 @@ import type { DemandList } from '@nexgile/platform-client'
 import { ClipboardList } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { datesApart } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -33,12 +34,13 @@ function countsText(list: DemandList, isControls: boolean, t: (key: string) => s
 export function AllLists({ lists, hasOthers, orgSlug, projectKey, titleId, mayEdit, controlsOn }: { lists: readonly DemandList[]; hasOthers: boolean; orgSlug: string; projectKey: string; titleId: string; mayEdit: boolean; controlsOn: boolean }) {
   const { t } = useTranslation()
   if (lists.length === 0) return <ProjectEmpty icon={ClipboardList} data-demands-empty=""><p className="text-label-sm text-muted-foreground">{t(hasOthers ? 'specs.demands.emptyLimited' : mayEdit ? 'specs.demands.emptyWriter' : 'specs.demands.empty')}</p></ProjectEmpty>
+  const names = datesApart(lists, (l) => l.name, 'since', (l) => l.editionStartedAt)
   return (
     <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby={titleId} data-demand-lists={lists.length}>
       {lists.map((list) => (
         <li key={list.id} className="flex min-w-0 flex-col gap-1.5 px-4 py-4 sm:px-5" data-demand-list={list.id}>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <ShellLink href={demandsHref(orgSlug, projectKey, { list: list.id })} className="min-w-0 text-label font-semibold wrap-anywhere underline-offset-2 hover:underline" data-demand-list-link=""><span dir="auto" {...nameProps(list.name, 200)} /></ShellLink>
+            <ShellLink href={demandsHref(orgSlug, projectKey, { list: list.id })} className="min-w-0 text-label font-semibold wrap-anywhere underline-offset-2 hover:underline" data-demand-list-link=""><span dir="auto" {...nameProps(names.get(list.id)!, 200)} /></ShellLink>
             <ListBadges list={list} />
           </div>
           <p className="text-label-sm text-foreground/70">{t('specs.demands.list.demands', { count: list.counts.listed })}{list.counts.listed > 0 && countsText(list, controlsOn && list.kind === 'regulation', t)}</p>

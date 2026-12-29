@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { MergedQuestion, MyQuestionSet, QuestionSet, QuestionSetSummary, type PersonsAnswer } from '@nexgile/platform-client'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { QuestionAnswers } from '../AnswersPage'
 import { Overview } from '../AnswerSheet'
@@ -12,6 +13,9 @@ import { emptyForm, faultsOf, formOf, type SettleAction } from '../model'
 import { SentSet } from '../SentSet'
 import { SetFields } from '../SetFields'
 import { SetRows } from '../SetRows'
+
+// the days that tell two of one name apart are written with the texts of the app
+setupI18n()
 
 const ID = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 const AT = '2026-12-23T09:00:00.000Z'
@@ -38,6 +42,15 @@ const around = { items: [], outside: 'yes' as const, toSettle: 0, documents: [{ 
 
 describe('the list', () => {
   const lists = (items: QuestionSetSummary[], chosen: string[] = []) => render(<SetRows items={items} at={PLACE} chosen={new Set(chosen)} onChosen={noop} onSend={noop} onAction={noop} />)
+
+  test('two sets of one title are told apart in the row and in what can be done with it', () => {
+    const title = 'Returns, for the warehouse'
+    const html = lists([summary(1, { title, updatedAt: '2026-12-01T10:00:00.000Z' }), summary(2, { title, updatedAt: '2026-12-20T10:00:00.000Z' }), summary(3, { title: 'Payments' })])
+    for (const name of [`${title} (changed Dec 1, 2026)`, `${title} (changed Dec 20, 2026)`, 'Payments']) {
+      expect(textOf(html)).toContain(name)
+      expect(html).toContain(`aria-label="${en('specs.rows.choose', { name })}"`)
+    }
+  })
 
   test('three parts; only sets that are not sent can be chosen, and what they lack is said', () => {
     const html = lists([summary(1, { gaps: ['no_people', 'no_date'], people: 0 }), summary(2, { state: 'proposed', forRole: 'Dispatch' }), summary(3, { ...SENT, people: 8, done: 3 }), summary(4, { ...SENT, state: 'closed', closed: { at: AT, early: false } })])

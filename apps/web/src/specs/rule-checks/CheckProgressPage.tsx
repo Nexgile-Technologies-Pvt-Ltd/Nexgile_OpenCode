@@ -19,6 +19,7 @@ import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
+import { documentsApart } from '../by-name'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -286,7 +287,7 @@ function RulesSection({ list, total, progress, place, filters, onFilters, onMore
         {field('feature', t('specs.ruleChecks.overview.feature'), (
           <select id={`${id}-feature`} className={SELECT} value={filters.feature ?? ''} onChange={(e) => onFilters({ ...filters, feature: e.target.value || null })} data-checked-feature="">
             <option value="">{t('specs.ruleChecks.rules.everyFeature')}</option>
-            {progress.areas.map((a) => <option key={a.feature.id} value={a.feature.id}>{a.feature.title}</option>)}
+            {Array.from(documentsApart(progress.areas.map((a) => a.feature)), ([key, title]) => <option key={key} value={key}>{title}</option>)}
           </select>
         ))}
       </div>

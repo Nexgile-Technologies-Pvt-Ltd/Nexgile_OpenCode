@@ -5,6 +5,7 @@
 import { parseStableCriterionId, parseStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { OPEN_POINT_KEY_PATTERN, type ConnectionEdge, type ConnectionGroup, type ConnectionKind, type ConnectionMeaning, type ConnectionNode, type ConnectionPart, type Connections, type FeedbackStatus, type OpenConnectionNode, type ThemeStatus, type WorkItemStatus } from '@nexgile/platform-client'
 import { formatDate, formatNumber, lowerCase } from '../../format'
+import { nameAndTell, tellTwins } from '../by-name'
 import { STATUS_KEYS as FEEDBACK_STATUS_KEYS, THEME_STATUS_KEYS } from '../feedback/model'
 import { statusLabel } from '../items/statuses'
 import { feedbackItemPath, knowledgeFilePath, openPointPath, ownDocPath, placeHref, specPartPath, specPath, testCasePath, themePath, workItemPath } from '../paths'
@@ -212,22 +213,34 @@ export function placeKey(anchor: string): string {
  */
 export function titleOf(node: OpenConnectionNode): string {
   const { kind, key, title, place } = node
-  if ((kind === 'requirement' || kind === 'criterion') && key !== null && place.page) return key.startsWith('#') ? title || key : `${place.page} ${placeKey(key)}`
-  if (kind === 'design' && place.spec && place.page) return place.page
-  if (key !== null) return `${key} ${title}`.trim()
-  return title
+  const told = (name: string) => nameAndTell(name, tellOf(node))
+  if ((kind === 'requirement' || kind === 'criterion') && key !== null && place.page) return key.startsWith('#') ? told(title || key) : `${told(place.page)} ${placeKey(key)}`
+  if (kind === 'design' && place.spec && place.page) return told(place.page)
+  return told(key !== null ? `${key} ${title}`.trim() : title)
 }
+
+/** A thing of which another one of its kind has the name too: `tell` is what tells the two apart. */
+type ToldNode = OpenConnectionNode & { tell?: string }
+export const tellOf = (node: OpenConnectionNode): string | undefined => (node as ToldNode).tell
+
+/** The same answer, where two pages, two specs or two designs of one name, and the places in them, go by the short name: "Basket (basket-2)". */
+export function twinsTold(answer: Connections): Connections {
+  const pages = answer.nodes.filter((node): node is OpenConnectionNode => isOpenNode(node) && (node.place.name ?? node.place.spec) !== undefined)
+  const tells = tellTwins(pages, (node) => `${node.kind} ${titleOf(node)}`, [(node) => node.place.name ?? node.place.spec!], (node) => node.ref)
+  return tells.size === 0 ? answer : { ...answer, nodes: answer.nodes.map((node): ConnectionNode => (tells.has(node as OpenConnectionNode) ? ({ ...node, tell: tells.get(node as OpenConnectionNode)! } as ToldNode) : node)) }
+}
+
 /** All that is known of its name: for a tooltip, a screen reader, the list and the page of the box. */
 export function wholeTitle(node: OpenConnectionNode): string {
   const short = titleOf(node)
   const { kind, key, title, place } = node
-  if ((kind === 'requirement' || kind === 'criterion') && key !== null && place.page && !key.startsWith('#')) return `${place.page} ${wholeKey(key)} ${title}`.trim()
+  if ((kind === 'requirement' || kind === 'criterion') && key !== null && place.page && !key.startsWith('#')) return `${nameAndTell(place.page, tellOf(node))} ${wholeKey(key)} ${title}`.trim()
   // two files of the same name lie in two folders
   return kind === 'code' && place.path !== undefined && place.path !== short ? `${short} (${place.path})` : short
 }
 
 /** What the heading of the sheet names: the page for a place of it. */
-export const pageTitle = (node: OpenConnectionNode): string => ((node.kind === 'requirement' || node.kind === 'criterion') && node.place.page ? node.place.page : titleOf(node))
+export const pageTitle = (node: OpenConnectionNode): string => ((node.kind === 'requirement' || node.kind === 'criterion') && node.place.page ? nameAndTell(node.place.page, tellOf(node)) : titleOf(node))
 
 // ── what is shown ───────────────────────────────────────────────────────────
 

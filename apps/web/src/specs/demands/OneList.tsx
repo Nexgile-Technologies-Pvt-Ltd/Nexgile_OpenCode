@@ -27,7 +27,7 @@ import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { loadOrgPeople } from '../org-people'
-import { inOrderOfNames } from '../people-order'
+import { peopleToChoose } from '../people-order'
 import { releasesPath } from '../paths'
 import { askAboutDemands } from './ask-agent'
 import { DeliveryCounts } from './clause'
@@ -80,7 +80,7 @@ function usePeople(client: DemandsClient, orgId: string, at: ListAt): readonly P
         if (!page.nextCursor) break
         cursor = page.nextCursor
       }
-      if (live) setPeople(inOrderOfNames(all).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
+      if (live) setPeople(peopleToChoose(all).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
     }
     // without the names a demand keeps its owner, and the field offers nobody else
     load().catch(() => undefined)
@@ -115,6 +115,8 @@ export interface OneListProps {
   at: ListAt
   client: DemandsClient
   list: DemandList
+  /** Another list has the same name: the agent is told the id too. */
+  isTwin?: boolean
   me: ListPerson | null
   /** The person answers the demands; on the organisation's page, for all projects. */
   mayEdit: boolean
@@ -129,7 +131,7 @@ export interface OneListProps {
   frame?: OneListFrame | undefined
 }
 
-export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimit, isControls, reload, frame }: OneListProps) {
+export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, mayManage, mayLimit, isControls, reload, frame }: OneListProps) {
   const { t } = useTranslation()
   const id = useId()
   const isOrgPage = at.projectKey === null
@@ -310,7 +312,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
 
   // the agent looks for requirements and reads files in a project
   const agentOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.agent_chat_skills', org.orgId)].every(Boolean) && !isOrgPage
-  const ask = (key: string) => askAboutDemands({ orgId: org.orgId, projectId: at.projectId }, t(key, { list: list.name }))
+  const ask = (key: string) => askAboutDemands({ orgId: org.orgId, projectId: at.projectId }, t(key, { list: list.name + (isTwin ? ` (${list.id})` : '') }))
   // SCP-7: a list of the organisation is changed by its Owners and Admins; here a project gives its answers
   const mayEditList = mayEdit && (isOrgPage || !list.isOrganisations)
   const mayDelete = mayEditList && mayManage
