@@ -176,7 +176,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
         {role.pictures && (
           <p className="text-label">
             {t('models.pictures.about', { price: dollarsIn(texts.language, role.pictures.price), count: role.pictures.mostAtOnce })}
-            {role.pictures.quality && ` ${t('models.pictures.quality', { quality: role.pictures.quality })}`}
+            {role.pictures.quality && ` ${t('models.pictures.quality', { quality: role.pictures.quality })}`} {t('models.pictures.tried')}
           </p>
         )}
         {isOpen && role.role !== 'reserve' && <AddModel draft={draft} connections={connections} models={models} canAdd={canAdd} change={change} />}

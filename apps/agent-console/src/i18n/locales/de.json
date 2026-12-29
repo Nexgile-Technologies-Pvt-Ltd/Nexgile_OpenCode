@@ -7387,6 +7387,7 @@
   "models.order": "Modelle der Rolle „{{role}}“ in der Reihenfolge, in der sie einspringen",
   "models.pictures.about": "Ein Bild kostet höchstens USD {{price}}. Ein Agent kann {{count}} auf einmal verlangen.",
   "models.pictures.quality": "Verlangt in der Qualität „{{quality}}“.",
+  "models.pictures.tried": "Bisher wurde das mit einem nachgebauten Dienst erprobt, der den Dokumenten des Herstellers folgt, und nicht mit einem echten Konto.",
   "models.place": "Platz in der Liste",
   "models.place.first": "Erstes",
   "models.place.hint": "Das erste macht die Arbeit. Die anderen springen ein, von oben nach unten.",

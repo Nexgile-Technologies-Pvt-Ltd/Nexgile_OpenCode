@@ -7387,6 +7387,7 @@
   "models.order": "Models of the role “{{role}}”, in the order in which they step in",
   "models.pictures.about": "One picture costs USD {{price}} at most. An agent can ask for {{count}} at once.",
   "models.pictures.quality": "Asked for in the quality “{{quality}}”.",
+  "models.pictures.tried": "So far this was tried with a made-up service that follows the documents of the maker, and not with a real account.",
   "models.place": "Place in the list",
   "models.place.first": "First",
   "models.place.hint": "The first one does the work. The others step in, from the top down.",
