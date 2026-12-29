@@ -64,8 +64,8 @@ function useDropped(onDrop: (choice: Choice) => void): boolean {
   return isOver
 }
 
-/** Large while nothing is in the base, and one line above the list later. */
-export function DropPlace({ desk, isFirst }: { desk: BaseDesk; isFirst: boolean }) {
+/** Large while nothing is in the base, and one line above the list later. `everyKind`: the area has the part `files`, so an Excel file is read here too. */
+export function DropPlace({ desk, isFirst, everyKind }: { desk: BaseDesk; isFirst: boolean; everyKind: boolean }) {
   const { t } = useTexts()
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement | null>(null)
@@ -90,7 +90,7 @@ export function DropPlace({ desk, isFirst }: { desk: BaseDesk; isFirst: boolean 
       <div className={isFirst ? 'basis-full' : 'min-w-48 flex-1'}>
         {isFirst && <Icon name="into" className="mx-auto mb-2 size-8 text-accent" />}
         <p className="font-semibold">{t(isOver ? 'bases.add.drop' : isFirst ? 'bases.add.first' : 'bases.add')}</p>
-        <p className="text-label text-secondary">{t('bases.add.more')}</p>
+        <p className="text-label text-secondary">{t(everyKind ? 'bases.add.moreKinds' : 'bases.add.more')}</p>
         {note !== null && <p className="mt-1 text-label font-medium">{note}</p>}
       </div>
       <div className="flex flex-wrap justify-center gap-2">

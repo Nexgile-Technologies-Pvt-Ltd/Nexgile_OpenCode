@@ -46,7 +46,7 @@ export function fromText({ t, language }: T, { from }: Pick<Base, 'from'>): stri
 
 /** Of a file that could not be read: what somebody does about it. */
 const HELP: Readonly<Record<string, TextKey>> = {
-  password: 'bases.help.password', empty: 'bases.help.empty', damaged: 'bases.help.damaged', scan: 'bases.help.scan', unclear: 'bases.help.scan', old_office: 'bases.help.old', old_word: 'bases.help.old', other_kind: 'bases.help.kind', other_file: 'bases.help.kind',
+  password: 'bases.help.password', empty: 'bases.help.empty', damaged: 'bases.help.damaged', scan: 'bases.help.scan', unclear: 'bases.help.scan', old_office: 'bases.help.old', old_word: 'bases.help.old', other_kind: 'bases.help.kindOff', other_file: 'bases.help.kind',
   too_much: 'bases.help.large', archive_depth: 'bases.help.archive', archive_names: 'bases.help.archive', archive_size: 'bases.help.archive',
 }
 /** What the look at a file has found, in the words that a form has for it. They say what to do too. */

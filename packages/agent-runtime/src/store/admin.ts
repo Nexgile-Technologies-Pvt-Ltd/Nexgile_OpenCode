@@ -989,7 +989,7 @@ function toRulesRow({ kind, number, organization, digest, file, takes, ...change
   return kind === 'choice' ? { kind, takes: takes!, ...common } : { kind, ...common }
 }
 
-/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. */
+/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. A change that an area has in its record was there, also when its line is gone. */
 export async function lookAtOrganizationRules(tx: AdminTx): Promise<{ change: number; behind: string[] }> {
   const row = one(await sqlOf(tx)<{ change: number; behind: string }>`
     select n.change, coalesce((select jsonb_agg(id order by id) from areas where closed_at is null and organization_rules < n.change), '[]')::text as behind
@@ -1027,11 +1027,11 @@ export async function listRulesForRecord(tx: AdminTx, after: number): Promise<Ar
 type RawTrust = TrustChangeOfStore & Record<'kind' | 'name', string> & Record<'organization' | 'signingKey' | 'publicKey', string | null> & { answers: number | null }
 const withoutNulls = (row: object): object => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null))
 
-/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. */
+/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. A change that an area has in its record was there, also when its line is gone. */
 export async function lookAtStudioTrust(tx: AdminTx): Promise<{ change: number; behind: string[] }> {
   const row = one(await sqlOf(tx)<{ change: number; behind: string }>`
     select n.change, coalesce((select jsonb_agg(id order by id) from areas where closed_at is null and studio_trust < n.change), '[]')::text as behind
-    from (select coalesce(max(change), 0) as change from studio_trust) n`)!
+    from (select greatest((select max(change) from studio_trust), (select max(studio_trust) from areas), 0) as change) n`)!
   return { change: row.change, behind: JSON.parse(row.behind) as string[] }
 }
 

@@ -52,6 +52,7 @@ const StudioPage = z.object({
     until: z.iso.datetime({ offset: true }).nullable(),
     asked: Step.nullable(),
     agreed: Step.nullable(),
+    /** Null for one with `revoked` of the page: a line about it is missing in the database, so nobody knows whether somebody took it back, and it does not count. */
     takenBack: Step.nullable(),
     /** What works with it now, in the areas in which the caller has a role: whoever takes the key back stops it. */
     active: z.array(z.object({ area: z.object({ id: z.string(), name: z.string() }), package: z.string(), version: z.string(), openRuns: z.int() })),
@@ -100,7 +101,7 @@ async function pageFor(runtime: Runtime, area: string, caller: Caller): Promise<
   const { store, studioTrust, settings, clock } = runtime
   const { inFile, keys: ofPage, requests } = studioTrust.now
   const [link, list] = await store.asAdministrator(async (tx) => [await getStudioLink(tx), await getStudioReleases(tx)] as const, 'studio.page')
-  const names = await namesIn(runtime, area, [...ofPage.flatMap(({ asked, agreed, ended }) => [asked.by, agreed.by, ...(ended ? [ended.by] : [])]), ...requests.map(({ by }) => by)])
+  const names = await namesIn(runtime, area, [...ofPage.flatMap(({ asked, agreed, ended }) => [asked.by, agreed.by, ...(ended !== null && ended !== 'lines_missing' ? [ended.by] : [])]), ...requests.map(({ by }) => by)])
   const step = ({ by, at, reason: why }: { by: string; at: Date; reason: string }) => ({ id: by, name: names.get(by) ?? null, at, reason: why })
   const active = await activeByKey(runtime, caller)
   const now = clock.now().getTime()
@@ -111,7 +112,7 @@ async function pageFor(runtime: Runtime, area: string, caller: Caller): Promise<
     connection: link && { name: link.name, organization: link.organization, connectedAt: link.pairedAt, connectedBy: link.pairedBy, heardAt: link.heardAt, refused: link.refused, clockBehindMs: link.clockBehindMs },
     keys: [
       ...[...inFile].map(([id, { name, state, valid_until: until }]) => ({ id, name, from: 'file' as const, state: state === 'revoked' ? ('revoked' as const) : until !== undefined && Date.parse(until) <= now ? ('ended' as const) : ('active' as const), until: until ?? null, asked: null, agreed: null, takenBack: null, active: active.get(id) ?? [] })),
-      ...ofPage.map(({ signingKey: id, name, asked, agreed, ended }) => ({ id, name, from: 'page' as const, state: ended === null ? ('active' as const) : ('revoked' as const), until: null, asked: step(asked), agreed: step(agreed), takenBack: ended && step(ended), active: ended === null ? (active.get(id) ?? []) : [] })),
+      ...ofPage.map(({ signingKey: id, name, asked, agreed, ended }) => ({ id, name, from: 'page' as const, state: ended === null ? ('active' as const) : ('revoked' as const), until: null, asked: step(asked), agreed: step(agreed), takenBack: ended === 'lines_missing' ? null : ended && step(ended), active: ended === null ? (active.get(id) ?? []) : [] })),
     ],
     offered: offered.filter(({ id }) => !counts.has(id)),
     requests: requests.map(({ request, signingKey: id, name, publicKey, by, at, reason: why }) => ({ request, id, name, publicKey, by: step({ by, at, reason: why }), until: new Date(at.getTime() + ASK_DAYS * 86_400_000) })),

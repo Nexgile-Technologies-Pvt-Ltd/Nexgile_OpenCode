@@ -552,7 +552,7 @@ export class StoredReleases implements Releases {
       const changed = await store.inArea(areaId, async (tx) => {
         await lockReleases(tx)
         // another copy of the program has heard of a change that this one has not: what it installed with a new key is not to be taken back here
-        if (seen !== undefined && (await lastTrustChange(tx)) !== seen) return null
+        if (seen !== undefined && (await lastTrustChange(tx)) > seen) return null
         return this.compareWithKeys(tx, opened, ids)
       }, 'releases.follow_keys')
       if (changed) return changed

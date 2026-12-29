@@ -60,7 +60,7 @@ export function Documents(of: OfBase) {
       {may.change && (
         <>
           {arrived.length > 0 && <ArrivedCard desk={desk} arrived={arrived} />}
-          <DropPlace desk={desk} isFirst={isNothingYet} />
+          <DropPlace desk={desk} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} />
           {adding && <AddingCard desk={desk} adding={adding} needsApproval={base.needsApproval && !may.approve} />}
           {/* the card above names those that this person has just added, and nobody reads them twice */}
           {base.unreadable > (adding?.count.unreadable ?? 0) && <Unreadable {...of} />}

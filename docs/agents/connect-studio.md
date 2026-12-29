@@ -83,6 +83,7 @@ Runtime with an organisation in Studio, disconnects it, and says whose signature
 
 - **Connect** takes the code from Studio, as `studio pair` does. The page says why it did not work: the code is wrong or used, Studio is turned off or away, or its answer got lost, when nobody knows whether the code is used up.
 - **Keys that count** lists the keys of the settings file and those of this page, each with its id, which is the SHA-256 of the public key. The page **Signing key** in Studio shows the same id: compare the two.
+  A request also says whether Studio has named this key. When it has not, the name and the reason are all that anybody knows about it: ask the person who keeps the key what its id is.
 - **To trust a key takes two people.** Studio says with which keys the organisation signs. For one that does not count yet, or for one whose public key somebody pastes, one administrator asks, with a reason, and another one agrees within 7 days.
   From then on, releases with this signature can be installed, in every running copy of the Runtime within a few seconds and without a new start.
 - **One of them alone takes a key back.** What it has signed is not trusted any more: [no new run begins with it, and open ones stop](releases.md#when-a-key-is-revoked) until an operator decides. To trust it again takes two people.
@@ -90,6 +91,7 @@ Runtime with an organisation in Studio, disconnects it, and says whose signature
 
 The record of every area has each step, with who did it and why: `studio.connected`, `studio.left`, `studio.key_asked`, `studio.key_trusted`, `studio.key_refused` and `studio.key_ended`. `studio pair` and `studio leave` at the server stand there too, as `server:<user>`.
 Each step lies in the database with a seal of the newest [key of the settings](change-secrets.md#the-encryption-key). A row that somebody writes into the table by hand counts for nothing, and the log says `studio_trust_not_ours`.
+When a row was changed by hand or is gone, nobody knows whether it was the one that took a key back. So no key that was trusted before it counts any more, until two people trust it again. The log says `studio_trust_lines_missing` or `studio_trust_not_ours`, and the page says it at the key.
 
 **Before you go back** to a version of the Runtime without this page, write the keys that count here into `releases.keys`. The older program knows only those, and would stop what the others have signed.
 

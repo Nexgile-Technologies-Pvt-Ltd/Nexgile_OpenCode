@@ -27,8 +27,11 @@ export interface PageKey {
   publicKey: string
   asked: Step
   agreed: Step
-  /** Null: its signature counts. */
-  ended: Step | null
+  /**
+   * Null: its signature counts. `lines_missing`: a line that came after the second yes is gone or was changed by hand, and it may have been the one
+   * that took the key back. So it does not count until two people trust it again.
+   */
+  ended: Step | 'lines_missing' | null
 }
 export interface TrustState {
   /** By the id of the key, those that counted once and those that count now. */
@@ -37,15 +40,23 @@ export interface TrustState {
   requests: TrustRequest[]
 }
 
+/** In place of a line that is not in the database any more, or that has a wrong seal: nobody knows what it said. */
+export interface LostLine {
+  kind: 'lost'
+  change: number
+}
+
 const stepOf = ({ by, at, reason }: TrustRow): Step => ({ by, at, reason })
 export const isTooOld = ({ at }: Pick<TrustRequest, 'at'>, now: Date): boolean => now.getTime() - at.getTime() > ASK_DAYS * DAY_MS
 
 /** Goes through the changes from the first one on. What two people have to do counts only when there were two, whoever wrote the line. */
-export function stateOf(rows: readonly TrustRow[]): TrustState {
+export function stateOf(rows: ReadonlyArray<TrustRow | LostLine>): TrustState {
   const keys = new Map<string, PageKey>()
   const requests = new Map<number, KeyAskedRow>()
   for (const row of rows) {
-    if (row.kind === 'key_asked') requests.set(row.change, row)
+    if (row.kind === 'lost') {
+      for (const [id, key] of keys) if (key.ended === null) keys.set(id, { ...key, ended: 'lines_missing' })
+    } else if (row.kind === 'key_asked') requests.set(row.change, row)
     else if (row.kind === 'key_refused') requests.delete(row.answers)
     else if (row.kind === 'key_trusted') {
       const asked = requests.get(row.answers)
