@@ -70,16 +70,35 @@ function pointsOf(from: number, to: number): number[] {
   return Array.from({ length: parts + 1 }, (_, at) => from + 1 + (at * (to - from - 2)) / parts)
 }
 
-/** How much is in the way of notices at `place`, and the upper edge of each thing that stays there. */
-function look(place: Place, isUpper: boolean): { cost: number; tops: number[] } {
+const seenAt = (x: number, y: number) => {
+  const first = document.elementFromPoint(x, y)
+  // the list of all that lies there costs far more, in Safari above all, so it is asked for only where a notice is on top
+  return first?.closest(NOTICES) ? document.elementsFromPoint(x, y).find((one) => !one.closest(NOTICES)) : first
+}
+
+/**
+ * What can be pressed at `place` and is not hidden there. The browser is asked what lies at a point only where a button is that was not met yet:
+ * asked for each point of the place, a long text took Safari a second for each letter that somebody typed while a notice was there.
+ */
+function pressedAt(place: Place): Set<Element> {
   const under = new Set<Element>()
+  const boxes = [...document.querySelectorAll(PRESSED)].flatMap((one) => {
+    const box = one.getBoundingClientRect()
+    return shares(box, place) && box.height <= window.innerHeight / 3 && !one.closest(NOTICES) ? [{ one, box }] : []
+  })
   for (const x of pointsOf(place.left, place.right)) {
     for (const y of pointsOf(place.top, place.bottom)) {
-      const seen = document.elementsFromPoint(x, y).find((one) => !one.closest(NOTICES))
-      const pressed = seen?.closest(PRESSED)
+      if (!boxes.some(({ one, box }) => !under.has(one) && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)) continue
+      const pressed = seenAt(x, y)?.closest(PRESSED)
       if (pressed) under.add(pressed)
     }
   }
+  return under
+}
+
+/** How much is in the way of notices at `place`, and the upper edge of each thing that stays there. */
+function look(place: Place, isUpper: boolean): { cost: number; tops: number[] } {
+  const under = pressedAt(place)
   const field = writtenIn()
   const isOverField = field !== null && shares(field, place)
   let cost = isOverField ? WRITTEN_IN : 0

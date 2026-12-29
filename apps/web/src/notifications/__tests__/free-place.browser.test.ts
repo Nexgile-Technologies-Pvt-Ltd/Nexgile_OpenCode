@@ -123,4 +123,26 @@ describe.skipIf(fixture.isMissing)('where a notice is least in the way', () => {
     expect(await placeOn(page, higher, { count: 3 })).toBe(240)
     expect(await placeOn(page, box('right: 40px; bottom: 290px', SAVE), { count: 4 })).toBe('lower')
   }), 60_000)
+
+  test('the browser is asked what lies at a point only where a button is: a letter typed in a long text while three notices stand there costs nothing', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.evaluate(() => {
+      const counted = window as unknown as { asked: number }
+      counted.asked = 0
+      for (const name of ['elementFromPoint', 'elementsFromPoint'] as const) {
+        const ask = document[name].bind(document) as (x: number, y: number) => never
+        Object.assign(document, { [name]: (x: number, y: number) => (counted.asked += 1, ask(x, y)) })
+      }
+    })
+    const askedOn = async (html: string, where: string | number, count = 3) => {
+      await page.evaluate(() => Object.assign(window, { asked: 0 }))
+      expect(await placeOn(page, html, { count, then: () => page.locator('[contenteditable]').focus() })).toBe(where)
+      return page.evaluate(() => (window as unknown as { asked: number }).asked)
+    }
+    const text = `<div contenteditable="true">${'<p>Words of a long text</p>'.repeat(200)}</div>`
+    expect(await askedOn(text, 'lower')).toBe(0)
+    // each button that is seen is met once; one that lies under something else is looked for at each of its points
+    expect(await askedOn(`${text}${BAR}`, 64)).toBeLessThan(5)
+    expect(await askedOn(`${text}<div style="position: fixed; right: 40px; bottom: 100px">${SAVE}</div>${box('right: 0; bottom: 90px; width: 200px; height: 60px; background: white', '')}`, 'lower')).toBeLessThan(40)
+  }), 60_000)
 })

@@ -86,9 +86,16 @@ export function useMarksInDocument(editor: Editor | null): Marks {
   return useSyncExternalStore(store?.subscribe ?? noSubscription, store?.get ?? noMarks, noMarks)
 }
 
-/** A pending record with the kind and texts its marks have now (when they are in the document). */
+const says = (record: Suggestion, marks: MarksOf) => marks.kind === record.kind && marks.deleted === record.beforeText && marks.inserted === record.afterText
+/** What a record was last made into. The marks move with each letter that somebody types, and nearly always say the same. */
+const made = new WeakMap<Suggestion, Suggestion>()
+
+/** A pending record with the kind and texts its marks have now (when they are in the document): the same object as long as they say the same. */
 export function withMarks(record: Suggestion, marks: MarksOf | undefined): Suggestion {
-  if (!marks) return record
-  if (marks.kind === record.kind && marks.deleted === record.beforeText && marks.inserted === record.afterText) return record
-  return { ...record, kind: marks.kind, beforeText: marks.deleted, afterText: marks.inserted }
+  if (!marks || says(record, marks)) return record
+  const last = made.get(record)
+  if (last && says(last, marks)) return last
+  const now = { ...record, kind: marks.kind, beforeText: marks.deleted, afterText: marks.inserted }
+  made.set(record, now)
+  return now
 }

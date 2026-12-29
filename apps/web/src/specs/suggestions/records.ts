@@ -18,6 +18,13 @@ export const RECORDS_RETRIES = 5
 /** So many that wait no more are remembered. */
 const GONE_KEPT = 1000
 
+/** What was read again: one that is as it was stays the same object, so that whoever draws a long list draws only what changed. */
+export const keptWhereSame = (items: readonly Suggestion[], before: (id: string) => Suggestion | undefined): Suggestion[] =>
+  items.map((now) => {
+    const known = before(now.id)
+    return known && JSON.stringify(known) === JSON.stringify(now) ? known : now
+  })
+
 export interface SuggestionRecords {
   get(id: string): Suggestion | undefined
   /** Every record read, in the order the server listed them. */
@@ -90,7 +97,7 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
       .list()
       .then(
         (items) => {
-          const next = new Map(items.map((s) => [s.id, s]))
+          const next = new Map(keptWhereSame(items, (id) => byId.get(id)).map((s) => [s.id, s]))
           const same = next.size === byId.size && [...next].every(([id, s]) => byId.get(id)?.updatedAt === s.updatedAt)
           for (const [id, record] of byId) if (!next.has(id)) gone.set(id, record)
           for (const id of [...gone.keys()].slice(0, Math.max(0, gone.size - GONE_KEPT))) gone.delete(id)
