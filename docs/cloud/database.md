@@ -2098,6 +2098,9 @@ The base tables:
   `work_item_events.old_words`: what Purpose, Acceptance or Out of scope said before the change, so that what a program wrote over it can be
   given back. The newest 50 of an item keep it. The routes of the history do not send it. Expand only: a nullable column, empty for the
   changes of before.
+- `0560_version_text_at.sql` (QAL-1, [../specs/versions.md](../specs/versions.md#restore)) adds the column `spec_document_versions.text_at`: when
+  the text that the version holds was written. An automatic version is saved minutes later, and a spec is restored to what its documents said at
+  a time. Expand only: a nullable column, empty for the versions of before, which count by when they were saved.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

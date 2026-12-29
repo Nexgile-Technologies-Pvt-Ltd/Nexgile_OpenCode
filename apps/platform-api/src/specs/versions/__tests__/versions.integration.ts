@@ -1042,6 +1042,34 @@ describe('restore a spec to a point in time (M2)', () => {
   })
 })
 
+describe('a point in time is about when a text was written, not when its version was saved (#1865)', () => {
+  test('a text of just before the time comes back, although its version was saved after it; what was written after the time does not', async () => {
+    const doc = await newDoc('Kept text.')
+    const ana = await connect(P.ana, doc)
+    type(ana, doc, kept(' Typed in time.'))
+    await copyHolds(doc, 'Typed in time')
+    const at = (((await w.t.admin`select text_changed_at + interval '2 milliseconds' as at from spec_documents where id = ${doc.id}`) as Array<{ at: Date }>)[0]!).at.toISOString()
+    let saved: DocumentVersionSummary | undefined
+    await until(async () => (saved = (await history(P.viewer, doc)).find((v) => v.authors.some((a) => a.id === P.ana.userId))) !== undefined, 'the version of what was typed')
+    expect(saved!.createdAt > at).toBe(true)
+    type(ana, doc, kept(' Typed too late.'))
+    await copyHolds(doc, 'Typed too late')
+    await until(async () => (await history(P.viewer, doc)).filter((v) => v.authors.some((a) => a.id === P.ana.userId)).length === 2, 'the second version')
+
+    const previewed = async (time: string) => SpecRestorePreview.parse((await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/specs/${doc.specId}/restore-to?at=${time}`)).body)
+    const preview = await previewed(at)
+    expect(preview.documents.find((d) => d.documentId === doc.id)).toMatchObject({ action: 'restore', version: { id: saved!.id } })
+    const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/specs/${doc.specId}/restore-to`, { at, revisions: Object.fromEntries(preview.documents.map((d) => [d.documentId, d.revision])) })
+    expect(res.status).toBe(200)
+    await until(() => textOf(ana, doc).includes('Kept text. Typed in time.') && !textOf(ana, doc).includes('too late'), 'the text of that time')
+
+    // a version of before migration 0560 counts by when it was saved
+    await w.t.admin`update spec_document_versions set text_at = null where id = ${saved!.id}`
+    expect((await previewed(at)).documents.find((d) => d.documentId === doc.id)!.version?.id).not.toBe(saved!.id)
+    expect((await previewed(new Date(Date.parse(saved!.createdAt) + 1).toISOString())).documents.find((d) => d.documentId === doc.id)!.version?.id).toBe(saved!.id)
+  })
+})
+
 describe('two instances (M2)', () => {
   let db2: Db
   let app2: WorldApp

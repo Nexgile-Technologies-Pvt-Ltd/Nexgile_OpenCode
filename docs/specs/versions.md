@@ -105,18 +105,19 @@ the text around it did not change.
   back online. Words typed in a paragraph that the restore took away have no place there: the editor says so and
   offers to copy them ([working offline](editing.md#working-offline)).
 
-**Restore spec to a point in time** (on the spec's History tab) restores every document of the spec to its last
-version at or before the time you choose. The time is a minute and counts to its end, so 12:37 takes a version the
-history shows at 12:37. The dialog lists what changes; documents whose text is already the same are
-left as they are. If any document is approved, or changed since the list was shown, nothing is restored. The spec's
+**Restore spec to a point in time** (on the spec's History tab) gives every document of the spec the text it had at the
+time you choose: that of its last version whose text was written by then, also when the version itself was saved a few minutes
+later. The time is a minute and counts to its end, so 12:37 takes a version the history shows at 12:37. The dialog lists what
+changes; documents whose text is already the same are left as they are. If any document is approved, or changed since the list was shown, nothing is restored. The spec's
 phase and approvals do not change.
 
 Open the version that you want to go back to first: the dialog then begins with the moment of that version, to the second, also when
 another version came in the same minute. Change the time and it counts by the minute again.
 
 **Somebody accepted everything, and the team wants the text from before.** Whoever accepted it takes it back with **Undo** for a day
-([suggestions](suggestions.md#undo-a-decision)). After that, an Admin or Owner opens the version before the accepted text in one of the
-documents and restores the spec from there. What a colleague typed just before **Accept all** is not lost with it: that text is a version of its own.
+([suggestions](suggestions.md#undo-a-decision)). After that, an Admin or Owner looks up the time under **What happened** and restores
+each spec to the minute before; or opens the version before the accepted text in one of the documents, and restores the spec from
+there. What a colleague typed just before **Accept all** is not lost with it: that text is a version of its own.
 
 One person can restore 10 times a minute.
 

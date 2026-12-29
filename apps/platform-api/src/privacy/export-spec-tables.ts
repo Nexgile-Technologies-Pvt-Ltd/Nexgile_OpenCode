@@ -115,13 +115,13 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
   spec_document_versions: {
     columns: [
       'id', 'org_id', 'document_id', 'project_id', 'kind', 'name', 'markdown', 'markdown_sha256', 'created_by', 'source', 'revision', 'size_bytes',
-      'authors', 'sources', 'named_by', 'named_at', 'restored_from_version_id', 'created_at', 'requirement_sources',
+      'authors', 'sources', 'named_by', 'named_at', 'restored_from_version_id', 'created_at', 'requirement_sources', 'text_at',
     ],
     pageRows: 25,
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_document_versions')<Row>`
         select t.id, t.org_id, t.document_id, t.project_id, t.kind, t.name, t.markdown, t.markdown_sha256, t.created_by, t.source, t.revision::float8 as revision,
           t.size_bytes, to_json(t.authors) as authors, to_json(t.sources) as sources, t.named_by, t.named_at, t.restored_from_version_id, t.created_at,
-          t.requirement_sources
+          t.requirement_sources, t.text_at
         from spec_document_versions t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.document_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

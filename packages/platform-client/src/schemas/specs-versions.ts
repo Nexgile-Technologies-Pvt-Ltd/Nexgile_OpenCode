@@ -217,7 +217,7 @@ export const SpecRestoreDocument = z.strictObject({
   action: z.enum(['restore', 'unchanged']),
   /** `same_text`: the version at that time holds the current text; `no_version`: the document has no version that old. */
   reason: z.enum(['same_text', 'no_version']).nullable(),
-  /** The latest version at or before `at`. */
+  /** The latest version whose text was written at or before `at`. */
   version: DocumentVersionSummary.nullable(),
 })
 export type SpecRestoreDocument = z.infer<typeof SpecRestoreDocument>
