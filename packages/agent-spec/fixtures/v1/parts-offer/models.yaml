@@ -1,0 +1,5 @@
+models:
+  main:
+    description: Plans the work and puts the offer together.
+  small:
+    description: Looks up a few parts. Many of them work side by side.

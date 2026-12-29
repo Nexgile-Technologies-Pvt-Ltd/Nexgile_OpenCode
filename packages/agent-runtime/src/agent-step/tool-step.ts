@@ -91,7 +91,12 @@ export interface ToolStepInput {
   onWait?: HearsWaits
   /** Only in a conversation. Whoever asked has stopped the answer: a read that runs ends then. */
   enough?: AbortSignal
+  /** Whether a person has ended the work of this agent alone. Then nothing begins any more, and what waits for a person begins nothing either. */
+  isEnded?: () => Promise<boolean>
 }
+
+/** Whoever can be ended alone looks so often whether that has happened while the call waits for a worker or a connection. */
+const LOOK_FOR_END_MS = 60_000
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   const { ctx, request, until = null, onWait } = input
@@ -99,9 +104,11 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   let asked = request
   let ms = 0
   let last: string | null = null
+  // what has begun in another system comes to its end, whoever wants no more
+  let hasBegun = false
   for (let round = 0, times = 0; times <= MOST_APPROVALS; round++) {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
-    let saved = await act(input, asked, roundKey, false)
+    let saved = await act(input, asked, roundKey, false, 0, hasBegun)
     ms += saved.ms
     for (let wait = 1, away = 0, awayMs = 0, later = 0, laterMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'later'; wait++) {
       const isStopped = saved.kind === 'stopped'
@@ -114,13 +121,16 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
         await ctx.sleepUntil(until !== null && until < next ? until : next)
       }
       if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'later' ? 'the system could not be asked' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
-      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped, laterMs)
+      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped, laterMs, hasBegun)
       ms += saved.ms
     }
     if (saved.kind === 'needs_worker') {
       // no person is asked, so this may take as many rounds as it needs
-      const free = await ctx.waitFor(workerSignal(saved.waitId), until ? { until } : {})
-      if (free.kind === 'deadline') {
+      hasBegun ||= saved.attemptId !== undefined
+      const look = input.isEnded && !hasBegun ? new Date(ctx.now().getTime() + LOOK_FOR_END_MS) : null
+      const first = look !== null && (until === null || look < until) ? look : until
+      const free = await ctx.waitFor(workerSignal(saved.waitId), first ? { until: first } : {})
+      if (free.kind === 'deadline' && first === until) {
         if (saved.attemptId !== undefined) return { kind: 'unknown', attemptId: saved.attemptId, ms }
         const text = saved.broken !== undefined ? `The time of the run was over before somebody had repaired the connection "${saved.broken}". Nothing happened.` : !saved.isAtWork ? 'The time of the run was over before an action worker was there. Nothing happened.' : request.tool.kind === 'read' ? 'The time of the run was over before the other agent was done, so there is no answer.' : 'The time of the run was over before the other agent was done. Nobody knows yet what it did.'
         return { kind: 'told', text, isError: true, receipt: null, ms }
@@ -138,14 +148,15 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     const decided = await ctx.waitFor(waitsFor, { ...(until && { until }), ...(saved.kind === 'waiting' && { as: key }) })
     await onWait?.(kind, id, 'over')
     if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }
-    if (saved.kind === 'waiting') asked = { ...request, approvalId: saved.approvalId }
+    // who had asked first was ended by a person, and took this back. Whoever waited for the same asks anew
+    if (saved.kind === 'waiting') asked = decided.value === 'withdrawn' ? request : { ...request, approvalId: saved.approvalId }
   }
   const text = `Refused (approval_refused): people were asked ${MOST_APPROVALS} times and it could still not start.`
   return { kind: 'told', text, isError: true, receipt: null, ms }
 }
 
-/** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, enough }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
+/** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. `hasBegun`: the other system is at it already. */
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, enough, isEnded }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0, hasBegun = false): Promise<SavedAct> {
   const { scope, requestKey, agentId } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of an agent that asked holds its helper too
   const agents = agentId === null ? [] : [agentId, ...callersOf(request)].map((id) => ({ agentId: id }))
@@ -158,7 +169,10 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
   }
   const saved = await ctx.step(
     key,
-    async (attempt, signal): Promise<Json> => {
+    async (attempt, signal, interrupted): Promise<Json> => {
+      // An earlier try may have sent it. Then only the ledger knows what became of it
+      const isFirst = request.tool.kind !== 'action' || (attempt === 1 && interrupted === 0)
+      if (isFirst && !hasBegun && (await isEnded?.())) return { kind: 'told', text: 'A person has ended this work. Nothing happened.', isError: true, receipt: null, ms: 0 }
       const before = again ? await holding() : null
       if (before) return { kind: 'stopped', stopId: before.stopId, ms: 0 }
       const started = performance.now()
