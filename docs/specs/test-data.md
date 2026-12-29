@@ -104,7 +104,8 @@ Real test data**. Then only an owner can upload some, with
 
 It is for people who write tests, unless the owner chooses everybody in the project. The mark **Real data** stands on the set, in the list,
 on the test case and in the test run. Only a person who is signed in gets the rows: a program with a token gets none, and no model does.
-When the setting is switched off again, nothing new comes in, and what is there goes on its last day.
+When the setting is switched off again, nothing new comes in, and what is there goes on its last day. The rows are in no
+[export of the organisation](../cloud/organisation-settings.md#data), which would outlive that day; its `manifest.json` says how many tables it leaves out.
 
 ## In a test case
 

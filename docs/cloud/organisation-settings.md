@@ -89,9 +89,13 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
   which project of Jira or Azure DevOps Boards is followed, by which rules, and which ticket belongs to which work item (the
   tickets themselves are there and not in the zip); how feedback arrives, without its keys; and each run of an automation
   with its notes and what somebody let it do or not;
+- in `tables/` as well, the work of testing: the test cases with their runs, results, comments, bugs and test data,
+  the test sets of AI features, the runs that agents made for work items, the lines that people ticked, your standards
+  with their exceptions, and fixes that went live before their document;
 - in `specs/<project key>/`, the feedback and the automations.
 
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it.
+[Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in nobody's.
 
 What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
 exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).

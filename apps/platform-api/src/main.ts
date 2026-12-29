@@ -206,6 +206,7 @@ import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
+import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from './knowledge/own-words-export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
@@ -1218,6 +1219,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerArrivingMeetingsExportPart()
     registerKnowledgeWordsExportPart()
     registerRunChangesExportPart()
+    registerTestsExportPart()
     registerAutomationDeletionStep(() => ({ ...automationsEnvOf(deps), log: logger }))
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)

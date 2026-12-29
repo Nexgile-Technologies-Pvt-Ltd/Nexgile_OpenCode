@@ -20,6 +20,7 @@ import type { ExportPartContext } from './export-job.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
+import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import type { ExportKind } from './exports.ts'
 
 type Row = Record<string, unknown>
@@ -400,6 +401,8 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...SPEC_TABLE_FILES,
   // QAL-4: where knowledge comes from, meetings, Figma, measurements, the trackers, how feedback arrives, what automations did
   ...KNOWLEDGE_TABLE_FILES,
+  // QAL-4 (#2107): tests, bugs, test data, and the runs and ticks of work items
+  ...TEST_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
   ...STUDIO_TABLE_FILES,
 }
@@ -624,6 +627,17 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     automation_pending_calls: ['tool', 'status', 'note', 'decided_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
+    // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons
+    test_comments: ['id', 'org_id', 'project_id', 'target_type', 'target_id', 'author_user_id', 'source', 'body', 'mentions', 'created_at'],
+    test_executions: ['id', 'org_id', 'project_id', 'run_id', 'case_id', 'case_number', 'case_title', 'result', 'comment', 'finished_at', 'recorded_by', 'recorded_source'],
+    test_bugs: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'reporter_id', 'created_at'],
+    test_agent_runs: ['id', 'org_id', 'project_id', 'notes', 'started_by', 'created_at'],
+    test_data_sets: ['id', 'org_id', 'project_id', 'reason', 'created_by', 'created_at'],
+    work_item_ticks: ['org_id', 'work_item_id', 'criterion', 'ticked_by', 'ticked_at'],
+    urgent_fixes: ['id', 'org_id', 'project_id', 'body', 'recorded_by', 'recorded_at', 'closed_by', 'closed_at', 'close_note', 'no_test_reason'],
+    design_standard_exceptions: ['id', 'org_id', 'project_id', 'reason', 'requested_by', 'requested_at', 'note', 'decided_by', 'decided_at'],
+    uncovered_code: ['id', 'org_id', 'project_id', 'left_out_reason', 'left_out_by', 'left_out_at'],
+    release_fixes: ['id', 'org_id', 'project_id', 'close_reason', 'closed_by', 'closed_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },

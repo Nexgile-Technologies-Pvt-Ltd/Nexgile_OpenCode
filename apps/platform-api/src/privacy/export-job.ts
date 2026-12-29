@@ -41,7 +41,7 @@
  * Attempts: 3. A failure on the last one marks the export `failed` with a short reason (never a secret) and counts
  * `privacy_exports_total{result="failed"}` (alert `PrivacyExportsFailing`); the job itself is then done.
  */
-import type { Db, Tx } from '@nexgile/db'
+import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { errorText, withoutPrivateArea } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
 import { startAuditExport, AUDIT_EXPORT_MAX_ROWS } from '../audit/export-stream.ts'
@@ -404,9 +404,14 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('auditEvents', out.rows)
 }
 
+/** SQL: whether the object `o` holds rows of real data that somebody brought in for tests (OLD-8). An archive would outlive their last day. */
+const isRealTestData = (tx: OrgTx) => tx.fragment`exists (
+            select 1 from test_data_tables d join test_data_sets s on s.org_id = d.org_id and s.id = d.set_id
+            where d.org_id = o.org_id and d.object_id = o.id and s.way = 'real')`
+
 /**
  * Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes.
- * SRC-6: without the knowledge files that the person who asked may not read; the notes say how many.
+ * SRC-6: without the knowledge files that the person who asked may not read, and without real test data; the notes say how many.
  */
 export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)
@@ -419,6 +424,7 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
       ctx.orgId!,
       (tx) => withoutPrivateObjects(tx, (isOfOthers) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string; closed: boolean }>`
         select o.id, o.class, o.file_name, not ${objectIsReadable(tx)} as closed from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and o.class = any(${textArray(lasting)}::text[]) and ${isOfOthers}
+          and not ${isRealTestData(tx)}
         order by o.class, o.created_at, o.id`),
       { name: 'privacy.export_objects', files: { userId: ctx.userId } },
     )
@@ -438,6 +444,12 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
     (tx) => tx.named('privacy.export_at_source')<{ n: number }>`select count(*)::int as n from knowledge_versions where org_id = ${tx.orgId} and original_ref is not null`,
     { name: 'privacy.export_at_source', files: { userId: ctx.userId } },
   )
+  const [real] = await ctx.db.withOrg(
+    ctx.orgId!,
+    (tx) => tx.named('privacy.export_real_test_data')<{ n: number }>`select count(*)::int as n from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and ${isRealTestData(tx)}`,
+    { name: 'privacy.export_real_test_data' },
+  )
+  if (real!.n > 0) ctx.note('objects', `tables of real test data not included: ${real!.n}, which are promised to be deleted on the last day of their set`)
   if (elsewhere[0]!.n > 0) ctx.note('objects', `knowledge files not included: ${elsewhere[0]!.n} (every version counts), whose originals stay in their document system`)
   if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), copied from a document system where the person who asked may not open them`)
   ctx.count('objects', n)

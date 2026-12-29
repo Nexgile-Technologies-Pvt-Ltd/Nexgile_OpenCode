@@ -39,6 +39,7 @@ import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabTo
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { literal, systemSql } from './support/chat-turns.ts'
 import { caretAtEndOf, editorSpec, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 import { BASKET_JOB, basketJob, basketShop, DESIGN as DESIGN_OF_BASKET, QUESTION, REQUIREMENT } from './support/differences.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -731,6 +732,9 @@ test.describe('drift on push with runner containers', () => {
     const page = team.owner.page
     // the code as the first run finds it
     const start = await todo.push({ [todo.file]: 'export const MAX_ITEMS = 20\n' }, 'A list holds 20')
+    // a push is worked on after its webhook was answered: one that still waits when the automation is switched on would start a run of its own
+    const waiting = `select count(*)::int as n from webhook_deliveries where event in ('push', 'Push Hook') and payload->>'after' = ${literal(start)} and status in ('queued', 'running')`
+    await expect.poll(async () => (JSON.parse(await systemSql([waiting])) as Array<Array<{ n: number }>>)[0]![0]!.n, { timeout: 60_000 }).toBe(0)
     Object.assign(ids, { design, feature, key: project.key, repo: demo.fullName, repositoryId: demo.id, file: todo.file, commit: start })
     const at = { orgId: team.orgId, projectId: project.id }
     const differences = async () => (await client.call('specs.differences.list', { params: at, query: { state: 'all' } })).items

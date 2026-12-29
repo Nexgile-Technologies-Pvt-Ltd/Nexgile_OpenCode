@@ -18,10 +18,10 @@ import type { TableFile } from './export-tables.ts'
 type Row = Record<string, unknown>
 type Fragment = ReturnType<OrgTx['fragment']>
 
-const afterKey = (after: Row | null, key = 'id') => (after ? (after[key] as string | number) : null)
+export const afterKey = (after: Row | null, key = 'id') => (after ? (after[key] as string | number) : null)
 
 /** SQL: whether the transaction's reader may open the document `id` of the row `t` (only a knowledge document can be closed). */
-const ofReadableDocument = (tx: OrgTx, id: Fragment): Fragment => tx.fragment`not exists (
+export const ofReadableDocument = (tx: OrgTx, id: Fragment): Fragment => tx.fragment`not exists (
           select 1 from spec_documents kd where kd.org_id = t.org_id and kd.id = ${id} and kd.kind = 'knowledge'
             and not exists (select 1 from knowledge_files kf where kf.org_id = kd.org_id and kf.document_id = kd.id))`
 
