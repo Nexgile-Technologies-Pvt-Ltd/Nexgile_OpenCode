@@ -519,7 +519,7 @@ test('an urgent fix opens a phase without a request and is listed beside them; a
 async function outsider(browser: Browser, team: SpecsTeam, made: Shop): Promise<void> {
   const context = await browser.newContext()
   const page = await context.newPage()
-  await signInAs(page, 'owner@globex.test')
+  await signInAs(page, 'owner@globex.test', '/account')
   const answer = await page.request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${made.projectId}/change-requests/1`)
   expect(answer.status()).toBe(404)
   await page.goto(changes(team))

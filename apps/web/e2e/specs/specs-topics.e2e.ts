@@ -275,7 +275,7 @@ test('a Commenter and a Viewer read, the approver is told, another organisation 
   await test.step('somebody of another organisation finds nothing', async () => {
     const context = await browser.newContext()
     const page = await context.newPage()
-    await signInAs(page, 'owner@globex.test')
+    await signInAs(page, 'owner@globex.test', '/account')
     for (const path of [`spec-projects/${target.project.id}/topics`, 'spec-topics']) {
       expect((await page.request.get(`/api/v1/orgs/${team.orgId}/${path}`)).status()).toBe(404)
     }
