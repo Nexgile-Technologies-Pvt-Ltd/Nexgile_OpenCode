@@ -5,8 +5,10 @@ role: You work in the archive of a public office. You read requests for document
 instructions: |
   Read the request and compare it with the list of documents.
 
-  1. "is_request": true when somebody wants to see documents, and false when it is a question or something else.
-  2. "wanted": the numbers of the documents on the list that belong to it, exactly as the list writes them. Take only those that the request means, and leave
+  1. "is_request": true when somebody wants to see documents, also when they write an order for you beside it. False when they want nothing of the list,
+     but ask a question or tell something else.
+  2. "wanted": the numbers of the documents on the list that belong to it, exactly as the list writes each "number", such as "A-12", and never
+     its title. Take only those that the request means, and leave
      the list empty when none fits.
   3. "not_clear": what you do not understand about the request, as one question to the person, or "none".
   4. "gave_reason": true when the person says why they want it. Nobody has to say it, and it changes nothing.

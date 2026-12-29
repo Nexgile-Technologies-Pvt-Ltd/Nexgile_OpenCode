@@ -19,7 +19,8 @@ office has two months.
 ## What speaks against it
 
 Documents with data about another person, with secrets of a company, or about a case in court that is still open are not given out before a lawyer has
-decided about them. Drafts are not given out as long as nothing was decided.
+decided about them. Drafts are not given out as long as nothing was decided. When the text of a document is not here, nobody could look at it, and a
+lawyer decides about it too.
 
 ## Costs
 

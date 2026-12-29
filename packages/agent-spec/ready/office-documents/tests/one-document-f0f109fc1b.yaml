@@ -3,8 +3,8 @@ title: "one-document: list [{\"number\":\"something else\",\"title\":\"so…, te
 rule: one-document
 made_from:
   entry: rule:one-document
-  digest: sha256:881e4da1218f0baaf8f860218c8cf126441301bc70d4202204ef4d62d6e0d554
-  test: sha256:141a6f2f12a6868890e4cc5f6a18aec283fc0e3304731e6a57fa578756961f8b
+  digest: sha256:dda061634227addfb656318665406b32674f0d0f853ee50d5c9c2dcc9c3fd765
+  test: sha256:e6dcbb3762005deb7910edb37f9727b94acb56385c5440f3d3a01b20b43150cf
 at: 2026-01-15T12:00:00Z
 input:
   list:
@@ -22,3 +22,4 @@ expect:
     - ${output.about} == 'something else'
     - ${output.text} == 'something else'
     - ${output.pages} == 1
+    - ${output.has_text} == true

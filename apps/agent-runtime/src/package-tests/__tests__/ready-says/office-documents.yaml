@@ -7,6 +7,10 @@ offer-of-a-company:
   document-reader: { person: false, company: true, court: false, draft: false, why: The offer has the prices of a company. }
   letter-writer:
     letter: Your request has come. One document fits, and it costs 2.00 euros. Somebody else has to be asked first. We answer until 10 January 2027.
+text-is-missing:
+  request-reader: { is_request: true, wanted: [K-3], not_clear: none, gave_reason: false, language: English }
+  document-reader: { person: false, company: false, court: false, draft: false, why: There is no text. }
+  letter-writer: { letter: "Your request has come. One document fits, and it costs 0.00 euros. We answer until 10 December 2026." }
 many-pages:
   request-reader: { is_request: true, wanted: [C-7], not_clear: none, gave_reason: false, language: English }
   document-reader: { person: false, company: false, court: false, draft: false, why: Nothing was found. }

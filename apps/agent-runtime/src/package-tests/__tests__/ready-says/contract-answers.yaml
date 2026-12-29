@@ -17,7 +17,7 @@ not-in-contract:
     about: contract
     known: false
     quote: none
-    answer: The contract speaks of things in the flat and does not name things at the office.
+    answer: The contract speaks of the things in the flat and names no hotel.
 has-happened:
   contract-reader:
     about: damage

@@ -1,0 +1,25 @@
+id: one-document-ac63f3de97
+title: "one-document: list [{\"number\":\"something else\",\"title\":\"so…, texts [], number something else"
+description: "texts: no item."
+rule: one-document
+made_from:
+  entry: rule:one-document
+  digest: sha256:dda061634227addfb656318665406b32674f0d0f853ee50d5c9c2dcc9c3fd765
+  test: sha256:e0e9c314841927798ba657e7c2dd4771eb4bd42ec57151265410a4aea324f802
+at: 2026-01-15T12:00:00Z
+input:
+  list:
+    - number: something else
+      title: something else
+      about: something else
+      pages: 1
+  texts: []
+  number: something else
+expect:
+  state: done
+  output:
+    - ${output.called} == 'something else'
+    - ${output.about} == 'something else'
+    - ${output.text} == ''
+    - ${output.pages} == 1
+    - ${output.has_text} == false

@@ -27,12 +27,14 @@ output:
     about: { type: string }
     text: { type: string }
     pages: { type: integer }
-  required: [called, about, text, pages]
+    has_text: { type: boolean }
+  required: [called, about, text, pages, has_text]
 expressions:
   called: "join(pick(where(${input.list}, \"number\", \"==\", ${input.number}), \"title\"), \"; \")"
   about: "join(pick(where(${input.list}, \"number\", \"==\", ${input.number}), \"about\"), \"; \")"
   text: "join(pick(where(${input.texts}, \"number\", \"==\", ${input.number}), \"text\"), \" \")"
   pages: "sum(where(${input.list}, \"number\", \"==\", ${input.number}), \"pages\")"
+  has_text: "len(join(pick(where(${input.texts}, \"number\", \"==\", ${input.number}), \"text\"), \"\")) > 0"
 state: approved
 source: { kind: document, ref: documents/right-to-documents.md, place: Who may ask }
 owner: role:records-lead

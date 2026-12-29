@@ -84,6 +84,7 @@ steps:
           company: ${steps.look.output.company}
           court: ${steps.look.output.court}
           draft: ${steps.look.output.draft}
+          has_text: ${steps.one.output.has_text}
     output:
       number: ${item}
       words: "${item} (${steps.one.output.called}): ${steps.against.output.why} ${steps.look.output.why}"
