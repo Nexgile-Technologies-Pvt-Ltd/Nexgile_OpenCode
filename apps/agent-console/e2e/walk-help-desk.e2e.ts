@@ -13,7 +13,7 @@ import { type Company, expect, REPOSITORY, test } from './support/company.ts'
 import { AREA, main, PHONE, walkHelpDesk, WORDS } from './support/help-desk.ts'
 import { settled } from './support/settled.ts'
 
-test.use({ actionTimeout: 20_000, helpDesk: true })
+test.use({ actionTimeout: 20_000, navigationTimeout: 30_000, helpDesk: true })
 
 for (const way of ['on a phone', 'in German, with the keyboard alone, on a slow line'] as const)
   test(`an IT service gives its people a help desk to talk with, ${way}`, async ({ browser, company, step }) => {

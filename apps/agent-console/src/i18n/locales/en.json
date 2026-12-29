@@ -2614,6 +2614,7 @@
   "bases.form.otherRole.name": "Name of the role",
   "bases.form.owner": "Owner",
   "bases.form.owner.fixed": "Only an administrator gives it another owner.",
+  "bases.form.owner.missing": "Choose a role.",
   "bases.form.owner.more": "The people with this role answer for what the documents say. They add and take out documents.",
   "bases.form.role_one": "{{role}} ({{count}} person)",
   "bases.form.role_other": "{{role}} ({{count}} people)",

@@ -55,6 +55,11 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     const { page } = adam
     await expect(dialog(page)).toContainText('so they may search in it: employee.')
     await settled(page)
+    // Adam has two roles of the company, and nobody can know which of them answers for the documents
+    await dialog(page).getByRole('button', { name: 'Make it' }).click()
+    await expect(dialog(page).getByLabel('Owner', { exact: true })).toBeFocused()
+    await expect(dialog(page)).toContainText('Choose a role.')
+    await dialog(page).getByLabel('Owner', { exact: true }).selectOption('it-head')
     await dialog(page).getByRole('button', { name: 'Make it' }).click()
     await page.waitForURL(at(BASE))
     await page.goto(at(`${BASE}/sources`))
@@ -75,7 +80,7 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     await said(page, 'The website is added and is being read now.')
     await expect.poll(async () => (await adam.call('GET', `${BASE}/sources`)).sources.map((one: any) => [one.kind, one.open === null, one.last?.state]).sort(), { timeout: 90_000 }).toEqual([['sharepoint', true, 'done'], ['website', true, 'done']])
     await page.goto(at(`${AREA}/knowledge-bases`))
-    await expect(main(page).getByRole('row').filter({ hasText: 'Help desk' })).toContainText(/SharePoint.*Website/)
+    await expect(main(page).getByRole('row').filter({ hasText: 'Help desk' })).toContainText(/SharePoint, website/)
   })
   await step('Adam, operator', 'activates the release, now that nothing is missing', async () => {
     const { page } = adam

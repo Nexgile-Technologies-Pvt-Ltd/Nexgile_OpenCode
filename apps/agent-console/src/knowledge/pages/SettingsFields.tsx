@@ -47,7 +47,7 @@ export function OwnerField({ written: { owner }, wrong, choices: { roles }, onCh
   // the answer comes a moment after the form, and a role that nobody has stays what it is
   const known = owner === '' || roles.some(({ role }) => role === owner) ? roles : [{ role: owner, people: null }, ...roles]
   return (
-    <Field field="owner" label={t('bases.form.owner')} hint={hint ?? t('bases.form.owner.more')} error={wrongText(t, wrong.owner)}>
+    <Field field="owner" label={t('bases.form.owner')} hint={hint ?? t('bases.form.owner.more')} error={wrong.owner === 'missing' && !isOther ? t('bases.form.owner.missing') : wrongText(t, wrong.owner)}>
       {(shared) => (
         <>
           <select

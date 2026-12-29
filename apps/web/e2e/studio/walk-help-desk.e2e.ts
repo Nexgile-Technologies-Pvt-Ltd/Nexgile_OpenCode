@@ -18,7 +18,7 @@ import { projectPath } from './support/projects.ts'
 import { leaveStudio, openStudio, studioPaths } from './support/studio.ts'
 
 const test = mergeTests(webTest, companyTest)
-test.use({ studio: stack.api, actionTimeout: 20_000, helpDesk: true })
+test.use({ studio: stack.api, actionTimeout: 20_000, navigationTimeout: 30_000, helpDesk: true })
 
 test('company F in Studio: from an empty organisation to a help desk that people talk with, by the pages only', { tag: '@company' }, async ({ page: olivia, org, addMember, browser, company, step }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

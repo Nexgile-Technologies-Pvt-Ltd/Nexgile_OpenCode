@@ -2614,6 +2614,7 @@
   "bases.form.otherRole.name": "Name der Rolle",
   "bases.form.owner": "Verantwortlich",
   "bases.form.owner.fixed": "Nur eine Person mit der Rolle administrator gibt sie an andere weiter.",
+  "bases.form.owner.missing": "Wählen Sie eine Rolle.",
   "bases.form.owner.more": "Die Personen mit dieser Rolle stehen für den Inhalt der Dokumente ein. Sie fügen Dokumente hinzu und nehmen sie heraus.",
   "bases.form.role_one": "{{role}} ({{count}} Person)",
   "bases.form.role_other": "{{role}} ({{count}} Personen)",
