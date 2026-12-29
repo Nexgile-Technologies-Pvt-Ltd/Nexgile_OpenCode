@@ -30,7 +30,7 @@ interface Month {
 }
 
 const budget = (percent: number): Deed => () => {
-  w.budgets = [{ id: 'month', budget: {}, what: 'money', window: { start: timeOf('1'), end: timeOf('31') }, all: { subject: '', name: null, used: String(percent * 5), limit: '500' }, each: null } as unknown as BudgetToSee]
+  w.budgets = [{ id: 'month', budget: { for: 'area', per: 'month', money: '500', atEnd: 'wait' }, what: 'money', window: { start: timeOf('1'), end: timeOf('31') }, all: { subject: '', name: null, used: String(percent * 5), limit: '500' }, each: null } as unknown as BudgetToSee]
 }
 const runs = (done: number, failed: number, more: { isTest?: boolean; canceled?: number } = {}): Deed => (at) => w.ended(at, { done, failed, ...more })
 const slow = (seconds: number, workflow: string): Deed => async (at) => {
@@ -186,6 +186,7 @@ test('each kind comes when it should, and not when it should not', async () => {
   const strange = found.filter((one) => !told.some(({ alert, about, opened, over }) => alert === one.alert && Bun.deepEquals(about, one.about) && isNear(one.opened, opened) && isNear(one.over, over)))
   expect(strange).toEqual([])
   expect(found.length).toBe(told.length)
-  // one message for its beginning and one for its end
-  expect(w.mails.length).toBe(told.length + told.filter(({ over }) => over !== null).length)
+  // one message for its beginning and one for its end, and one between them on the 15th: the budget that was nearly used is used up
+  expect(w.mails.filter(({ subject }) => subject.includes('is used up') && !subject.includes('Over:')).length).toBe(1)
+  expect(w.mails.length).toBe(told.length + told.filter(({ over }) => over !== null).length + 1)
 }, 600_000)

@@ -7,6 +7,7 @@ import { ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { AuthProducts } from './AuthProducts'
+import { browserZoom } from './browser-zoom'
 import { AuthFooter } from './page-parts'
 import './auth-card.css'
 
@@ -20,13 +21,14 @@ export function AuthCard({ title, description, step = 'start', aside, children }
 }) {
   useLayoutEffect(() => {
     const shell = document.querySelector<HTMLElement>('[data-shell-frame]')
-    if (!shell || !window.outerWidth || !window.matchMedia('(pointer: fine)').matches) return
+    if (!shell || !window.matchMedia('(pointer: fine)').matches) return
 
-    // Estimate the display scale once, then follow fractional zoom changes via
-    // devicePixelRatio. Resizing the window itself should still reflow the form.
-    const displayScale = window.devicePixelRatio * window.innerWidth / window.outerWidth
+    // The form keeps its size when the browser zooms. Read again at each change of the window: it may have been moved to
+    // a screen with another scale, or got a sidebar. Resizing the window itself still reflows the form.
     const syncScale = () => {
-      shell.style.setProperty('zoom', String(displayScale / window.devicePixelRatio))
+      const zoom = browserZoom(window)
+      if (zoom === 1) shell.style.removeProperty('zoom')
+      else shell.style.setProperty('zoom', String(1 / zoom))
     }
 
     syncScale()
