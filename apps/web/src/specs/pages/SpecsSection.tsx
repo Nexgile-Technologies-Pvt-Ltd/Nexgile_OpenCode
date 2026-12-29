@@ -543,6 +543,7 @@ function NewSpec({ org, project, client, folders, folderId = null, start, onClos
       folders={folders}
       folderId={folderId}
       start={start}
+      isGuest={project.guest === true}
       onClose={onClose}
       onCreated={(spec) => {
         onCreated?.(spec)

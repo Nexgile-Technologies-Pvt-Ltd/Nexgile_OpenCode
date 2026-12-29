@@ -337,7 +337,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
         />
       )}
       {form && system.map && <MapForm of={form} orgId={org.orgId} projectId={project.id} client={client} system={system.map} onClose={() => setForm(null)} onDone={onDone} />}
-      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} onClose={() => setNewDocument(false)} onCreated={(doc) => navigateShell(designDocPath(org.slug, project.key, doc.name))} />}
+      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} isGuest={project.guest === true} onClose={() => setNewDocument(false)} onCreated={(doc) => navigateShell(designDocPath(org.slug, project.key, doc.name))} />}
     </ProjectFrame>
   )
 }

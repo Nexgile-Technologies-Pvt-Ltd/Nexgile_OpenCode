@@ -270,7 +270,8 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
         onSetUp={() => void setUp()}
         onNew={() => setCreating(true)}
         onRetry={() => void load(false)}
-        download={(
+        // SGN-10: a guest has each document as a file, from its own page
+        download={seesLess(project) ? null : (
           <div className="flex flex-wrap items-start gap-2">
             {variant.field}
             <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="product" variant={variant.codes} />

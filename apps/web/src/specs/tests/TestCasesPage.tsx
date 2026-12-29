@@ -551,8 +551,8 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const people = useMemo(() => members.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members])
   // the list's answer says what the person may do (nothing to change before it, or when it failed)
   const rights = testsRights(list.allowed)
-  // TST-2.2: Draft from requirements, while Ask the agent, its writes, the Tests tab and drafting test cases are on
-  const draftOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId)].every(Boolean)
+  // TST-2.2: Draft from requirements, while Ask the agent, its writes, the Tests tab and drafting test cases are on; not for a guest (SGN-10)
+  const draftOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId), !project.guest].every(Boolean)
   const draftButton = useRef<HTMLElement | null>(null)
   // DBR-7: a file's cases belong to the project, not to one of its parts
   const importOn = [useFlag('specs.tests', org.orgId), useFlag('specs.test_case_import', org.orgId)].every(Boolean) && !onPartsOnly(project)

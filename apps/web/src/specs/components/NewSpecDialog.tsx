@@ -37,6 +37,8 @@ export interface NewSpecDialogProps {
   folderId?: string | null
   /** What the person wrote before they opened the form; it stands in the fields already. */
   start?: Partial<NewSpecValues> | undefined
+  /** SGN-10: a guest sees no repository, so none is asked for. */
+  isGuest?: boolean
   onClose(): void
   onCreated(spec: Spec): void
 }
@@ -179,7 +181,7 @@ export function NewSpecFields({ values, onChange, repositories, features = null,
   )
 }
 
-export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId = null, start, onClose, onCreated }: NewSpecDialogProps) {
+export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId = null, start, isGuest = false, onClose, onCreated }: NewSpecDialogProps) {
   const { t } = useTranslation()
   const [values, setValues] = useState<NewSpecValues>({ ...NEW_SPEC_DEFAULTS, ...start, folderId })
   const isOn: Readonly<Record<SpecStarterTemplate, boolean>> = { data_migration: useFlag('specs.data_migration', orgId), ai_feature: useFlag(AI_FEATURES_FLAG, orgId) }
@@ -196,18 +198,19 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
     [client, orgId, projectId],
   )
 
-  // The connected repositories, for the Repository choice (none: the choice is not shown)
+  // The connected repositories, for the Repository choice (none, or a guest, who sees none: the choice is not shown)
   useEffect(() => {
     open.current = true
-    allRepositories(client, { orgId, projectId }).then(
-      (items) => {
-        if (!open.current) return
-        const hosted = hostedRepositories(items)
-        setRepositories(hosted)
-        setValues(now => ({ ...now, repositoryId: now.repositoryId || onlyRepository(hosted) }))
-      },
-      () => { if (open.current) setRepositories([]) },
-    )
+    if (!isGuest)
+      allRepositories(client, { orgId, projectId }).then(
+        (items) => {
+          if (!open.current) return
+          const hosted = hostedRepositories(items)
+          setRepositories(hosted)
+          setValues(now => ({ ...now, repositoryId: now.repositoryId || onlyRepository(hosted) }))
+        },
+        () => { if (open.current) setRepositories([]) },
+      )
     // DOC-1: the project's features, for the Features choice (none, or a failed read: the choice is not shown)
     client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } }).then(
       list => { if (open.current) setFeatures([...list.items].sort((a, b) => a.title.localeCompare(b.title))) },
@@ -216,7 +219,7 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
     return () => {
       open.current = false
     }
-  }, [client, orgId, projectId])
+  }, [client, isGuest, orgId, projectId])
 
   const faults = touched ? checkNewSpec(values) : []
   const fault = (field: 'name' | 'description') => faults.find(f => f.field === field)

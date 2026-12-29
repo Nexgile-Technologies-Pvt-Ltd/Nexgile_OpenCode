@@ -299,7 +299,8 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
   const org = useCurrentOrg()
   const [value, setValue] = useState(queryOfAddress)
   const query = searchableQuery(value)
-  const place = usePlaceChoice(org.orgId, query, client)
+  // SGN-10: the places of a project are its members'
+  const place = usePlaceChoice(org.orgId, org.guest ? '' : query, client)
   const state = useSpecsSearch(org.orgId, query, { limit: PAGE_RESULTS, client, place: place?.chosen ?? null })
   const on = { tests: useFlag('specs.tests', org.orgId), openPoints: useFlag('specs.open_points', org.orgId) }
   const written = useRef(query)

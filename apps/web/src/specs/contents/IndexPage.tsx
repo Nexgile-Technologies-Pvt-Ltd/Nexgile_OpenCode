@@ -28,7 +28,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { contentsPath, projectPath, specPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, seesLess } from '../permissions'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { DOCUMENT_NAME_KEYS, phaseWords } from '../phase'
 import { PartIcon } from './ContentsTable'
@@ -229,7 +229,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
                 </select>
               </label>
               <SecondaryButton className="h-9 gap-2 px-2.5" onClick={() => window.print()} disabled={headings.left > 0} aria-disabled={headings.left > 0} data-index-print=""><Printer aria-hidden="true" className="size-4 shrink-0" />{t('specs.contents.index.print')}</SecondaryButton>
-              {!contents!.partial && <PartDownloadMenu downloads={downloads} folder={folder && rows[0] ? downloadFolder(rows[0]) : null} />}
+              {!contents!.partial && !seesLess(project) && <PartDownloadMenu downloads={downloads} folder={folder && rows[0] ? downloadFolder(rows[0]) : null} />}
             </div>
             <SpecsProblemNotice problem={downloads.problem} />
             <p role="status" className={(headings.left > 0 || isLong) && headings.error === null ? 'min-h-lh text-label-sm text-muted-foreground print:hidden' : 'sr-only'}>{headings.left > 0 && headings.error === null ? t('specs.contents.index.reading', { count: headings.left }) : ''}</p>
@@ -249,6 +249,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           client={client}
           folders={contents.enabled && contents.mayEdit ? folderChoices(contents.tree.folders, items) : []}
           folderId={folder.id}
+          isGuest={project.guest === true}
           onClose={() => setWriting(false)}
           onCreated={(spec) => {
             setWriting(false)

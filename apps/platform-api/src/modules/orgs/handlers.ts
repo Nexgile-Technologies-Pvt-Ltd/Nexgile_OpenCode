@@ -444,9 +444,10 @@ export function orgHandlers(
       },
     },
 
-    // DSI-6: what happens with each kind of personal data (every member reads it: the browser hints by it before a comment is sent)
+    // DSI-6: what happens with each kind of personal data (every member reads it, and every guest, whose comments it holds for too: the
+    // browser hints by it before a comment is sent)
     'orgs.personalData.get': {
-      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      authz: { action: 'org.read', orgFrom: 'params.orgId', guests: true },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {

@@ -11,6 +11,7 @@
  * Shown while Ask the agent and the agent's writes are on (`specs.agent_chat`, `specs.agent_writes`); finding
  * contradictions needs the knowledge files too (`specs.knowledge`).
  */
+import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
 import { openChatWithSkill } from '../tests/draft-with-agent'
 
@@ -20,9 +21,9 @@ export const FIND_CONTRADICTIONS = 'builtin/find-contradictions'
 /** IMP-7: the same for `FIND_ODDITIES_SOURCE`. */
 export const FIND_ODDITIES = 'builtin/find-oddities'
 
-/** Which of them the organisation's switches allow. */
-export function usePointsAgent(orgId: string): { changes: boolean; find: boolean; oddities: boolean } {
-  const chat = useFlag('specs.agent_chat', orgId)
+/** Which of them the organisation's switches allow; none to a guest (SGN-10). */
+export function usePointsAgent(orgId: string, project: Pick<SpecProjectDetail, 'guest'>): { changes: boolean; find: boolean; oddities: boolean } {
+  const chat = useFlag('specs.agent_chat', orgId) && !project.guest
   const writes = useFlag('specs.agent_writes', orgId)
   const knowledge = useFlag('specs.knowledge', orgId)
   const oddities = useFlag('specs.oddities', orgId)

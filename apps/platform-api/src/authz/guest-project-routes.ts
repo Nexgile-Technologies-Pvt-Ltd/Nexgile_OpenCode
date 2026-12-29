@@ -16,6 +16,8 @@ import { AREA_ROUTES } from './area-routes.ts'
 const MORE = [
   // which features are switched on for them
   'flags.org',
+  // what happens to personal data in what they write, which the page says before they send it
+  'orgs.personalData.get',
 
   // their own API tokens, which reach what they do and end with it
   'me.apiTokens.create',

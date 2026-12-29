@@ -744,8 +744,8 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const [deleting, setDeleting] = useState(false)
   const [regressionBusy, setRegressionBusy] = useState(false)
   const [regressionProblem, setRegressionProblem] = useState<TestsProblem | null>(null)
-  // TST-7: Find covering case, while Ask the agent, its writes, the Tests tab and drafting test cases are on
-  const findOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId)].every(Boolean)
+  // TST-7: Find covering case, while Ask the agent, its writes, the Tests tab and drafting test cases are on; not for a guest (SGN-10)
+  const findOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId), !project.guest].every(Boolean)
   const bugId = state.answer?.bug.id ?? null
   const key = `BUG-${number}`
   const [events, eventList] = usePagedList<TestBugEvent>(`test-bug-events:${org.orgId}:${bugId ?? key}`, (cursor) =>

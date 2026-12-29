@@ -115,11 +115,13 @@ export interface NewDesignDocDialogProps {
   client: SpecsClient
   /** MAP-4: the feature that the design is for; without it the person chooses one. */
   feature?: FeatureChoice
+  /** SGN-10: a guest is not asked where in which repository the file goes, for they see none: the service takes the place it takes for everybody who says nothing. */
+  isGuest?: boolean
   onClose(): void
   onCreated(doc: ProjectDocumentSummary): void
 }
 
-export function NewDesignDocDialog({ orgId, projectId, client, feature, onClose, onCreated }: NewDesignDocDialogProps) {
+export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest = false, onClose, onCreated }: NewDesignDocDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [values, setValues] = useState<NewDesignDocValues>(() => {
@@ -139,15 +141,16 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, onClose,
   const open = useRef(true)
   useEffect(() => {
     open.current = true
-    allRepositories(client, { orgId, projectId }).then(
-      items => {
-        if (!open.current) return
-        const live = hostedRepositories(items).filter(r => !r.removed)
-        setRepositories(live)
-        setValues(v => (v.repositoryId || !live[0] ? v : { ...v, repositoryId: live[0].id }))
-      },
-      () => undefined,
-    )
+    if (!isGuest)
+      allRepositories(client, { orgId, projectId }).then(
+        items => {
+          if (!open.current) return
+          const live = hostedRepositories(items).filter(r => !r.removed)
+          setRepositories(live)
+          setValues(v => (v.repositoryId || !live[0] ? v : { ...v, repositoryId: live[0].id }))
+        },
+        () => undefined,
+      )
     // DOC-3: the project's own categories (none offered when they cannot be read)
     client.call('specs.designCategories.list', { params: { orgId, projectId } }).then(
       list => {
@@ -158,7 +161,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, onClose,
     return () => {
       open.current = false
     }
-  }, [client, orgId, projectId])
+  }, [client, isGuest, orgId, projectId])
   const asksFeatures = newScreens && feature === undefined
   useEffect(() => {
     if (!asksFeatures) return
@@ -322,7 +325,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, onClose,
           </select>
         </div>
       )}
-      {field('exportPath', t('specs.designDocs.new.exportPath'), t('specs.designDocs.new.exportPathHint', { path: defaultExportPath(steeringRoot, values.name) }), { maxLength: 400, autoComplete: 'off', spellCheck: false, placeholder: defaultExportPath(steeringRoot, values.name) })}
+      {!isGuest && field('exportPath', t('specs.designDocs.new.exportPath'), t('specs.designDocs.new.exportPathHint', { path: defaultExportPath(steeringRoot, values.name) }), { maxLength: 400, autoComplete: 'off', spellCheck: false, placeholder: defaultExportPath(steeringRoot, values.name) })}
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void submit() : undefined} retrying={busy} />
     </SettingsDialog>
   )

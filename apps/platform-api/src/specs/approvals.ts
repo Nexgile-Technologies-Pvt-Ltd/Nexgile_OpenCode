@@ -135,7 +135,7 @@ import {
 } from './approval-policy.ts'
 import { forgetPersonInTemplates, newSpecPolicy } from './approval-templates.ts'
 import { approverOf, belongsTo, deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole, type Who } from './approver-rules.ts'
-import { combineRoles, effectiveAccess, effectiveRole, findLiveProject, readOnlyRow, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
+import { combineRoles, effectiveAccess, findLiveProject, readOnlyRow, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
 import { onlyChangedBySince } from './collab/authors.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
@@ -257,7 +257,9 @@ export interface SpecPolicyRef {
 
 async function roleOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, projectId: string): Promise<SpecsRole | null> {
   const project = await findLiveProject(tx, projectId)
-  return project ? effectiveRole(tx, actor, project) : null
+  const access = project ? await effectiveAccess(tx, actor, project) : null
+  // a guest's role on the whole project neither approves, nor asks for it, nor opens a phase again (SGN-10)
+  return access?.guest ? null : (access?.role ?? null)
 }
 
 /** Who somebody is for an approval of `phase`: their project role, or a guest who was invited to approve its document. */

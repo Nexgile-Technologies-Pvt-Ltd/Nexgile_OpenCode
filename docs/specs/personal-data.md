@@ -14,6 +14,7 @@ hold personal data: whoever adds it stays responsible for what is in it.
 
 For each kind of personal data, the organisation has one of four rules. Every member reads them under **Settings,
 Knowledge, Personal data**; Owners and Admins change them. A new organisation asks about every kind.
+They hold for what a [guest](guests.md) writes too, whose page says so before a comment is sent.
 
 | Rule | A file | A note | A comment, or a question to the agent |
 | --- | --- | --- | --- |

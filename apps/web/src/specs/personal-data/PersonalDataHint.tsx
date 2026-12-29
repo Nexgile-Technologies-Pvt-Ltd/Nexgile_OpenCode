@@ -5,7 +5,7 @@
  *
  * The policy is read once per organisation and page. Without it (offline, or the check turned off) there is no hint.
  */
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'
 import type { PersonalDataPolicy } from '@nexgile/platform-client'
@@ -39,6 +39,9 @@ export function forgetPersonalDataPolicy(orgId: string): void {
 
 type Hint = NonNullable<ReturnType<typeof hintOf>>
 
+/** SGN-2: the organisation whose document a guest reads, on a page outside `OrgRoute`. */
+export const GuestOfOrg = createContext<string | null>(null)
+
 const WORDS: Readonly<Record<Hint['rule'], string>> = {
   refuse: 'specs.personalData.hint.refuse',
   ask: 'specs.personalData.hint.ask',
@@ -69,7 +72,8 @@ export function PersonalDataHintView({ hint, onHide }: PersonalDataHintViewProps
 }
 
 export function PersonalDataHint({ text, onHide }: { text: string; onHide(text: string): void }) {
-  const orgId = useOptionalCurrentOrg()?.orgId ?? null
+  const guestOf = useContext(GuestOfOrg)
+  const orgId = useOptionalCurrentOrg()?.orgId ?? guestOf
   const [hint, setHint] = useState<Hint | null>(null)
   useEffect(() => {
     if (orgId === null || text.trim().length < MIN_CHARS) {

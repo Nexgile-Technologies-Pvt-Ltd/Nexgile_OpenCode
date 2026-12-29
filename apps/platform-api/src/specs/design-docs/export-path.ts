@@ -15,7 +15,7 @@
  * The repository is one connected to the project (404 otherwise, another organisation's included); without one the
  * default roots (`.nexgile/specs`, `.nexgile/steering`) apply.
  */
-import type { OrgTx } from '@nexgile/db'
+import { wholeProject, type OrgTx } from '@nexgile/db'
 import { BIDI_CONTROLS, REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
@@ -78,13 +78,17 @@ export function assertDesignExportPath(path: string, roots: Pick<DesignRoots, 's
 
 /**
  * The roots of the project's connected repository `repositoryId`, or of its first connected repository when none is
- * given (the defaults when it has none). 404 for an id that is not one of the project's.
+ * given (the defaults when it has none). 404 for an id that is not one of the project's. Where a document's file stands does not
+ * depend on who reads: a guest, and somebody with a part, are shown no repository.
  */
 export async function designRoots(tx: OrgTx, projectId: string, repositoryId?: string | null): Promise<DesignRoots> {
-  const rows = await tx.named('specs.design_docs.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
-    select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
-    where org_id = ${tx.orgId} and project_id = ${projectId} and (${repositoryId ?? null}::uuid is null or (id = ${repositoryId ?? null}::uuid and not ${importsLastSql(tx)}))
-    order by ${importsLastSql(tx)}, created_at, id limit 1`
+  const rows = await wholeProject(
+    tx,
+    () => tx.named('specs.design_docs.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
+      select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
+      where org_id = ${tx.orgId} and project_id = ${projectId} and (${repositoryId ?? null}::uuid is null or (id = ${repositoryId ?? null}::uuid and not ${importsLastSql(tx)}))
+      order by ${importsLastSql(tx)}, created_at, id limit 1`,
+  )
   const row = rows[0]
   if (!row) {
     if (repositoryId) throw new ApiError('not_found', 'The repository is not connected to this project.')
@@ -107,18 +111,21 @@ export const exportPathOf = (roots: DesignRoots, name: string, requested: string
  * `exceptId` is the document being changed.
  */
 export async function exportPathTaken(tx: OrgTx, projectId: string, roots: DesignRoots, path: string, exceptId: string | null): Promise<boolean> {
-  const rows = await tx.named('specs.design_docs.export_path_taken')`
-    select 1 from spec_documents d
-    left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null
-      and (${exceptId}::uuid is null or d.id <> ${exceptId}::uuid)
-      and (
-        (d.kind = 'system_design'
-          and lower(coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md')) = lower(${path})
-          and (d.repository_id is null or ${roots.repositoryId}::uuid is null or d.repository_id = ${roots.repositoryId}::uuid))
-        or (d.kind in ('product', 'steering') and lower(${roots.steeringRoot} || '/' || d.name || '.md') = lower(${path}))
-      )
-    limit 1`
+  const rows = await wholeProject(
+    tx,
+    () => tx.named('specs.design_docs.export_path_taken')`
+      select 1 from spec_documents d
+      left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null
+        and (${exceptId}::uuid is null or d.id <> ${exceptId}::uuid)
+        and (
+          (d.kind = 'system_design'
+            and lower(coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md')) = lower(${path})
+            and (d.repository_id is null or ${roots.repositoryId}::uuid is null or d.repository_id = ${roots.repositoryId}::uuid))
+          or (d.kind in ('product', 'steering') and lower(${roots.steeringRoot} || '/' || d.name || '.md') = lower(${path}))
+        )
+      limit 1`,
+  )
   return rows.length > 0
 }
 

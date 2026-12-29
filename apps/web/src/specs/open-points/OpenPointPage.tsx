@@ -379,7 +379,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   /** A change went through that may take away the button it was made with. */
   const changed = useRef(false)
   const on = useFlag('specs.open_points', org.orgId)
-  const agentOn = usePointsAgent(org.orgId).changes
+  const agentOn = usePointsAgent(org.orgId, project).changes
   const rulesOn = useFlag('specs.rule_decisions', org.orgId)
   const bugsOn = useFlag('specs.tests', org.orgId)
   const odditiesOn = useFlag('specs.oddities', org.orgId)

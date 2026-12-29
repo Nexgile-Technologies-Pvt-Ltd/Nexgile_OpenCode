@@ -16,7 +16,7 @@ import { parseItemMention } from '@nexgile/spec-editor/mentions'
 import { resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../../knowledge/authz.ts'
-import { DEFAULT_ROOTS, documentFilePath, firstRootsSql, type DesignRoots } from '../design-docs/export-path.ts'
+import { DEFAULT_ROOTS, designRoots, documentFilePath, firstRootsSql, type DesignRoots } from '../design-docs/export-path.ts'
 import { namesFeaturePage } from '../feature-page.ts'
 import type { SourceReader } from '../requirement-sources.ts'
 import { noDetails, readDetails, type Details } from './details.ts'
@@ -121,7 +121,8 @@ async function readStart(tx: OrgTx, projectId: string, userId: string, start: St
     if (!anchor || anchor.kind === 'heading') throw new ApiError('not_found')
     ref = placeRef(start.documentId, anchor.id)
   }
-  const roots = row.roots ?? DEFAULT_ROOTS
+  // a guest is shown no repository, and the files of the documents stand where they do for everybody
+  const roots = row.roots ?? (row.isGuest ? await designRoots(tx, projectId) : DEFAULT_ROOTS)
   const paths = start.kind === 'place' ? [] : documents.flatMap((d) => (documentFilePath(roots, d) === null ? [] : [{ ref, documentId: d.id, path: documentFilePath(roots, d)! }]))
   return { ref, context: { projectId, projectKey: row.projectKey, paths }, roots, hasPersonAccess: row.hasPersonAccess, isGuest: row.isGuest, slugs: new Set(row.slugs) }
 }

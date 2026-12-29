@@ -291,7 +291,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
   const { t } = useTranslation()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [creating, setCreating] = useState(false)
-  // SGN-10: a guest has the documents; what is read from the code and the database is for members
+  // SGN-10: a guest has the documents, and each as a file; what is read from the code and the database, and one file of all, is for members
   const documentsOnly = seesLess(project)
   const variant = useVariantChoice(org.orgId, documentsOnly ? null : project.id, { client })
   const round = useRef(0)
@@ -360,8 +360,8 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
           {(hasDocuments || mayCreate) && (
             <div className="flex flex-wrap items-start gap-2 [&_button]:min-h-10">
               {hasDocuments && variant.field}
-              {hasDocuments && <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="design" variant={variant.codes} />}
-              {hasDocuments && <DocumentFileButton orgId={org.orgId} target={{ of: 'page', projectId: project.id, modules: ['design'], variant: variant.codes }} />}
+              {hasDocuments && !documentsOnly && <CombinedDownloadButton orgId={org.orgId} projectId={project.id} projectKey={project.key} module="design" variant={variant.codes} />}
+              {hasDocuments && !documentsOnly && <DocumentFileButton orgId={org.orgId} target={{ of: 'page', projectId: project.id, modules: ['design'], variant: variant.codes }} />}
               {mayCreate && (
                 <PrimaryButton className="gap-2" onClick={() => setCreating(true)} data-new-design-doc="">
                   <Plus aria-hidden="true" className="size-4 shrink-0" />
@@ -436,6 +436,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
           orgId={org.orgId}
           projectId={project.id}
           client={client}
+          isGuest={project.guest === true}
           onClose={() => setCreating(false)}
           onCreated={doc => {
             setCreating(false)

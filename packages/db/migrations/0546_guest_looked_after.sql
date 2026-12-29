@@ -8,7 +8,12 @@
 -- The policies ask it once a statement, so it reads by index only: without `enable_seqscan = off` the planner read 100,000 work items for each
 -- Admin, because one of them is found soon where many have one. With 10,000 members, 50 of them Admins, a call takes 3 ms.
 --
--- Expand only: a new function, and one more part of an old one, whose signature stays. The way back is its body of guest_projects.
+-- Who ticked a line of a work item (line_tests) was shown by the list of the items of somebody's part alone. A guest of a whole project, and a
+-- member with a part of one project and a role on another, could neither see a tick there nor set one. It is shown with its item now, as the
+-- labels of an item are (`work_item_label_links`).
+--
+-- Expand only: a new function, one more part of an old one, whose signature stays, and a policy that shows more. The way back is the body of
+-- guest_projects and the policy of line_tests.
 
 create function guest_looked_after(p_org uuid, p_projects uuid[], p_people uuid[]) returns setof uuid
 language plpgsql stable set search_path = pg_catalog, public set plan_cache_mode = force_custom_plan set enable_seqscan = off as $$
@@ -41,3 +46,7 @@ create or replace function guest_project_people() returns setof uuid language sq
   union select public.guest_looked_after((select id from org), array(select o.id from own o),
     array(select m.user_id from public.memberships m where m.org_id = (select id from org) and m.role in ('owner', 'admin')))
 $$;
+
+drop policy area_limit on work_item_ticks;
+create policy area_limit on work_item_ticks as restrictive for select to nexgile_app
+  using ((select public.area_open()) or exists (select 1 from public.work_items w where w.org_id = work_item_ticks.org_id and w.id = work_item_ticks.work_item_id));

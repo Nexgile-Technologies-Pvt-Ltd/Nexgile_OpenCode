@@ -13,6 +13,7 @@ import {
   type WordChangeLook,
   type WordChangeText,
   type WordChangeWay,
+  type WordTextKind,
   type WordTextReason,
   type WordTextShow,
 } from '@nexgile/platform-client'

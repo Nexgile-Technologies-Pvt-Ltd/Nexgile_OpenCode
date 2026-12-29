@@ -17,7 +17,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { GUEST_LIMITS, GuestOrgs, MEMBERSHIP_DAYS_MAX, ProjectGuests, SpecActivityPage, type GuestEntry, type GuestProjectRole, type SpecActivityEntry } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
-import { guestInvitationRows } from '../../../../test/helpers/guests.ts'
+import { guestInvitationRows, guestRows } from '../../../../test/helpers/guests.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { addMember, BASE, uniqueEmail, type Answer, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -300,6 +300,64 @@ describe('a role on the whole project', () => {
     const one = s.org(`/contracts/${made.body.id}`)
     for (const [method, path, body] of [['POST', contracts, { name: 'mine.yaml' }], ['PATCH', one, { name: 'mine.yaml' }], ['DELETE', one, undefined], ['GET', `${one}/compare?base=repository`, undefined]] as const)
       expect({ method, path, status: (await call(ed, method, path, body)).status }).toEqual({ method, path, status: 404 })
+  })
+
+  test('an Editor reads where the approvals of a spec stand, and is offered none of what only members do, whatever the spec lets Editors do', async () => {
+    const [ed, spec] = [await newGuest(), `/specs/${s.pricing.specId}`]
+    const policy = (approverRoles: string[]) => call(s.P.lead, 'PATCH', s.org(`${spec}/approval-policy`), { approverRoles })
+    expect((await policy(['owner', 'admin', 'editor'])).status).toBe(200)
+    const read = async (who: Person) => {
+      const { mayManagePolicy, mayRequestReview, phases } = (await call(who, 'GET', s.org(`${spec}/approvals`))).body
+      return { mayManagePolicy, mayRequestReview, mayApprove: phases.map((one: { mayApprove: boolean }) => one.mayApprove).includes(true), mayReopen: phases.map((one: { mayReopen: boolean }) => one.mayReopen).includes(true) }
+    }
+    expect(await read(s.P.whole)).toMatchObject({ mayManagePolicy: false, mayRequestReview: true, mayApprove: true })
+    expect(await read(ed)).toEqual({ mayManagePolicy: false, mayRequestReview: false, mayApprove: false, mayReopen: false })
+    expect((await call(ed, 'POST', s.org(`${spec}/phases/requirements/review-requests`), { userIds: [s.P.whole.userId] })).status).toBe(404)
+    expect((await policy(['owner', 'admin'])).status).toBe(200)
+  })
+
+  test('the file of a design document that an Editor makes stands where a member’s does, though they are shown no repository', async () => {
+    const project = await s.w.t.db.withOrg(s.A, (tx) => createProject(tx, s.sctx, { userId: s.P.owner.userId, source: 'person' }, { name: 'With code', key: 'CODE', visibility: 'private', description: '' }), { userId: s.P.owner.userId })
+    const [git, connected] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const installation = Bun.randomUUIDv7()
+    await s.w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${s.A}, 'github', ${`i-${installation}`}, 'acme', 'Organization')`
+    await s.w.t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${git}, ${s.A}, ${installation}, 'github', ${`r-${git}`}, 'acme/shop', 'main', true, 'https://git.test/acme/shop', 'https://git.test/acme/shop.git', now())`
+    await s.w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, specs_root, steering_root) values (${connected}, ${s.A}, ${project.id}, ${git}, 'docs/specs', 'docs/guides')`
+    const ed = await s.w.signIn(uniqueEmail('design', 'client.test'))
+    await guestRows(s.w.t.admin, { orgId: s.A, projectId: project.id, by: s.P.owner.userId, userId: ed.userId, email: ed.email, role: 'editor', now: s.w.clock.now })
+    const of = `/spec-projects/${project.id}`
+    const make = (who: Person, body: Record<string, unknown>) => call(who, 'POST', s.org(`${of}/documents`), { title: 'Text', ...body })
+    expect((await call(ed, 'GET', s.org(`${of}/repositories`))).status).toBe(404)
+    const place = async (answer: Awaited<ReturnType<typeof make>>) => {
+      expect([answer.status, answer.status === 201 ? '' : answer.text]).toEqual([201, ''])
+      return ((await s.w.t.admin`select repository_id::text as repository, export_path as path from spec_documents where id = ${answer.body.id}`) as Array<{ repository: string; path: string }>)[0]
+    }
+    const made = await make(ed, { kind: 'system_design', name: 'cart', scope: 'service' })
+    expect(await place(made)).toEqual({ repository: connected, path: 'docs/guides/design-cart.md' })
+    expect(await place(await make(s.P.owner, { kind: 'system_design', name: 'till', scope: 'service' }))).toEqual({ repository: connected, path: 'docs/guides/design-till.md' })
+    // two documents would write one file, in the folder that the guest does not see
+    expect((await make(ed, { kind: 'product', name: 'design-cart' })).status).toBe(409)
+    expect((await make(ed, { kind: 'system_design', name: 'again', scope: 'service', exportPath: 'docs/guides/design-cart.md' })).status).toBe(409)
+    // the file of a design that has a repository can be moved by them, and stays in that one
+    expect((await call(ed, 'PATCH', s.org(`/documents/${made.body.id}`), { exportPath: 'docs/guides/cart.md' })).status).toBe(200)
+    expect(await place(made)).toEqual({ repository: connected, path: 'docs/guides/cart.md' })
+  })
+
+  test('the organisation’s rules for personal data are told to who writes for it, a guest too; nobody else outside', async () => {
+    const [com, stranger] = [await newGuest('commenter'), await s.w.signIn(uniqueEmail('nobody', 'client.test'))]
+    const one = await s.w.signIn(uniqueEmail('reader', 'client.test'))
+    await guestRows(s.w.t.admin, { orgId: s.A, projectId: s.project.id, documentId: s.shipping.docs.requirements!, by: s.P.lead.userId, userId: one.userId, email: one.email, role: 'commenter', now: s.w.clock.now })
+    const path = s.org('/settings/personal-data')
+    const before = (await call(s.P.owner, 'GET', path)).body.policy
+    const policy = { ...before, iban: 'refuse', email: 'mask' }
+    expect((await call(s.P.owner, 'PUT', path, { policy })).status).toBe(200)
+    try {
+      for (const who of [com, one]) expect((await call(who, 'GET', path)).body).toEqual({ policy, checking: true })
+      expect([(await call(stranger, 'GET', path)).status, (await call(com, 'PUT', path, { policy: before })).status, (await call(one, 'PUT', path, { policy: before })).status]).toEqual([404, 404, 404])
+    } finally {
+      await call(s.P.owner, 'PUT', path, { policy: before })
+    }
   })
 
   test('an Editor from outside sees no other project, member, setting or connection of the organisation', async () => {

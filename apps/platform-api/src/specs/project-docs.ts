@@ -34,7 +34,7 @@
  * - MAP-4: a system design document of the scope `feature` says how one feature works inside. It names its feature
  *   (`design_feature_id`), and a feature has one at most: the project's row lock and a unique index decide.
  */
-import { sqlState, type OrgTx, type SpecDocumentRow } from '@nexgile/db'
+import { sqlState, wholeProject, type OrgTx, type SpecDocumentRow } from '@nexgile/db'
 import { type DesignScopeName, type ProjectDocKindName, type ProjectDocumentSummary, type ProjectLevelDocKind, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
 import { bodyOfMarkdown, frontMatterOfMarkdown, frontMatterProblem } from '@nexgile/spec-editor/front-matter'
 import {
@@ -206,14 +206,18 @@ const nameOfDesign = (name: string) => new ApiError('name_taken', 'A system desi
  * too, as the unique index of migration 0045 counts them, so a restore never clashes.
  */
 async function systemDesignExportTaken(tx: OrgTx, projectId: string, name: string): Promise<boolean> {
-  const rows = await tx.named('specs.project_docs.design_export')`
-    select 1 from spec_documents d
-    left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
-    where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.spec_id is null and d.kind = 'system_design'
-      and lower(coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md'))
-        in (lower(coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/' || ${name} || '.md'),
-            (select lower(p.steering_root || '/' || ${name} || '.md') from spec_project_repositories p where p.org_id = d.org_id and p.project_id = d.project_id order by exists (select 1 from repositories g where g.id = p.git_repository_id and g.provider = 'import'), p.created_at, p.id limit 1))
-    limit 1`
+  // the folders of the repositories, which a guest is not shown
+  const rows = await wholeProject(
+    tx,
+    () => tx.named('specs.project_docs.design_export')`
+      select 1 from spec_documents d
+      left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
+      where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.spec_id is null and d.kind = 'system_design'
+        and lower(coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md'))
+          in (lower(coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/' || ${name} || '.md'),
+              (select lower(p.steering_root || '/' || ${name} || '.md') from spec_project_repositories p where p.org_id = d.org_id and p.project_id = d.project_id order by exists (select 1 from repositories g where g.id = p.git_repository_id and g.provider = 'import'), p.created_at, p.id limit 1))
+      limit 1`,
+  )
   return rows.length > 0
 }
 

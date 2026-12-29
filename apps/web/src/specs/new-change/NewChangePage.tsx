@@ -289,7 +289,8 @@ function NewChange({ org, project, client }: OfProject) {
 
   /** null: a page of this name is there, and the person is asked. A page without a name of its own gets a number instead. */
   async function makePage(isAnother: boolean): Promise<Spec | null> {
-    const repositories = await client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 2 } }).then(({ items }) => items.filter((one) => !one.removed), () => [])
+    // SGN-10: a guest sees no repository
+    const repositories = project.guest ? [] : await client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 2 } }).then(({ items }) => items.filter((one) => !one.removed), () => [])
     let number: number | undefined
     for (let tries = 1; ; tries++) {
       const body = ownPage(words, { untitled: t('specs.newChange.untitled'), number, folderId: folderAskedFor(folderId, tree ?? (contents.status === 'ready' ? [] : null)), repositoryId: repositories.length === 1 ? repositories[0]!.id : null })

@@ -24,6 +24,7 @@ import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoO
 const FOR_GUESTS: Record<string, string> = {
   'guest.documents.list': 'their own page: each document with the feature above it, when that is theirs too',
   'guest.documents.get': 'one of their documents, with where its approval stands, the names of their other documents around it and the links that lead to one of those',
+  'orgs.personalData.get': 'which kinds of personal data the organisation refuses, hides or asks about, in what they write too',
   'guest.evidence.check': 'whether a file that they have is evidence made in a project they are a guest of: who made it and when, as the file says',
   'guest.documents.approve': 'an Approver, the phase whose text the document is',
   'guest.documents.withdrawApproval': 'an Approver, their own approval',

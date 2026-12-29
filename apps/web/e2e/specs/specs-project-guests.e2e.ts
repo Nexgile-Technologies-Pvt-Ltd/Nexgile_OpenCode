@@ -9,6 +9,9 @@
  *   every link on those pages opens.
  * - The Owner extends the access with one press, and the guest reads the new day; the Owner ends it, and the guest's open
  *   document closes within seconds and the project is the not-found page.
+ * - What the pages offer a guest Editor is done, to its end, and nothing is refused: a line of a work item is ticked, a page, a
+ *   design document and an open point are made, and a comment with an IBAN says so before it is sent. What only members do is not
+ *   offered: the documents as one file, and tests drafted by the agent.
  * - The guest's project page fits 320 px, and has no serious or critical axe issue.
  * - The last day of a member: set in **Settings › Members**, shown in the list, taken away again.
  */
@@ -24,7 +27,7 @@ import { steady } from '../support/waits.ts'
 import { projectTabs } from './support/project-tabs.ts'
 import { clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, seedDocument } from './support/spec-editor.ts'
-import { closeGuests, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
+import { closeGuests, letInProject, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
 
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
 const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
@@ -202,6 +205,70 @@ for (const [screens, isNew] of [['the screens of before', false], ['the new scre
     await expect(notFound(page)).toBeVisible()
   })
 }
+
+test('what the pages offer a guest Editor is done to its end, and what only members do is not offered', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  const { project, spec } = await editorSpec(team, {}, 'SHOP')
+  const inProject = { orgId: team.orgId, projectId: project.id }
+  const client = clientOf(team)
+  await client.call('specs.projectDocs.create', { params: inProject, body: { kind: 'system_design', name: 'overview', title: 'Overview', scope: 'overview' } })
+  await client.call('specs.projectDocs.starterSet', { params: inProject })
+  const item = await client.call('specs.workItems.create', { params: inProject, body: { title: 'Keep the basket', specId: spec.id, description: { acceptance: ['Nothing is lost', 'The newest price counts'] } } })
+  const base = specsPaths.project(team.orgSlug, project.key)
+  const guest = await letInProject(browser, team.owner.page, team.org, project.id, 'editor', `${base}/items/${item.key}`)
+  const page = guest.page
+
+  await test.step('a line of a work item is ticked, and a comment with an IBAN says so before it is sent', async () => {
+    const line = page.locator('[data-item-tick]')
+    await expect(line).toHaveCount(2)
+    await line.nth(1).click()
+    await expect(line.nth(1)).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(async () => (await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: item.key } })).ticks?.map((tick) => tick.text)).toEqual(['The newest price counts'])
+    await expect(page.locator('[data-line-draft], [data-item-draft-tests]')).toHaveCount(0)
+    await page.locator('[data-item-comment-input]').fill('The account is DE59647436734820990788.')
+    await expect(page.locator('[data-personal-data-hint="ask"]')).toContainText('1 IBAN')
+    await page.locator('[data-personal-data-hide]').click()
+    await expect(page.locator('[data-item-comment-input]')).toHaveValue('The account is [IBAN hidden].')
+  })
+
+  await test.step('a design document is made; the documents are not offered as one file', async () => {
+    const inOneFile = page.locator('[data-combined-download], [data-document-file-button]')
+    await page.goto(`${base}/product`)
+    await expect(page.locator(`main a[href="${base}/product/product"]`).first()).toBeVisible()
+    await expect(inOneFile).toHaveCount(0)
+    await page.goto(`${base}/design?view=list`)
+    await page.getByRole('button', { name: en('specs.designMap.view.text'), exact: true }).click()
+    await expect(page.locator(`main a[href="${base}/design/overview"]`).first()).toBeVisible()
+    await expect(inOneFile).toHaveCount(0)
+    await page.locator('[data-new-design-doc]').first().click()
+    const form = dialog(page, 'new-design-doc')
+    await expect(form.locator('[data-new-design-doc-field="name"]')).toBeVisible()
+    await expect(form.locator('[data-new-design-doc-field="exportPath"], select[id$="-repository"]')).toHaveCount(0)
+    await form.locator('[data-new-design-doc-field="title"]').fill('The till')
+    await form.locator('[data-new-design-doc-field="name"]').fill('till')
+    await form.locator('[data-create-design-doc]').click()
+    await expect(page).toHaveURL(`${stack.web}${base}/design/till`)
+    await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  })
+
+  await test.step('a page for a change and an open point are made', async () => {
+    await page.goto(`${base}/new`)
+    await page.locator('[data-change-form] textarea').fill('Say when a price has changed')
+    await page.locator('[data-change-go="write"]').click()
+    await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+    await page.goto(`${base}/open-points`)
+    await page.getByRole('button', { name: en('specs.openPoints.add.open') }).first().click()
+    const form = dialog(page, 'add-open-point')
+    await form.locator('[data-point-kind-choice="assumption"]').check()
+    await form.locator('[data-point-title]').fill('Prices are net')
+    await form.locator('[data-point-assumption-input]').first().fill('Every price is without tax')
+    await form.locator('[data-point-submit]').click()
+    await expect(page.getByText('Prices are net').first()).toBeVisible()
+  })
+  await steady(() => guest.refused.length, 500)
+  expect(guest.refused).toEqual([])
+})
 
 test('the last day of a member: set, shown, and taken away again', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: 'member@acme.test', orgRole: 'editor' }])

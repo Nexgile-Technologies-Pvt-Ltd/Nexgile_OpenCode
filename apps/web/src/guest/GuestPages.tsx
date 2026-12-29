@@ -21,6 +21,7 @@ import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { sessionStore, useSession } from '../shell/session'
 import { SessionErrorScreen } from '../shell/SignedInRoute'
+import { GuestOfOrg } from '../specs/personal-data/PersonalDataHint'
 import { GuestChangePage } from './GuestChangePage'
 import { GuestDocumentPage } from './GuestDocumentPage'
 import { GuestHomePage } from './GuestHomePage'
@@ -58,7 +59,9 @@ export default function GuestPages({ params }: ShellPageProps) {
     if (setId !== undefined && isGuestDocumentId(setId)) return <GuestQuestionsPage key={`${org.orgId}:${setId}`} org={org} setId={setId.toLowerCase()} />
     if (requestId !== undefined || setId !== undefined) return <NothingShared email={session?.user.email ?? null} />
     if (documentId === undefined) return <GuestHomePage key={org.orgId} org={org} />
-    return isGuestDocumentId(documentId) ? <GuestDocumentPage key={`${org.orgId}:${documentId}`} org={org} documentId={documentId.toLowerCase()} /> : <NothingShared email={session?.user.email ?? null} />
+    // DSI-6: what they write about it is told apart by the organisation's rules for personal data, as a member's is
+    const page = (id: string) => <GuestOfOrg.Provider value={org.orgId}><GuestDocumentPage key={`${org.orgId}:${id}`} org={org} documentId={id.toLowerCase()} /></GuestOfOrg.Provider>
+    return isGuestDocumentId(documentId) ? page(documentId) : <NothingShared email={session?.user.email ?? null} />
   }
   if (state.status === 'error') return <SessionErrorScreen error={state.error} onRetry={() => void guestOrgs.refresh()} />
   if (state.status === 'unknown' || missing || member) return <LoadingScreen />

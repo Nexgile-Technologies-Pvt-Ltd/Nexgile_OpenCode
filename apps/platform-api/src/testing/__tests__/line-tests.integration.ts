@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import type { ItemLineTests, LineTests } from '@nexgile/platform-client'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
+import { guestRows } from '../../../test/helpers/guests.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { writeAreaMember } from '../../specs/areas/store.ts'
@@ -455,6 +456,50 @@ describe('who ticks a line', () => {
       [null, '1.2', 'person', P.editor2.userId],
       ['#2', null, 'person', P.editor.userId],
     ])
+  })
+
+  test('who has a part of a project ticks the items of it, and those of a project they have a role on', async () => {
+    const p = await project()
+    const it = await item(p, { acceptance: ['One'], specId: p.specId })
+    const outside = await item(p, { acceptance: ['Not theirs'] })
+    const somebody = await w.signIn(uniqueEmail('part'))
+    await addMember(w, A, somebody, 'editor')
+    const other = await project()
+    const there = await item(other, { acceptance: ['One'] })
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const actor = { userId: P.owner.userId, source: 'person' as const }
+        const feature = await createProjectDoc(tx, sctx, actor, p.id, { kind: 'feature', name: 'cart', title: 'Cart' })
+        await setSpecFeatures(tx, sctx, actor, p.specId, [feature.id])
+        await writeAreaMember(tx, { projectId: p.id, userId: somebody.userId, role: 'editor', documentIds: [feature.id], by: P.owner.userId, at: new Date(w.clock.now) })
+        await putMember(tx, sctx, actor, other.id, somebody.userId, 'editor')
+      },
+      { userId: P.owner.userId },
+    )
+    good(await tick(P.editor, there.key, own('One')))
+    expect((await readItem(somebody, there.key)).ticks).toHaveLength(1)
+    good(await tick(somebody, there.key, own('One'), false))
+    expect(good(await tick(somebody, there.key, own('One'))).body.ticks[0].by.id).toBe(somebody.userId)
+    expect(good(await tick(somebody, it.key, own('One'))).body.ticks[0].by.id).toBe(somebody.userId)
+    good(await tick(P.editor, outside.key, own('Not theirs')))
+    expect((await tick(somebody, outside.key, own('Not theirs'), false)).status).toBe(404)
+    const seen = await w.t.db.withOrg(A, (tx) => tx.named('test.ticks')<{ id: string }>`select work_item_id as id from work_item_ticks`, { userId: somebody.userId, areas: true })
+    expect(seen.map((r) => r.id)).toContain(it.id)
+    expect(seen.map((r) => r.id)).not.toContain(outside.id)
+  })
+
+  test('a guest of the whole project ticks a line as its Editor, and reads who ticked as its Viewer', async () => {
+    const p = await project()
+    const it = await item(p, { acceptance: ['One', 'Two'] })
+    const [editor, viewer] = [await w.signIn(uniqueEmail('guest-editor')), await w.signIn(uniqueEmail('guest-viewer'))]
+    for (const [who, role] of [[editor, 'editor'], [viewer, 'viewer']] as const)
+      await guestRows(w.t.admin, { orgId: A, projectId: p.id, by: P.owner.userId, userId: who.userId, email: who.email, role, now: w.clock.now })
+    expect(good(await tick(editor, it.key, own('Two'))).body.ticks[0].by.id).toBe(editor.userId)
+    good(await tick(P.editor, it.key, own('One')))
+    expect((await readItem(viewer, it.key)).ticks.map((t: { by: { id: string } }) => t.by.id)).toEqual([P.editor.userId, editor.userId])
+    expect((await tick(viewer, it.key, own('One'), false)).status).toBe(403)
+    expect(good(await tick(editor, it.key, own('Two'), false)).body.ticks).toHaveLength(1)
   })
 
   test('nobody else: a token of any kind, a commenter, a viewer, another organisation; and no test that passes', async () => {
