@@ -1,5 +1,5 @@
 import type { ConnectionTest, TestAsked } from './connection-test.ts'
-import type { ContentShape } from './content.ts'
+import type { ContentShape, PersonalFields } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 import type { AskedDatabase } from './questions.ts'
@@ -259,6 +259,8 @@ export type ToolOutcome = (
       documents?: FoundDocument[]
       /** What the read took over there, from a system where each question costs money. */
       used?: ReadUse
+      /** Which fields of the answer say something about a person. */
+      personal?: PersonalFields
       /** Files that belong to the answer. */
       files?: CameAlong[]
       /** From an action that put a file of the case into a folder or beside a record: where it is now. */

@@ -13,7 +13,7 @@ import { OverBudget, toldOf } from '../budgets/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
-import type { Json, JsonObject } from '../contracts/index.ts'
+import type { AppEntry, Json, JsonObject } from '../contracts/index.ts'
 import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
 import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
@@ -53,6 +53,8 @@ interface Asked {
   schedule?: Pick<ScheduleStart, 'plannedAt'> & { /** Not there when somebody presses the button of the schedule. */ due?: Date }
   /** What has happened in a ready connection. The package has the input that is made of it. */
   entry?: JsonObject
+  /** `AppEntry.personal`: the input may hold these words in any of its fields. */
+  personalWords?: AppEntry['personal']
   /** Gets what the operators have to read. Without it, that is written down at once. */
   tells?: (trouble: NewTrouble) => void
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
@@ -190,7 +192,7 @@ export class Starts {
   async startByApp({ areaId, trigger, entry }: AppStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
     const troubles: NewTrouble[] = []
     const result = await this.untilDone({
-      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
+      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
     })
     const trouble = troubles.at(-1) ?? null
     if (result.kind !== 'refused' || !isRefusedForGood(result.reason)) return { result, trouble }
@@ -481,9 +483,10 @@ export class Starts {
     asked: Asked, row: ReadyTrigger, { workflow }: CheckedStart, { caseId, input, files, key }: { caseId: string; input: JsonObject; files: GivenFiles; key: string },
   ): Promise<{ hides: boolean } & ({ input: JsonObject; content: ContentNote | null } | { refusal: StartRefused })> {
     const { content } = this.options
-    const { areaId } = asked
+    const { areaId, personalWords } = asked
+    const personal = personalWords && { personalWords }
     // the number of a file says nothing about anybody. What stands in the file is checked when an agent reads it
-    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow } })
+    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow }, ...personal })
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
@@ -497,7 +500,7 @@ export class Starts {
       return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }
     }
     // Lists, logs and searches show the key of a case to people who may not see its values
-    if ((await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: key, onlyHere: true })).value !== key) {
+    if ((await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: key, onlyHere: true, ...personal })).value !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId, release: row.releaseDigest }, asked.passOn) : null

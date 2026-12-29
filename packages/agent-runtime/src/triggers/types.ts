@@ -3,7 +3,7 @@ import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HarmDesk, HidesInName } from '../content-checks/index.ts'
-import type { Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
+import type { AppEntry, Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
@@ -143,7 +143,7 @@ export interface AppStart {
   areaId: string
   trigger: string
   /** Its name, the same each time that somebody hears of it, and what the catalogue says that it has. */
-  entry: { name: string; output: JsonObject }
+  entry: Pick<AppEntry, 'name' | 'output' | 'personal'>
 }
 
 /** The time of a schedule has come. */

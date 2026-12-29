@@ -26,6 +26,7 @@ import app22 from './stripe.ts'
 import app23 from './telegram.ts'
 import app24 from './todoist.ts'
 import app25 from './trello.ts'
-import app26 from './zendesk.ts'
+import app26 from './workday.ts'
+import app27 from './zendesk.ts'
 
-export default { "asana": app0, "box": app1, "calendly": app2, "clickup": app3, "confluence": app4, "confluence-data-center": app5, "discord": app6, "dynamics": app7, "freshdesk": app8, "github": app9, "google-workspace": app10, "hubspot": app11, "intercom": app12, "jira": app13, "jira-data-center": app14, "linear": app15, "microsoft-365": app16, "notion": app17, "salesforce": app18, "sap-s4hana": app19, "shopify": app20, "slack": app21, "stripe": app22, "telegram": app23, "todoist": app24, "trello": app25, "zendesk": app26 } as Readonly<Record<string, AppDescription>>
+export default { "asana": app0, "box": app1, "calendly": app2, "clickup": app3, "confluence": app4, "confluence-data-center": app5, "discord": app6, "dynamics": app7, "freshdesk": app8, "github": app9, "google-workspace": app10, "hubspot": app11, "intercom": app12, "jira": app13, "jira-data-center": app14, "linear": app15, "microsoft-365": app16, "notion": app17, "salesforce": app18, "sap-s4hana": app19, "shopify": app20, "slack": app21, "stripe": app22, "telegram": app23, "todoist": app24, "trello": app25, "workday": app26, "zendesk": app27 } as Readonly<Record<string, AppDescription>>

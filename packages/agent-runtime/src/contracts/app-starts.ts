@@ -1,4 +1,5 @@
 /** What a ready connection tells about things that have happened there and begin work here (CNX-3): when it is asked, and by itself. */
+import type { PersonalWord } from './content.ts'
 import type { JsonObject } from './json.ts'
 
 /** Which start of which system a package waits for, and what of it. */
@@ -20,6 +21,8 @@ export interface AppEntry {
   at: Date
   /** In the words of the catalogue: what the input of the workflow is made of. */
   output: JsonObject
+  /** What of it says something about a person, by the word of the catalogue. */
+  personal?: readonly PersonalWord[]
 }
 
 export interface AskForStart extends AppStartWanted {

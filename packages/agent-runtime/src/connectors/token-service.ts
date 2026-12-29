@@ -17,8 +17,8 @@ export interface Client {
   settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate'; asksInJson?: true; asksBeside?: Readonly<Record<string, string>> }
   /** Null for a client that needs none. */
   secret: string | null
-  /** What is signed for each question with a key of the connection: in place of the secret of the client, or as the grant itself (RFC 7523). */
-  proof?: { as: 'client' | 'grant'; make(): string } | { as: 'bearer'; make(): string; answer: OwnAnswer }
+  /** What is signed for each question with a key of the connection: in place of the secret of the client, or as the grant itself (RFC 7523, and RFC 7522 for a statement in SAML). */
+  proof?: { as: 'client' | 'grant'; make(): string } | { as: 'saml'; make(): string; beside: Readonly<Record<string, string>> } | { as: 'bearer'; make(): string; answer: OwnAnswer }
   /** How the business system is called in a message for a person. */
   system: string
 }
@@ -37,6 +37,7 @@ export interface GivenTokens {
 }
 
 const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+const SAML_BEARER = 'urn:ietf:params:oauth:grant-type:saml2-bearer'
 const JWT_OF_CLIENT = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
 
 const ASK_WITHIN_MS = 15_000
@@ -85,10 +86,10 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
   const failed = (message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('not_sent', 'sign_in_not_possible', message, mayPass, waitMs)
   const { token_url, client_id, issuer, resource } = settings
   if (proof?.as === 'bearer') return withOwnStatement(token_url, proof, { service, failed, fetch, now, withinMs })
-  const isOwnGrant = proof?.as === 'grant'
+  const isOwnGrant = proof?.as === 'grant' || proof?.as === 'saml'
   // whoever brings a signed grant is known by it, unless the settings want the client as well
   const client_in = settings.client_in ?? (proof ? null : 'header')
-  const form = new URLSearchParams(isOwnGrant ? { ...grant, grant_type: JWT_BEARER, assertion: proof.make() } : grant)
+  const form = new URLSearchParams(proof?.as === 'saml' ? { ...grant, ...proof.beside, client_id, grant_type: SAML_BEARER, assertion: proof.make() } : isOwnGrant ? { ...grant, grant_type: JWT_BEARER, assertion: proof.make() } : grant)
   const headers = new Headers({ accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' })
   if (resource !== undefined) form.set('resource', resource)
   if (client_in === null ? !isOwnGrant : client_in !== 'header') form.set('client_id', client_id)

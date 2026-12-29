@@ -138,6 +138,7 @@ export interface Computers {
    *
    * - Repeat: nothing happens.
    * - Restart: it is ended again, or ends by itself.
+   * - Cancel: it cannot be cancelled.
    */
   close(id: string): Promise<void>
 }

@@ -3,7 +3,7 @@ import { isChosen, nameOfEntry, startIn, timeOfEntry } from '@nexgile/agent-conn
 import type { StartDescription } from '@nexgile/agent-connectors/schema'
 import type { AppEntry, AppStartWanted, Json, JsonObject } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
-import { outputFrom } from './answer.ts'
+import { outputFrom, personalWordsIn } from './answer.ts'
 import type { OpenApp } from './settings.ts'
 
 /** The start as the package was tested with it, and every reason why this connection does not give it. */
@@ -35,7 +35,8 @@ export function entryFor(start: StartDescription, entry: Json, system: string): 
   try {
     const { output } = outputFrom({ there: start.output, wanted: null }, entry, system)
     const [name, at] = [nameOfEntry(start, output as JsonObject), timeOfEntry(start, output as JsonObject)]
-    return name === null || at === null ? null : { name, at, output: output as JsonObject }
+    const personal = personalWordsIn(start, output)
+    return name === null || at === null ? null : { name, at, output: output as JsonObject, ...(personal.length > 0 && { personal }) }
   } catch (error) {
     if (error instanceof CallFailure) return null
     throw error

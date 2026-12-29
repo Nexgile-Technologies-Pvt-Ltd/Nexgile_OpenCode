@@ -3,7 +3,7 @@ import { dayFrom, entryFrom, listIn, ownFieldsIn, refusalIn, timeFrom, valueAt }
 import { type ActionDescription, type AppAnswer, type AppDescription, entryOf, type Meaning, type OwnFields, type RunName, type SaysNo, stepsOf } from '@nexgile/agent-connectors/schema'
 import { sharedFields } from '@nexgile/agent-spec/apps'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject } from '../../contracts/index.ts'
+import type { ContentShape, Json, JsonObject, PersonalFields, PersonalWord } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { failureOf, type Meant, saidBy, usedUp } from '../http/answer.ts'
 import { numbersFor } from '../numbers.ts'
@@ -143,4 +143,31 @@ export function versionIn(answer: Json | undefined, { version }: AppAnswer, head
   }
   const found = version === undefined ? undefined : valueAt(answer, version, run)
   return typeof found === 'string' || typeof found === 'number' ? String(found) : version === undefined ? headers.get('etag') : null
+}
+
+/** The texts in the fields of an answer that say something about a person, each once: for whoever makes something else of them. */
+export function personalWordsIn({ personal = {} }: Pick<ActionDescription, 'personal'>, output: Json): PersonalWord[] {
+  const textsAt = (value: Json | undefined, fields: readonly string[]): string[] => {
+    if (Array.isArray(value)) return value.flatMap((one) => textsAt(one, fields))
+    const [field, ...inside] = fields
+    if (field === undefined) return typeof value === 'string' && value.trim() !== '' ? [value.trim()] : []
+    return typeof value === 'object' && value !== null && Object.hasOwn(value, field) ? textsAt(value[field], inside) : []
+  }
+  const all = Object.entries(personal).flatMap(([path, is]) => textsAt(output, path.split('.')).map((value) => ({ value, is })))
+  return [...new Map(all.map((word) => [`${word.is} ${word.value}`, word])).values()]
+}
+
+/** Which fields of the answer say something about a person, for the checks of what comes in: `manager.name` of a description lies inside of `manager`. */
+export function personalIn({ personal }: Pick<ActionDescription, 'personal'>): { personal?: PersonalFields } {
+  if (personal === undefined) return {}
+  type Branch = { [field: string]: ContentShape | Branch }
+  const all: Branch = {}
+  for (const [path, kind] of Object.entries(personal)) {
+    const fields = path.split('.')
+    const last = fields.pop()!
+    let at = all
+    for (const field of fields) at = (Object.hasOwn(at, field) && typeof at[field] === 'object' ? at[field] : (at[field] = {})) as Branch
+    at[last] = kind
+  }
+  return { personal: all }
 }

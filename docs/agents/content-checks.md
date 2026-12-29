@@ -46,6 +46,19 @@ answer in another way; a start is refused; and a step that an event was for ends
 Digits of other scripts, full-width digits, characters that nobody sees, `&nbsp;` and the backslashes of Markdown do not
 hide a value.
 
+### What a system says about its own answer
+
+A [ready connection](ready-connections.md) for people knows which of its fields hold a name, a mail address or a day of birth. It says so
+(`personal` in its description), and the check takes the whole field for what the system calls it. So "April Summer" in the field `name` is
+hidden where the area hides names, and "April campaign" in another field stays. A field that is empty is nothing, and something worse in it,
+such as the number of a card, stays what it is.
+
+This holds for what an action gives back, and for what begins a workflow. A package makes the input of its workflow from the entry of the
+start, `"The request of ${output.personName}"`, and nobody can say any more in which field the name stands. So the check looks for these
+words in the whole input, as words of their own: "April" is found, and "Aprilia" is not.
+
+What an area does with a find is its own rule, here as everywhere. Where names go through, they go through here too.
+
 ## What an area chooses
 
 For each place and kind one of `let_through`, `note` (it goes on, and the record counts it), `hide`, `ask` (a person decides) and `refuse`. It stands under `content` in the
