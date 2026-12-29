@@ -8,7 +8,7 @@ import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, Clipb
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { hasOrder, type Fits } from '@nexgile/agent-spec/schema'
-import { addColumn, changeColumn, changeFits, changeWhole, clarified, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, type BothChanged, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
+import { addColumn, changeColumn, changeFits, changeWhole, clarified, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, type BothChanged, type TableDraft, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
 import { formatDateTime, formatList } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -39,7 +39,7 @@ import { at, within, type Area, type Place } from './keys'
 import { OrderEditor } from './OrderEditor'
 import { RowNameDialog } from './RowNameDialog'
 import { isNew, otherId, pathOfRule, type RuleFile } from './rule-file'
-import { TableStore, type KeptTable } from './table-store'
+import { TableStore, type KeptTable, type TableVersion } from './table-store'
 import { cellWords, columnWords, numbersOf, rowWords } from './table-words'
 import { TryIt } from './TryIt'
 import type { MapStateOf } from './use-map-states'
@@ -133,6 +133,8 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
 
   /** What the person said about how this table writes its numbers and days, and what a paste said. */
   const writing = useRef<Partial<Writing>>({})
+  /** A count has no results. Whoever goes on to another way without a change has them again, as with the arrow keys in the list. */
+  const counted = useRef<{ rule: TableVersion['rule']; draft: TableDraft; before: TableDraft } | null>(null)
   /** What the last paste or press did, for them to read and for a screen reader to say. */
   const [told, setTold] = useState<string | null>(null)
   const now = () => { const { columns: all, draft: last } = store.getSnapshot(); return { columns: all, draft: last } }
@@ -258,8 +260,12 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   /** The focus stays in the list of ways: whoever looks for one goes through them. */
   const chooseWay = (fits: Fits) => {
     grid.current?.flush()
-    const { base: of, draft: last } = store.getSnapshot()
-    store.change(changeFits(of.rule, last, fits))
+    const { base: of, draft: last, columns: all } = store.getSnapshot()
+    const before = counted.current?.rule === of.rule && counted.current.draft === last ? counted.current.before : last
+    const next = changeFits(of.rule, before, fits)
+    counted.current = fits === 'count' ? { rule: of.rule, draft: next, before } : null
+    store.change(next)
+    setTold(fits === 'count' && all.some(({ kind }) => kind === 'output') ? t('studio.tables.told.noResults') : null)
   }
   const nameWhole = (said: Pick<Whole, 'name' | 'schema'>) => {
     setAsks(null)

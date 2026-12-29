@@ -48662,6 +48662,7 @@
   "studio.tables.told.deleted_other": "{{count}} rows are deleted. Undo brings them back.",
   "studio.tables.told.leftOut_one": "One cell did not fit into the table and was left out.",
   "studio.tables.told.leftOut_other": "{{count}} cells did not fit into the table and were left out.",
+  "studio.tables.told.noResults": "A count needs no results, so their columns are gone. Another way or Undo brings them back.",
   "studio.tables.told.notCopied": "The browser did not allow to copy. Choose the cells with Ctrl+A, and press Ctrl+C.",
   "studio.tables.told.notPasted": "The browser did not allow to paste. Choose a cell, and press Ctrl+V.",
   "studio.tables.told.nothingToPaste": "There is no text to paste. Copy the cells in a spreadsheet first.",
