@@ -123,3 +123,40 @@ describe('what a program finds in a sentence', () => {
     expect(performance.now() - before).toBeLessThan(1_500)
   })
 })
+
+describe('the lists of words', () => {
+  const daysOf = (word: string): string | undefined => factsIn(`${word} days`, { hasNames: false }).find(({ kind }) => kind === 'number')?.readings[0]
+  test.each<[string, number]>([
+    ['thirty dreißig dreissig trente treinta trenta dertig', 30], ['forty vierzig quarante cuarenta quaranta veertig', 40], ['fifty fünfzig cinquante cincuenta cinquanta vijftig', 50], ['sixty sechzig soixante sesenta sessanta zestig', 60],
+    ['seventy siebzig setenta settanta zeventig', 70], ['eighty achtzig ochenta ottanta tachtig', 80], ['ninety neunzig noventa novanta negentig', 90], ['hundred hundert einhundert cien cento honderd', 100],
+  ])('%s', (words, value) => {
+    for (const word of words.split(' ')) expect([word, daysOf(word)]).toEqual([word, String(value)])
+  })
+  test('and a word that means something else as well is no number', () => {
+    for (const word of ['sei', 'once', 'cent', 'mil', 'due']) expect([word, daysOf(word)]).toEqual([word, undefined])
+  })
+  test.each<[string, string]>([['4 Jänner', '01-04'], ['4 Mär', '03-04'], ['4 Mrz', '03-04'], ['4. Mai', '05-04'], ['4 Sept', '09-04'], ['4. Okt', '10-04'], ['4. Dez', '12-04']])('%s', (text, day) => {
+    expect(factsIn(`Am ${text} 2026`, { hasNames: false }).map(({ kind, readings, year }) => [kind, readings, year])).toEqual([['date', [day], '2026']])
+  })
+})
+
+describe('days and hours, however they are written', () => {
+  const all = (text: string): string[] => factsIn(text, { hasNames: false }).map(({ kind, readings, year }) => `${kind}:${readings.join('|')}${year ? ` ${year}` : ''}`)
+  test.each<[string, string[]]>([
+    ['2026-5-4', ['date:05-04 2026']], ['2026-05-04', ['date:05-04 2026']], ['3 to 5 July 2026', ['date:07-03 2026', 'date:07-05 2026']], ['July 3 to 5, 2026', ['date:07-03 2026', 'date:07-05 2026']],
+    // the zone of a moment is no hour of its own
+    ['2026-05-04T14:30:00.123+02:00', ['date:05-04 2026', 'time:14:30']], ['2026-05-04 14:30Z', ['date:05-04 2026', 'time:14:30']], ['2026年5月4日', ['date:05-04 2026']],
+    ['+1 202 555 0123', ['code:12025550123']], ['+49 (0431) 12-34', ['code:4904311234']], ['0431 123456', ['code:0431123456']], ['08 12 34 56', ['code:08123456']],
+  ])('%s', (text, facts) => expect(all(text)).toEqual(facts))
+  test.each<[string, string[]]>([
+    ['23:59', ['time:23:59']], ['24:00', ['number:24', 'number:0']], ['14:60', ['number:14', 'number:60']], ['12 am', ['time:00:00']], ['12 pm', ['time:12:00']],
+    ['31.12.2026', ['date:12-31 2026']], ['12/31/2026', ['date:12-31 2026']], ['32.12.2026', ['number:32.12']],
+    // from 7 digits on it is a phone number, and up to 15
+    ['0431 123', ['code:0431123']], ['+49 431 1234567890', ['code:494311234567890']],
+    ['DE89 3704 0044 0532 0130 00', ['code:DE89370400440532013000']], ['AB12 3456 7890', ['code:AB1234567890']],
+    ['12ab', ['code:12AB']], ['12abc', ['number:12']], ['12kg', ['number:12']],
+  ])('at the border: %s', (text, facts) => expect(all(text)).toEqual(facts))
+  test('what a number counts stands beside it, or behind one more word', () => {
+    expect(['3 full days', '3 days', 'days: 3', '3 of them', '3 big blue days'].map((text) => factsIn(text, { hasNames: false })[0]!.unit)).toEqual(['day', 'day', 'day', null, null])
+  })
+})

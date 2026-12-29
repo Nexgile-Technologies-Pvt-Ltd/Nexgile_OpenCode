@@ -91,6 +91,10 @@ describe('the sentences of an answer, held against what was read', () => {
     expect((await held(text, ['none'], sources)).asked).toBeLessThanOrEqual(6)
     const { questions, share } = await held(text, [Array.from({ length: 60 }, (_, at) => `${at + 1} | 1 | nice | yes`).join('\n')], [{ title: 'a', parts: [{ place: '', text: 'All lamps of Lea, Max, Ida, Tom and Kim are nice.' }] }])
     expect(questions.map(({ nth }) => nth)).toEqual([11, 21, 31])
+    // each sentence stands in one question, and no question has more than 24
+    const lookedAt = questions.map(({ text }) => [...text.slice(text.indexOf('The sentences of it that you look at')).matchAll(/^(\d+)\. The /gmu)].map(([, number]) => Number(number)))
+    expect(lookedAt.map((numbers) => numbers.length)).toEqual([24, 24, 12])
+    expect(lookedAt.flat()).toEqual(Array.from({ length: 60 }, (_, at) => at + 1))
     expect(share).toEqual({ claims: 60, held: 60 })
   })
 
@@ -99,6 +103,10 @@ describe('the sentences of an answer, held against what was read', () => {
     const { questions, claims } = await held('Umbrellas cost a fee.', ['1 | 3112 | lent for a fee | yes'], [book])
     expect(questions[0]!.text.length).toBeLessThan(170_000)
     expect(questions[0]!.text).toContain('[3112] Umbrellas are lent for a fee.')
+    // with what stands around it, and with as much from the beginning as there is room for
+    for (const one of [1, 2, 1_000, 3_111, 3_113]) expect(questions[0]!.text).toContain(`\n[${one}] Chapter`)
+    expect(questions[0]!.text).not.toContain('[3115]')
+    expect(questions[0]!.text.length).toBeGreaterThan(150_000)
     expect(claims).toMatchObject([{ is: 'held', by: [3_112] }])
   })
 })
@@ -142,6 +150,8 @@ describe('the lines of the model', () => {
     ['1 | 1 2 | both say it | yes', { 1: ['yes', [1, 2], 'both say it'] }],
     ['| 1 | [1], [2] | both say it | **Yes** |', { 1: ['yes', [1, 2], 'both say it'] }],
     ['Sentence 1 | 2 | it says it | yes.', { 1: ['yes', [2], 'it says it'] }],
+    ['1 | 1 | yes', { 1: ['yes', [1], ''] }],
+    [`1 | 1 | ${'a'.repeat(400)} | no`, { 1: ['no', [1], 'a'.repeat(300)] }],
     ['1. | passage 3 | it says "a | b" | no', { 1: ['no', [3], 'it says "a | b"'] }],
     ['1 | - | nothing is there | no\n\n2 | - | thanks | nothing', { 1: ['no', [], 'nothing is there'], 2: ['nothing', [], 'thanks'] }],
     // without a passage, or with one that is not there, "yes" shows nothing

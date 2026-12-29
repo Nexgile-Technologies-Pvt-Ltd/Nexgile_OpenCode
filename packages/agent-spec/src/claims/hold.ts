@@ -215,7 +215,8 @@ export class ReadIndex {
 
   /** The passages with a number that becomes this one when it is rounded. 120 does not become 121, and 140 is not "about 150". */
   private near(value: number, unit: string | null): number[] {
-    const most = Math.min(roundedTo(value) / 2, NEARLY * Math.abs(value))
+    // 1.55 minus 1.5 is a little more than 0.05 to a computer
+    const most = Math.min(roundedTo(value) / 2, NEARLY * Math.abs(value)) * (1 + 1e-9)
     this.numbers ??= [...this.said].flatMap(([key, all]) => (key.startsWith('number:') ? [{ value: Number(key.slice(7)), all }] : [])).sort((a, b) => a.value - b.value)
     const numbers = this.numbers
     let [from, to] = [0, numbers.length]
