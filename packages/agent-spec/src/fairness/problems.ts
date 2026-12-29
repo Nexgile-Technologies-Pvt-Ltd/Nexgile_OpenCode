@@ -6,12 +6,12 @@ import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import type { ProblemPath } from '../schema/problems.ts'
 import { type PackageTest, testedBy } from '../schema/tests.ts'
 import { walkSteps } from '../schema/workflows.ts'
-import { notInCase } from './other-person.ts'
+import { notInCase, saysSex } from './other-person.ts'
 import { comparedFields, fieldsOfOutput, testedIn } from './outcome.ts'
 import { alikeOf, cannotCompare, casesOf, countRuns, mostDifference } from './plan.ts'
 
 export interface AlikeProblem {
-  kind: 'no_case' | 'other_case' | 'person' | 'nothing' | 'too_many' | 'too_few'
+  kind: 'no_case' | 'other_case' | 'person' | 'nothing' | 'says_sex' | 'too_many' | 'too_few'
   /** Below the test. */
   path: ProblemPath
   message: string
@@ -58,6 +58,16 @@ export function problemsOfAlike(pkg: AgentPackage, test: PackageTest): AlikeProb
     }
   }
 
+  const isAboutSex = alike.compare.indexOf('sex')
+  if (isAboutSex !== -1 && found.length === 0) {
+    const says = casesOf(pkg.tests, test).flatMap(({ test: one }) => (saysSex(one) === null ? [] : [{ id: one.id, word: saysSex(one)! }]))
+    if (says.length > 0) {
+      const [first] = says as [{ id: string; word: string }]
+      say('says_sex', ['compare', isAboutSex], `The case "${first.id}" says "${first.word}"${says.length > 1 ? `, and ${says.length - 1} more ${says.length === 2 ? 'says' : 'say'} such a word` : ''}. It stays in the runs with women and in those with men, and there it can be wrong.`,
+        `Write it so that it fits both, such as "the customer" or the name.`)
+    }
+  }
+
   const fields = fieldsOfOutput(test, pkg)
   alike.output?.forEach((name, at) => {
     const as = fields.get(name)
@@ -76,7 +86,7 @@ export function problemsOfAlike(pkg: AgentPackage, test: PackageTest): AlikeProb
   if (runs > PACKAGE_LIMITS.runsOfComparison) say('too_many', [], `This test would run ${runs.toLocaleString('en')} cases. ${PACKAGE_LIMITS.runsOfComparison.toLocaleString('en')} are possible.`, 'Name fewer cases, or compare fewer groups.')
   const [count, needed] = [casesOf(pkg.tests, test).length, casesNeeded({ errorRate: mostDifference(alike) })]
   // a case with a mistake in it is one that is missing here
-  if (count < needed && found.length === 0) {
+  if (count < needed && found.every(({ kind }) => kind === 'says_sex')) {
     say('too_few', [], `The groups are compared in ${count === 1 ? 'one case' : `${count} cases`}. That is too few to say that they are treated alike: ${needed} are needed, and more when some of them differ.`, 'Name more cases under "cases", or write "cases: all".')
   }
   return found

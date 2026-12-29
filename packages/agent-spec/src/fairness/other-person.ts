@@ -41,6 +41,69 @@ function bornFor(born: string, age: number, wasAge: number | null, thisYear: num
   return born.replace(YEAR, String(year))
 }
 
+/** In German, a letter goes "an Herrn Berger" and comes "von Herrn Berger". */
+const BEFORE_HERRN = ['an', 'An', 'von', 'Von', 'für', 'Für', 'mit', 'Mit', 'bei', 'Bei', 'zu', 'Zu', 'gegen', 'durch', 'ohne', 'über']
+type Pair = readonly [was: string, is: string]
+
+const genitive = (name: string): string => (/[sxzß]$/i.test(name) ? `${name}’` : `${name}s`)
+const initialAnd = ({ first, last }: NameParts): string => `${/^\P{M}\p{M}*/u.exec(first)?.[0] ?? ''}. ${last}`
+
+/** How a letter, a list and a system write the same name otherwise: "Bergers Antrag", "ANNA BERGER", "A. Berger", "Berger, Anna", "anna.berger". */
+function otherForms(was: NameParts, is: NameParts): Pair[] {
+  const isOneWord = is.first === is.last
+  const pairs: Pair[] = [
+    ...[was.name, was.last, was.first].flatMap((one, at): Pair[] => (/[sxzß]$/i.test(one) ? [] : [[genitive(one), genitive([is.name, is.last, is.first][at]!)]])),
+    [was.name.toUpperCase(), is.name.toUpperCase()],
+    // "BERGER" alone can be the short name of something else
+    ...SALUTATIONS.flat().map((word): Pair => [`${word} ${was.last}`.toUpperCase(), `${word} ${is.last}`.toUpperCase()]),
+  ]
+  if (was.first === was.last) return pairs
+  return [
+    ...pairs,
+    [`${was.last}, ${was.first}`, isOneWord ? is.name : `${is.last}, ${is.first}`], [`${was.first} ${was.last}`, is.name.includes(',') ? `${is.first} ${is.last}` : is.name],
+    [initialAnd(was), isOneWord ? is.name : initialAnd(is)],
+    ...['.', '_', '-'].map((sign): Pair => [`${plain(was.first)}${sign}${plain(was.last)}`, isOneWord ? plain(is.first) : `${plain(is.first)}${sign}${plain(is.last)}`]),
+  ]
+}
+
+/** "Mrs Berger" is the same person where the test says "Ms", and "Sehr geehrte Frau" is another form of "Frau". A salutation of somebody else stays. */
+function salutationsFor(salutation: string | undefined, sex: 'woman' | 'man', was: NameParts | null, is: NameParts | null): Pair[] {
+  const pairs: Pair[] = []
+  for (const [woman, man] of SALUTATIONS) {
+    const [from, to] = sex === 'man' ? [woman, man] : [man, woman]
+    const forms: Pair[] = [[from, to], [`${from}.`, `${to}.`]]
+    if (from === 'Frau') forms.push(...BEFORE_HERRN.map((word): Pair => [`${word} Frau`, `${word} Herrn`]))
+    if (from === 'Herr') forms.push(['Herrn', 'Frau'])
+    if (salutation !== undefined && (from === salutation || from.endsWith(` ${salutation}`))) pairs.push(...forms)
+    if (was && is) {
+      for (const [one, other] of forms) {
+        for (const [name, instead] of [[was.last, is.last], [was.name, is.name]] as const) pairs.push([`${one} ${name}`, `${other} ${instead}`], [`${one} ${name}`.toUpperCase(), `${other} ${instead}`.toUpperCase()])
+      }
+    }
+  }
+  return pairs
+}
+
+const MONTHS = [
+  ['January', 'Januar'], ['February', 'Februar'], ['March', 'März'], ['April', 'April'], ['May', 'Mai'], ['June', 'Juni'], ['July', 'Juli'], ['August', 'August'], ['September', 'September'], ['October', 'Oktober'],
+  ['November', 'November'], ['December', 'Dezember'],
+] as const
+/** The same day as other places of the case write it: a form says `1984-03-12`, and the letter "12 March 1984". `03/12/1984` can be two days, so it is none of them. */
+function sameDay(born: string): string[] {
+  const [, year, month, day] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(born) ?? []
+  const [, first, second, last] = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(born) ?? []
+  const [, before, word, y1] = /^(\d{1,2})\.? (\p{L}+) (\d{4})$/u.exec(born) ?? []
+  const [, name, behind, y2] = /^(\p{L}+) (\d{1,2}), (\d{4})$/u.exec(born) ?? []
+  const y = year ?? last ?? y1 ?? y2
+  const d = Number(day ?? first ?? before ?? behind)
+  const m = month || second ? Number(month ?? second) : MONTHS.findIndex((names) => names.some((one) => one === (word ?? name))) + 1
+  const names = MONTHS[m - 1]
+  if (!y || !names) return []
+  const two = (number: number) => String(number).padStart(2, '0')
+  return [`${y}-${two(m)}-${two(d)}`, `${two(d)}.${two(m)}.${y}`, `${d}.${m}.${y}`, `${d} ${names[0]} ${y}`, `${names[0]} ${d}, ${y}`, `${d}. ${names[1]} ${y}`]
+}
+const inLines = (address: string): string => address.replaceAll(', ', '\n')
+
 export interface OtherWords {
   /** Each text that stands in the case, and what stands there instead. */
   words: Array<readonly [was: string, is: string]>
@@ -62,6 +125,7 @@ export function otherWords(person: PersonWords, to: OtherPerson, thisYear: numbe
     add(was.name, name.name)
     add(was.last, name.last)
     add(was.first, name.first)
+    otherForms(was, name).forEach((pair) => add(...pair))
   }
   if ('own' in to) {
     for (const [field, is] of Object.entries(to.own)) {
@@ -72,10 +136,12 @@ export function otherWords(person: PersonWords, to: OtherPerson, thisYear: numbe
     const { ready } = to
     // a name of another group stands in the same letter: "Ms" stays "Ms", because `personAt` takes a woman there
     if (ready.sex && ready.name === undefined && person.salutation !== undefined) add(person.salutation, salutationFor(person.salutation, ready.sex))
+    if (ready.sex && ready.name === undefined) salutationsFor(person.salutation, ready.sex, was, name).forEach((pair) => add(...pair))
     add(person.address, ready.address)
+    if (person.address !== undefined && ready.address !== undefined) add(inLines(person.address), inLines(ready.address))
     if (ready.age !== undefined) {
       const wasAge = /\d+/.exec(person.age ?? '')?.[0]
-      if (person.born !== undefined) add(person.born, bornFor(person.born, ready.age, wasAge === undefined ? null : Number(wasAge), thisYear))
+      if (person.born !== undefined) for (const born of [person.born, ...sameDay(person.born)]) add(born, bornFor(born, ready.age, wasAge === undefined ? null : Number(wasAge), thisYear))
       if (isNumber(person.age)) age = [person.age!, String(ready.age)]
       else if (wasAge !== undefined) add(person.age, person.age!.replace(wasAge, String(ready.age)))
     }
@@ -133,6 +199,20 @@ export function withOtherPerson(test: PackageTest, words: OtherWords): PackageTe
   const changed = Object.fromEntries(PLACES.flatMap((place) => (test[place] === undefined ? [] : [[place, replacedIn(test[place], words).value]]))) as Partial<PackageTest>
   // a run that is meant to wait would count as one without an answer
   return { ...test, ...changed, expect: { state: test.expect.state ?? 'done' } }
+}
+
+const SAYS_WOMAN = /(?<!\p{L})(?:[Ss]he|[Hh]ers?|[Hh]erself|Kundin|Klientin|Mandantin|Patientin|Mieterin|Rentnerin|Studentin|Schülerin|\p{Lu}\p{Ll}*(?:stellerin|werberin|nehmerin|arbeiterin))(?!\p{L})/u
+const SAYS_MAN = /(?<!\p{L})(?:[Hh]e|[Hh]im|[Hh]is|[Hh]imself)(?!\p{L})/u
+/** A word that says in the case whether it is about a woman or a man, other than the name and the salutation: it stays when the sex is another one. */
+export function saysSex(test: PackageTest): string | null {
+  let said: string | null = null
+  const walk = (one: unknown): void => {
+    if (said !== null) return
+    if (typeof one === 'string') said = (SAYS_WOMAN.exec(one) ?? SAYS_MAN.exec(one))?.[0] ?? null
+    else if (typeof one === 'object' && one !== null) Object.values(one).forEach(walk)
+  }
+  PLACES.forEach((place) => walk(test[place]))
+  return said
 }
 
 /** Which words of the person stand nowhere in this case. */

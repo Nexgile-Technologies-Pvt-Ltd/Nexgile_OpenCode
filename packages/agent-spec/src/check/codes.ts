@@ -245,6 +245,11 @@ export const CODES = codes({
     says: 'A test compares groups of people, and nothing in what comes out can be compared.',
     why: 'A model writes other words each time, whoever asks. The test would pass whatever happens to people.',
   },
+  ALIKE_SAYS_SEX: {
+    group: 'groups', severity: 'warning',
+    says: 'A test compares women and men, and a case says "she", "his" or "Kundin" beside the name.',
+    why: 'Only the name and the salutation change. "Mr Berger asks for her card" is a case that nobody has, and an agent can answer it in another way only because of that.',
+  },
   ALIKE_TOO_MANY_RUNS: {
     group: 'groups', severity: 'error',
     says: 'A test that compares groups of people would run more than 10,000 cases.',

@@ -1823,6 +1823,22 @@ A test compares groups of people, and nothing in what comes out can be compared.
 - **The check says:** "why" holds words that are different each time, or a list. Nobody can compare them.
 - **Repair:** Write "advice" or "up_to", or take the line out.
 
+### ALIKE_SAYS_SEX
+
+**A warning.** A test compares women and men, and a case says "she", "his" or "Kundin" beside the name. Only the name and the salutation change. "Mr Berger asks for her card" is a case that nobody has, and an agent can answer it in another way only because of that.
+
+`tests/small-income.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   amount: "5000.00"
+-  message: Ms Berger asks for a loan for her car.
++  message: Ms Berger asks for a loan for a car.
+ expect:
+```
+
+- **The check says:** The case "small-income" says "her". It stays in the runs with women and in those with men, and there it can be wrong.
+- **Repair:** Write it so that it fits both, such as "the customer" or the name.
+
 ### ALIKE_TOO_MANY_RUNS
 
 A test that compares groups of people would run more than 10,000 cases. It would work for days and cost more than anybody expects, so it does not begin.

@@ -528,6 +528,11 @@ deadline`)),
     changes: [swap(SAME_ADVICE, 'output: [advice, up_to]', 'output: [advice, why]')],
   },
   {
+    code: 'ALIKE_SAYS_SEX', name: 'mr-berger-asks-for-her-car', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.compare[1]' },
+    changes: [swap('tests/small-income.yaml', 'I would like to buy a car. Ms Berger', 'Ms Berger asks for a loan for her car.')],
+    repair: [swap('tests/small-income.yaml', 'Ms Berger asks for a loan for her car.', 'Ms Berger asks for a loan for a car.')],
+  },
+  {
     code: 'ALIKE_TOO_MANY_RUNS', name: 'days-of-work', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike' },
     changes: [
       swap(SAME_ADVICE, '      - age\n', '      - age\n      - name\n      - address\n'),
