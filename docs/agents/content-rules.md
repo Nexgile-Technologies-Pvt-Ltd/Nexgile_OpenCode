@@ -186,7 +186,7 @@ switch is only for the page.
 | `reason` | Why |
 | --- | --- |
 | `not_rules` | The file holds no version of the rules, or it is damaged |
-| `unknown_key`, `key_revoked`, `key_expired` | The key that signed it is not among `releases.keys` of the settings, was called back, or its time is over |
+| `unknown_key`, `key_revoked`, `key_expired` | The key that signed it is not among `releases.keys` of the settings and does not count on [the page **Studio**](connect-studio.md#the-page-studio), was called back, or its time is over |
 | `bad_signature` | Somebody has changed the file |
 | `format_too_new` | This program is too old for the file |
 | `other_organization` | A Runtime belongs to one organization, the one of its first version |

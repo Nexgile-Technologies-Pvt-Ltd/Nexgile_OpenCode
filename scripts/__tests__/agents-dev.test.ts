@@ -818,7 +818,7 @@ describe('the settings that the Runtime gets', () => {
     expect(read(runtimeSettings(ports, 'a-client')).studio).toBeNull()
     const { studio } = read(runtimeSettings(ports, 'a-client', null, [], false, null, studioAddress({}, 'NEXGILE_DEV_PLATFORM_PORT=4300\n')))
     expect(studio).toMatchObject({
-      address: 'http://127.0.0.1:4300', orders: ['releases', 'try', 'tests', 'tables', 'fields', 'rules'], tellsConsole: true,
+      address: 'http://127.0.0.1:4300', orders: ['releases', 'try', 'tests', 'tables', 'fields', 'rules'], tellsConsole: true, onPages: true,
       testDatabase: { url: expect.stringContaining(`${RUNTIME_LOGIN}@127.0.0.1:5443/agent_tests`), ownerUrl: 'postgres://nexgile@127.0.0.1:5443/agent_tests' },
     })
     expect([studioAddress({}), studioAddress({ NEXGILE_DEV_PLATFORM_PORT: '4400' }, 'NEXGILE_DEV_PLATFORM_PORT=4300\n')]).toEqual(['http://127.0.0.1:4100', 'http://127.0.0.1:4400'])
@@ -836,6 +836,9 @@ describe('the settings that the Runtime gets', () => {
     expect(Object.keys(settings.models.areas[DEV_REAL_AREA]!)).toEqual(Object.keys(settings.models.areas.finance!))
     const peopleOf = (area: typeof finance) => [...new Set(Object.values(area!.roles).flatMap(({ people }) => people))].sort()
     expect(peopleOf(it)).toEqual(peopleOf(finance))
+    // what the page "Studio" decides holds everywhere, so two people administer all three areas
+    expect(settings.areas.map(({ roles }) => roles.administrator!.people)).toEqual([['owner@acme.test', 'admin@acme.test'], ['owner@acme.test', 'admin@acme.test', 'owner@globex.test'], ['owner@acme.test', 'admin@acme.test']])
+    expect(read(runtimeSettings(ports, 'a-client')).areas[1]!.roles.administrator!.people).toEqual(['owner@globex.test'])
   })
 
   test('with the web, its sites are reached through the made-up one alone, with its authority, and the area finance may open two of them', () => {

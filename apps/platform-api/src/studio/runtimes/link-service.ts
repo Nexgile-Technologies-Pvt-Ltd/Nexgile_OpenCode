@@ -391,11 +391,11 @@ export class StudioLinkService {
     const mark = await this.releases.mark(tx, runtimeId)
     const known = this.lists.get(runtimeId)
     if (known?.mark === mark && known.digest === ask.releases) return null
-    const releases = await this.releases.list(tx, runtimeId)
-    const digest = digestOfList(releases)
+    const [releases, keys] = [await this.releases.list(tx, runtimeId), await this.releases.keys(tx)]
+    const digest = digestOfList(releases, keys)
     if (this.lists.size >= MOST_LISTS) this.lists.clear()
     this.lists.set(runtimeId, { mark, digest })
-    return digest === ask.releases || (ask.releases === null && releases.length === 0) ? null : { digest, releases }
+    return digest === ask.releases || (ask.releases === null && releases.length === 0 && keys.length === 0) ? null : { digest, releases, keys }
   }
 
   /** What the units say, when the Runtime takes it and has something else. One that never heard of a rule hears nothing as long as there is none. */

@@ -16,6 +16,7 @@ import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
 import type { Settings } from './settings.ts'
 import { coveredNow } from './stop-names.ts'
+import { createStudioTrust } from './studio-trust-part.ts'
 
 export const STOPS_USAGE = `Usage: stops list [--area <area>]
        stops set --everything --form pause|end --reason <why>
@@ -130,7 +131,8 @@ const NO_LOG = { info: () => {}, warn: () => {}, error: () => {} }
 async function sayName(settings: Settings, store: Store, area: string, stop: NewStop): Promise<string | null> {
   if (!goesByName(stop.covers)) return null
   const areaSettings = await createAreaSettings({ settings, store, clock: systemClock, log: NO_LOG }).then((made) => made.areaSettings, () => null)
-  const releases = new StoredReleases({ store, clock: systemClock, keys: settings.releases.keys, models: () => ({}), isForTests: (id) => settings.areas.find((one) => one.id === id)?.forTests ?? false })
+  const { studioTrust: pageKeys } = await createStudioTrust({ settings, store, clock: systemClock, log: NO_LOG })
+  const releases = new StoredReleases({ store, clock: systemClock, keys: settings.releases.keys, pageKeys, models: () => ({}), isForTests: (id) => settings.areas.find((one) => one.id === id)?.forTests ?? false })
   return (areaSettings ? await coveredNow({ releases, areaSettings, log: NO_LOG }, area, stop) : coveredBy(stop, null)).message
 }
 

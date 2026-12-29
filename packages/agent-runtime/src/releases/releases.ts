@@ -18,7 +18,7 @@ import { asIfActive, consequencesFor, needsOf, type OtherNeed, type ToChooseFrom
 import { labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
   listPackageUses, listReleasesInUse, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
 } from '../store/index.ts'
 import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, modelsInTests, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
@@ -79,18 +79,26 @@ export class StoredReleases implements Releases {
   private readonly keptForModels = new Map<string, Promise<TestsForModels | null>>()
   private readonly keptLevels = new Map<string, Promise<LevelsAnswer>>()
   private readonly keptModels = new Map<string, Promise<ReleaseTests | null>>()
-  /** To know a key again, whatever became of it: a release that was right when it was installed stays readable. */
-  private readonly everyKey: TrustedKey[]
 
-  constructor(private readonly options: ReleasesOptions) {
-    this.everyKey = options.keys.map(({ name, public_key }) => ({ name, public_key, state: 'active' }))
+  constructor(private readonly options: ReleasesOptions) {}
+
+  /** Whose signature counts now, those whose signature does not count any more too: of the settings, and of the page. */
+  private get trustedKeys(): readonly TrustedKey[] {
+    const { keys, pageKeys } = this.options
+    return pageKeys ? [...keys, ...pageKeys.trusted] : keys
+  }
+
+  /** To know a key again, whatever became of it: a release that was right when it was installed stays readable. */
+  private get everyKey(): TrustedKey[] {
+    const { keys, pageKeys } = this.options
+    return [...keys, ...(pageKeys?.known ?? [])].map(({ name, public_key }) => ({ name, public_key, state: 'active' }))
   }
 
   // --- Install ----------------------------------------------------------------------------------------------------------------------------
 
   /** Checks a release and keeps it. It does not become active. Of one that is refused, only the refusal stays, in the record of the area. */
   async install(input: { areaId: string; archive: Uint8Array; actor: AreaActor; /** `upload`, `studio`, or the name of a file in the watched folder. */ from: string; /** The digest of the package that the person chose from a list. */ expected?: string }): Promise<InstallResult> {
-    const { store, clock, keys, isForTests } = this.options
+    const { store, clock, isForTests } = this.options
     const { areaId, archive, actor, from } = input
     const refuse = async (reason: InstallRefusal, message: string, more: { file?: string; problems?: Extract<InstallResult, { kind: 'refused' }>['problems']; name?: string; version?: string } = {}): Promise<InstallResult> => {
       const { name, version, ...said } = more
@@ -107,7 +115,7 @@ export class StoredReleases implements Releases {
       return { kind: 'refused', reason, message, ...said }
     }
 
-    const read = await verifyReleaseWith(archive, { keys, now: clock.now(), test_report: isForTests(areaId) ? 'optional' : 'required' }, readArchive)
+    const read = await verifyReleaseWith(archive, { keys: this.trustedKeys, now: clock.now(), test_report: isForTests(areaId) ? 'optional' : 'required' }, readArchive)
     if (!read.ok) {
       const { statement, file, problems } = read
       return refuse(read.reason, read.message, { ...(file === undefined ? {} : { file }), ...(problems ? { problems } : {}), ...(statement ? { name: statement.name, version: statement.version } : {}) })
@@ -532,46 +540,57 @@ export class StoredReleases implements Releases {
   // --- Keys ---------------------------------------------------------------------------------------------------------------------------------
 
   /**
-   * Compares the installed releases with the keys of the settings; the program does it when it starts. A release whose keys are all revoked,
+   * Compares the installed releases with the keys of the settings and of the page; the program does it when it starts, and after each change on the page. A release whose keys are all revoked,
    * or gone from the settings, takes no new runs, and its open runs stop until an operator decides. When a key is trusted again, so are
    * its releases, and their runs go on. A key whose time is over takes nothing back: its time says until when something new is installed.
    */
   async followKeys(areaId: string): Promise<{ takenBack: ReleaseRow[]; trustedAgain: ReleaseRow[] }> {
-    const { store, clock } = this.options
-    const { trusted, revoked } = await this.keyIds()
-    const changed = { takenBack: [] as ReleaseRow[], trustedAgain: [] as ReleaseRow[] }
+    const { store, pageKeys } = this.options
     const opened = await this.packagesInUse(areaId)
-    await store.inArea(areaId, async (tx) => {
-      await lockReleases(tx)
-      const different = (await allReleases(tx)).flatMap((release) => {
-        const isTrusted = release.keyIds.some((id) => trusted.has(id))
-        if (isTrusted === (release.state !== 'revoked')) return []
-        return [{ release, isTrusted, why: isTrusted ? `The key "${release.signer}" is trusted again.` : release.keyIds.some((id) => revoked.has(id)) ? `The key "${release.signer}" was revoked.` : `The key "${release.signer}" is no longer in the settings.` }]
-      })
-      if (different.length === 0) return
-      const usedBy = usersByRelease(await listPackageUses(tx))
-      // The rows of the releases first, then the stops, then the record: a run that goes on in this moment takes them in this order too
-      for (const { release, isTrusted, why } of different) await (isTrusted ? trustAgain(tx, release.id) : setReleaseState(tx, release.id, 'revoked', why))
-      await lockStops(tx)
-      for (const { release, isTrusted, why } of different) {
-        const openRuns = await countOpenRuns(tx, release.id)
-        await addAreaEvent(tx, clock, { type: isTrusted ? 'release.trusted_again' : 'release.revoked', v: 1, actor: { kind: 'system' }, details: { releaseId: release.id, package: release.package, version: release.version, reason: why, openRuns } })
-        if (isTrusted) await letRunsGoOn(tx, clock, release.id, why)
-        else {
-          if (openRuns > 0) await holdRuns(tx, clock, release, why)
-          const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns === 1 ? '1 run of it is open and waits' : `${openRuns} runs of it are open and wait`} for an operator: take the stop away to let them go on, or end them.`
-          await addTrouble(tx, { code: 'release.revoked', about: { release: release.id, package: release.package, version: release.version }, message: `${why} Nothing new starts with ${release.package} ${release.version}. ${open}${sayUsers(usedBy.get(release.id))}`, at: clock.now() })
-        }
-        changed[isTrusted ? 'trustedAgain' : 'takenBack'].push((await getRelease(tx, release.id))!)
+    for (;;) {
+      const [seen, ids] = [pageKeys?.seen, await this.keyIds()]
+      const changed = await store.inArea(areaId, async (tx) => {
+        await lockReleases(tx)
+        // another copy of the program has heard of a change that this one has not: what it installed with a new key is not to be taken back here
+        if (seen !== undefined && (await lastTrustChange(tx)) !== seen) return null
+        return this.compareWithKeys(tx, opened, ids)
+      }, 'releases.follow_keys')
+      if (changed) return changed
+      await pageKeys!.look()
+    }
+  }
+
+  private async compareWithKeys(tx: AreaTx, opened: Awaited<ReturnType<StoredReleases['packagesInUse']>>, { trusted, revoked, ofPage }: Awaited<ReturnType<StoredReleases['keyIds']>>): Promise<{ takenBack: ReleaseRow[]; trustedAgain: ReleaseRow[] }> {
+    const { clock } = this.options
+    const changed = { takenBack: [] as ReleaseRow[], trustedAgain: [] as ReleaseRow[] }
+    const different = (await allReleases(tx)).flatMap((release) => {
+      const isTrusted = release.keyIds.some((id) => trusted.has(id))
+      if (isTrusted === (release.state !== 'revoked')) return []
+      return [{ release, isTrusted, why: isTrusted ? `The key "${release.signer}" is trusted again.` : release.keyIds.some((id) => revoked.has(id)) ? `The key "${release.signer}" was revoked.` : release.keyIds.some((id) => ofPage.has(id)) ? `The key "${release.signer}" was trusted on a page, and the settings do not allow that any more ("studio.onPages").` : `The key "${release.signer}" is no longer in the settings.` }]
+    })
+    if (different.length === 0) return changed
+    const usedBy = usersByRelease(await listPackageUses(tx))
+    // The rows of the releases first, then the stops, then the record: a run that goes on in this moment takes them in this order too
+    for (const { release, isTrusted, why } of different) await (isTrusted ? trustAgain(tx, release.id) : setReleaseState(tx, release.id, 'revoked', why))
+    await lockStops(tx)
+    for (const { release, isTrusted, why } of different) {
+      const openRuns = await countOpenRuns(tx, release.id)
+      await addAreaEvent(tx, clock, { type: isTrusted ? 'release.trusted_again' : 'release.revoked', v: 1, actor: { kind: 'system' }, details: { releaseId: release.id, package: release.package, version: release.version, reason: why, openRuns } })
+      if (isTrusted) await letRunsGoOn(tx, clock, release.id, why)
+      else {
+        if (openRuns > 0) await holdRuns(tx, clock, release, why)
+        const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns === 1 ? '1 run of it is open and waits' : `${openRuns} runs of it are open and wait`} for an operator: take the stop away to let them go on, or end them.`
+        await addTrouble(tx, { code: 'release.revoked', about: { release: release.id, package: release.package, version: release.version }, message: `${why} Nothing new starts with ${release.package} ${release.version}. ${open}${sayUsers(usedBy.get(release.id))}`, at: clock.now() })
       }
-      await this.followUses(tx, opened)
-    }, 'releases.follow_keys')
+      changed[isTrusted ? 'trustedAgain' : 'takenBack'].push((await getRelease(tx, release.id))!)
+    }
+    await this.followUses(tx, opened)
     return changed
   }
 
   /** Tells the operators 14 days before that the time of a key is over with which the packages in use are signed. Once an hour is enough. */
   async lookAtKeyEnds(areaId: string): Promise<void> {
-    await tellReleaseKeyEnds(this.options, areaId)
+    await tellReleaseKeyEnds({ ...this.options, keys: this.trustedKeys }, areaId)
   }
 
   /**
@@ -602,9 +621,13 @@ export class StoredReleases implements Releases {
     return unread
   }
 
-  private async keyIds(): Promise<{ trusted: Set<string>; revoked: Set<string> }> {
-    const ids = { trusted: new Set<string>(), revoked: new Set<string>() }
-    for (const { public_key, state } of this.options.keys) {
+  private async keyIds(): Promise<{ trusted: Set<string>; revoked: Set<string>; /** Those that people have trusted once on the page. */ ofPage: Set<string> }> {
+    const ids = { trusted: new Set<string>(), revoked: new Set<string>(), ofPage: new Set<string>() }
+    for (const { public_key } of this.options.pageKeys?.known ?? []) {
+      const key = await readPublicKey(public_key)
+      if (key) ids.ofPage.add(key.id)
+    }
+    for (const { public_key, state } of this.trustedKeys) {
       const key = await readPublicKey(public_key)
       if (key) ids[state === 'revoked' ? 'revoked' : 'trusted'].add(key.id)
     }
@@ -748,7 +771,13 @@ export class StoredReleases implements Releases {
   private async openArchive(areaId: string, digest: string, tx?: AreaTx): Promise<OpenedRelease> {
     const { release, archive } = await this.fileOf(areaId, digest, tx)
     const called = `${release.package} ${release.version}`
-    const opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await verifyReleaseWith(archive, { keys: this.everyKey, test_report: 'optional' }, readArchive)
+    const check = () => verifyReleaseWith(archive, { keys: this.everyKey, test_report: 'optional' }, readArchive)
+    let opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await check()
+    if (!opened.ok && 'reason' in opened && opened.reason === 'unknown_key' && this.options.pageKeys && !tx) {
+      // another copy of the program installed it with a key that two people trusted a moment ago
+      await this.options.pageKeys.look()
+      opened = await check()
+    }
     if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)
     const found = 'statement' in opened ? opened.statement.digest : opened.digest
     if ((release.isDraft ? draftDigest(found) : found) !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`)

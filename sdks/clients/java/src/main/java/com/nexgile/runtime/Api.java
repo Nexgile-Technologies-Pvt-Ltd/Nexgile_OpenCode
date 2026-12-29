@@ -69,6 +69,7 @@ public final class Api {
         stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
         recovery.get GET /api/v1/areas/{area}/recovery
         organization_rules.get GET /api/v1/areas/{area}/organization-rules
+        studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
         sources.list_changes GET /api/v1/areas/{area}/source-changes
@@ -256,11 +257,12 @@ public final class Api {
      * Of {@code me.get}.
      * @param bases can be null
      * @param alerts can be null
+     * @param studio can be null
      */
-    public record MeAreasSees(Boolean starts, Boolean runs, Boolean bases, Boolean alerts) {
+    public record MeAreasSees(Boolean starts, Boolean runs, Boolean bases, Boolean alerts, Boolean studio) {
         static MeAreasSees of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreasSees(As.read(it, "starts", As::flag), As.read(it, "runs", As::flag), As.read(it, "bases", As::flag), As.read(it, "alerts", As::flag));
+            return new MeAreasSees(As.read(it, "starts", As::flag), As.read(it, "runs", As::flag), As.read(it, "bases", As::flag), As.read(it, "alerts", As::flag), As.read(it, "studio", As::flag));
         }
     }
 

@@ -142,6 +142,44 @@ async function atRules(bench: Bench, context: BrowserContext) {
   return { page, rules, version: (await rules()).version?.number ?? null }
 }
 
+/** The page "Studio", for somebody who administers every area. What another administrator does is a request of their own. */
+async function atStudio(bench: Bench, context: BrowserContext, { isConnected = false } = {}) {
+  await bench.tell('leaveStudio')
+  const name = unique('key')
+  const { ids: [id], publicKeys: [publicKey], areas } = await bench.tell('studio', { keys: [name] })
+  const roles = Object.fromEntries(areas.map((area: string) => [area, ['administrator']]))
+  const other = (await context.browser()!.newContext())
+  await bench.signInAs(other, unique('Adam'), roles)
+  await bench.signInAs(context, unique('Pia'), roles)
+  const from = `${bench.address}/api/v1/areas/${AREA}/studio`
+  const sendAs = (who: BrowserContext) => async (path: string, data: object): Promise<any> => {
+    const answer = await who.request.post(`${from}${path}`, { headers: { origin: new URL(bench.address).origin }, data })
+    if (!answer.ok()) throw new Error(`${path}: ${await answer.text()}`)
+    return answer.json()
+  }
+  const [mine, theirs] = [sendAs(context), sendAs(other)]
+  const reason = 'For a test'
+  const code = async (): Promise<string> => {
+    const word = [...crypto.getRandomValues(new Uint8Array(16))].map((n) => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[n % 32]).join('').replace(/(.{4})(?=.)/g, '$1-')
+    await bench.tell('studio', { code: word })
+    return word
+  }
+  if (isConnected) await mine('/connection', { code: await code() })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${AREA}/studio`)
+  await settled(page)
+  const now = async (): Promise<any> => (await other.request.get(from)).json()
+  const card = main(page).getByRole('listitem', { name, exact: true })
+  /** Opens the dialog of a button of the page and writes a reason. */
+  const inDialog = async (button: Locator, does: string) => {
+    await button.click()
+    const form = dialog(page)
+    await form.getByLabel('Reason, for the record').fill(reason)
+    return { page, written: () => form.getByLabel('Reason, for the record'), words: reason, button: () => form.getByRole('button', { name: does, exact: true }) }
+  }
+  return { page, name, id, publicKey, card, code, now, mine, theirs, reason, inDialog }
+}
+
 /** An area with files. */
 const PHOTO_AREA = 'darkroom'
 /** An area with the made-up Todoist. */
@@ -2067,6 +2105,70 @@ export const BUTTONS: Record<string, PressedButton> = {
       const words = 'We follow the organization'
       await form.getByRole('textbox').fill(words)
       return { page, written: () => form.getByRole('textbox'), words, button: () => form.getByRole('button', { name: 'Take them from now on' }), shows: says(page, 'What Acme approves in Studio holds here within a minute.'), count: async () => ((await rules()).takes === true ? 1 : 0) }
+    },
+  },
+  'connect with Studio': {
+    route: 'studio.connect',
+    hears: /^This Runtime is connected with Acme GmbH\./,
+    async open(bench, context) {
+      const { page, code, now } = await atStudio(bench, context)
+      const words = await code()
+      const field = () => page.getByLabel('Code from Studio')
+      await field().fill(words)
+      return { page, written: field, words, button: () => main(page).getByRole('button', { name: 'Connect', exact: true }), shows: says(page, 'Connected with Acme GmbH'), count: async () => ((await now()).connection ? 1 : 0) }
+    },
+  },
+  'disconnect from Studio': {
+    route: 'studio.leave',
+    hears: /^This Runtime is not connected any more\./,
+    async open(bench, context) {
+      const { page, now, inDialog } = await atStudio(bench, context, { isConnected: true })
+      return { ...(await inDialog(main(page).getByRole('button', { name: 'Disconnect' }), 'Disconnect now')), shows: says(page, /^Not connected\./), count: async () => ((await now()).connection ? 0 : 1) }
+    },
+  },
+  'ask to trust a key': {
+    route: 'studio.ask_key',
+    hears: /^Asked\. Somebody else has to agree\./,
+    async open(bench, context) {
+      const { page, name, publicKey, now, inDialog } = await atStudio(bench, context)
+      const opened = await inDialog(main(page).getByRole('button', { name: 'Add another key' }), 'Ask now')
+      await dialog(page).getByLabel('Name of the key').fill(name)
+      await dialog(page).getByLabel('Public key').fill(publicKey)
+      return { ...opened, shows: says(page, 'Waits for a second person'), count: async () => (await now()).requests.filter((one: { name: string }) => one.name === name).length }
+    },
+  },
+  'agree to a key': {
+    route: 'studio.agree_key',
+    hears: /^The key counts in every area now\./,
+    async open(bench, context) {
+      const { page, name, publicKey, card, now, theirs, reason, inDialog } = await atStudio(bench, context)
+      await theirs('/keys', { name, publicKey, reason })
+      await page.reload()
+      await settled(page)
+      return { ...(await inDialog(card.getByRole('button', { name: `Agree: ${name}` }), 'Trust it now')), shows: () => expect(card).toContainText('Counts'), count: async () => (await now()).keys.filter((one: { name: string }) => one.name === name).length }
+    },
+  },
+  'refuse a key': {
+    route: 'studio.refuse_key',
+    hears: /^Refused\. The key does not count here\./,
+    async open(bench, context) {
+      const { page, name, publicKey, card, now, theirs, reason, inDialog } = await atStudio(bench, context)
+      await theirs('/keys', { name, publicKey, reason })
+      await page.reload()
+      await settled(page)
+      return { ...(await inDialog(card.getByRole('button', { name: `Refuse: ${name}` }), 'Refuse now')), shows: () => expect(card).toHaveCount(0), count: async () => 1 - (await now()).requests.filter((one: { name: string }) => one.name === name).length }
+    },
+  },
+  'take a key back': {
+    route: 'studio.end_key',
+    hears: /^The key does not count any more\./,
+    async open(bench, context) {
+      const { page, name, publicKey, card, now, mine, theirs, reason, inDialog } = await atStudio(bench, context)
+      const { requests } = await mine('/keys', { name, publicKey, reason })
+      await theirs(`/keys/requests/${requests.find((one: { name: string }) => one.name === name).request}/agree`, { reason })
+      await page.reload()
+      await settled(page)
+      return { ...(await inDialog(card.getByRole('button', { name: `Take back: ${name}` }), 'Take it back now')), shows: () => expect(card).toContainText('Taken back'), count: async () => (await now()).keys.filter((one: { name: string; state: string }) => one.name === name && one.state === 'revoked').length }
     },
   },
   // no Studio is here: what it has is made up, and `studio.integration.ts` holds the way of a file from the real one

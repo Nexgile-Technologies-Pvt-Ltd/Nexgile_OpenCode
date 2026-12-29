@@ -623,7 +623,7 @@ test('the list of releases is kept, and comes again only when it changed', async
   await pass(10 * SECOND)
   studio.publish([release])
   await settle()
-  expect(await t.store.asAdministrator(getStudioReleases)).toEqual({ digest: studio.releases.digest, releases: [release] })
+  expect(await t.store.asAdministrator(getStudioReleases)).toEqual({ digest: studio.releases.digest, releases: [release], keys: [] })
   await pass(MINUTE)
   expect(studio.asked.at(-1)!.releases).toBe(studio.releases.digest)
   expect(one.events().filter((event) => event === 'studio_releases')).toHaveLength(1)

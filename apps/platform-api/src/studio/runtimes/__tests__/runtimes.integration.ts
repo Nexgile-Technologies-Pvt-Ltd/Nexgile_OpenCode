@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { unpackPackage } from '@nexgile/agent-spec/release'
-import { STUDIO_LINK_LIMITS, TRY_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, TRY_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, ROUTES, STUDIO_LINK_ROUTES, STUDIO_RUNTIME_LIMITS as L, STUDIO_RUNTIME_ROUTES, StudioRuntime, StudioRuntimeList, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import first from '../../../../../../packages/agent-spec/src/studio-link/__tests__/messages-1.json'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -666,6 +666,7 @@ describe('agents', () => {
 
 describe('the list of releases', () => {
   let releases: StudioLinkRelease[] = []
+  let keys: StudioLinkSigningKey[] = []
   const FILE = new Uint8Array([1, 2, 3])
   /** How often the whole list was read. */
   let reads = 0
@@ -674,7 +675,8 @@ describe('the list of releases', () => {
       reads++
       return tx.orgId === A ? releases : []
     },
-    mark: async (tx) => (tx.orgId === A ? JSON.stringify(releases) : ''),
+    keys: async (tx) => (tx.orgId === A ? keys : []),
+    mark: async (tx) => (tx.orgId === A ? JSON.stringify([releases, keys]) : ''),
     file: async (tx, _runtimeId, digest) => (tx.orgId === A && releases.some((r) => r.digest === digest) ? FILE : null),
   }
   let app: WorldApp
@@ -716,6 +718,23 @@ describe('the list of releases', () => {
     // the settings of a Runtime can refuse it
     program.takes = ['try']
     expect((await program.news()).releases).toBeNull()
+  })
+
+  test('it says with which keys the organisation signs, also before its first release, and at once when another key signs', async () => {
+    const program = (await connected()).at(app)
+    releases = []
+    keys = [{ name: '2027', publicKey: 'made up', replacedAt: null }]
+    const first = (await program.news()).releases!
+    expect([first.releases, first.keys]).toEqual([[], keys])
+    expect((await program.news({ releases: first.digest })).releases).toBeNull()
+    const open = program.news({ releases: first.digest, wait: true })
+    await Bun.sleep(50)
+    keys = [{ name: '2028', publicKey: 'another one', replacedAt: null }, { name: '2027', publicKey: 'made up', replacedAt: '2027-12-01T08:00:00.000Z' }]
+    await w.t.db.withOrg(A, (tx) => releasesChanged(tx))
+    const next = (await open).releases!
+    expect(next.keys).toEqual(keys)
+    expect(next.digest).not.toBe(first.digest)
+    keys = []
   })
 
   test('another organisation gets neither the list nor a file of it', async () => {

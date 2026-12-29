@@ -60,6 +60,7 @@ stops.set POST /api/v1/areas/{area}/stops
 stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
+studio.page GET /api/v1/areas/{area}/studio
 studio.releases GET /api/v1/areas/{area}/studio/releases
 studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
 sources.list_changes GET /api/v1/areas/{area}/source-changes
@@ -229,6 +230,7 @@ door.mcp POST /api/v1/door/mcp
 class _MeAreasSees(TypedDict, total=False):
     bases: bool
     alerts: bool
+    studio: bool
 
 
 class MeAreasSees(_MeAreasSees):

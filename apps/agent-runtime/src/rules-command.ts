@@ -15,6 +15,7 @@ import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
 import type { Settings } from './settings.ts'
+import { createStudioTrust } from './studio-trust-part.ts'
 
 export const RULES_USAGE = `Usage: rules status                                    says which version of the rules of the organization holds here, and what of it does not
        rules take --file <file>                        takes a signed version from its file
@@ -52,9 +53,10 @@ export async function rulesCommand(command: RulesCommand, settings: Settings, ou
   const store = await openStore({ url: settings.database.url, objects: (await objectsForCommand(settings, env)).values, connections: Math.min(settings.database.connections, 2) })
   try {
     const say = (event: string, details: Record<string, string | number | null>): void => {
-      if (event === 'organization_rules_not_ours') output.err(`A row in the database is not of this Runtime and counts for nothing: ${String(details.why)}.`)
+      if (event === 'organization_rules_not_ours' || event === 'studio_trust_not_ours') output.err(`A row in the database is not of this Runtime and counts for nothing: ${String(details.why)}.`)
     }
-    const rules = new OrganizationRules({ store, clock: systemClock, keys: settings.encryptionKeys, trusted: settings.releases.keys, servers: settings.checks, fileTakes: settings.studio?.contentRules ?? null, hasJudge: () => true, holdsSentences: (area) => hasFeature(settings, area, 'answer_sources'), log: { info: () => {}, warn: say } })
+    const { studioTrust: pageKeys } = await createStudioTrust({ settings, store, clock: systemClock, log: { info: () => {}, warn: (event, fields = {}) => say(event, fields as Record<string, string | number | null>) } })
+    const rules = new OrganizationRules({ store, clock: systemClock, keys: settings.encryptionKeys, trusted: settings.releases.keys, pageKeys, servers: settings.checks, fileTakes: settings.studio?.contentRules ?? null, hasJudge: () => true, holdsSentences: (area) => hasFeature(settings, area, 'answer_sources'), log: { info: () => {}, warn: say } })
     await rules.look()
     if (command.what === 'status') return status(rules, settings, output)
     await useKeyOfPrograms(store, settings.encryptionKeys)

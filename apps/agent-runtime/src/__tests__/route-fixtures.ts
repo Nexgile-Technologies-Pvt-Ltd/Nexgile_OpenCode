@@ -501,6 +501,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
   'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
   'organization_rules.choose': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/from-studio', body: { takes: true, reason: 'We follow the organization' } }) },
+  // the settings of this program do not have the page: with it, studio-page.integration.ts
+  'studio.page': { who: EVERY_ROLE, status: 404, request: at('/api/v1/areas/finance/studio') },
+  'studio.connect': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/connection', body: { code: 'ABCD-EFGH-JKMN-PQRS' } }) },
+  'studio.leave': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/connection/end', body: { reason: 'We move' } }) },
+  'studio.ask_key': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/keys', body: { name: '2027', publicKey: 'x', reason: 'It is ours' } }) },
+  'studio.agree_key': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/keys/requests/1/agree', body: { reason: 'It is ours' } }) },
+  'studio.refuse_key': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/keys/requests/1/refuse', body: { reason: 'I do not know it' } }) },
+  'studio.end_key': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/studio/keys/${'a'.repeat(64)}/end`, body: { reason: 'It leaked' } }) },
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },

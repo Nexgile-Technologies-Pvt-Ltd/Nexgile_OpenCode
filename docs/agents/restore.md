@@ -165,6 +165,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | Look at | Because |
 | --- | --- |
 | [Access keys](runtime.md#access-keys) | One that was taken back since works again |
+| [Keys of releases](connect-studio.md#the-page-studio) that two people trusted on the page Studio | One that was taken back since counts again: take it back once more, or write it into the settings file with `state: revoked`, which always wins. One that was trusted since does not count, so its releases stand still until two people agree again |
 | [Stops](stops.md) | One that was set since is gone, one that was lifted holds again |
 | What is [asked outside](outside-answers.md#while-somebody-is-asked) | A link that somebody took back since is good again, and a domain that was forbidden since is allowed. Take it back and forbid it once more |
 | Roles given by hand | Somebody may have one again that was taken away. Roles from groups come right with the next sign-in |

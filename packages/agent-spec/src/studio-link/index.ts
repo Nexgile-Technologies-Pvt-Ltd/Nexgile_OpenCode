@@ -91,6 +91,8 @@ export const STUDIO_LINK_LIMITS = {
   agentsBytes: 2 * 1024 * 1024,
   /** Releases in the list. */
   releases: 2_000,
+  /** The keys with which an organisation signs or has signed them, the newest ones. */
+  signingKeys: 100,
   askBytes: 1024 * 1024,
   /** An order with its input, and what comes back. */
   orderBytes: 8 * 1024 * 1024,
@@ -360,8 +362,18 @@ export const StudioLinkRelease = z.object({
   signedAt: Moment.optional(),
 })
 export type StudioLinkRelease = z.infer<typeof StudioLinkRelease>
-/** The whole list, as it is now. It says what exists, and no more: an operator installs and activates. */
-export const StudioLinkReleases = z.object({ digest: Digest, releases: known(StudioLinkRelease, L.releases) })
+/** A key with which the organisation signs its releases (FIN-6). The Runtime counts its id itself, and nothing here makes it trusted: two people there do. */
+export const StudioLinkSigningKey = z.object({
+  /** What the organisation calls it. */
+  name: z.string().min(1).max(200),
+  /** Its text, as `releases.keys` of the settings takes it. */
+  publicKey: z.string().min(1).max(1_000),
+  /** Since then another key signs. Null: this one signs now. */
+  replacedAt: Moment.nullable(),
+})
+export type StudioLinkSigningKey = z.infer<typeof StudioLinkSigningKey>
+/** The whole list, as it is now. It says what exists, and no more: an operator installs and activates. `keys`: not there from a Studio that is older than they are. */
+export const StudioLinkReleases = z.object({ digest: Digest, releases: known(StudioLinkRelease, L.releases), keys: known(StudioLinkSigningKey, L.signingKeys).optional() })
 export type StudioLinkReleases = z.infer<typeof StudioLinkReleases>
 
 const order = {

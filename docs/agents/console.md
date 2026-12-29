@@ -415,6 +415,8 @@ The page **Quality** (`areas/<area>/quality`) is there when the area has the par
 
 ## Channels
 
+The page **Studio** (`areas/<area>/studio`) is there when the settings file has `studio.onPages: true`. Administrators of every area [connect the Runtime with Studio there, and decide whose signature under a release counts](connect-studio.md#the-page-studio). The page **Releases** says under **New in Studio** when the key that signs there does not count here yet, with the way to this page.
+
 The page **Channels** (`areas/<area>/channels`) is there when the area has the part [`channels`](channels.md). Administrators, operators and auditors see each chat program in which agents of the area answer: whether it works, how many people are linked, which agents answer, and when the last message came. Administrators and operators send themselves a test message. Administrators [add, change and remove a channel](channels.md#set-one-up) there, and auditors see how it is set up. **Who is who** shows administrators and auditors which account belongs to each person who has written to a bot, 50 at a time and with a search; administrators undo a link. Everybody with a role sees and undoes their own.
 
 ## Connections

@@ -14,7 +14,7 @@ export interface AreaOfMe {
   name: string
   roles: readonly string[]
   /** Whether there are starts and runs that they see: whoever has only a role that a package names may have none. */
-  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined }
+  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined; /** Whether they are an administrator, where the page "Studio" is on. Left out elsewhere. */ studio?: boolean | undefined }
   /** The new parts that are on in this area. */
   features?: readonly Feature[] | undefined
 }
@@ -57,7 +57,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'runs', title: 'runs.title', group: 'work', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'inside', 'runs.proof', 'runs.story')).Runs },
   { path: 'quality', title: 'quality.title', group: 'work', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'caseTests', 'changes', 'content.harm', 'quality', 'setting')).Quality },
   { path: 'agents', title: 'agents.title', group: 'work', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.door', 'agents.limit', 'agents.release', 'agents.tool', 'content.kind')).Agents },
-  { path: 'releases', title: 'agents.releases', group: 'work', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.door', 'agents.install', 'agents.limit', 'agents.release', 'agents.tool', 'content.kind', 'inbox.list')).Releases },
+  { path: 'releases', title: 'agents.releases', group: 'work', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.door', 'agents.install', 'agents.limit', 'agents.release', 'agents.studio', 'agents.tool', 'content.kind', 'inbox.list')).Releases },
   { path: 'cost', title: 'agents.cost', group: 'work', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'agents.cost', 'budgets', 'changes', 'content.kind', 'setting', 'usage')).Cost },
   { path: 'problems', title: 'problems.title', group: 'work', needs: 'troubles.list', load: async () => (await withLateTexts(import('./Problems.tsx'), 'access', 'content.kind', 'problems.about', 'problems.together', 'runs.again')).Problems },
   { path: 'starts', title: 'starts.title', group: 'work', needs: 'starts.list', sees: 'starts', load: async () => (await withLateTexts(import('./Starts.tsx'), 'addresses', 'sending', 'starts.app', 'starts.form', 'starts.refused')).Starts },
@@ -76,6 +76,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'outside', title: 'outside.title', group: 'setUp', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.domain', 'outside.domains', 'outside.kinds')).Outside },
   { path: 'sealed-box', title: 'box.title', group: 'setUp', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },
   { path: 'changes', title: 'changes.title', group: 'setUp', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'setting')).Changes },
+  { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'studio')).Studio },
   { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'traces')).Access },
 ]
 

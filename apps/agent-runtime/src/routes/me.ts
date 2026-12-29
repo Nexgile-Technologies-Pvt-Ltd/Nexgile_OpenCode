@@ -13,6 +13,7 @@ import { Id, RoleName } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { rulesOfPackages } from '../package-rules.ts'
 import type { Runtime } from '../runtime.ts'
+import { isStudioOnPages } from '../studio-trust-part.ts'
 import { seesAllAlerts } from './alerts.ts'
 
 /** The same schema under each name. */
@@ -30,22 +31,22 @@ const Area = z.object({
   name: z.string(),
   roles: z.array(RoleName),
   /** `starts`: there are starts that they see. `runs`: there are runs that they may see, or that they can start. Somebody whose roles only a package names may have neither. */
-  sees: z.object({ starts: z.boolean(), runs: z.boolean(), /** Knowledge bases, in an area with this part: for whoever sees which there are, and for whoever has a role that one of them names. */ bases: z.boolean().optional(), /** Alerts, in an area with this part: for whoever sees them all, and for whoever was told of one. */ alerts: z.boolean().optional() }),
+  sees: z.object({ starts: z.boolean(), runs: z.boolean(), /** Knowledge bases, in an area with this part: for whoever sees which there are, and for whoever has a role that one of them names. */ bases: z.boolean().optional(), /** Alerts, in an area with this part: for whoever sees them all, and for whoever was told of one. */ alerts: z.boolean().optional(), /** The page "Studio", where the settings file has it: for administrators. */ studio: z.boolean().optional() }),
   features: Features,
 })
 type Area = z.output<typeof Area>
 
 /** Whoever has a role of the Runtime sees them all. */
 async function whatTheySee({ store, bases, settings }: Runtime, area: string, roles: readonly string[], personId: string): Promise<Area['sees']> {
-  const ofBases = hasFeature(settings, area, 'knowledge') ? { bases: await bases.hasFor(area, roles) } : {}
+  const more = { ...(hasFeature(settings, area, 'knowledge') && { bases: await bases.hasFor(area, roles) }), ...(isStudioOnPages(settings) && roles.includes('administrator') && { studio: true }) }
   const hasAlerts = hasFeature(settings, area, 'alerts')
   const [hasRole, all] = [ROLES.some((role) => roles.includes(role)), seesAllAlerts(roles)]
-  if (hasRole && (all || !hasAlerts)) return { starts: true, runs: true, ...ofBases, ...(hasAlerts && { alerts: true }) }
+  if (hasRole && (all || !hasAlerts)) return { starts: true, runs: true, ...more, ...(hasAlerts && { alerts: true }) }
   return store.inArea(area, async (tx) => {
     const ofAlerts = hasAlerts ? { alerts: (await listToldAlerts(tx, { forPerson: personId, limit: 1 })).length > 0 } : {}
-    if (hasRole) return { starts: true, runs: true, ...ofBases, ...ofAlerts }
+    if (hasRole) return { starts: true, runs: true, ...more, ...ofAlerts }
     const starts = await hasOpenStart(tx, roles)
-    return { starts, runs: starts || (await listRuns(tx, { forPerson: personId, limit: 1 })).length > 0, ...ofBases, ...ofAlerts }
+    return { starts, runs: starts || (await listRuns(tx, { forPerson: personId, limit: 1 })).length > 0, ...more, ...ofAlerts }
   }, 'me.sees')
 }
 

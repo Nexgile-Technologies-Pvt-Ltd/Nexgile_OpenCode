@@ -9,6 +9,7 @@ import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { AreaEventRow, EventPlace, NewAreaEvent, ReceiverName } from './events.ts'
 import type { RulesChangeOfStore, RulesChoiceRow, RulesRow, RulesVersionRow } from './organization-rules.ts'
+import type { TrustChangeOfStore, TrustRow } from './studio-trust.ts'
 import type { KeyRole } from './people.ts'
 import type { StopRow } from './stops.ts'
 import type { StudioDay } from './studio.ts'
@@ -478,6 +479,8 @@ export interface StudioLinkRow {
   rulesDigest: string | null
   /** The newest version of the organisation's content rules of which Studio has told, whether or not it holds here (SAF-1). */
   contentRules: { number: number; digest: string } | null
+  /** Whether Studio has said with which keys the organisation signs. The list of releases that was kept before that is asked for once more. */
+  hasSigningKeys: boolean
 }
 
 export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> {
@@ -485,7 +488,7 @@ export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> 
     await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules'> & { contentRules: string | null }>`
       select runtime_id as "runtimeId", name, organization, public_key as "publicKey", private_key as "privateKey", key_id as "keyId", paired_by as "pairedBy", paired_at as "pairedAt",
         heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest",
-        content_rules::text as "contentRules" from studio_link`,
+        content_rules::text as "contentRules", signing_keys is not null as "hasSigningKeys" from studio_link`,
   )
   return row && { ...row, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']) }
 }
@@ -534,8 +537,9 @@ export async function noteStudioAnswer(tx: AdminTx, publicKey: string, answer: {
 }
 
 /** The list of the organisation's releases, as Studio said it last. The caller knows what is in it. */
-export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { digest: string; releases: Json }): Promise<void> {
-  await sqlOf(tx)`update studio_link set releases_digest = ${list.digest}, releases = ${JSON.stringify(list.releases)}::text::jsonb where public_key = ${publicKey}`
+export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { digest: string; releases: Json; keys: Json }): Promise<void> {
+  await sqlOf(tx)`
+    update studio_link set releases_digest = ${list.digest}, releases = ${JSON.stringify(list.releases)}::text::jsonb, signing_keys = ${JSON.stringify(list.keys)}::text::jsonb where public_key = ${publicKey}`
 }
 
 /** Studio has told of a newer version of the content rules of the organisation. */
@@ -543,9 +547,9 @@ export async function putStudioContentRules(tx: AdminTx, publicKey: string, rule
   await sqlOf(tx)`update studio_link set content_rules = ${JSON.stringify({ number: rules.number, digest: rules.digest })}::text::jsonb where public_key = ${publicKey}`
 }
 
-export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json } | null> {
-  const row = one(await sqlOf(tx)<{ digest: string | null; releases: string }>`select releases_digest as digest, releases::text as releases from studio_link`)
-  return row?.digest ? { digest: row.digest, releases: JSON.parse(row.releases) as Json } : null
+export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json; keys: Json } | null> {
+  const row = one(await sqlOf(tx)<{ digest: string | null; releases: string; keys: string }>`select releases_digest as digest, releases::text as releases, coalesce(signing_keys, '[]')::text as keys from studio_link`)
+  return row?.digest ? { digest: row.digest, releases: JSON.parse(row.releases) as Json, keys: JSON.parse(row.keys) as Json } : null
 }
 
 /** What the units of the organisation say, as Studio said it last. */
@@ -917,6 +921,7 @@ export async function countKeyUsesBesides(tx: AdminTx): Promise<KeyUseRow[]> {
   return all(await sqlOf(tx)<KeyUseRow>`
     select key_id as "keyId", use, count(*)::int as count from (
       select key_id, 'studio' as use from studio_link
+      union all select key_id, 'studio_trust' from studio_trust
       union all select convert_from(substring(refresh_token from 1 for position('\\x00'::bytea in refresh_token) - 1), 'UTF8'), 'session' from sign_ins where refresh_token is not null
     ) encrypted group by 1, 2 order by 1, 2`)
 }
@@ -1010,6 +1015,44 @@ export async function addOrganizationRules(tx: AdminTx, row: RulesRow): Promise<
 export async function listRulesForRecord(tx: AdminTx, after: number): Promise<Array<Omit<RulesRow, 'file' | 'keyId' | 'seal'>>> {
   const rows = all(await sqlOf(tx)<Omit<RawRules, 'file' | 'keyId' | 'seal'>>`select change, kind, number, organization, digest, takes, by_id as by, reason, at from organization_rules where change > ${after} order by change`)
   return rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as Omit<RulesRow, 'file' | 'keyId' | 'seal'>)
+}
+
+// ── with whom this Runtime is connected, and the keys of releases of the page (`studio-trust.ts` says what a row is) ──
+
+type RawTrust = TrustChangeOfStore & Record<'kind' | 'name', string> & Record<'organization' | 'signingKey' | 'publicKey', string | null> & { answers: number | null }
+const withoutNulls = (row: object): object => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null))
+
+/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. */
+export async function lookAtStudioTrust(tx: AdminTx): Promise<{ change: number; behind: string[] }> {
+  const row = one(await sqlOf(tx)<{ change: number; behind: string }>`
+    select n.change, coalesce((select jsonb_agg(id order by id) from areas where closed_at is null and studio_trust < n.change), '[]')::text as behind
+    from (select coalesce(max(change), 0) as change from studio_trust) n`)!
+  return { change: row.change, behind: JSON.parse(row.behind) as string[] }
+}
+
+/** Nobody else adds one until the end of the transaction. */
+export async function holdStudioTrust(tx: AdminTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended('studio_trust', 0))`
+}
+
+/** All changes, the oldest first: a company makes a few of them in a year. */
+export async function listStudioTrust(tx: AdminTx): Promise<TrustRow[]> {
+  const rows = all(await sqlOf(tx)<RawTrust>`
+    select change, kind, name, organization, signing_key as "signingKey", public_key as "publicKey", answers, by_id as by, reason, at, key_id as "keyId", seal from studio_trust order by change`)
+  return rows.map((row) => ({ ...withoutNulls(row), seal: new Uint8Array(row.seal) }) as TrustRow)
+}
+
+/** Adds a change, after `holdStudioTrust` in the same transaction. */
+export async function addStudioTrust(tx: AdminTx, row: TrustRow): Promise<void> {
+  const { organization = null, signingKey = null, publicKey = null, answers = null } = row as Partial<Omit<RawTrust, 'kind'>>
+  await sqlOf(tx)`
+    insert into studio_trust (change, kind, name, organization, signing_key, public_key, answers, by_id, reason, at, key_id, seal)
+    values (${row.change}, ${row.kind}, ${row.name}, ${organization}, ${signingKey}, ${publicKey}, ${answers}, ${row.by}, ${row.reason}, ${row.at}, ${row.keyId}, ${row.seal})`
+}
+
+/** The seal of a change with another key of the settings. Nothing else of it can be another one. */
+export async function putTrustSeal(tx: AdminTx, { change, keyId, seal }: Pick<TrustRow, 'change' | 'keyId' | 'seal'>): Promise<void> {
+  await sqlOf(tx)`update studio_trust set key_id = ${keyId}, seal = ${seal} where change = ${change}`
 }
 
 /** Those that two people have agreed to and Studio does not have, in all areas. The one that waits longest comes first. */

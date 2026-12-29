@@ -50,7 +50,7 @@ const Rules = z.object({
 })
 
 /** The rules hold in every area, so a role in one of them is not enough. */
-function administersAll({ settings }: Runtime, caller: Caller): boolean {
+export function administersAll({ settings }: Runtime, caller: Caller): boolean {
   return caller.kind === 'person' && settings.areas.every(({ id }) => caller.areas.get(id)?.has('administrator') ?? false)
 }
 function assertAdministersAll(runtime: Runtime, caller: Caller): void {

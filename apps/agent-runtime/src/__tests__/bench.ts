@@ -12,6 +12,9 @@ import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
+import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { createDocumentReader, serveOffice, type WholeType } from '@nexgile/agent-runtime/documents'
 import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_KEY, madeUpMem0, opaServer, pdfFile, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
@@ -19,15 +22,15 @@ import { testClamd } from '@nexgile/agent-runtime/files/testing'
 import { fillBase, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FilledFact, fillFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { sealSetting, settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { madeUpPart } from '@nexgile/agent-runtime/releases/testing'
+import { madeUpPart, testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { readTool } from '@nexgile/agent-spec/mcp'
-import { readPublicKey } from '@nexgile/agent-spec/release'
+import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
-import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_ENTRA, DEV_GOOGLE, DEV_JIRA, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
@@ -670,9 +673,13 @@ const office = serveOffice({
     },
   },
 })
+/** A Studio with which this Runtime is not connected until a person enters its code on the page "Studio". */
+const studio = new MadeUpStudio(systemClock)
+const studioServer = studio.serve()
 const installation = await createInstallation(
   (text) =>
     withBookings(withLedgerly(text, business))
+      .replace('https://studio.example.com', `${studioServer.url}\n  onPages: true`)
       .replace('https://tools.example.com/agents', address)
       .replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`)
       .replace('https://sign-in.example.com', service.issuer)
@@ -1868,6 +1875,31 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const result = await program!.runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
     if (result.kind === 'refused') throw new Error(result.message)
   },
+  /**
+   * What the made-up Studio does from now on: `{ code, organization }` is one that it takes once, `{ keys: ['2027'] }` are made anew and sign its releases from now on, the last one first, and
+   * with `{ release: { package, version } }` the first of them has signed one. Without `isOff`, it answers.
+   */
+  async studio({ code, organization, keys, release, isOff = false }: { code?: string; organization?: string; keys?: string[]; release?: { package: string; version: string }; isOff?: boolean }) {
+    studio.does = isOff ? () => Response.json({ error: { code: 'feature_disabled', message: 'x' } }, { status: 403 }) : 'work'
+    if (code) studio.codes.set(code, organization ?? 'Acme GmbH')
+    if (!keys) return {}
+    const signers = await Promise.all(keys.map((name) => testKey(name)))
+    const ids = await Promise.all(signers.map(async ({ trust }) => (await readPublicKey(trust.public_key))!.id))
+    const archive = release && (await testRelease(signers[0]!, { files: packageOf(workflow(), release.package), version: release.version }))
+    const read = archive && (await verifyRelease(archive, { keys: [signers[0]!.trust] }))
+    if (read && !read.ok) throw new Error(read.message)
+    if (read) studio.files.set(read.statement.digest, archive!)
+    studio.publish(
+      read ? [{ package: read.statement.name, version: read.statement.version, digest: read.statement.digest, file: { digest: sha256(archive!), bytes: archive!.length }, state: 'published' }] : [],
+      signers.map(({ trust }, at) => ({ name: trust.name, publicKey: trust.public_key, replacedAt: at === 0 ? null : '2026-12-01T08:00:00.000Z' })),
+    )
+    return { ids, publicKeys: signers.map(({ trust }) => trust.public_key), areas: installation.settings().areas.map(({ id }) => id) }
+  },
+  /** This Runtime is not connected any more. */
+  async leaveStudio() {
+    await leaveStudio(program!.runtime.store)
+    studio.does = 'work'
+  },
   /** Every area has only its own rules again, and nothing comes in from Studio. */
   async endRules() {
     const { organizationRules } = program!.runtime
@@ -2107,6 +2139,7 @@ await business.stop()
 await madeUpWeb.close()
 await boxes.stop()
 await scanner.close()
+await studioServer.stop()
 await office.stop()
 await models.close()
 await Promise.all([foundry.close(), cloud.close()])

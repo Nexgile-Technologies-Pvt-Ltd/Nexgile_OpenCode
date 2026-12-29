@@ -4,12 +4,14 @@ import { PAIRING_CODE, STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-lin
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import { getStudioLink, listUntoldDays, openStore, type Store, type StudioLinkRow } from '@nexgile/agent-runtime/store'
+import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import { clockWords, leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { loginName } from './login.ts'
 import type { Output } from './main.ts'
 import { type Environment, openOutside } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
 import { SettingsError, type Settings } from './settings.ts'
+import { createStudioTrust } from './studio-trust-part.ts'
 import { VERSION } from './version.ts'
 
 export const STUDIO_USAGE = `Usage: studio pair --code <code>    connects this Runtime with the organisation in Studio that made the code
@@ -50,6 +52,8 @@ const AWAY: Record<string, string> = {
 
 /** Studio never saw the request, or did not look at the code: then the code was not used up. After every other code it can have been. */
 const NOT_USED = /^(?:certificate|handshake|proxy|http_3\d\d|http_429)$/
+/** Whether the code can be used again after Studio did not answer. */
+export const codeStays = ({ code }: Pick<StudioAway, 'code'>): boolean => NOT_USED.test(code)
 const LOST = 'Try the same code again. If Studio does not take it then, the first request arrived and only its answer was lost: make a new code in Studio, and remove the Runtime there from which nothing was ever heard.'
 
 /** The Runtime asks at least every half minute. After so long without an answer Studio says "not heard from" too. */
@@ -65,7 +69,9 @@ export async function studioCommand(command: StudioCommand, settings: Settings, 
       case 'status':
         return await status(settings, store, output)
       case 'leave': {
-        const link = await leaveStudio(store)
+        await useKeyOfPrograms(store, settings.encryptionKeys)
+        const trust = await trustOf(settings, store)
+        const link = await leaveStudio(store, (tx, left) => trust.noteIn(tx, 'left', left, { kind: 'server', name: command.by }))
         if (!link) {
           output.err('This Runtime is not connected with Studio.')
           return 1
@@ -78,6 +84,9 @@ export async function studioCommand(command: StudioCommand, settings: Settings, 
     await store.close()
   }
 }
+
+/** Whether this Runtime is connected stands in the record of every area. The programs that run write it there, or the next one that starts. */
+const trustOf = async (settings: Settings, store: Store): Promise<StudioTrust> => (await createStudioTrust({ settings, store, clock: systemClock, log: { info: () => {}, warn: () => {} } })).studioTrust
 
 const placeOf = ({ name, organization }: Pick<StudioLinkRow, 'name' | 'organization'>): string => `${JSON.stringify(name)} of ${JSON.stringify(organization)}`
 
@@ -92,7 +101,8 @@ async function pair({ code: written, by }: Extract<StudioCommand, { what: 'pair'
   try {
     const { fetch } = await openOutside(settings, env)
     await useKeyOfPrograms(store, settings.encryptionKeys)
-    const result = await pairRuntime({ store, clock: systemClock, keys: settings.encryptionKeys, fetch, address }, { code, version: VERSION, by })
+    const trust = await trustOf(settings, store)
+    const result = await pairRuntime({ store, clock: systemClock, keys: settings.encryptionKeys, fetch, address }, { code, version: VERSION, by, also: (tx, link) => trust.noteIn(tx, 'connected', link, { kind: 'server', name: by }) })
     if (result.kind === 'there_is_one') {
       output.err(`This Runtime is connected already: it is ${placeOf(result.link)}. A Runtime belongs to one organisation. To connect it with another one, first: studio leave`)
       return 1
@@ -104,7 +114,7 @@ async function pair({ code: written, by }: Extract<StudioCommand, { what: 'pair'
     if (err instanceof StudioRefused && err.code === 'code_invalid') output.err(`Studio does not take this code. It is wrong, was used, or is older than ${STUDIO_LINK_LIMITS.codeMinutes} minutes. Make a new one in Studio.`)
     else if (err instanceof StudioRefused && err.code === 'studio_off') output.err('Studio is turned off there at the moment. The code can be used later, while it is fresh.')
     else if (err instanceof StudioRefused) output.err(`Studio refused it (${err.code}). Is this version of the Runtime too old for it?`)
-    else if (err instanceof StudioAway) output.err(`Studio cannot be reached at ${address} (${err.code})${AWAY[err.code] ? `: ${AWAY[err.code]}` : ''}. ${NOT_USED.test(err.code) ? 'The code can be used again.' : LOST}`)
+    else if (err instanceof StudioAway) output.err(`Studio cannot be reached at ${address} (${err.code})${AWAY[err.code] ? `: ${AWAY[err.code]}` : ''}. ${codeStays(err) ? 'The code can be used again.' : LOST}`)
     else throw err
     return 1
   }

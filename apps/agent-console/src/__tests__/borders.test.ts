@@ -72,7 +72,7 @@ test('each page has an address of its own, and shows for the roles that may ask 
     expect(maySee(page, [])).toBe(false)
   }
   const shown = (roles: string[], sees: AreaOfMe['sees']) => PAGES.filter((page) => isInNavigation(page, { roles, sees })).map(({ path }) => path)
-  const [all, none] = [{ starts: true, runs: true }, { starts: false, runs: false }]
+  const [all, none] = [{ starts: true, runs: true, studio: true }, { starts: false, runs: false }]
   expect(shown(['auditor', 'finance-lead'], all)).toEqual(PAGES.filter((page) => page.feature === undefined && maySee(page, ['auditor'])).map(({ path }) => path))
   expect(shown(['employee'], all)).toEqual(['inbox', 'runs', 'starts', 'tools', 'sources', 'pages'])
   expect(shown(['employee'], { starts: false, runs: true })).toEqual(['inbox', 'runs', 'tools', 'sources', 'pages'])
@@ -84,6 +84,8 @@ test('each page has an address of its own, and shows for the roles that may ask 
   const alerts = PAGES.find(({ path }) => path === 'alerts')!
   const told = (is: boolean | undefined, features: AreaOfMe['features'] = ['alerts']) => isInNavigation(alerts, { roles: ['finance-lead'], sees: { ...all, alerts: is }, features })
   expect([told(true), told(false), told(undefined), told(true, [])]).toEqual([true, false, false, false])
+  // an administrator sees the page "Studio" where the settings file has it
+  expect([undefined, true].map((studio) => shown(['administrator'], { ...none, studio }).includes('studio'))).toEqual([false, true])
   expect([seesAllRuns(['finance-lead']), seesAllRuns(['finance-lead', 'approver']), seesAllRuns([])]).toEqual([false, true, false])
 })
 

@@ -1,5 +1,5 @@
 /** The releases that Nexgile Studio has for this Runtime (STU-12), docs/agents/connect-studio.md. An operator installs one from here; activating it is another step. */
-import { findReleasesOf, getStudioLink, ROLES } from '@nexgile/agent-runtime/store'
+import { findReleasesOf, getStudioLink, getStudioReleases, ROLES } from '@nexgile/agent-runtime/store'
 import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { z } from 'zod'
@@ -7,7 +7,9 @@ import { actorOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { isStudioOnPages } from '../studio-trust-part.ts'
 import { Installed, installedAnswer } from './releases.ts'
+import { isSignerTrusted } from './studio-page.ts'
 
 const Connection = z.object({
   /** What the people in Studio call this Runtime, and their organisation. */
@@ -18,6 +20,10 @@ const Connection = z.object({
   refused: z.string().nullable(),
   /** How far the clock of this server is behind Studio's, in milliseconds. */
   clockBehindMs: z.int(),
+  /** Whether releases with the key that signs in Studio now can be installed here. Null: Studio has not said which it is. */
+  isSignerTrusted: z.boolean().nullable(),
+  /** Whether administrators of every area trust a key on the page "Studio". False: it stands in the settings file ("releases.keys"). */
+  isOnPages: z.boolean(),
 })
 
 const StudioRelease = z.object({
@@ -52,10 +58,11 @@ export const studioRoutes = [
       if (!runtime.studio || !link) return { connection: null, releases: [] }
       const releases = await runtime.studio.releases()
       const { name, organization, heardAt, refused, clockBehindMs } = link
+      const signer = await isSignerTrusted(runtime, await runtime.store.asAdministrator(getStudioReleases, 'studio.releases'))
       return runtime.store.inArea(area, async (tx) => {
         const there = new Map((await findReleasesOf(tx, releases.map(({ digest }) => digest))).map(({ digest, ...release }) => [digest, release]))
         return {
-          connection: { name, organization, heardAt, refused, clockBehindMs },
+          connection: { name, organization, heardAt, refused, clockBehindMs, isSignerTrusted: signer, isOnPages: isStudioOnPages(runtime.settings) },
           releases: releases.map(({ package: of, version, digest, file, state, signedAt }) => ({ package: of, version, digest, bytes: file.bytes, state, ...hereAs(there.get(digest), state, signedAt) })),
         }
       }, 'studio.releases')

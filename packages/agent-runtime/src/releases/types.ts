@@ -6,6 +6,7 @@ import type { AccountNeed, Clock } from '../contracts/index.ts'
 import type { AccessNeed } from '../identity/needs.ts'
 import type { Consequences, OtherNeed } from '../others/index.ts'
 import type { AreaActor, AreaTx, ReleaseRow, Store } from '../store/index.ts'
+import type { StudioTrust } from '../studio-trust/index.ts'
 import type { AreaModels, TestsReason } from './tests-of.ts'
 
 /** The bytes of the largest release: a package of 20 MB and a test report of 10 MB, not smaller by the packing, with their names. */
@@ -146,6 +147,8 @@ export interface ReleasesOptions {
   clock: Clock
   /** The keys of the settings, the revoked ones too. */
   keys: readonly TrustedKey[]
+  /** The keys that people trust on a page (FIN-6). They can be others with each call. Left out: only those of the settings count. */
+  pageKeys?: Pick<StudioTrust, 'trusted' | 'known' | 'seen' | 'look'>
   /** The model that does the work of each role in the area. */
   models(areaId: string): AreaModels
   /** What the model of this role lacks of these labels, the first one of a list. Without it, nobody looks. */

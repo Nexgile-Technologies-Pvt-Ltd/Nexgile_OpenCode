@@ -79,6 +79,7 @@ export interface ApiRoutes {
           runs: boolean
           bases?: boolean
           alerts?: boolean
+          studio?: boolean
         }
         features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
       }>
@@ -5122,6 +5123,541 @@ export interface ApiRoutes {
       mayDecide: boolean
     }
   }
+  /** With whom in Studio this Runtime is connected, which keys of releases count here, and which of them wait for a second person. It is there when the settings file says `studio.onPages: true`. */
+  'studio.page': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      address: string
+      connection: {
+        name: string
+        organization: string
+        connectedAt: string
+        connectedBy: string
+        heardAt: string | null
+        refused: string | null
+        clockBehindMs: number
+      } | null
+      keys: Array<{
+        id: string
+        name: string
+        state: "active" | "revoked" | "ended"
+        from: "file" | "page"
+        until: string | null
+        asked: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        agreed: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        takenBack: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        active: Array<{
+          area: {
+            id: string
+            name: string
+          }
+          package: string
+          version: string
+          openRuns: number
+        }>
+      }>
+      offered: Array<{
+        id: string
+        name: string
+        publicKey: string
+        replacedAt: string | null
+      }>
+      requests: Array<{
+        request: number
+        id: string
+        name: string
+        publicKey: string
+        by: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        }
+        until: string
+      }>
+      mayDecide: boolean
+    }
+  }
+  /** Connects this Runtime with the organisation in Studio that made the code, as the command `studio pair` does: only for an administrator of every area. A code works once, and for 15 minutes. `error.reason`: `code_invalid`, `there_is_one`, `studio_off`, `refused`, `studio_away` (the code was not used up) or `answer_lost` (it may have been). */
+  'studio.connect': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      code: string
+    }
+    answer: {
+      address: string
+      connection: {
+        name: string
+        organization: string
+        connectedAt: string
+        connectedBy: string
+        heardAt: string | null
+        refused: string | null
+        clockBehindMs: number
+      } | null
+      keys: Array<{
+        id: string
+        name: string
+        state: "active" | "revoked" | "ended"
+        from: "file" | "page"
+        until: string | null
+        asked: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        agreed: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        takenBack: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        active: Array<{
+          area: {
+            id: string
+            name: string
+          }
+          package: string
+          version: string
+          openRuns: number
+        }>
+      }>
+      offered: Array<{
+        id: string
+        name: string
+        publicKey: string
+        replacedAt: string | null
+      }>
+      requests: Array<{
+        request: number
+        id: string
+        name: string
+        publicKey: string
+        by: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        }
+        until: string
+      }>
+      mayDecide: boolean
+    }
+  }
+  /** Forgets the connection with Studio, as the command `studio leave` does: only for an administrator of every area. What is installed goes on, and the keys that count here stay as they are. The Runtime is removed in Studio too, by somebody there. */
+  'studio.leave': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      address: string
+      connection: {
+        name: string
+        organization: string
+        connectedAt: string
+        connectedBy: string
+        heardAt: string | null
+        refused: string | null
+        clockBehindMs: number
+      } | null
+      keys: Array<{
+        id: string
+        name: string
+        state: "active" | "revoked" | "ended"
+        from: "file" | "page"
+        until: string | null
+        asked: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        agreed: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        takenBack: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        active: Array<{
+          area: {
+            id: string
+            name: string
+          }
+          package: string
+          version: string
+          openRuns: number
+        }>
+      }>
+      offered: Array<{
+        id: string
+        name: string
+        publicKey: string
+        replacedAt: string | null
+      }>
+      requests: Array<{
+        request: number
+        id: string
+        name: string
+        publicKey: string
+        by: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        }
+        until: string
+      }>
+      mayDecide: boolean
+    }
+  }
+  /** Asks that releases with this key may be installed in every area of this Runtime. Nothing changes before another administrator of every area agrees, within 7 days. `error.reason`: `not_a_key`, `private_key`, `in_file`, `trusted`, `asked_before` or `name_taken`. */
+  'studio.ask_key': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      publicKey: string
+      reason: string
+    }
+    answer: {
+      address: string
+      connection: {
+        name: string
+        organization: string
+        connectedAt: string
+        connectedBy: string
+        heardAt: string | null
+        refused: string | null
+        clockBehindMs: number
+      } | null
+      keys: Array<{
+        id: string
+        name: string
+        state: "active" | "revoked" | "ended"
+        from: "file" | "page"
+        until: string | null
+        asked: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        agreed: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        takenBack: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        active: Array<{
+          area: {
+            id: string
+            name: string
+          }
+          package: string
+          version: string
+          openRuns: number
+        }>
+      }>
+      offered: Array<{
+        id: string
+        name: string
+        publicKey: string
+        replacedAt: string | null
+      }>
+      requests: Array<{
+        request: number
+        id: string
+        name: string
+        publicKey: string
+        by: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        }
+        until: string
+      }>
+      mayDecide: boolean
+    }
+  }
+  /** The second yes, from another administrator of every area than the one who asked. From now on releases with this key can be installed, in every running copy of the Runtime within seconds. `error.reason`: `gone`, `too_old`, `own`, `in_file` or `name_taken`. */
+  'studio.agree_key': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      address: string
+      connection: {
+        name: string
+        organization: string
+        connectedAt: string
+        connectedBy: string
+        heardAt: string | null
+        refused: string | null
+        clockBehindMs: number
+      } | null
+      keys: Array<{
+        id: string
+        name: string
+        state: "active" | "revoked" | "ended"
+        from: "file" | "page"
+        until: string | null
+        asked: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        agreed: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        takenBack: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        active: Array<{
+          area: {
+            id: string
+            name: string
+          }
+          package: string
+          version: string
+          openRuns: number
+        }>
+      }>
+      offered: Array<{
+        id: string
+        name: string
+        publicKey: string
+        replacedAt: string | null
+      }>
+      requests: Array<{
+        request: number
+        id: string
+        name: string
+        publicKey: string
+        by: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        }
+        until: string
+      }>
+      mayDecide: boolean
+    }
+  }
+  /** Does not agree, and says why. Whoever asked takes the request back with it. */
+  'studio.refuse_key': {
+    params: {
+      area: string
+      request: number
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      address: string
+      connection: {
+        name: string
+        organization: string
+        connectedAt: string
+        connectedBy: string
+        heardAt: string | null
+        refused: string | null
+        clockBehindMs: number
+      } | null
+      keys: Array<{
+        id: string
+        name: string
+        state: "active" | "revoked" | "ended"
+        from: "file" | "page"
+        until: string | null
+        asked: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        agreed: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        takenBack: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        active: Array<{
+          area: {
+            id: string
+            name: string
+          }
+          package: string
+          version: string
+          openRuns: number
+        }>
+      }>
+      offered: Array<{
+        id: string
+        name: string
+        publicKey: string
+        replacedAt: string | null
+      }>
+      requests: Array<{
+        request: number
+        id: string
+        name: string
+        publicKey: string
+        by: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        }
+        until: string
+      }>
+      mayDecide: boolean
+    }
+  }
+  /** Takes back that a key counts: one administrator of every area is enough for it. Nothing with it is installed or started any more, and its open runs stop until an operator decides, as after `state: revoked` in the settings file. */
+  'studio.end_key': {
+    params: {
+      area: string
+      key: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      address: string
+      connection: {
+        name: string
+        organization: string
+        connectedAt: string
+        connectedBy: string
+        heardAt: string | null
+        refused: string | null
+        clockBehindMs: number
+      } | null
+      keys: Array<{
+        id: string
+        name: string
+        state: "active" | "revoked" | "ended"
+        from: "file" | "page"
+        until: string | null
+        asked: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        agreed: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        takenBack: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        } | null
+        active: Array<{
+          area: {
+            id: string
+            name: string
+          }
+          package: string
+          version: string
+          openRuns: number
+        }>
+      }>
+      offered: Array<{
+        id: string
+        name: string
+        publicKey: string
+        replacedAt: string | null
+      }>
+      requests: Array<{
+        request: number
+        id: string
+        name: string
+        publicKey: string
+        by: {
+          id: string
+          name: string | null
+          at: string
+          reason: string
+        }
+        until: string
+      }>
+      mayDecide: boolean
+    }
+  }
   /** The releases that Studio has for this Runtime, as it said last, and which of them this area has. `connection` is null while the two are not connected. */
   'studio.releases': {
     params: {
@@ -5136,6 +5672,8 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        isSignerTrusted: boolean | null
+        isOnPages: boolean
       } | null
       releases: Array<{
         package: string
@@ -19520,6 +20058,13 @@ recovery.open POST ~/recovery/open operator
 organization_rules.get GET ~/organization-rules builder,approver,operator,auditor,administrator
 organization_rules.take POST ~/organization-rules/versions administrator application/json
 organization_rules.choose PUT ~/organization-rules/from-studio administrator
+studio.page GET ~/studio builder,approver,operator,auditor,administrator
+studio.connect POST ~/studio/connection administrator
+studio.leave POST ~/studio/connection/end administrator
+studio.ask_key POST ~/studio/keys administrator
+studio.agree_key POST ~/studio/keys/requests/{request}/agree administrator
+studio.refuse_key POST ~/studio/keys/requests/{request}/refuse administrator
+studio.end_key POST ~/studio/keys/{key}/end administrator
 studio.releases GET ~/studio/releases builder,approver,operator,auditor,administrator
 studio.install POST ~/studio/releases/{digest}/install operator
 sources.list_changes GET ~/source-changes *

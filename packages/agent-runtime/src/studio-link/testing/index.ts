@@ -161,8 +161,9 @@ export class MadeUpStudio {
     this.tell()
   }
 
-  publish(releases: StudioLinkReleases['releases']): void {
-    this.releases = { digest: createHash('sha256').update(JSON.stringify(releases)).digest('hex'), releases }
+  /** `keys`: with which the organisation signs. Left out: this Studio is older than that. */
+  publish(releases: StudioLinkReleases['releases'], keys?: StudioLinkReleases['keys']): void {
+    this.releases = { digest: createHash('sha256').update(JSON.stringify([releases, keys])).digest('hex'), releases, ...(keys && { keys }) }
     this.tell()
   }
 
@@ -300,7 +301,7 @@ export class MadeUpStudio {
           Object.assign(one, { takenUntil: now + LEASE_MS, tries: one.tries + 1 })
           orders.push(one.tries > 1 ? this.goingOn(one.order) : one.order)
         }
-        const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0) ? this.releases : null
+        const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0 && !this.releases.keys?.length) ? this.releases : null
         const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null
         const said = ask.busy.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
         const contentRules = ask.contentRules && this.contentRules && ask.contentRules.heard !== this.contentRules.digest ? this.contentRules : null

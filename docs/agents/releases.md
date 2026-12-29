@@ -35,7 +35,7 @@ areas:
 
 | Setting | Meaning |
 | --- | --- |
-| `releases.keys` | Whose signature counts. Without a key, nothing can be installed. `publicKey` is the text of a public key or a `file`. It is no secret |
+| `releases.keys` | Whose signature counts. Without a key, nothing can be installed. `publicKey` is the text of a public key or a `file`. It is no secret. With `studio.onPages: true`, two administrators can trust one more on [the page **Studio**](connect-studio.md#the-page-studio) |
 | `state` | `active` or `revoked` |
 | `validFrom`, `validUntil` | Optional, with a zone: `"2027-01-31T00:00:00Z"`. Outside of this time nothing new is installed with the key. What is installed stays. The operators hear of the end [14 days before](#when-the-time-of-a-key-ends) |
 | `areas.<id>.releasesFolder` | A folder whose releases are installed by themselves |
@@ -128,13 +128,13 @@ A release of Studio is [signed again there](studio-releases.md#sign-the-same-fil
 
 There are two reasons to do it. One is a report of new tests. The other is a new key. In this order, no run stops:
 
-1. Write the new key into `releases.keys`, and leave the old one as it is. Start each program of the Runtime again. A program that does not know the new key yet cannot open what is signed with it.
+1. Write the new key into `releases.keys`, and leave the old one as it is. Start each program of the Runtime again. On [the page **Studio**](connect-studio.md#the-page-studio), two people do the same without a start. A program that does not know the new key yet cannot open what is signed with it.
 2. Sign each release that is active, that has open runs, or that you may step back to, with the new key, and install these files. `GET /releases` shows the `signer` of each one.
-3. Write `state: revoked` to the old key, and start the programs again. What nobody has signed with the new key stops now, as the next section says.
+3. Write `state: revoked` to the old key, and start the programs again. One that was trusted on the page is taken back there. What nobody has signed with the new key stops now, as the next section says.
 
 ## When a key is revoked
 
-Write `state: revoked` to the key, or take it out of the settings, and start the program again. Before any run goes on, it compares every installed release with the keys:
+Write `state: revoked` to the key, or take it out of the settings, and start the program again. A key of [the page **Studio**](connect-studio.md#the-page-studio) is taken back there, and every running program hears of it within a few seconds. Before any run goes on, it compares every installed release with the keys:
 
 - A release with no trusted key left takes no new runs from this moment, also when it is the active one. The list of problems says so (`release.revoked`) with the number of its open runs, and the record has the event.
 - **Its open runs stop** before their next step, and an operator decides. All operators of the area get an email at once. The program sets one [stop](stops.md) of the release, so there is one decision for all of its runs: take the stop away (`DELETE /stops/<stop>` with a reason) and they go on to their end with the release that they began with, or end them with a stop of the form `end`, `{ "covers": "release", "id": "<release>", "form": "end", "reason": "…" }`. To end only some, cancel these first. What a run has done can be [taken back](gateway.md#taking-an-action-back) meanwhile.

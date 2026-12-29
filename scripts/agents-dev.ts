@@ -369,6 +369,7 @@ studio:
   address: ${studio}
   orders: [releases, try, tests, tables, fields, rules]
   tellsConsole: true
+  onPages: true
   testDatabase:
     url: { env: ${TEST_DATABASE_VARIABLES.url} }
     ownerUrl: { env: ${TEST_DATABASE_VARIABLES.ownerUrl} }
@@ -471,7 +472,8 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
     releasesFolder: ./${RELEASES_FOLDER}/support
     forTests: true
     roles:
-      administrator: { people: [owner@globex.test] }
+${studio === null ? '' : `      # The page "Studio" is for whoever administers every area, and a key needs two of them
+`}      administrator: { people: [${studio === null ? '' : 'owner@acme.test, admin@acme.test, '}owner@globex.test] }
       operator: { people: [owner@globex.test] }
       builder: { people: [member@globex.test] }
       approver: { people: [owner@globex.test] }

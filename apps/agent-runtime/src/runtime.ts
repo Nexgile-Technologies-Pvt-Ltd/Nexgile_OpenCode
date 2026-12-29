@@ -44,6 +44,7 @@ import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
@@ -82,6 +83,8 @@ export interface Runtime {
   readonly settingsDesk: SettingsDesk
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
   readonly organizationRules: OrganizationRules
+  /** With whom in Studio this Runtime is connected, and the keys of releases that people trust on a page (FIN-6). */
+  readonly studioTrust: StudioTrust
   readonly store: Store
   readonly record: StoredRunRecord
   /** What checking the record needs: the public keys, and the copies of the signed lists in the other place. */
