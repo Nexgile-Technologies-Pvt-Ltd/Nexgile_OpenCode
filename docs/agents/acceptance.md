@@ -1,6 +1,6 @@
-# The acceptance: five made-up companies
+# The acceptance: six made-up companies
 
-Many finished parts are not yet a product. So five made-up companies go the whole way with it, from their documents and tables to decided cases, and each way is a test that stays (SHP-6, [#1442](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1442)).
+Many finished parts are not yet a product. So six made-up companies go the whole way with it, from their documents and tables to decided cases, and each way is a test that stays (SHP-6, [#1442](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1442)).
 
 | | Who | What they start with | The test |
 | --- | --- | --- | --- |
@@ -9,10 +9,11 @@ Many finished parts are not yet a product. So five made-up companies go the whol
 | [Company C](#company-c) | Employees who ask, and the owners of the rules | A handbook in SharePoint, a list of devices and a service desk | `apps/agent-console/e2e/journey-handbook.e2e.ts` |
 | [Company D](#company-d) | A goods desk that counts what a supplier has sent | A crooked photo of a delivery note, a list, and an archive with a broken paper | `apps/agent-console/e2e/journey-claims.e2e.ts` |
 | [Company E](#company-e) | An invoice desk that pays only what was ordered and has come | 50 invoices as PDFs, scans and photos, and a finance system | `apps/agent-console/e2e/walk-invoices.e2e.ts` and `apps/web/e2e/studio/walk-invoices.e2e.ts` |
+| [Company F](#company-f) | People who ask their IT service, on a page and in Teams | Guides in SharePoint and on a website, and a service desk | `apps/agent-console/e2e/walk-help-desk.e2e.ts` and `apps/web/e2e/studio/walk-help-desk.e2e.ts` |
 
 ## Run it
 
-**The companies B, C, D and E** need Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`. Company C also needs `openssl`, for the certificate of its proxy. Company E prints its letters with LibreOffice. Where it is not installed, the letters have the same words on plain pages.
+**The companies B, C, D, E and F** need Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`. The companies C and F also need `openssl`, for the certificate of a proxy. Company E prints its letters with LibreOffice. Where it is not installed, the letters have the same words on plain pages.
 
 ```sh
 bun run --cwd apps/agent-console build
@@ -21,9 +22,10 @@ bun run test:e2e journey.e2e --project=chromium             # company B
 bun run test:e2e journey-handbook --project=chromium        # company C
 bun run test:e2e journey-claims --project=chromium          # company D
 bun run test:e2e walk-invoices --project=chromium           # company E
+bun run test:e2e walk-help-desk --project=chromium          # company F
 ```
 
-**Company A, and the way of company E through Studio,** need Studio as well, so they need Docker: [the local stack](../cloud/local-stack.md) with runner containers, because Studio's assistant works in one (company E does not ask it). Without `TEST_DATABASE_URL` it takes the PostgreSQL of that stack.
+**Company A, and the ways of the companies E and F through Studio,** need Studio as well, so they need Docker: [the local stack](../cloud/local-stack.md) with runner containers, because Studio's assistant works in one (the companies E and F do not ask it). Without `TEST_DATABASE_URL` it takes the PostgreSQL of that stack.
 
 ```sh
 bun run --cwd apps/agent-console build
@@ -31,6 +33,7 @@ export NEXGILE_DEV_RUNNERS=provider
 bun run cloud:dev --detach
 bun run test:e2e:web -- studio/journey --project=chromium --trace off          # company A
 bun run test:e2e:web -- studio/walk-invoices --project=chromium --trace off    # company E
+bun run test:e2e:web -- studio/walk-help-desk --project=chromium --trace off   # company F
 bun run cloud:down
 ```
 
@@ -53,7 +56,7 @@ docker rm -f pw-browsers   # when you are done
 
 **Several companies at the same moment** need room in PostgreSQL: each Runtime opens up to 21 connections, and the tests of a draft as many again. The server of the local stack has 100 in all, and Studio uses 40 of them.
 
-In CI, company A and the way of company E through Studio run in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B, C, D and E in `agents-e2e.yml`, in three browsers.
+In CI, company A and the ways of the companies E and F through Studio run in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B, C, D, E and F in `agents-e2e.yml`, in three browsers.
 
 ## What was played
 
@@ -71,6 +74,8 @@ On 25 December 2026, and company C on 26 December, on one Linux machine with 4 p
 | Company D, on 29 December from the sources | 1 of 1 (1.8 minutes) | 1 of 1 (2.2 minutes) | 1 of 1 (2.2 minutes) |
 | Company E, on 29 December from the sources, four ways without Studio | 4 of 4 (7.8 minutes) | 4 of 4 (7.7 minutes) | 4 of 4 (7.6 minutes) |
 | Company E, on 29 December from the sources, through Studio | 1 of 1 (3.9 minutes) | | |
+| Company F, on 29 December from the sources, two ways without Studio | 2 of 2 (4.6 minutes) | | |
+| Company F, on 29 December from the sources, through Studio | 1 of 1 (2.4 minutes) | | |
 
 The image was built from b17e59b7a, and for company C from d86a2bb13. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder; company C had two steps fewer then. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
 
@@ -334,3 +339,51 @@ Each of these is repaired, and has a test:
 - In the process of the invoice desk itself: goods that were billed again with a new number were paid twice when a person pressed "pay".
 
 Not played: a real SAP, a real Slack and a real model. The invoices are made up, and so is each supplier.
+
+## Company F
+
+The IT service gives everybody an agent to talk with. It answers from the guides of the company and says in which one it stands, opens a ticket after a yes of the person, and orders a new device after a yes of the IT lead. The package is the ready project "Help desk to talk with" of the [app store](app-store.md) as it is, and nobody writes a line for it. Everything is done on the pages: no file is written and no command is typed.
+
+**Through Studio,** from an organisation that has nothing (`apps/web/e2e/studio/walk-help-desk.e2e.ts`):
+
+| Who | What | Seconds |
+| --- | --- | --- |
+| Adam, expert | takes the ready project out of the app store | 1.2 |
+| Adam and Olivia | read what the agent may do and read, and approve it | 8.1 |
+| Olivia, administrator | makes the key of the company in Studio, and joins the Runtime with a code that they enter on the page Studio of the Console | 10.9 |
+| Olivia and Adam, administrators | trust the key there: one asks, and the other one agrees | 2.2 |
+| Adam, expert | lets the tests of the project run in the Runtime, and asks for a release | 28.8 |
+| Olivia, second person | reads what it does and what its tests say, approves it and signs it | 5.7 |
+| Adam, administrator | takes the release out of Studio | 2.5 |
+
+From there it goes on as step 4 to 19 of the way on a phone.
+
+**In the Console alone,** beginning with a release that somebody has signed (`apps/agent-console/e2e/walk-help-desk.e2e.ts`), two ways are played. In the first one Mia has a phone. In the second one their page is in German, they use nothing but the keyboard, and each request of every page takes 300 milliseconds longer.
+
+| Step | Who | What | Seconds, phone | Seconds, German and slow |
+| --- | --- | --- | --- | --- |
+| 1 | An engineer | tests the package of the ready project and signs it | 15.3 | 14.1 |
+| 2 | Olivia, administrator | trusts the key and starts the Runtime | 3.8 | 3.4 |
+| 3 | Olivia, Adam and Mia | sign in, and Mia reads that there is no agent for them yet | 1.5 | 14.8 |
+| 4 | Adam, administrator | installs the release, and the page says that a knowledge base is missing | 2.7 | 6.2 |
+| 5 | Adam, administrator | makes it with one press for the people who will ask, and fills it from a folder of SharePoint and from a website | 12.6 | 21.8 |
+| 6 | Adam, operator | activates the release, now that nothing is missing | 1.2 | 4.2 |
+| 7 | Olivia, administrator | says who answers for the agent | 1.1 | 5.0 |
+| 8 | Mia, employee | asks about a lost laptop, and opens the guide in which the answer stands | 2.3 | 8.1 |
+| 9 | Mia, employee | asks what no guide says, and opens a ticket with their own yes | 3.4 | 6.0 |
+| 10 | Mia, employee | writes while the model is away, and is answered once it is there again | 6.0 | 6.3 |
+| 11 | Mia, employee | needs a new laptop. The Runtime starts anew while the order waits | 4.3 | 4.8 |
+| 12 | Olivia, IT lead | finds the order in the Inbox and says yes | 2.1 | 6.0 |
+| 13 | Adam, administrator | connects the bot in Teams on the page Channels | 1.8 | 5.9 |
+| 14 | Mia and Olivia | link their accounts in Teams with a link and a number | 2.7 | 4.5 |
+| 15 | Mia and Olivia | order a phone in Teams, and say yes to it on the card there | 5.7 | 5.7 |
+| 16 | Mia and Olivia | order a screen in Teams, which is away when the yes is given in the Inbox. Mia hears of it when Teams is there again | 5.0 | 9.3 |
+| 17 | Olivia and Adam | correct a guide in SharePoint, have it read, and see what is different | 4.6 | 8.5 |
+| 18 | Mia, employee | asks the same question again and gets the corrected answer | 1.0 | 5.4 |
+| 19 | Olivia | takes the guide away from everybody else in SharePoint, and Mia finds it in no way | 8.0 | 21.3 |
+
+**In step 11** nobody has to do anything again: the order waits on, and there is one laptop at the end.
+
+**In step 19** Mia tries the old conversation, in which the source does not open any more, a new conversation, Teams, the list and the search of the knowledge base, and 18 addresses: the document, its file, each older version, what is different between two of them, the changes and the sources. Not one names it. Olivia, who may still open the guide in SharePoint, is answered from it.
+
+Microsoft, the website, the service desk and the model are made up. The search, the chat, the channel with its cards, the approval, the reading of the sources and the rights are the real ones.

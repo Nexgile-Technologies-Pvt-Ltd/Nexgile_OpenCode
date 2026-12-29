@@ -176,10 +176,18 @@ if (invoices) {
   }
 }
 if (helpDesk) {
-  // an area for real work, as the release is one, and nothing beside it. Its release is signed here: how Studio makes one is in apps/web/e2e/studio
-  delete settings.studio
-  settings.areas = { [DEV_REAL_AREA]: settings.areas[DEV_REAL_AREA] }
+  // an area for the real work, and beside it one where the drafts of Studio run, with a service desk of their own that holds nothing of value
+  const real = settings.areas[DEV_REAL_AREA], tried = settings.areas['try-out']
+  settings.areas = { [DEV_REAL_AREA]: real }
   settings.models.areas = { [DEV_REAL_AREA]: settings.models.areas[DEV_REAL_AREA] }
+  if (line) {
+    const { desk } = real.connections
+    settings.areas['try-out'] = { ...tried, features: helpDesk.features, connections: { desk: { ...desk, settings: { ...desk.settings, url: `${tries!.url}/servicely` }, test: { worlds: `${tries!.url}/_dev/worlds`, system: 'servicely' } } }, roles: { administrator: { people: ['owner@acme.test', 'admin@acme.test'] } } }
+    settings.models.areas['try-out'] = settings.models.areas[DEV_REAL_AREA]
+    // two administrators join it with Studio and trust its key on the page "Studio", so nobody writes one into the settings
+    Object.assign(settings.studio, { onPages: true, tellsConsole: true })
+    delete settings.releases
+  } else delete settings.studio
 }
 const AREAS = Object.keys(settings.areas)
 writeFileSync(settingsFile, Bun.YAML.stringify(settings, null, 2))

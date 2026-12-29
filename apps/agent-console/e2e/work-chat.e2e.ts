@@ -162,6 +162,7 @@ test('no agent: a sentence says whom to ask. Nothing of the kind in an area wher
 
   // somebody has an agent in another area: they are told, and are there with one press (#2087)
   const both = await browser.newContext({ locale: 'en-GB' })
+  await bench.tell('helpDesk', { area: 'desk-three', isTwo: true, withForms: true, invoices: {} })
   await bench.signInAs(both, 'Bea', { 'desk-four': ['visitor'], 'desk-three': ['employee'] })
   const hers = await both.newPage()
   await hers.goto(`${bench.address}/work/desk-four/chat`)
