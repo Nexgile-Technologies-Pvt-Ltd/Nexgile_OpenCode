@@ -30,7 +30,7 @@ import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
 
 export interface ComputerViewProps {
-  area: AreaOfMe
+  area: Pick<AreaOfMe, 'id'>
   /** The id of the person who reads the page. */
   me: string
   run: string
@@ -41,8 +41,12 @@ export interface ComputerViewProps {
   times: Times
   /** Stops the run. */
   stop: ReactNode
+  /** A stop holds it now. What the agent has begun to think about comes to its end, and nothing is pressed. */
+  isHeld: boolean
   /** Asks for new events at once. */
   ask(): Promise<void>
+  /** It stands at this question, and shows the computer that it is about. */
+  question?: string
 }
 
 type Computer = Answer<'runs.computers'>['computers'][number]
@@ -53,7 +57,7 @@ type Picture = NonNullable<Seen['picture']>
 const WATCHED_MS = 1000
 const QUIET_MS = 10_000
 
-export function ComputerView({ area, run, isGoing, stop, ...rest }: ComputerViewProps) {
+export function ComputerView({ area, run, isGoing, stop, question, ...rest }: ComputerViewProps) {
   const { t } = useTexts()
   const isAtWork = (last: Answer<'runs.computers'> | undefined): boolean => last === undefined || last.computers.some(({ state }) => state !== 'over')
   const known = useAnswer('runs.computers', { params: { area: area.id, run } }, { every: (last) => (isGoing && isAtWork(last) ? WATCHED_MS : isGoing ? QUIET_MS / 2 : 5 * 60_000) })
@@ -63,7 +67,7 @@ export function ComputerView({ area, run, isGoing, stop, ...rest }: ComputerView
   }, [isGoing])
   if (known.error && !known.data) return <ErrorNotice error={known.error} />
   if (!known.data) return <p className="text-label text-secondary">{t('computers.loads')}</p>
-  const { computers } = known.data
+  const computers = known.data.computers.filter((one) => question === undefined || one.question === question)
   // it stands beside what is at work now
   const live = computers.findLast(({ state }) => state !== 'over')
   const apart = !live && stop && <div className="mt-4">{stop}</div>
@@ -71,24 +75,26 @@ export function ComputerView({ area, run, isGoing, stop, ...rest }: ComputerView
   return (
     <div className="max-w-4xl space-y-10">
       {computers.map((computer) => (
-        <OneComputer key={computer.step} computer={computer} area={area} run={run} isGoing={isGoing} at={known.at} refresh={known.refresh} stop={computer === live && stop} {...rest} />
+        <OneComputer key={computer.step} computer={computer} area={area} run={run} isGoing={isGoing} question={question} at={known.at} refresh={known.refresh} stop={computer === live && stop} {...rest} />
       ))}
       {apart}
     </div>
   )
 }
 
-const STATES: Record<Computer['state'], readonly [TextKey, PillTone]> = {
+const STATES: Record<Computer['state'] | 'held', readonly [TextKey, PillTone]> = {
+  held: ['computers.state.held', 'none'],
   works: ['computers.state.works', 'info'], asks: ['computers.state.asks', 'info'], taken: ['computers.state.taken', 'info'], waits: ['computers.state.waits', 'none'], over: ['computers.state.over', 'none'],
 }
 
 type OneProps = ComputerViewProps & { computer: Computer; at: number | null; refresh(): Promise<void> }
 
-function OneComputer({ computer, area, me, run, isGoing, events, words, times, stop, ask, at, refresh }: OneProps) {
+function OneComputer({ computer, area, me, run, isGoing, isHeld, question, events, words, times, stop, ask, at, refresh }: OneProps) {
   const { t, language } = useTexts()
   const id = useId()
   const now = useNow(1000)
-  const { step, title, state, activeMs, mostMs, costUsd, mostUsd, takenBy, sites } = computer
+  const { step, title, activeMs, mostMs, costUsd, mostUsd, takenBy, sites } = computer
+  const state = isHeld && computer.state !== 'over' ? 'held' : computer.state
   const acts = useMemo(() => actsOf(events, step), [events, step])
   const files = useMemo(() => filesOf(events, step), [events, step])
   /** What the last act of this person has shown, until the page is asked for again. */
@@ -101,7 +107,13 @@ function OneComputer({ computer, area, me, run, isGoing, events, words, times, s
   const clock = clockOf(ms)
   const last = acts[0]
   const doing = last && actWords(last.act.act, last.act.on, last.act.with, words)
-  useHeard(() => [t(says, { clock: '', who: visible(takenBy?.name ?? '') }).replace(/[,\s]+$/, ''), state === 'asks' && seen?.asks ? t('computers.asks', { on: words.quoted(seen.asks.on) }) : ''].join('. '), { when: `${state} ${computer.approval ?? computer.question ?? ''}`, isAside: true })
+/** This person has just given it back, and nobody is asked for anything since then. */
+  const wasMine = useRef(false)
+  if (state !== 'works' && state !== 'waits') wasMine.current = isMine
+  const isGiven = wasMine.current && !isMine
+  const stateWords = (): string => [t(says, { clock: '', who: visible(takenBy?.name ?? '') }).replace(/[,\s]+$/, ''), ...(state === 'asks' && seen?.asks ? [t('computers.asks', { on: words.quoted(seen.asks.on) })] : [])].join('. ')
+  // also when the answer to their press got lost
+  useHeard(() => (isMine ? t('computers.taken') : isGiven ? t('computers.given') : stateWords()), { when: isMine ? 'mine' : isGiven ? 'given' : `${state} ${computer.approval ?? computer.question ?? ''}` })
   return (
     <section aria-labelledby={id} data-computer={step}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
@@ -124,8 +136,8 @@ function OneComputer({ computer, area, me, run, isGoing, events, words, times, s
           </p>
         )}
       </Screen>
-      <Asks computer={computer} seen={seen} area={area} />
-      {isGoing && state !== 'over' && <Ways computer={computer} area={area.id} run={run} isMine={isMine} stop={stop} at={at} refresh={() => (void ask(), refresh())} onGiven={() => setOwn(null)} />}
+      <Asks computer={computer} seen={seen} area={area} isAtQuestion={question !== undefined} />
+      {isGoing && state !== 'over' && <Ways computer={computer} area={area.id} run={run} isMine={isMine} isHeld={isHeld} stop={stop} at={at} refresh={() => (void ask(), refresh())} onGiven={() => setOwn(null)} />}
       {files.length > 0 && (
         <p className="mt-3 text-label break-words">
           <span className="text-secondary">{t('computers.files')}</span>{' '}
@@ -182,7 +194,7 @@ function Screen({ seen, area, run, hands, words, children }: { seen: Seen | null
 }
 
 /** Why it waits for a person. */
-function Asks({ computer: { state, approval, question, questionFor }, seen, area }: { computer: Computer; seen: Seen | null; area: AreaOfMe }) {
+function Asks({ computer: { state, approval, question, questionFor }, seen, area, isAtQuestion }: { computer: Computer; seen: Seen | null; area: ComputerViewProps['area']; isAtQuestion: boolean }) {
   const { t } = useTexts()
   if (state !== 'asks' && state !== 'taken') return null
   const way = (to: string, text: TextKey) => (
@@ -207,7 +219,7 @@ function Asks({ computer: { state, approval, question, questionFor }, seen, area
     <div className="mt-4">
       <Notice title={t(`computers.needs.${questionFor}`)}>
         <p>{t(`computers.needs.${questionFor}.more`)}</p>
-        {way(question, 'computers.needs.cannot')}
+        {!isAtQuestion && way(question, 'computers.needs.cannot')}
       </Notice>
     </div>
   )
@@ -218,13 +230,13 @@ const REFUSALS: Readonly<Record<string, TextKey>> = {
 }
 
 /** What went wrong with a press, in words. `at`: when the page heard last what holds. */
-function Failed({ failure, at }: { failure: ApiError | Lost | null; at: number | null }) {
+function Failed({ failure, at, unsure = 'plans.unsure' }: { failure: ApiError | Lost | null; at: number | null; unsure?: TextKey }) {
   const { t } = useTexts()
   const no = failure instanceof ApiError ? REFUSALS[failure.reason ?? ''] : undefined
   return (
     <>
       <div role="alert" className="mt-2 empty:hidden">
-        {failure instanceof Lost && <NoAnswer text="plans.unsure" at={at} lost={failure} />}
+        {failure instanceof Lost && <NoAnswer text={unsure} at={at} lost={failure} />}
         {no && <Notice kind="bad">{t(no)}</Notice>}
       </div>
       {failure instanceof ApiError && !no && <ErrorNotice error={failure} />}
@@ -233,9 +245,9 @@ function Failed({ failure, at }: { failure: ApiError | Lost | null; at: number |
 }
 
 /** To take it over, to give it back and to stop. */
-function Ways({ computer: { step, state, mayTake, questionFor }, area, run, isMine, stop, at, refresh, onGiven }: { computer: Computer; area: string; run: string; isMine: boolean; stop: ReactNode; at: number | null; refresh(): Promise<void>; onGiven(): void }) {
+function Ways({ computer: { step, state, mayTake, questionFor }, area, run, isMine, isHeld, stop, at, refresh, onGiven }: { computer: Computer; area: string; run: string; isMine: boolean; isHeld: boolean; stop: ReactNode; at: number | null; refresh(): Promise<void>; onGiven(): void }) {
   const { t } = useTexts()
-  const { client, voice } = useConsole()
+  const { client } = useConsole()
   const [failure, setFailure] = useState<ApiError | Lost | null>(null)
   const [isBusy, setBusy] = useState(false)
   // it was done after all, or by now it is another press
@@ -247,19 +259,18 @@ function Ways({ computer: { step, state, mayTake, questionFor }, area, run, isMi
     try {
       await client(id, { params: { area, run }, body: { step } })
       if (id === 'runs.give_computer_back') onGiven()
-      voice.say(t(id === 'runs.take_computer' ? 'computers.taken' : 'computers.given'))
     } catch (error) {
       setFailure(failureOf(error))
     }
     await refresh()
     setBusy(false)
   }
-  const canTake = mayTake && !isMine && state !== 'taken'
+  const canTake = mayTake && !isHeld && !isMine && state !== 'taken'
   return (
     <div className="mt-4">
       <div className="flex flex-wrap items-center gap-2">
-        {canTake && <Button look={questionFor ? 'main' : 'usual'} aria-disabled={isBusy} onClick={() => void send('runs.take_computer')}>{t(questionFor ? `computers.take.${questionFor}` : 'computers.take')}</Button>}
-        {isMine && <Button look="main" aria-disabled={isBusy} onClick={() => void send('runs.give_computer_back')}>{t('computers.giveBack')}</Button>}
+        {canTake && <Button look={questionFor ? 'main' : 'usual'} disabled={isBusy} onClick={() => void send('runs.take_computer')}>{t(questionFor ? `computers.take.${questionFor}` : 'computers.take')}</Button>}
+        {isMine && <Button look="main" disabled={isBusy} onClick={() => void send('runs.give_computer_back')}>{t('computers.giveBack')}</Button>}
         {stop}
       </div>
       {isMine && <p className="mt-2 text-label text-secondary">{t('computers.mine')}</p>}
@@ -270,15 +281,16 @@ function Ways({ computer: { step, state, mayTake, questionFor }, area, run, isMi
 
 interface HandsProps { step: string; onSeen(seen: Seen): void; refresh(): Promise<void> }
 type HandAct = { do: 'point'; x: number; y: number } | { do: 'type'; text: string } | { do: 'key'; name: 'Enter' | 'Tab' | 'Shift+Tab' | 'Escape' | 'Backspace' } | { do: 'scroll'; down: number }
-interface Hand { isBusy: boolean; failure: ApiError | Lost | null; send(act: HandAct): void }
+interface Hand { isBusy: boolean; failure: ApiError | Lost | null; /** `onDone`: the page has it. */ send(act: HandAct, onDone?: () => void): void }
 
 /** One act after the other: what is pressed while one is on its way counts for nothing, because the page can be another one by then. */
 function useHand(area: string, run: string, hands: HandsProps | null): Hand {
-  const { client } = useConsole()
+  const { t } = useTexts()
+  const { client, voice } = useConsole()
   const [isBusy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiError | Lost | null>(null)
   const nameOf = useRef(namesOfRequests())
-  const send = async (act: HandAct): Promise<void> => {
+  const send = async (act: HandAct, onDone?: () => void): Promise<void> => {
     if (hands === null || isBusy) return
     setBusy(true)
     setFailure(null)
@@ -287,6 +299,8 @@ function useHand(area: string, run: string, hands: HandsProps | null): Hand {
       const { seen } = await client('runs.use_computer', { params: { area, run }, body }, { idempotencyKey: nameOf.current(body), timeoutMs: 60_000 })
       nameOf.current = namesOfRequests()
       if (seen) hands.onSeen(seen)
+      onDone?.()
+      voice.say(t('computers.hand.done'))
     } catch (error) {
       const failed = failureOf(error)
       // the same press after no answer is the same request, and every other one is a new one
@@ -296,7 +310,7 @@ function useHand(area: string, run: string, hands: HandsProps | null): Hand {
     }
     setBusy(false)
   }
-  return { isBusy, failure, send: (act) => void send(act) }
+  return { isBusy, failure, send: (act, onDone) => void send(act, onDone) }
 }
 
 const KEYS = [['Tab', 'computers.key.tab'], ['Shift+Tab', 'computers.key.back'], ['Enter', 'computers.key.enter'], ['Backspace', 'computers.key.delete'], ['Escape', 'computers.key.escape']] as const
@@ -310,13 +324,14 @@ function Keys({ seen, hand, words }: { seen: Seen; hand: Hand; words: Words }) {
   const { focus } = seen
   const type = (event: FormEvent): void => {
     event.preventDefault()
-    if (text === '' || focus === null || hand.isBusy) return
-    hand.send({ do: 'type', text })
+    if (text === '' || !focus?.isField || hand.isBusy) return
+    hand.send({ do: 'type', text }, () => setText(''))
     // a password stays in no field of this page
-    setText('')
+    if (focus.isSecret) setText('')
   }
-  const where = focus === null ? t('computers.type.nowhere') : t('computers.type.where', { field: words.quoted(visible(focus.name) || t('computers.type.noName')) })
-  useHeard(() => where, { when: focus?.name ?? '' })
+  const name = words.quoted(visible(focus?.name ?? '') || t('computers.type.noName'))
+  const where = focus === null ? t('computers.type.nowhere') : focus.isField ? t('computers.type.where', { field: name }) : t('computers.type.at', { on: name })
+  useHeard(() => where, { when: `${focus?.isField} ${focus?.name}` })
   return (
     <div className="mt-4 rounded-xl border bg-paper p-4 text-label" data-hands>
       <form onSubmit={type}>
@@ -324,14 +339,14 @@ function Keys({ seen, hand, words }: { seen: Seen; hand: Hand; words: Words }) {
         <p id={`${id}-where`} className="mb-2 break-words text-secondary">{where}</p>
         <div className="flex flex-wrap gap-2">
           <input id={id} type={focus?.isSecret ? 'password' : 'text'} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={5000} value={text} aria-describedby={`${id}-where`} onChange={(event) => setText(event.target.value)} className={`${FIELD} min-w-0 flex-1 basis-60`} />
-          <Button type="submit" aria-disabled={hand.isBusy || focus === null}>{t('computers.type.send')}</Button>
+          <Button type="submit" aria-disabled={hand.isBusy || !focus?.isField}>{t('computers.type.send')}</Button>
         </div>
       </form>
       <div role="group" aria-label={t('computers.keys')} className="mt-3 flex flex-wrap gap-2">
         {KEYS.map(([name, words_]) => <Button key={name} aria-disabled={hand.isBusy} onClick={() => hand.send({ do: 'key', name })}>{t(words_)}</Button>)}
         {TURNS.map(([down, words_]) => <Button key={down} aria-disabled={hand.isBusy} onClick={() => hand.send({ do: 'scroll', down })}>{t(words_)}</Button>)}
       </div>
-      <Failed failure={hand.failure} at={null} />
+      <Failed failure={hand.failure} at={null} unsure="computers.hand.unsure" />
     </div>
   )
 }

@@ -4558,6 +4558,7 @@ export interface ApiRoutes {
           says: string | null
           focus: {
             name: string
+            isField: boolean
             isSecret: boolean
           } | null
           tabs: number
@@ -4655,6 +4656,7 @@ export interface ApiRoutes {
         says: string | null
         focus: {
           name: string
+          isField: boolean
           isSecret: boolean
         } | null
         tabs: number

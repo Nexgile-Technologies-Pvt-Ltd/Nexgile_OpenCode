@@ -205,7 +205,7 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
       // the field for the code
       let seen = await hand({ do: 'key', name: 'Tab' })
       for (let nth = 0; nth < 8 && seen.focus?.name !== 'Code'; nth++) seen = await hand({ do: 'key', name: 'Tab' })
-      expect(seen.focus).toEqual({ name: 'Code', isSecret: true })
+      expect(seen.focus).toEqual({ name: 'Code', isField: true, isSecret: true })
       await hand({ do: 'type', text: ACCOUNT.code })
       expect(await hand({ do: 'key', name: 'Enter' })).toMatchObject({ title: 'Your account' })
       expect((await runs.post(run, 'give-back', { step: 'fetch' }, paul)).status).toBe(204)

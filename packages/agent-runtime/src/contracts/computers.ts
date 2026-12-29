@@ -90,8 +90,8 @@ export interface ComputerSaid {
   asks: ComputerAsks | null
   page: ComputerPage
   sight: ComputerSight | null
-  /** The field that waits for a text. */
-  focus: { name: string; isSecret: boolean } | null
+  /** What the keyboard is at. `isField`: it takes a text. */
+  focus: { name: string; isField: boolean; isSecret: boolean } | null
   /** One that the site gave with this act. */
   file: { name: string; bytes: Uint8Array } | null
   /** Hosts that the pages wanted and that are on no list. */

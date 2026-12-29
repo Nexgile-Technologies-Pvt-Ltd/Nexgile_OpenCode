@@ -1,7 +1,9 @@
 /** One question: its text, what it is about, and its form. The first answer that fits the form counts. */
 import { channelName } from '../../channels/kinds.ts'
+import { withLateTexts } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -17,8 +19,12 @@ import { AnswerForm } from './AnswerForm.tsx'
 import { Answered, Connect } from './Answered.tsx'
 import { AskedOutside } from './AskedOutside.tsx'
 import { nameOfFile } from './GivenFiles.tsx'
+import type { HereOnComputerProps } from './HereOnComputer.tsx'
 import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { LongText, OutsideBox } from './Values.tsx'
+
+/** With the texts that only the computer of an agent needs. */
+const HERE_ON_COMPUTER = { path: 'inbox/hands', load: async () => (await withLateTexts(import('./HereOnComputer.tsx'), 'computers', 'plans', 'runs.story')).HereOnComputer }
 
 export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
   const texts = useTexts()
@@ -33,14 +39,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
         <div className="max-w-3xl space-y-6">
           <Standing view={view} times={times} />
           {view.connects !== null && <Connect area={place.area.id} connection={view.connects} />}
-          {view.computer !== null && view.run.mayOpen && (
-            <Notice title={t(`inbox.computer.${view.computer}`)}>
-              <p>{t('inbox.computer.more')}</p>
-              <p className="mt-1">
-                <Link to={areaPath(place.area.id, 'runs', view.run.id, 'computer')} className="font-medium underline underline-offset-2">{t('inbox.computer.open')}</Link>
-              </p>
-            </Notice>
-          )}
+          {view.computer !== null && view.state === 'open' && <OpenPage<HereOnComputerProps> page={HERE_ON_COMPUTER} place={place} view={view} times={times} refresh={known.refresh} />}
           {view.sentences ? (
             <SentenceList view={view.sentences} isOver={view.state !== 'open'} />
           ) : view.text && (

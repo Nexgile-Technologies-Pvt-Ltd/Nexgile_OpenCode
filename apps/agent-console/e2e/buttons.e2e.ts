@@ -55,6 +55,8 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   const press = (): Promise<void> => (opened.file ? opened.button().setInputFiles(opened.file) : opened.button().press('Enter'))
   const before = await opened.count()
   if (opened.file) await opened.button().focus()
+  // the press would bring it into sight, and then it lies somewhere else
+  if (!opened.file) await opened.button().scrollIntoViewIfNeeded()
   const place = opened.file ? null : await opened.button().boundingBox()
   await press()
   return { ...opened, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }

@@ -153,7 +153,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           <Head area={area.id} me={me.id} run={run} times={times} isShort={isPicture} />
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} />}
-          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me.id} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} computer={isAtComputer ? { stop } : null} />}
+          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} me={me.id} run={run} ask={askEvents} at={lastEventAt !== undefined && lastEventAt >= (run.lastEventAt ?? '') ? known.at : null} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} again={isAgainBeside && again} computer={isAtComputer ? { stop, isHeld: holding.length > 0 } : null} />}
           {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} name={visible(nameOfRun(run))} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
           {!isPicture && <Proof area={area.id} run={id} isPrint={isPrint} />}
         </>
@@ -354,7 +354,7 @@ function Depths({ area, run, depth, ...has }: { area: AreaOfMe; run: string; dep
   )
 }
 
-function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, again, computer }: { area: AreaOfMe; me: string; run: Run; ask(): Promise<void>; at: number | null; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number; again: ReactNode; /** With the button that stops it. */ computer: { stop: ReactNode } | null }) {
+function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, again, computer }: { area: AreaOfMe; me: string; run: Run; ask(): Promise<void>; at: number | null; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number; again: ReactNode; /** With the button that stops it. */ computer: Pick<ComputerViewProps, 'stop' | 'isHeld'> | null }) {
   const { texts, address } = useConsole()
   const now = useNow()
   const { events } = followed

@@ -33,7 +33,7 @@ const Seen = z.object({
   /** What the page or the computer has said, such as why something was not done. */
   says: z.string().nullable(),
   /** The field that waits for a text. */
-  focus: z.object({ name: z.string(), isSecret: z.boolean() }).nullable(),
+  focus: z.object({ name: z.string(), isField: z.boolean(), isSecret: z.boolean() }).nullable().describe('What the keyboard is at: a field that takes a text, or a link or a button.'),
   tabs: z.int(),
   /** What a person has to say yes to. */
   asks: z.object({

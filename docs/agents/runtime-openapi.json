@@ -37275,12 +37275,16 @@
                                           "name": {
                                             "type": "string"
                                           },
+                                          "isField": {
+                                            "type": "boolean"
+                                          },
                                           "isSecret": {
                                             "type": "boolean"
                                           }
                                         },
                                         "required": [
                                           "name",
+                                          "isField",
                                           "isSecret"
                                         ],
                                         "additionalProperties": false
@@ -37288,7 +37292,8 @@
                                       {
                                         "type": "null"
                                       }
-                                    ]
+                                    ],
+                                    "description": "What the keyboard is at: a field that takes a text, or a link or a button."
                                   },
                                   "tabs": {
                                     "type": "integer",
@@ -38163,12 +38168,16 @@
                                     "name": {
                                       "type": "string"
                                     },
+                                    "isField": {
+                                      "type": "boolean"
+                                    },
                                     "isSecret": {
                                       "type": "boolean"
                                     }
                                   },
                                   "required": [
                                     "name",
+                                    "isField",
                                     "isSecret"
                                   ],
                                   "additionalProperties": false
@@ -38176,7 +38185,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "What the keyboard is at: a field that takes a text, or a link or a button."
                             },
                             "tabs": {
                               "type": "integer",

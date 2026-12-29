@@ -71,9 +71,11 @@ area count what it costs, a stop holds it before the next act, and each act is i
 The page of the run has a card for each computer, and the card opens the computer: the picture of the page, what the agent does and why, how long it
 works and what it has cost, and its files. The picture changes after each act.
 
-- **Stop** holds the run before the next act. **Go on** lets it work again, on the same page.
+- **Stop** holds the run before the next act. The card says "Stopped" until somebody presses **Go on**. Then it works again, on the same page.
 - **I do this step myself** gives you the computer. You press and write in the picture, and the agent waits. Give it back, and it looks where it is
   before it goes on. What you did is in the record with your name. A computer that nobody touches for 30 minutes goes back by itself.
+- **Without a mouse**, the buttons below the picture move the keyboard of the page: "Next field", "Enter" and the others. The Console says at which
+  field, link or button it is, also to a screen reader. A text goes into the field that it names.
 
 Who sees the values of a run sees the pictures. The pages that open with the account of the area are different: somebody who starts a run and may not
 see what this account sees gets no picture and no text of them. Only somebody who is asked by this step, or who may decide for them, can take the
@@ -84,10 +86,12 @@ computer over.
 | `sign_in` | What happens |
 | --- | --- |
 | `vault` | The name and the password stand in the connection of the area. The box fills them in, on the page of this very site, and nobody reads them: no agent, no picture and no record |
-| `person` | The agent comes to a page that asks for a password. The people of `ask` get a question, open the computer, sign in there and give it back. What they write into a field for a password is shown as dots, and is kept nowhere |
+| `person` | The agent comes to a page that asks for a password. The people of `ask` get a question. The computer stands in it: they take it over, sign in there and give it back. What they write into a field for a password is shown as dots, and is kept nowhere |
 
-When the site asks for a second step, such as a code from a phone, the people of `ask` are asked for it. They write it into the question. The agent does
-not see it.
+When the site asks for a second step, such as a code from a phone, the people of `ask` are asked for it. They take the computer over in the same
+way, enter the code there and give it back. The agent does not see it.
+
+After a sign-in the agent sees what this account sees, and so does everybody who may look at the values of the run.
 
 For `vault`, an administrator gives the account and its password in the Console: **Connections**, the connection of the web, **Sign-ins for agents with a
 computer**. The page takes the password in and never shows it again. An agent that may sign in with one more account needs the yes of a

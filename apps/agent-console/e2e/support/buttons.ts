@@ -459,6 +459,23 @@ async function planned(bench: Bench, context: BrowserContext) {
   return { page, events }
 }
 
+/** The computer of a run whose agent waits for the test. `isTaken`: the person has it. */
+async function onComputer(bench: Bench, context: BrowserContext, isTaken: boolean) {
+  const area = 'suppliers-many'
+  await bench.tell('suppliers', { area, waitsFrom: 1 })
+  const { page, get } = await at(bench, context, area, 'overview', ['operator', 'purchasing'])
+  const headers = { origin: new URL(bench.address).origin }
+  const api = `${bench.address}/api/v1/areas/${area}`
+  const { runId } = await (await context.request.post(`${api}/workflows/prices/runs`, { headers, data: { input: { number: unique('P') } } })).json()
+  const events = async (type: string): Promise<any[]> => (await get(`runs/${runId}/events?limit=500`)).events.filter(({ event }: { event: { type: string } }) => event.type === type)
+  await expect.poll(async () => (await events('computer.acted')).length, { timeout: 30_000 }).toBe(2)
+  if (isTaken) expect((await context.request.post(`${api}/runs/${runId}/computers/take`, { headers, data: { step: 'fetch' } })).status()).toBe(204)
+  await page.goto(`${bench.address}/areas/${area}/runs/${runId}/computer`)
+  await expect(main(page).getByRole('button', { name: isTaken ? 'Give it back to the agent' : 'I do this step myself' })).toBeVisible()
+  await settled(page)
+  return { page, events, pill: page.locator('[data-computer]').getByText(/, \d+:\d\d$/) }
+}
+
 /** The page of an address that is called. */
 async function hookPage(bench: Bench, context: BrowserContext) {
   const host = `${unique('erp')}.acme.test`
@@ -1237,6 +1254,33 @@ export const BUTTONS: Record<string, PressedButton> = {
       await settled(page)
       await main(page).getByRole('button', { name: 'Stop Worker 1' }).click()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Stop', exact: true }), shows: () => expect(main(page).locator('[data-worker="1"]')).toContainText('stopped · after'), count: () => events('job.stopped') }
+    },
+  },
+  'a computer that a person takes over': {
+    route: 'runs.take_computer',
+    hears: /^The computer is yours, and the agent waits\.$/,
+    async open(bench, context) {
+      const { page, events, pill } = await onComputer(bench, context, false)
+      return { page, button: () => main(page).getByRole('button', { name: 'I do this step myself' }), shows: () => expect(pill).toContainText('works on it'), count: async () => (await events('computer.taken')).length }
+    },
+  },
+  'a computer that is given back': {
+    route: 'runs.give_computer_back',
+    hears: /^The agent goes on from here\.$/,
+    async open(bench, context) {
+      const { page, events, pill } = await onComputer(bench, context, true)
+      return { page, button: () => main(page).getByRole('button', { name: 'Give it back to the agent' }), shows: () => expect(pill).toContainText('Works'), count: async () => (await events('computer.given_back')).length }
+    },
+  },
+  'a press on a computer with their own hands': {
+    route: 'runs.use_computer',
+    // the page can be the same after a press, so only a second one says whether it was done
+    isToldBySecond: true,
+    hears: /^It is done on the page\.$/,
+    async open(bench, context) {
+      const { page, events } = await onComputer(bench, context, true)
+      const byHand = async (): Promise<number> => (await events('computer.acted')).filter(({ actor }) => actor.kind === 'person').length
+      return { page, button: () => main(page).getByRole('button', { name: 'Next field' }), shows: () => expect(page.locator('[data-hands]')).toContainText('The keyboard of the page is at'), count: byHand }
     },
   },
   'words for the planner': {

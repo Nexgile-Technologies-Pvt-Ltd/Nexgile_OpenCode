@@ -77,8 +77,8 @@ export interface Said {
   page: { address: string; title: string; text: string; controls: Control[]; tabs: Array<{ title: string; address: string }>; here: number }
   /** `isCut`: there are more words in sight than are told here. */
   sight: { png: string; width: number; height: number; mark: Box | null; words: Array<Box & { text: string }>; isCut: boolean } | null
-  /** The field that has the focus. */
-  focus: { name: string; isSecret: boolean } | null
+  /** What the keyboard is at. */
+  focus: { name: string; isField: boolean; isSecret: boolean } | null
   file: { name: string; bytes: string } | null
   refused: string[]
   notes: string[]
@@ -430,7 +430,7 @@ async function work(context: BrowserContext, line: Line, { found, frame, asks, s
     }
     case 'type': {
       const focus = await focusOf(page)
-      if (focus === null) throw new Stopped('No field has the focus. Press on one first.')
+      if (!focus?.isField) throw new Stopped('No field has the focus. Press on one first.')
       if (focus.isSecret && line.text.length > 0) secrets.add(line.text)
       else written.push(line.text)
       await page.keyboard.press('ControlOrMeta+a')
@@ -656,16 +656,20 @@ async function sightOf(page: Page, marked: Locator | null): Promise<{ sight: Sai
   return { sight: null, unseen: [] }
 }
 
+/** What the keyboard is at. A person who works without a mouse hears it, also when it is a link or a button. */
 const focusOf = async (page: Page): Promise<Said['focus']> => {
-  for (const frame of framesOf(page)) {
-    const focused = frame.locator('input:focus, textarea:focus, select:focus, [contenteditable]:focus')
-    if ((await focused.count().catch(() => 0)) === 0) continue
-    const { own } = await focused.first().evaluate(aboutField)
-    const name = await focused.first().evaluate((element: Part) => ([...(element.labels ?? [])].map(({ textContent }) => textContent).join(' ') || element.getAttribute('aria-label') || element.getAttribute('placeholder') || element.getAttribute('name') || '').replace(/\s+/g, ' ').trim())
-    return { name: hide(name).slice(0, 200), isSecret: own === 'password' }
+  for (const isField of [true, false]) {
+    for (const frame of framesOf(page)) {
+      const focused = frame.locator(isField ? `input:focus:not(${NO_TEXT}), textarea:focus, [contenteditable]:focus` : ':focus:not(html, body, iframe)').last()
+      if ((await focused.count().catch(() => 0)) === 0) continue
+      const own = isField ? (await focused.evaluate(aboutField)).own : null
+      const name = await focused.evaluate((element: Part) => ([...(element.labels ?? [])].map(({ textContent }) => textContent).join(' ') || element.getAttribute('aria-label') || element.getAttribute('placeholder') || (/^(?:button|submit|reset)$/.test(element.type ?? '') && element.getAttribute('value')) || (/^(?:input|select|textarea)$/i.test(element.tagName) ? '' : element.textContent) || element.getAttribute('title') || element.getAttribute('name') || '').replace(/\s+/g, ' ').trim())
+      return { name: hide(name).slice(0, 200), isField, isSecret: own === 'password' }
+    }
   }
   return null
 }
+const NO_TEXT = ['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'file', 'range', 'color'].map((type) => `[type="${type}" i]`).join(', ')
 
 /** The file that has just come. One without an end, or a larger one than anybody can use here, is broken off. */
 async function fileOf(download: Download): Promise<Said['file']> {

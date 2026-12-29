@@ -55,7 +55,8 @@ export async function madeUpBoxes(): Promise<{ settings: string; env: Record<str
     // what an agent has written runs for real, as a process of this machine: the browser shows what came out of it
     const programs = new ProcessBoxes()
     const withPrograms = { get state() { return keeper.state }, run: (call: BoxCall, signal?: AbortSignal) => (call.writtenBy === 'agent' ? programs.run(call) : keeper.run(call, signal)), stop: () => keeper.stop() }
-    const service = serveBoxes({ keeper: withPrograms, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+    // it says that it has a browser too, so that the pages show what is for one. No page is opened with it
+    const service = serveBoxes({ keeper: withPrograms, browser: keeper, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
     keeper.start()
     await until(() => keeper.state.trials.length > 0)
     const atWork = Array.from({ length: atOnce }, () => keeper.run(callOf('', { limits: LIMITS })))

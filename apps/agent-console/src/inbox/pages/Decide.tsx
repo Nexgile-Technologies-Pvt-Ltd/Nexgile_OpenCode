@@ -137,7 +137,7 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
           <div className="flex flex-wrap gap-3">
             {you.may && (
               <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={isOff} aria-describedby={ids.about} onClick={yes} className="max-w-full text-left break-words">
-                {deed}
+                {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
               </Button>
             )}
             {you.may && opener('no')}

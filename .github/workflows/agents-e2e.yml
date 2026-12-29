@@ -98,6 +98,12 @@ jobs:
       - name: Install the browser
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
+      # An agent on a computer of its own works in Chromium, whatever browser looks at the Console. certutil gives it the made-up authority
+      - name: Install the browser of the agents
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install --yes --no-install-recommends libnss3-tools
+
       # Fails when a start needs more than 200 KB (apps/agent-console/scripts/size-budget.ts)
       - name: Build the Console
         run: bun run --cwd apps/agent-console build

@@ -235,9 +235,13 @@ for (const way of ['this machine', 'gvisor'] as const) {
         const { x, y, h } = page.sight!.words.find(({ text }) => text === word)!
         return { x: x + 120, y: y + h / 2 }
       }
-      expect(await hand({ do: 'point', ...place('E-mail') })).toMatchObject({ focus: { name: 'E-mail', isSecret: false } })
+      expect(await hand({ do: 'point', ...place('E-mail') })).toMatchObject({ focus: { name: 'E-mail', isField: true, isSecret: false } })
       await hand({ do: 'type', text: ACCOUNT.name })
-      expect(await hand({ do: 'key', name: 'Tab' })).toMatchObject({ focus: { name: 'Password', isSecret: true } })
+      expect(await hand({ do: 'key', name: 'Tab' })).toMatchObject({ focus: { name: 'Password', isField: true, isSecret: true } })
+      // who works without a mouse hears a button, too, and nothing is typed into it
+      expect(await hand({ do: 'key', name: 'Tab' })).toMatchObject({ focus: { name: 'Sign in', isField: false, isSecret: false } })
+      expect(await hand({ do: 'type', text: 'lost' })).toMatchObject({ end: 'stopped', why: expect.stringContaining('No field') })
+      expect(await hand({ do: 'key', name: 'Shift+Tab' })).toMatchObject({ focus: { name: 'Password', isField: true } })
       const typed = await hand({ do: 'type', text: ACCOUNT.password })
       expect(JSON.stringify({ ...typed, sight: typed.sight!.words })).not.toContain(ACCOUNT.password)
       expect((await hand({ do: 'key', name: 'Enter' })).page.text).toContain('You are signed in as')

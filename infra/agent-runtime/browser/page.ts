@@ -162,6 +162,7 @@ export interface Part {
   id: string
   tagName: string
   type?: string
+  textContent: string | null
   form?: Part | null
   labels?: Iterable<{ textContent: string | null }> | null
   options: Iterable<{ label: string; value: string }>

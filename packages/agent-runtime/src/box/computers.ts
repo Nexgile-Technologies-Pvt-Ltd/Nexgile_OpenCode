@@ -32,7 +32,7 @@ const Said = z.object({
     tabs: z.array(z.object({ title: Text.max(20_000), address: Text.max(20_000) })).max(100), here: z.int().min(0),
   }),
   sight: z.object({ png: z.base64(), width: z.int().min(1).max(10_000), height: z.int().min(1).max(10_000), mark: Place.nullable(), words: z.array(Place.extend({ text: Text.max(100_000) })).max(10_000), isCut: z.boolean() }).nullable(),
-  focus: z.object({ name: Text.max(1_000), isSecret: z.boolean() }).nullable(),
+  focus: z.object({ name: Text.max(1_000), isField: z.boolean(), isSecret: z.boolean() }).nullable(),
   file: z.object({ name: Text.max(1_000), bytes: z.base64() }).nullable(),
   refused: z.array(Text.max(1_000)).max(10_000),
   notes: z.array(Text.max(30_000)).max(1_000),

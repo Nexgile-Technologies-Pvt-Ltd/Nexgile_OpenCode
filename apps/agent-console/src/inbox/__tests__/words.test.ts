@@ -38,6 +38,7 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
   expect(askerOf(en, 'action:book-refund', NAMES)).toBe('The action “Book a refund” asks for a person.')
   expect(askerOf(en, 'rule:who-approves', NAMES)).toBe('The rule “Who approves” asks for a person.')
   expect(askerOf(en, 'action:gone', NAMES)).toBe('The action “gone” asks for a person.')
+  expect(askerOf(en, 'computer:fetch', NAMES)).toBe('An agent on a computer never sends, buys, deletes or accepts anything by itself.')
   expect(askerOf(en, 'content-check', NAMES)).toStartWith('The check of the content')
   expect(askerOf(en, 'documents-check', NAMES)).toStartWith('This rests on documents')
   expect(askerOf(en, 'taken-back-check', NAMES)).toStartWith('A person has to say')

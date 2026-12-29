@@ -84,7 +84,7 @@ export interface SeenPage {
   /** Of what it is about: what the agent wants to press. */
   picture: ComputerPicture | null
   says: string | null
-  focus: { name: string; isSecret: boolean } | null
+  focus: { name: string; isField: boolean; isSecret: boolean } | null
   tabs: number
   asks: (Omit<ComputerAsks, 'seal' | 'fields' | 'says'> & { fields: Array<{ name: string; value: string }>; says: string[] }) | null
   /** The names of the lists on it, from which something is chosen. */
@@ -505,7 +505,7 @@ export class StoredComputers {
       isHeld: false, note, picture, says: says === '' ? null : says, notes: others,
       page: { address: shown.address, title: shown.title, text: shown.text, controls: page.controls.map((one, nth) => ({ ...one, name: shown.controls[nth]!.name, ...(one.value !== undefined && { value: shown.controls[nth]!.holds }) })), tabs: shown.tabs, here: page.here },
       asks: asks && { for: asks.for, on: shown.asks.on, fields: shown.asks.fields, to: asks.to === null ? null : shown.asks.to, says: shown.asks.says },
-      focus: focus && { name: shown.focus, isSecret: focus.isSecret },
+      focus: focus && { name: shown.focus, isField: focus.isField, isSecret: focus.isSecret },
     }
   }
 
@@ -677,7 +677,7 @@ export class StoredComputers {
 
   /** The agent goes on from where the person has left it. Whoever was asked to do something on it has done it then. */
   async giveBack({ areaId, runId, step, person }: ComputerPlaceInRun & { person: string }): Promise<{ kind: 'done' } | No> {
-    const { store, questions } = this.options
+    const { store, questions, clock } = this.options
     const given = await store.inArea(areaId, async (tx) => {
       const held = await this.held(tx, { areaId, runId, step })
       if ('kind' in held) return held
@@ -686,6 +686,8 @@ export class StoredComputers {
       if (row.takenBy === null) return { questionId: null }
       if (row.takenBy !== person) return no('taken', 'Somebody else works on this computer.')
       await this.gives(tx, scope, row, 'person')
+      // the agent goes on in this moment, also when it was still thinking
+      row.workingSince = clock.now()
       await saveComputer(tx, row)
       return { questionId: row.questionId }
     }, 'computers.give_back')
