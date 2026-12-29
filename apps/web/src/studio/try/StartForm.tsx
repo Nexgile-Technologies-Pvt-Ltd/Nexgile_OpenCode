@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioRuntimeList, type StudioTry, type StudioTryFile } from '@nexgile/platform-client'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
-import type { Json, ObjectData, Step } from '@nexgile/agent-spec/schema'
+import type { Json, ObjectData, PackageTest, Step } from '@nexgile/agent-spec/schema'
 import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -29,7 +29,7 @@ import { InputForm } from './InputForm'
 import { Refused, Section } from './parts'
 import { chosenPins, PinChoice } from './Pins'
 import { usePinDesk } from './use-pins'
-import { areasFor, keyOfStart as keyOf, NOTHING, startOfThing, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
+import { areasFor, keyOfStart as keyOf, NOTHING, startOfThing, testsLike, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
 import { NOT_READY, tryProblem } from './words'
 
 /** The try before the new one, with its input and, when the new one begins at a step, what this step got. */
@@ -74,6 +74,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
   const { t } = useTranslation()
   const id = useId()
   const hasScripts = useGap('sbx', params.orgId)
+  const isEasy = useGap('lib', params.orgId)
   const things = useMemo(() => thingsOf(model).filter((one) => one.kind !== 'step' || hasScripts || before?.one.start.kind === 'step'), [model, hasScripts, before])
   const { ready, notReady } = useMemo(() => areasFor(runtimes, isApart), [runtimes, isApart])
   const begin = before?.step ?? null
@@ -195,7 +196,8 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
           <fieldset className="flex min-w-0 flex-col gap-3">
             <legend className="mb-2 font-medium">{begin ? t('studio.try.start.inputOfStep', { step: begin.step.title }) : t('studio.try.start.input')}</legend>
             {begin && <p className="text-secondary" data-step-input="">{t(!schema ? 'studio.try.start.stepHasNoInput' : begin.input === undefined ? 'studio.try.start.stepInputUnknown' : 'studio.try.start.stepInput')}</p>}
-            {schema && <InputForm schema={schema} fields={fields} draft={input} onChange={change} read={read} disabled={busy} here={here} />}
+            {isEasy && !begin && schema && <FromTest key={keyOf(thing)} tests={testsLike(model, thing)} input={input} disabled={busy} read={(given) => draftOf(schema, fields, given, t('studio.try.input.earlier'))} onChange={change} />}
+            {schema && <InputForm schema={schema} fields={fields} draft={input} onChange={change} read={read} disabled={busy} here={here} hasBoxes={isEasy} />}
           </fieldset>
           {desk?.kept && area.takesFiles && <HandedIn kept={desk.kept} />}
           {area.models.length > 0 && <Models area={area} taken={taken} disabled={busy} onChange={(next) => { setModels(next); setError(null) }} />}
@@ -220,6 +222,40 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
     </Section>
   )
 }
+
+/** Takes the input of a test into the form. What stood there before can be put back. */
+export function FromTest({ tests, input, read, disabled, onChange }: { tests: readonly PackageTest[]; input: InputDraft; read(input: PackageTest['input']): InputDraft; disabled: boolean; onChange(draft: InputDraft): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [taken, setTaken] = useState<{ test: string; draft: InputDraft; before: InputDraft } | null>(null)
+  const choice = useRef<HTMLSelectElement>(null)
+  if (tests.length === 0) return null
+  // somebody who changes a field afterwards goes on with an input of their own
+  const isTaken = taken !== null && taken.draft === input
+  const take = (test: PackageTest | undefined) => {
+    if (!test) return
+    const draft = read(test.input)
+    setTaken({ test: test.id, draft, before: isTaken ? taken.before : input })
+    onChange(draft)
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3" data-from-test={isTaken ? taken.test : ''}>
+      <label htmlFor={`${id}-test`} className={LABEL}>{t('studio.try.examples.label')}</label>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <select ref={choice} id={`${id}-test`} aria-describedby={`${id}-about`} disabled={disabled} value={isTaken ? taken.test : ''} onChange={({ target }) => take(tests.find((one) => one.id === target.value))} className={`${FIELD} h-9 min-w-0 flex-1 basis-56`} data-test-input="">
+          <option value="">{t('studio.try.examples.none', { count: tests.length, number: formatNumber(tests.length) })}</option>
+          {tests.map(({ id: test, title }) => <option key={test} value={test}>{title}</option>)}
+        </select>
+        {isTaken && !isEmpty(taken.before) && (
+          <SecondaryButton disabled={disabled} onClick={() => { onChange(taken.before); setTaken(null); choice.current?.focus() }} data-put-back="">{t('studio.try.examples.putBack')}</SecondaryButton>
+        )}
+      </div>
+      <p id={`${id}-about`} className="text-label-sm text-secondary">{t('studio.try.examples.about')}</p>
+    </div>
+  )
+}
+const isEmpty = (draft: InputDraft): boolean =>
+  draft.as === 'fields' ? Object.values(draft.typed).every((text) => text.trim() === '') && Object.values(draft.files ?? {}).every((files) => files.length === 0) : draft.as === 'json' && draft.text.trim() === ''
 
 export function Reasons({ notReady }: { notReady: readonly OutOfUse[] }) {
   const { t } = useTranslation()

@@ -14,6 +14,7 @@ import { LINK, Problem, Reading, SaidHere } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import { PANEL_BUTTON } from '../edit/panel'
 import type { Editing } from '../edit/use-editing'
+import { useGap } from '../gaps'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { OFF } from '../not-now'
@@ -49,6 +50,7 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
   const id = useId()
   const { client, orgId, projectId, isApart, hrefOf } = tries
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
+  const hasBoxes = useGap('lib', orgId)
   const places = useRead(useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId } }, { signal }), [client, orgId]))
   const last = useRead(useCallback((signal: AbortSignal) => lastInput(client, params, { workflow, step: step.id }, signal), [client, params, workflow, step.id]))
   // What was there stays while it is looked for again
@@ -149,7 +151,7 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
                   {t('studio.script.try.last', { time: formatDateTime(last.value.startedAt) })} <ShellLink href={hrefOf(last.value.tryId)} className={LINK}>{t('studio.script.try.openLast')}</ShellLink>
                 </p>
               )}
-              <InputForm schema={schema} fields={fields} draft={input} onChange={change} read={read} disabled={state !== null} />
+              <InputForm schema={schema} fields={fields} draft={input} onChange={change} read={read} disabled={state !== null} hasBoxes={hasBoxes} />
             </>
           )}
           {areas.length > 1 && (

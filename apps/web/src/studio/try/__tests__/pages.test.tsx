@@ -13,7 +13,7 @@ import { createWebPlatformClient } from '../../../shell/platform'
 import { Ask } from '../Asks'
 import { InputForm } from '../InputForm'
 import { Refused, Shown } from '../parts'
-import { StartForm, type Before } from '../StartForm'
+import { FromTest, StartForm, type Before } from '../StartForm'
 import { StepCard } from '../StepCard'
 import { namesOf } from '../steps'
 import { TryColumn } from '../TryColumn'
@@ -116,6 +116,27 @@ describe('the start', () => {
   })
 })
 
+describe('the input of a test', () => {
+  const tests = Object.values(MODEL.tests).filter(({ workflow, talk }) => workflow === 'refund' && !talk)
+  const show = (more: Partial<ComponentProps<typeof FromTest>> = {}) =>
+    whole(html(<FromTest tests={tests} input={{ as: 'fields', typed: {} }} read={() => ({ as: 'fields', typed: {} })} disabled={false} onChange={nothing} {...more} />))
+  test('offers each test by its title, and says what it does not bring', () => {
+    const page = show()
+    expect(tests.length).toBeGreaterThan(1)
+    for (const { id, title } of tests) expect(page).toContain(`<option value="${id}">${title.replaceAll("'", '&#x27;').replaceAll('"', '&quot;')}</option>`)
+    expect(words(page)).toContain(`Choose one of ${tests.length} tests`)
+    expect(page).toMatch(/<select[^>]*aria-describedby="([^"]+)"/)
+    expect(words(page)).toContain('What a test makes up in your business systems is not there in a try.')
+    // nothing was there before, so nothing can be put back
+    expect(page).not.toContain('data-put-back')
+    expect(words(show({ tests: tests.slice(0, 1) }))).toContain('Choose the test')
+  })
+  test('is not there without a test, and with the switch off', () => {
+    expect(html(<FromTest tests={[]} input={{ as: 'fields', typed: {} }} read={() => ({ as: 'fields', typed: {} })} disabled={false} onChange={nothing} />)).toBe('')
+    expect(html(<StartForm client={client} params={params} orgSlug="acme-dev" model={MODEL} version={3} runtimes={{ runtimes: [runtime()], limit: 5, ours: null }} before={null} mayManageRuntimes onStarted={nothing} onRefused={nothing} />)).not.toContain('data-test-input')
+  })
+})
+
 describe('the form of the input', () => {
   const { input: schema } = MODEL.workflows.refund!
   const fields = fieldPlaces(schema)
@@ -139,6 +160,33 @@ describe('the form of the input', () => {
     expect(words(file)).toContain('From big <i>.json, 5.0 MB.')
     expect(file).toContain('data-drop-file')
     expect(file.length).toBeLessThan(5_000)
+  })
+  test('a list whose values are known has a box for each, and no JSON', () => {
+    const covers: ObjectData = { type: 'object', required: ['covers'], properties: { covers: { type: 'array', title: 'What it covers', items: { type: 'string', enum: ['water', 'fire', 'theft'] } }, also: { type: 'array', items: { type: 'string', enum: ['a', 'b'] } }, names: { type: 'array', items: { type: 'string' } } } }
+    const list = (typed: Record<string, string>, more: Partial<ComponentProps<typeof InputForm>> = {}) => show({ schema: covers, fields: fieldPlaces(covers), draft: { as: 'fields', typed }, hasBoxes: true, ...more })
+    const boxes = (page: string) => [...page.matchAll(/<input type="checkbox"([^>]*)\/>/g)].map(([, one]) => one!.includes('checked=""'))
+    const page = list({ covers: '["water","theft"]' })
+    expect(boxes(page)).toEqual([true, false, true, false, false])
+    expect(words(page).match(/A list, as JSON/g), 'only for the one of any texts').toHaveLength(1)
+    expect(page).toContain('data-choices="2"')
+    expect(words(page)).not.toContain('Nothing is chosen')
+    // an empty list is something else than none
+    expect(words(list({ covers: '[]' }))).toContain('Nothing is chosen, so an empty list goes in.')
+    expect(words(list({}))).not.toContain('Nothing is chosen')
+    // what the boxes could not show stays as it was written
+    for (const other of ['["water","hail"]', '[1]', '{"a":1}', '["water"']) {
+      const kept = list({ covers: other })
+      expect(boxes(kept), other).toHaveLength(2)
+      expect(kept).toContain('data-input-field="covers"')
+    }
+    const missing = list({}, { read: { ok: false, fields: new Map([['covers', { why: 'missing' }]]), other: [] } })
+    expect(missing.match(/aria-invalid="true"/g)).toHaveLength(1)
+    expect(words(missing)).toContain('This is needed.')
+    // more than anybody looks through
+    const many: ObjectData = { type: 'object', properties: { covers: { type: 'array', items: { type: 'string', enum: Array.from({ length: 25 }, (_, at) => `v${at}`) } } } }
+    expect(boxes(show({ schema: many, fields: fieldPlaces(many), hasBoxes: true }))).toEqual([])
+    // with the switch off it is as before
+    expect(boxes(list({}, { hasBoxes: false }))).toEqual([])
   })
   test('for a file: that a try takes none, and room for its words', () => {
     const takesFile: ObjectData = { type: 'object', required: ['letter'], properties: { letter: { type: 'string', format: 'file', title: 'The letter' }, note: { type: 'string' } } }

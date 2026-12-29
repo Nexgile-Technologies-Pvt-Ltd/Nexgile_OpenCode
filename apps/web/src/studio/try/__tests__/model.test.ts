@@ -11,7 +11,7 @@ import type { StudioTryFile } from '@nexgile/platform-client'
 import type { GivenFile } from '../../given/given'
 import { asJson, draftOf, filesInField, isKeptInput, LONGEST_TYPED, mayStayEmpty, readInput, textInField, withFilesIn, withTyped, type InputDraft } from '../input'
 import { placeOf, queryOf, queryOfStart, startOf } from '../place'
-import { areasFor, stepToBeginAt, thingOf, thingsOf } from '../start'
+import { areasFor, stepToBeginAt, testsLike, thingOf, thingsOf } from '../start'
 import { fieldsOfStep, endedWith, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
 import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, ours, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
 
@@ -59,6 +59,24 @@ describe('the start that a link of a Runtime gives (MDL-4)', () => {
 })
 
 describe('what can be tried, and where', () => {
+  test('the tests that begin with the same, and no conversation', () => {
+    const [one] = Object.values(MODEL.tests).filter(({ workflow }) => workflow === 'refund')
+    const talk = { ...one!, id: 'talks', workflow: undefined, agent: 'letter-reader', input: {}, talk: [{ says: 'Hello' }] } as unknown as typeof one
+    const alone = { ...one!, id: 'alone', workflow: undefined, agent: 'letter-reader', input: { letter: 'It broke.' } } as unknown as typeof one
+    const nothing = { ...one!, id: 'nothing', workflow: undefined, agent: 'letter-reader', input: {} } as unknown as typeof one
+    const model = { ...MODEL, tests: { ...MODEL.tests, talks: talk!, alone: alone!, nothing: nothing! } }
+    const like = testsLike(model, { kind: 'workflow', id: 'refund' })
+    expect(like.length).toBeGreaterThan(1)
+    expect(like.every(({ workflow }) => workflow === 'refund')).toBe(true)
+    expect(testsLike(model, { kind: 'agent', id: 'letter-reader' }).map(({ id }) => id)).toContain('alone')
+    for (const id of ['talks', 'nothing']) expect(testsLike(model, { kind: 'agent', id: 'letter-reader' }).map((test) => test.id)).not.toContain(id)
+    expect(testsLike(model, { kind: 'step', id: 'refund' }), 'no test tests a step alone').toEqual([])
+    // each of them can be started as it is
+    for (const { id, input } of like) {
+      const schema = MODEL.workflows.refund!.input
+      expect(readInput(schema, fieldPlaces(schema), draftOf(schema, fieldPlaces(schema), input, '')).ok, id).toBe(true)
+    }
+  })
   test('workflows first, then each agent alone, with the form of its input', () => {
     expect(thingsOf(MODEL).map(({ kind, id, title }) => [kind, id, title])).toEqual([['workflow', 'refund', 'Refund a customer'], ['agent', 'letter-reader', 'Reads the letter of the customer']])
     expect(Object.keys(thingOf(MODEL, START)!.input.properties)).toEqual(['invoiceId', 'letter'])
