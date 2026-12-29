@@ -105,7 +105,9 @@ test('what a workflow had kept before, and what it keeps afterwards', async () =
   const [known, , , other] = letters4.map(({ customer }) => customer)
   expect([first! < second!, second! < third!, third! < last!, first === 107, known === 'C-1', known === letters4[1]!.customer, known === other]).toEqual([true, true, true, false, false, true, false])
   expect(kept).toEqual(expect.arrayContaining([{ name: 'last-letter', is: first }, { name: 'seen', has: ['paper-a'] }, { name: 'letters-of-customer', workflow: 'one-letter', key: known, is: 4 }, { name: 'customers', workflow: 'one-letter', is: [known] }]))
-  expect(after.kept).toEqual(expect.arrayContaining([{ name: 'last-letter', is: last }, { name: 'seen', has: ['paper-b', 'paper-c'] }, { name: 'letters-of-customer', workflow: 'one-letter', key: known, is: 5 }, { name: 'letters-of-customer', workflow: 'one-letter', key: other, is: 1 }, { name: 'customers', workflow: 'one-letter', has: [other] }]))
+  // five letters are done at once, so the fingerprints were kept in the order in which they came
+  const inOrder = after.kept!.map((one) => ('has' in one && one.has ? { ...one, has: [...one.has].sort() } : one))
+  expect(inOrder).toEqual(expect.arrayContaining([{ name: 'last-letter', is: last }, { name: 'seen', has: ['paper-b', 'paper-c'] }, { name: 'letters-of-customer', workflow: 'one-letter', key: known, is: 5 }, { name: 'letters-of-customer', workflow: 'one-letter', key: other, is: 1 }, { name: 'customers', workflow: 'one-letter', has: [other] }]))
 }, 120_000)
 
 describe('documents that were searched', () => {
