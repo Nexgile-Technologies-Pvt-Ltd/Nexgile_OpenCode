@@ -175,6 +175,12 @@ export type StudioLinkPaired = z.infer<typeof StudioLinkPaired>
 export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests', 'tables', 'fields', 'rules'] as const
 export type StudioLinkTakes = (typeof STUDIO_LINK_TAKES)[number]
 
+/** The models that a program of before names like the others, although they only work for the search. */
+const ROLES_OF_SEARCH: ReadonlySet<string> = new Set(['embedding', 'search-sorting'])
+/** The models of an area with which an agent, a step or a question can answer. */
+export const writingModels = (models: ReadonlyArray<{ role: string; model: string; writes?: boolean }>): Array<{ role: string; model: string }> =>
+  models.filter(({ role, writes }) => writes ?? !ROLES_OF_SEARCH.has(role)).map(({ role, model }) => ({ role, model }))
+
 export const StudioLinkArea = z.object({
   id: AreaId,
   /** The settings mark it as an area for tests. */
@@ -183,7 +189,7 @@ export const StudioLinkArea = z.object({
   open: Count,
   active: z.array(z.object({ package: Id, version: PackageVersion, digest: Digest })).max(L.packages),
   /** The models of an area for tests, by the role that a package names. The first programs do not say it. */
-  models: z.array(z.object({ role: Id, model: z.string().max(2_048) })).max(L.models).optional(),
+  models: z.array(z.object({ role: Id, model: z.string().max(2_048), /** False: it makes vectors or pictures, or sorts what a search found, so no agent answers with it. Not there: it writes, or the program does not say it yet. */ writes: z.boolean().optional() })).max(L.models).optional(),
   /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
   files: z.boolean().optional(),
   /** Somebody can talk with an agent of a draft there: the area has the part `chat`. Only of an area for tests. */

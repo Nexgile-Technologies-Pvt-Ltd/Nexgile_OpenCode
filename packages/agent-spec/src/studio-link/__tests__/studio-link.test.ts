@@ -1,7 +1,7 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, PAIRING_CODE, pairingCodeIn, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_TESTS_PROBLEMS, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, StudioLinkTestsTaken, StudioLinkTestsWanted, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
+  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, PAIRING_CODE, pairingCodeIn, TablesChecked, TablesDrafted, TablesListed, writingModels, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_TESTS_PROBLEMS, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, StudioLinkTestsTaken, StudioLinkTestsWanted, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
 import { GroupsProgressSchema, GroupsReportSchema, ImproveProgressSchema, ImproveReportSchema } from '@nexgile/agent-spec/improve'
 import first from './messages-1.json'
@@ -376,4 +376,10 @@ describe('the code that connects a Runtime (#2101)', () => {
   test.each([['nothing', ''], ['a part of it', '8KZW-3M4T-Q0XR'], ['one letter too many', '8KZW-3M4T-Q0XR-7H1NN'], ['one too many at the start', 'X8KZW-3M4T-Q0XR-7H1N'], ['a U, which no code has', '8KZW-3M4T-Q0XR-7HUN'], ['another alphabet', '\u0410BCD-EFGH-JKMN-PQRS'], ['an address', 'https://studio.example.test/o/x/studio/runtimes']])(
     'is not made of %s', (_, text) => expect(pairingCodeIn(text)).toBeNull())
   test('what is read is what Studio takes', () => expect(CODE).toMatch(PAIRING_CODE))
+})
+
+test('an agent answers with the models that write: a newer program says which do not, and of an older one the two of the search are known by their names', () => {
+  const models = ['main', 'judge', 'embedding', 'search-sorting', 'picture'].map((role) => ({ role, model: `${role}-1` }))
+  expect(writingModels(models).map(({ role }) => role)).toEqual(['main', 'judge', 'picture'])
+  expect(writingModels(models.map((one) => (['embedding', 'search-sorting', 'picture'].includes(one.role) ? { ...one, writes: false } : one)))).toEqual([{ role: 'main', model: 'main-1' }, { role: 'judge', model: 'judge-1' }])
 })
