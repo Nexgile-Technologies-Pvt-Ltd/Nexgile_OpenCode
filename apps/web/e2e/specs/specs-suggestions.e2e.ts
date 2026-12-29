@@ -645,6 +645,60 @@ test('the Suggestions panel: in document order with author and source Person; th
   await expectNoSeriousViolations(owner)
 })
 
+test('the network changes while a suggestion is decided: the page asks once more by itself and never says of a decision that was made that it was not', async ({ page, browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
+  const asEditor = clientOf(team, team.people[EDITOR])
+  for (const [exact, text] of [['15 minutes', '30 minutes'], ['password', 'secret'], ['refuse it', 'say no']] as const)
+    await asEditor.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
+  // the requests that are cut short, and the 409 for the one that asks again after a decision whose answer was lost
+  consoleGuard.allow(/\/suggestions\/[0-9a-f-]+\/(accept|reject)$/)
+
+  await openDocument(page, team, target, 'requirements')
+  const panel = await suggestionsPanel(page)
+  const items = pendingItems(panel)
+  await expect(items).toHaveCount(3, { timeout: 15_000 })
+  const problem = page.locator('[data-suggestions-error], [data-dock-problem]')
+  let asked = 0
+  /** The next requests go wrong: `answer`: the server hears them and only the answer is lost. */
+  const lose = async (what: 'request' | 'answer', times: number) => {
+    asked = 0
+    await page.unrouteAll({ behavior: 'wait' })
+    await page.route(/\/suggestions\/[0-9a-f-]+\/(accept|reject)$/, async (route) => {
+      if (++asked > times) return route.fallback()
+      if (what === 'answer') await route.fetch()
+      return route.abort('connectionreset')
+    })
+  }
+
+  // in the panel: only the answer is lost
+  await lose('answer', 1)
+  await items.first().locator('[data-suggestion-accept]').click()
+  await expect(items).toHaveCount(2, { timeout: 10_000 })
+  await expect.poll(() => asked).toBe(2)
+  await expect(panel).toContainText(en('specs.suggestions.panel.acceptedCount_one', { count: 1 }))
+  await expect(problem).toHaveCount(0)
+
+  // in the text: the request never arrives, twice
+  await lose('request', 2)
+  await page.locator('[data-change-card] [data-change-decision="reject"]').click()
+  await expect(items).toHaveCount(1, { timeout: 10_000 })
+  expect(asked).toBe(3)
+  await expect(problem).toHaveCount(0)
+
+  // the connection stays away: the page says so, and Retry decides once it is back
+  await lose('request', 3)
+  await items.first().locator('[data-suggestion-accept]').click()
+  await expect(panel.locator('[data-suggestions-error]')).toContainText(en('specs.suggestions.errors.notApplied'), { timeout: 10_000 })
+  expect(asked).toBe(3)
+  await expect(items).toHaveCount(1)
+  await panel.locator('[data-suggestions-retry]').click()
+  await expect(items).toHaveCount(0, { timeout: 10_000 })
+  await expect(problem).toHaveCount(0)
+  const decided = (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'decided' } })).items
+  expect(decided.map((s) => s.status).sort()).toEqual(['accepted', 'accepted', 'rejected'])
+})
+
 test('the owner rejects a suggestion and says why, and accepts one that takes another one away: the inbox of whoever suggested them says so, and opens them with the reason', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [
     { email: EDITOR, orgRole: 'editor' },

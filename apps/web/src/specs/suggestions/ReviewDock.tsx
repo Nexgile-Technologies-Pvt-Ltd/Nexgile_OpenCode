@@ -50,7 +50,7 @@ import { installChangeCard, type ChangeCardView } from './change-card'
 import { ChangeCard, sourcesOfChange } from './ChangeCard'
 import { bringIntoView } from './change-view'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { lockedFileOf, useDecideRight } from './decide'
+import { decideSuggestion, lockedFileOf, useDecideRight } from './decide'
 import { decidesHere, isMine, isTakenBackHere, useDecidedHere, waitsAgain } from './decided-here'
 import { ASKED_ONE_BY_ONE, BAR_ARIA_KEY, barKeyLabel, changeAfter, changedDocumentName, describeChange, isBarKey, wentWords } from './dock-model'
 import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
@@ -650,7 +650,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (jumped.current?.id === id && Date.now() - jumped.current.at < JUMPED_MS) return
     if (decision === 'accept' && lockedFile && !isAsked) return setAsking({ kind: 'one', id, from })
     decideThese([id], decision, from, decision, async () => {
-      await client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId, suggestionId: id } })
+      await decideSuggestion(client, { orgId, id, me }, decision)
       return { decided: [id] }
     })
   }

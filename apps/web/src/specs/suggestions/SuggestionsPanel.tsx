@@ -52,7 +52,7 @@ import { useAnswerOrder } from '../hooks/answer-order'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useLinkedInView } from '../hooks/useStaysInSight'
 import { askForSuggestion, useAskedSuggestion } from './asked'
-import { lockedFileOf, useDecideRight } from './decide'
+import { decideSuggestion, lockedFileOf, useDecideRight } from './decide'
 import { decidesHere, useDecidedHere } from './decided-here'
 import { decisionErrorKey, RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
 import { useMarksInDocument, withMarks } from './marks-in-document'
@@ -843,14 +843,14 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       setReopening(null)
       void run(async () => {
         const at = Date.now()
-        await asMine([id], () => client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId: ctx.orgId, suggestionId: id }, ...(why ? { body: { note: why } } : {}) }))
+        await asMine([id], () => decideSuggestion(client, { orgId: ctx.orgId, id, me, note: why }, decision))
         latestRemember.current(decision, [id], at)
         if (!alive.current) return
         setChanged((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c))
         setOutcome([{ key: decision === 'accept' ? 'specs.suggestions.panel.acceptedCount' : 'specs.suggestions.panel.rejectedCount', values: { count: 1 } }])
       }, [id])
     },
-    [client, ctx.orgId, run],
+    [client, ctx.orgId, me, run],
   )
 
   const withdraw = useCallback(
