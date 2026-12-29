@@ -387,6 +387,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
           <p ref={news} tabIndex={-1} className={`${LINE} bg-fill-selected outline-none`} data-table-saved={table.saved.version}>
             <span>{t(table.saved.joined ? 'studio.code.savedJoined' : 'studio.code.saved', { version: table.saved.version })}</span>
             {rule.state !== 'approved' && <ShellLink href={mapPath} className={LINK}>{t('studio.tables.toApprove')}</ShellLink>}
+            {rule.state !== 'approved' && <span className="text-secondary" data-until-approved="">{t('studio.tables.untilApproved')}</span>}
           </p>
         )}
         {told !== null && <p className={LINE} data-table-told="">{told}</p>}

@@ -48683,6 +48683,7 @@
   "studio.tables.try.together_one": "One row fits, {{rows}}. {{decision}}",
   "studio.tables.try.together_other": "{{count}} rows fit: {{rows}}. {{decision}}",
   "studio.tables.try.typed": "Values that I type",
+  "studio.tables.untilApproved": "Until then every test that needs it fails. A try uses it at once.",
   "studio.tables.ways.any": "Several fit, and all give the same",
   "studio.tables.ways.any.about": "Several fit, all give the same",
   "studio.tables.ways.any.name": "Any",

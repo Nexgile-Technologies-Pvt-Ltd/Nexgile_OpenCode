@@ -54,6 +54,11 @@ describe('what an entry says', () => {
     expect(said('example', example('sales/turnover-by-region.yaml').content)).toMatchSnapshot()
   })
 
+  test('what holds when no row fits ends with one full stop, also when its own words end with one', () => {
+    const end = (next: string) => rowsOf(t, 'rule', { table: { rows: [], otherwise: { way: 'clerk', next } } }).flatMap(({ lines }) => lines).filter((line) => line.startsWith('When no row fits'))
+    for (const next of ['A colleague writes to you.', 'A colleague writes to you']) expect(end(next)).toEqual(['When no row fits: way: clerk, next: A colleague writes to you.'])
+  })
+
   test('a draft can hold anything in any field, and the page still says it', () => {
     const odd: unknown[] = [null, '', 'text', 0, -5, true, [], {}, [null], [[]], { rows: null }, { rows: [null, 1, {}] }, { properties: null }, { properties: { a: null } }, { object: 5, fields: 'x' }, { from: {}, until: [] }, 'größe 退款 المبلغ 🙂', '\u202e', '${', '{{t}}', '$t(common.cancel)']
     const fields = ['description', 'fields', 'key', 'table', 'from', 'to', 'many', 'when', 'object', 'input', 'output', 'connection', 'call', 'expressions', 'decided_by', 'effect', 'undo', 'limit', 'approval', 'check', 'depends_on', 'key_sent_as', 'owner', 'valid', 'questions', 'formula', 'where', 'unit', 'day', 'also', 'known', 'question', 'query', 'something_new']
