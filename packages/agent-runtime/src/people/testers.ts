@@ -34,6 +34,8 @@ export function playedPerson(roles: readonly string[], { name, email }: { name?:
 }
 const rolesPlayed = (told: string): string[] => told.split(':')[0]!.split('+')
 const rolesOf = (personId: string): string[] | null => ((TESTERS as readonly string[]).includes(personId) ? [TESTER_ROLE] : personId.startsWith(PLAYED) ? rolesPlayed(personId.slice(PLAYED.length)) : null)
+/** The role of the made-up person who is asked by their id, as a package names it. Null: nobody is asked by their id, or it is a real one. */
+export const roleOfPlayed = (personId: string): string | null => (personId.startsWith(PLAYED) ? (rolesPlayed(personId.slice(PLAYED.length))[0] ?? null) : null)
 
 /** `getPersonInArea`, also for the made-up people of a try. */
 export async function personIn(tx: AreaTx, personId: string): Promise<PersonInArea | null> {

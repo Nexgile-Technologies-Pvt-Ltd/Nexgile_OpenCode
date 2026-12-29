@@ -56,7 +56,7 @@ function Frame({ ask, title, children }: { ask: TryAsk; title: string; children:
           <span dir="auto" className="text-secondary wrap-anywhere">{t(ASK_STATES[ask.state])}</span>
         </p>
         <h4 id={id} dir="auto" className="font-semibold wrap-anywhere">{title}</h4>
-        <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.try.ask.who', { who: roleWords(ask.role), time: formatDateTime(ask.until) })}</p>
+        <p dir="auto" className="text-secondary wrap-anywhere">{ask.own ? t('studio.try.ask.own', { time: formatDateTime(ask.until) }) : t('studio.try.ask.who', { who: roleWords(ask.role), time: formatDateTime(ask.until) })}</p>
       </div>
       {children}
     </section>

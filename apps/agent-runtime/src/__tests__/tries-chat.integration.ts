@@ -227,6 +227,21 @@ describe('a message to the agent of a draft', () => {
     }
   })
 
+  test('who alone says yes to their own request is known by their role, as the package names it: a test out of this try holds that (own.only)', async () => {
+    const archive = draft(['ontology/actions/book-refund.yaml', 'answers for it. }', 'answers for it., only: true }'])
+    world.script = ({ answers }) => ([{ tool: 'get-invoice', input: { invoiceId: 'INV-1' } }, { tool: 'book-refund', input: { invoiceId: 'INV-1', amount: '120.00' } }] satisfies Says[] as Says[])[answers.length] ?? 'It is booked.'
+    for (const as of [{ roles: ['employee'] }, { roles: ['employee'], name: 'Mia Member', email: 'mia.member@example.test' }]) {
+      const id = say('Please pay INV-1 back.', { as }, {}, archive)
+      await until('it asks', () => openAsk(id) !== undefined)
+      expect(openAsk(id)).toMatchObject({ role: 'employee', own: true, about: { kind: 'approval', action: 'book-refund' } })
+      expect(JSON.stringify(studio.progress.get(id))).not.toContain('try:as')
+      expect(await tell(id, { do: 'decide', ask: openAsk(id)!.id, answer: 'yes', reason: null })).toBeNull()
+      expect(await resultOf(id)).toMatchObject({ state: 'done' })
+      expect(step(id)!.asks).toMatchObject([{ role: 'employee', own: true, state: 'given' }])
+    }
+    expect(world.refunds).toHaveLength(2)
+  })
+
   test('a source of the answer names the tool that has read it, and where the document stands', async () => {
     world.script = ({ answers }) => (answers.length === 0 ? { tool: 'find-rules', input: { question: 'sends something back' } } : `Within 30 days. ${/\[source \d+\]/.exec(answers[0]!)![0]}`)
     const id = say('What are the rules when a customer sends something back?')

@@ -12,7 +12,7 @@ import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
 import { fieldOfComputer } from '../computers/index.ts'
-import { whoOf } from '../people/index.ts'
+import { personIn, roleOfPlayed, whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
@@ -493,9 +493,18 @@ function keepNewest(told: Told, all: Map<string, unknown>): void {
 
 const APPROVAL_STATES: Record<ApprovalState, TryAsk['state']> = { open: 'open', given: 'given', used: 'given', refused: 'refused', over: 'over', withdrawn: 'withdrawn' }
 
+/**
+ * Who is asked, as the package names them. Somebody who is asked about their own request has a role there, and a test out of this try knows them by it;
+ * the id of a made-up person says nothing to anybody.
+ */
+function askedOf(role: string, ofRole?: string): Pick<TryAsk, 'role' | 'own'> {
+  const person = personIn(role)
+  return person === null ? { role } : { role: ofRole !== undefined ? whoOf(ofRole) : (roleOfPlayed(person) ?? role), own: true }
+}
+
 function approvalAsk({ approvalId, request, state, decisions }: Approval, role: string): TryAsk {
   return {
-    id: approvalId, role, title: request.title.slice(0, L.text), until: request.people.end, state: APPROVAL_STATES[state],
+    id: approvalId, ...askedOf(role, request.people.ofRole), title: request.title.slice(0, L.text), until: request.people.end, state: APPROVAL_STATES[state],
     about: {
       kind: 'approval', action: request.actionId, input: shown(request.input, L.toolValueBytes), amount: request.amount, effect: request.effect, askedBy: request.askedBy, because: request.because?.slice(0, L.text) ?? null,
       given: decisions.filter(({ answer }) => answer === 'yes').length, needed: request.twoPeople ? 2 : 1,
@@ -504,6 +513,6 @@ function approvalAsk({ approvalId, request, state, decisions }: Approval, role: 
 }
 
 const questionAsk = ({ questionId, request, state }: Question, role: string): TryAsk => ({
-  id: questionId, role, title: request.title.slice(0, L.text), until: request.people.end, state,
+  id: questionId, ...askedOf(role), title: request.title.slice(0, L.text), until: request.people.end, state,
   about: { kind: 'question', text: request.text.slice(0, L.text), form: request.form, details: (request.details ?? {}) as Record<string, unknown> },
 })

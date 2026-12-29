@@ -267,8 +267,9 @@ test('whoever tries it says yes and no for everybody', async ({ page, org }) => 
 
   await send(page, 'And INV-8.')
   const [second] = await runtime.take()
-  await runtime.tell(second!.id, { steps: [words('', { asks: [{ ...asks[0]!, id: 'ask-2' }], tools: [booking] })] })
+  await runtime.tell(second!.id, { steps: [words('', { asks: [{ ...asks[0]!, id: 'ask-2', own: true }], tools: [booking] })] })
   const other = page.locator('[data-try-ask="ask-2"]')
+  await expect(other).toContainText('In a real run only the person for whom it is done is asked, and has time until')
   await other.locator('[data-say-no]').click()
   await expect(other.locator('[data-no-reason]')).toBeFocused()
   await expect(other.locator('[data-send-no]')).toBeInViewport()

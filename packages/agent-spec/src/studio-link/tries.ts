@@ -140,6 +140,8 @@ const asked = z.object({
   id: z.string().max(100),
   /** The role of the package that is asked in an area for real work. */
   role: Name,
+  /** Only the person for whom it is done is asked, and nobody else who has the role (`own.only`, or what a business system wants to know from them). */
+  own: z.boolean().optional(),
   title: Text,
   until: At,
   state: z.enum(['open', 'given', 'refused', 'answered', 'over', 'withdrawn']),
