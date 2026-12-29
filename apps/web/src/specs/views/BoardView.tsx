@@ -19,8 +19,6 @@ import {
   DragOverlay,
   pointerWithin,
   rectIntersection,
-  useSensor,
-  useSensors,
   type Announcements,
   type CollisionDetection,
   type DragEndEvent,
@@ -29,7 +27,7 @@ import {
 import type { MoveWorkItemBody, WorkItemListItem } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { BoardPointerSensor } from '../components/board-pointer'
+import { useBoardSensors } from '../components/board-pointer'
 import { sheetName } from '../components/sheet-address'
 import { itemSheet } from '../items/ItemLink'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS, setInJira, STATUS_KEYS } from '../items/model'
@@ -155,7 +153,7 @@ export function BoardView(props: BoardViewProps) {
     setFollow(null)
   }, [follow, pending, props.sections, props.saving])
   useShownInSight(regionRef, shown === null ? null : sheetName(itemSheet(shown)), allItems.some((i) => i.key === shown))
-  const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useBoardSensors()
 
   const target = (column: BoardColumn, index: number): MoveTarget => ({ sectionId: column.id, value: column.value, name: column.name, index })
   const send = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>) => {

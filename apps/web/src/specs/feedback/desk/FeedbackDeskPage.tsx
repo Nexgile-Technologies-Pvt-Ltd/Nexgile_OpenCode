@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DndContext, DragOverlay, pointerWithin, useSensor, useSensors, type Announcements } from '@dnd-kit/core'
+import { DndContext, DragOverlay, pointerWithin, type Announcements } from '@dnd-kit/core'
 import { ArrowLeft, Inbox, Layers3, MessageSquarePlus, Plug, Scale, Sparkles, Tag } from 'lucide-react'
 import type { FeedbackSummary, SpecProjectDetail, Theme } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -28,7 +28,7 @@ import { useSession } from '../../../shell/session'
 import { useNow } from '../../../shell/use-now'
 import { useAppliedFeedback } from '../../agent/chat/applied'
 import { canCancel } from '../../agent/model'
-import { BoardPointerSensor } from '../../components/board-pointer'
+import { useBoardSensors } from '../../components/board-pointer'
 import { PlaceEmpty } from '../../help/PlaceEmpty'
 import { PageBar, type PageBarGroup } from '../../components/PageBar'
 import { ShellLink } from '../../components/parts'
@@ -197,7 +197,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const showsList = hasRoom !== false || shown === null
   const showsPane = shown !== null && hasRoom !== null
 
-  const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useBoardSensors()
   const release = useRef<(() => void) | null>(null)
   const nameOf = (items: readonly Movable[] | null | undefined) => (items?.length === 1 ? items[0]!.key : t('specs.feedback.desk.move.several', { count: items?.length ?? 0 }))
   const endDrag = () => {

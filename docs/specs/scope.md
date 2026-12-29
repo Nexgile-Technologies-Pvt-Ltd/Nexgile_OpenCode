@@ -22,7 +22,7 @@ requirement's ID and title, which lead to its place in the document, and what so
 | Who said so | A person, a department or a workshop, in your words |
 | Needs | The requirements that must be there for this one: any on the board |
 
-- **Move a card** by dragging it with the pointer, or with **Move to…** on it, which works with the keyboard alone.
+- **Move a card** by dragging it with the pointer (with a finger: rest on it for half a second first, since a move at once scrolls), or with **Move to…** on it, which works with the keyboard alone.
 - **Search** (from eight requirements on) shows the cards whose ID, title, spec or "who said so" has your words, in all five
   columns; each column says how many of its cards these are. The days and the line stay those of the whole board, and a card
   that you move stays in sight. The words stand in the address.

@@ -20,6 +20,7 @@ import { useShellHash } from '../../shell/router'
 import { openSheet } from '../components/sheet-address'
 import { SheetLink } from '../components/SideSheet'
 import { swallowClick } from '../components/swallow-click'
+import { useFingerHolds, whenHeld } from '../../long-press'
 import { textScale } from '../components/text-scale'
 import { itemSheet } from '../items/ItemLink'
 import { workItemPath } from '../paths'
@@ -193,6 +194,8 @@ export function RoadmapView(props: RoadmapViewProps) {
   // ── the part of the chart on screen ─────────────────────────────────────────
   const region = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
+  const whole = useRef<HTMLDivElement>(null)
+  useFingerHolds(whole, editable)
   // the bars' layer reads the part on screen (see ScrolledBars); a new window or zoom asks it again at once
   const measure = useRef<(() => void) | null>(null)
   // a new window opens on today (or on its start)
@@ -248,8 +251,14 @@ export function RoadmapView(props: RoadmapViewProps) {
       const box = boxOf(item.id)
       if (!box) return
       const target = e.currentTarget.closest('[data-roadmap-bar]') as HTMLElement | null
-      target?.setPointerCapture(e.pointerId)
-      drag.current = { item, part, x0: e.clientX, y0: e.clientY, span: { start: box.start, end: box.end }, laneId: box.laneId, barY: box.y, moved: false, pointerId: e.pointerId }
+      const { pointerId, pointerType, clientX: x0, clientY: y0 } = e
+      const span = { start: box.start, end: box.end }
+      whenHeld(e.nativeEvent, () => {
+        target?.setPointerCapture(pointerId)
+        drag.current = { item, part, x0, y0, span, laneId: box.laneId, barY: box.y, moved: false, pointerId }
+        // It looks taken before it moves: without that nobody knows how long to rest
+        if (pointerType === 'touch') setPreview({ id: item.id, span, laneId: box.laneId, source: 'drag' })
+      })
     },
     [boxOf],
   )
@@ -274,7 +283,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       const d = drag.current
       if (!d || e.pointerId !== d.pointerId) return
       drag.current = null
-      if (!d.moved) return
+      if (!d.moved) return setPreview(null)
       // swallows the click that ends this drag only: when the pointer is let go off the bar there is no click, and
       // the next Enter or click must open the dates
       dragged.current = true
@@ -391,18 +400,22 @@ export function RoadmapView(props: RoadmapViewProps) {
   const [ghost, setGhost] = useState<{ item: WorkItemListItem; x: number; y: number } | null>(null)
   const startGhost = (item: WorkItemListItem, e: ReactPointerEvent<HTMLElement>) => {
     if (!editable || e.button !== 0 || props.saving.has(item.id) || setInJira(item, 'dueDate')) return
-    const x0 = e.clientX
-    const y0 = e.clientY
+    const { pointerId, pointerType, clientX: x0, clientY: y0 } = e
     let moving = false
+    const over = new AbortController()
+    const end = () => {
+      over.abort()
+      setGhost(null)
+    }
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
       if (!moving && Math.abs(ev.clientX - x0) < 4 && Math.abs(ev.clientY - y0) < 4) return
       moving = true
       setGhost({ item, x: ev.clientX, y: ev.clientY })
     }
     const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      setGhost(null)
+      if (ev.pointerId !== pointerId) return
+      end()
       if (!moving) return
       swallowClick()
       const box = canvas.current?.getBoundingClientRect()
@@ -419,8 +432,12 @@ export function RoadmapView(props: RoadmapViewProps) {
         'unscheduled',
       )
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    whenHeld(e.nativeEvent, () => {
+      window.addEventListener('pointermove', move, { signal: over.signal })
+      window.addEventListener('pointerup', up, { signal: over.signal })
+      window.addEventListener('pointercancel', (ev) => { if (ev.pointerId === pointerId) end() }, { signal: over.signal })
+      if (pointerType === 'touch') setGhost({ item, x: x0, y: y0 })
+    })
   }
 
   // ── what is drawn ───────────────────────────────────────────────────────────
@@ -519,7 +536,7 @@ export function RoadmapView(props: RoadmapViewProps) {
           <li
             key={item.id}
             onPointerDown={(e) => ghostRef.current(item, e)}
-            className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-label-sm ${item.key === shown ? 'border-accent bg-accent-tint' : 'border-border bg-background'} ${editable && !setInJira(item, 'dueDate') ? 'cursor-grab touch-none' : ''}`}
+            className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-label-sm ${item.key === shown ? 'border-accent bg-accent-tint' : 'border-border bg-background'} ${editable && !setInJira(item, 'dueDate') ? 'cursor-grab touch-manipulation [-webkit-touch-callout:none]' : ''}`}
             data-unscheduled={item.key}
           >
             <SheetLink sheet={itemSheet(item.key)} href={workItemPath(orgSlug, projectKeyOf(item.key), item.key)} draggable={false} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
@@ -575,7 +592,7 @@ export function RoadmapView(props: RoadmapViewProps) {
   const range = t('specs.views.roadmap.range', { from: label(w.from, dayKind([w.from, w.to], props.today)), to: label(w.to, dayKind([w.from, w.to], props.today)) })
 
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-background" data-roadmap="">
+    <div ref={whole} className="min-w-0 rounded-lg border border-border bg-background" data-roadmap="">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3 sm:px-4" data-roadmap-toolbar="" data-print-hide="">
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <div data-specs-segments="compact" className="flex flex-wrap items-center gap-0.5 border border-border bg-sunken" role="group" aria-label={t('specs.views.roadmap.period')}>

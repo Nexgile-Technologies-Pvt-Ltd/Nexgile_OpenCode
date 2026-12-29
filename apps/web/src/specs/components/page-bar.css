@@ -160,7 +160,7 @@
   color: var(--text-secondary);
 
   @media (pointer: coarse) { &::before { inset-inline: -.5rem; } }
-  @media (hover: hover) and (pointer: fine) { .page-bar:not(:hover) > &:not(:focus, [aria-expanded=true]) { opacity: 0; } }
+  @media (hover: hover) and (pointer: fine) { :root:not([data-finger]) .page-bar:not(:hover) > &:not(:focus, [aria-expanded=true]) { opacity: 0; } }
 }
 
 /* While it is measured every part is there and as wide as it wants (one step, nothing of it is painted) */

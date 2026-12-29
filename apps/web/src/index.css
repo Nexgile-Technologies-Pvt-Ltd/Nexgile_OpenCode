@@ -28,6 +28,9 @@
 @import "../../../packages/ui/src/styles/tour.css";
 /* Last of the shared styles: what a contrast theme of the system leaves out */
 @import "../../../packages/ui/src/styles/forced-colors.css";
+
+/* Somebody uses a finger on a computer that also has a mouse (finger.ts): for what else only shows under the mouse */
+@custom-variant finger (&:where([data-finger], [data-finger] *));
 /* A page on paper */
 @import "./print.css";
 

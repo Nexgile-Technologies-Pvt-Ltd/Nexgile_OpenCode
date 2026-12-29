@@ -93,7 +93,7 @@ function Report({ report, ...props }: SaidProps & { report: ThemeReport }) {
       {isMovable && (
         <input
           type="checkbox"
-          className={`mt-2 size-4 shrink-0 pointer-coarse:me-2.5 ${isChosen || props.chosen.size > 0 ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100'}`}
+          className={`mt-2 size-4 shrink-0 pointer-coarse:me-2.5 ${isChosen || props.chosen.size > 0 ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 finger:opacity-100'}`}
           checked={isChosen}
           disabled={isSaving}
           aria-label={t('specs.feedback.bulk.tick', { key: report.key })}

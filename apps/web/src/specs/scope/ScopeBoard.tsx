@@ -9,12 +9,12 @@
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type Announcements, type CollisionDetection } from '@dnd-kit/core'
+import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable, useDroppable, type Announcements, type CollisionDetection } from '@dnd-kit/core'
 import type { ScopeImportance } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePrinting } from '../../printing'
-import { BoardPointerSensor } from '../components/board-pointer'
+import { useBoardSensors } from '../components/board-pointer'
 import { ShellLink } from '../components/parts'
 import { BADGE } from '../standards/parts'
 import { COLUMN_KEYS, columnFound, daysText, effortText, importanceOf, requirementName, titleWords, type ScopeCard, type ScopeColumnId, type ScopeColumnView, type ScopeName } from './model'
@@ -99,7 +99,7 @@ function Card({ card, column, props }: { card: ScopeCard; column: ScopeColumnId;
       {...(props.editable ? drag.listeners : {})}
       tabIndex={-1}
       aria-busy={isSaving || undefined}
-      className={`flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-background p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${drag.isDragging ? 'opacity-40' : ''} ${isSaving ? 'opacity-60' : ''} ${props.editable ? 'cursor-grab touch-manipulation' : ''}`}
+      className={`flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-background p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${drag.isDragging ? 'opacity-40' : ''} ${isSaving ? 'opacity-60' : ''} ${props.editable ? 'cursor-grab touch-manipulation [-webkit-touch-callout:none]' : ''}`}
       data-scope-card={r.anchor}
       data-scope-key={r.key}
       data-scope-card-state={card.state ?? ''}
@@ -169,7 +169,7 @@ export function ScopeColumns(props: ScopeColumnsProps) {
   const { t } = useTranslation()
   const [dragged, setDragged] = useState<ScopeCard | null>(null)
   const region = useRef<HTMLDivElement>(null)
-  const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useBoardSensors()
   const cards = new Map(props.columns.flatMap((c) => [...c.cards, ...c.apart].map((card) => [card.requirement.key, card] as const)))
   const nameOf = (id: string | number) => props.names.get(String(id))?.full ?? ''
   const columnName = (data: Record<string, unknown> | undefined) => (data?.column ? t(COLUMN_KEYS[data.column as ScopeColumnId]) : '')

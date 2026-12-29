@@ -270,6 +270,9 @@ The board (`/o/<org>/specs/<KEY>/items/board`) shows the items as cards in colum
 - Each column reads 50 cards, and the next 50 when you scroll to its end (or with **Show more**).
 - Drag a card to another column or between two cards (see "Moving cards"). **Move to…** on every card does the same
   without dragging: pick the column and the place (at the top, at the bottom, or after a card you choose).
+- **With a finger**, on a phone, a tablet or a laptop with a touch screen, a move over a card scrolls the board. To take a card,
+  rest on it for half a second, then carry it; let go at once, and it stays where it is. The bars of the roadmap, **Scope** and the messages
+  of **Feedback** do the same.
 - Other people's moves appear within a couple of seconds. Viewers and Commenters see the board without **Move to…** and
   cannot drag.
 
@@ -283,7 +286,7 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
   date, then "No phase"), by assignee or by spec. Bars that overlap in a lane go on rows of their own.
 - A bar runs from the item's start date to its due date; an item with one date is one day long. Drag a bar to move both
   dates, or drag its left or right edge (where the pointer turns into a resize arrow; a bar too short to show the
-  edges moves whole) to change one. In phase lanes, dragging a bar up or down also moves it to that phase. Click a bar
+  edges moves whole) to change one. With a finger rest on the bar first: a move at once scrolls the chart. In phase lanes, dragging a bar up or down also moves it to that phase. Click a bar
   to open the item beside the roadmap, where its dates and its phase are; so does a click on the title of an unscheduled item.
 - **Dependency lines** go from an item to the items that wait for it. A line is red and dashed when the waiting item
   starts before the item it waits for is due.

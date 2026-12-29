@@ -93,7 +93,7 @@ function NewRow({ item, props, hasBoxes }: { item: FeedbackSummary; props: DeskL
     <li
       ref={drag.setNodeRef}
       {...(canTriage ? drag.listeners : {})}
-      className={`${ROW} items-start gap-1 pr-1 ${props.openKey === item.key ? OPEN : 'hover:bg-fill-hover'} ${drag.isDragging ? 'opacity-40' : isSaving ? 'opacity-60' : ''} ${canTriage ? 'touch-manipulation' : ''}`}
+      className={`${ROW} items-start gap-1 pr-1 ${props.openKey === item.key ? OPEN : 'hover:bg-fill-hover'} ${drag.isDragging ? 'opacity-40' : isSaving ? 'opacity-60' : ''} ${canTriage ? 'touch-manipulation [-webkit-touch-callout:none]' : ''}`}
       aria-busy={isSaving || undefined}
       data-desk-new={item.key}
     >

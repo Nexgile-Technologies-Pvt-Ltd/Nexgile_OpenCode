@@ -100,7 +100,7 @@ export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo, 
       // WI-4: the name of a project's own status comes with `status` (`statusName`)
       aria-label={t('specs.views.board.cardLabel', { key: item.key, status: item.status ? statusLabel(t, { ...item, status: item.status }) : '' })}
       aria-busy={saving || undefined}
-      className={`relative flex touch-none flex-col gap-1.5 rounded-md border p-2.5 shadow-elev-1 ${isShown ? 'border-accent bg-accent-tint' : `border-border bg-background hover:border-foreground/30`} ${movable ? 'cursor-grab' : ''} ${dragging ? 'opacity-40' : ''}`}
+      className={`relative flex flex-col gap-1.5 rounded-md border p-2.5 shadow-elev-1 ${isShown ? 'border-accent bg-accent-tint' : `border-border bg-background hover:border-foreground/30`} ${movable ? 'cursor-grab touch-manipulation [-webkit-touch-callout:none]' : ''} ${dragging ? 'opacity-40' : ''}`}
       data-board-card={item.key}
       data-status={item.status}
       data-version={item.version}
@@ -114,6 +114,7 @@ export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo, 
             if (!saving) onMoveTo(item)
           }}
           onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
           aria-disabled={saving || undefined}
           aria-label={t('specs.views.board.moveToLabel', { key: item.key })}
           className={`relative self-start rounded-sm px-1 text-caption text-foreground/70 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${saving ? 'opacity-50' : ''}`}
