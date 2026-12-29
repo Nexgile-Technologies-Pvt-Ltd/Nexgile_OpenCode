@@ -111,11 +111,8 @@ const Base = z.object({
   /** Of the version that answers. For whoever only searches in the base: those that they may read, and nothing says that there are others. */
   documents: z.int(),
   parts: z.int(),
-  /**
-   * Where its documents come from: the kinds of its sources, such as `website` and `sharepoint`, and `uploads` when people or programs have brought some of them.
-   * Null: the caller only searches in it.
-   */
-  from: z.array(z.string()).nullable(),
+  /** Where its documents come from: the kinds of its sources, such as `website` and `sharepoint`, and `uploads` when people or programs have brought some of them. */
+  from: z.array(z.string()),
   /** Documents that are still being read. 0 for whoever only searches in the base. */
   waiting: z.int(),
   /** Documents that nobody could read. 0 for whoever only searches in the base. */
@@ -303,7 +300,7 @@ const person = (id: string): MadeBy => ({ kind: 'person', id })
 async function viewsOf({ runtime, area, caller }: Pick<Context, 'runtime' | 'area' | 'caller'>, all: readonly BaseView[]): Promise<Array<z.input<typeof Base>>> {
   const maker = await makersIn(runtime, area, all.map(({ madeBy }) => madeBy))
   const hearsMore = (base: BaseView): boolean => base.may.change || base.may.set || seesAllRuns(caller, area)
-  return all.map((base) => ({ ...base, madeBy: maker(base.madeBy), ...(!hearsMore(base) && { users: [], from: null }) }))
+  return all.map((base) => ({ ...base, madeBy: maker(base.madeBy), users: hearsMore(base) ? base.users : [] }))
 }
 const viewOf = async (ctx: Context, base: BaseView) => (await viewsOf(ctx, [base]))[0]!
 

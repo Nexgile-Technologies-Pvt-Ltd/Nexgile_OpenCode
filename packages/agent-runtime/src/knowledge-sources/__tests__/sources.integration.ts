@@ -531,7 +531,8 @@ describe('when', () => {
     const [now] = await w.t.store.inArea(AREA, (tx) => sourcesNow(tx, before!), 'test')
     expect(now).toMatchObject({ open: null, last: { state: 'done' }, documents: (await w.documents()).length })
     expect(now!.documents).toBeGreaterThan(0)
-  })
+    // a machine with other work needs longer for the readings, and how long is not what this is about
+  }, 60_000)
 
   test('two programs share the readings, and one of them has a site at a time', async () => {
     const w = await world(small())

@@ -6162,7 +6162,7 @@ export interface ApiRoutes {
         latest: number
         documents: number
         parts: number
-        from: Array<string> | null
+        from: Array<string>
         waiting: number
         unreadable: number
         worse: {
@@ -6242,7 +6242,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
-      from: Array<string> | null
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {
@@ -6310,7 +6310,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
-      from: Array<string> | null
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {
@@ -6390,7 +6390,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
-      from: Array<string> | null
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {

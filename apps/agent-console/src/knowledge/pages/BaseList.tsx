@@ -77,7 +77,6 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
   const isNarrow = words !== '' || look.owner !== '' || look.state !== ''
   useHeard(() => (isNarrow ? t('bases.found', { count: found.length }) : ''), { when: JSON.stringify(look) })
   // whoever only searches in a base does not hear which agents do
-  const seesOrigins = bases.some(({ from }) => from !== null)
   const seesAgents = bases.some(({ users }) => users.length > 0) || area.roles.some((role) => ['administrator', 'builder', 'operator', 'auditor'].includes(role))
   return (
     <>
@@ -111,7 +110,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
             // a long title beside them does not break them in the middle of a word
             { id: 'owner', name: t('bases.column.owner'), className: 'lg:min-w-28' },
             { id: 'documents', name: t('bases.column.documents') },
-            ...(seesOrigins ? [{ id: 'from', name: t('bases.column.from'), className: 'lg:min-w-28' }] : []),
+            { id: 'from', name: t('bases.column.from'), className: 'lg:min-w-28' },
             ...(seesAgents ? [{ id: 'agents', name: t('bases.column.agents') }] : []),
             { id: 'changed', name: t('bases.column.changed') },
             { id: 'state', name: t('bases.column.state') },
@@ -131,7 +130,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
                 </RowName>
                 <Cell of="owner">{owner}</Cell>
                 <Cell of="documents">{standsOutside(base) ? t('bases.from.nothing') : new Intl.NumberFormat(language).format(documents)}</Cell>
-                {seesOrigins && <Cell of="from">{standsOutside(base) ? visible(base.index!.title) : fromText(texts, base)}</Cell>}
+                <Cell of="from">{standsOutside(base) ? visible(base.index!.title) : fromText(texts, base)}</Cell>
                 {seesAgents && <Cell of="agents">{agentsOf(texts, base) || <span className="text-secondary">{t('bases.agents.none')}</span>}</Cell>}
                 <Cell of="changed">
                   <time dateTime={changedAt} title={momentIn(language, changed, timeZone)}>

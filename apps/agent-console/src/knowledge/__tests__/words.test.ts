@@ -29,8 +29,6 @@ describe('how a knowledge base stands', () => {
 test('where the documents of a base come from: its systems, the website, and what people have brought', () => {
   const said = (...from: string[]) => [en, de].map((texts) => fromText(texts, { from }))
   expect(said()).toEqual(['–', '–'])
-  // whoever only searches in it does not hear it
-  expect(fromText(en, { from: null })).toBe('–')
   expect(said('uploads')).toEqual(['Uploads', 'Hochgeladen'])
   expect(said('website')).toEqual(['Website', 'Website'])
   expect(said('sharepoint', 'website')).toEqual(['SharePoint, website', 'SharePoint, Website'])

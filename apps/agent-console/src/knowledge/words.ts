@@ -40,7 +40,7 @@ export function agentsOf({ language }: T, { users }: Pick<Base, 'users'>): strin
 const FROM: Readonly<Record<string, TextKey>> = { website: 'bases.from.website', uploads: 'bases.from.uploads' }
 /** `SharePoint, website`: where the documents of a base come from. */
 export function fromText({ t, language }: T, { from }: Pick<Base, 'from'>): string {
-  if (from === null || from.length === 0) return t('bases.from.nothing')
+  if (from.length === 0) return t('bases.from.nothing')
   return upper(language, new Intl.ListFormat(language, { type: 'unit' }).format(from.map((one) => (Object.hasOwn(FROM, one) ? t(FROM[one]!) : systemCalled(one).title))))
 }
 

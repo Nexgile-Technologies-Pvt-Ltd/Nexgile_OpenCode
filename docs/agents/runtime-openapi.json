@@ -50185,17 +50185,10 @@
                             "maximum": 9007199254740991
                           },
                           "from": {
-                            "anyOf": [
-                              {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           },
                           "waiting": {
                             "type": "integer",
@@ -50719,17 +50712,10 @@
                       "maximum": 9007199254740991
                     },
                     "from": {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "waiting": {
                       "type": "integer",
@@ -51215,17 +51201,10 @@
                       "maximum": 9007199254740991
                     },
                     "from": {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "waiting": {
                       "type": "integer",
@@ -51739,17 +51718,10 @@
                       "maximum": 9007199254740991
                     },
                     "from": {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "waiting": {
                       "type": "integer",
