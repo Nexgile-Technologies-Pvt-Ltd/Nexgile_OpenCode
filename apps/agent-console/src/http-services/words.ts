@@ -10,9 +10,11 @@ export interface Words {
   hint: TextKey | null
   /** Where the words come with the description of a system, in the language of the person. They stand in the place of `label` and `hint`. */
   said?: { label: string; hint: string | null }
+  /** What the label names, such as a site. */
+  values?: Readonly<Record<string, string>>
 }
 /** The words themselves. `name`: how the settings call it, for whatever these words do not know. */
-export const labelIn = (t: Texts['t'], { label, said }: Words, name: string): string => said?.label ?? (label ? t(label) : visible(name))
+export const labelIn = (t: Texts['t'], { label, said, values }: Words, name: string): string => said?.label ?? (label ? t(label, values) : visible(name))
 export const hintIn = (t: Texts['t'], { hint, said }: Words): string | undefined => (said ? said.hint ?? undefined : hint ? t(hint) : undefined)
 export const NO_WORDS: Words = { label: null, hint: null }
 const words = (label: TextKey, hint: TextKey | null = null): Words => ({ label, hint })
@@ -163,6 +165,8 @@ export interface FormWords {
   way(way: string): Words
   field(place: string): Words
   part(part: { name: string; isLong: boolean }): Words
+  /** What each of the things is that a person names in this field, such as a site. Null: it has a name. */
+  entry?(place: string): TextKey | null
   /** Over the fields of a group that nobody has to fill in. */
   more?(place: string): TextKey | null
   /** Where a field stands that nobody has to fill in: at once, or behind "More", as they usually do. Null: nowhere, because it says nothing beside what is chosen. */
@@ -222,6 +226,8 @@ const PLACES_OF_WEB: Readonly<Record<string, Words>> = {
   language: words('connect.field.language', 'connect.field.language.hint'),
   browser: words('connect.field.browser', 'connect.field.browser.hint'),
   forms: words('connect.field.forms', 'connect.field.forms.hint'),
+  sign_ins: words('connect.field.sign_ins', 'connect.field.sign_ins.hint'),
+  'sign_ins.name': words('connect.field.sign_ins.name'),
   hide: words('connect.web.hide'),
   at_once: words('connect.field.at_once.search', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second.search', 'connect.field.per_second.search.hint'),
@@ -232,12 +238,15 @@ const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second']
 export const OF_WEB: FormWords = {
   ...OF_SERVICE,
   field: (place) => PLACES_OF_WEB[place] ?? fieldWords(place),
+  // everything but the key of the search is the password of an account on a site
+  part: (part) => (part.name === 'key' ? partWords(part) : { label: 'connect.part.site', hint: null, values: { site: visible(part.name) } }),
+  entry: (place) => (place === 'sign_ins' ? 'connect.entry.site' : null),
   none: (place) => (place === 'search' ? 'connect.choice.search.none' : null),
   stands(place, { values }) {
     const search = values.search ?? ''
     if (place === 'search' || place === 'browser') return 'first'
     if (place === 'model') return BY_MODEL.includes(search) ? 'first' : null
-    if (place === 'forms') return isShown({ values }, 'browser') ? 'first' : null
+    if (place === 'forms' || place === 'sign_ins') return isShown({ values }, 'browser') ? 'first' : null
     return search === '' && OF_SEARCH.includes(place) ? null : 'more'
   },
 }

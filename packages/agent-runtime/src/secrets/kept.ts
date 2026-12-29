@@ -154,7 +154,9 @@ export class KeptSecrets {
       if (rows.length === 0) return { kind: 'refused', code: 'not_stored', message: `The connection "${name}" signs in without a secret.` }
       // an event is right when one of the two has signed it
       const isOfEvents = connection.kind === 'app' && values.every(({ part }) => part !== null)
-      if (times.oldUntil && !isOfEvents && this.deps.mayGoOn?.(connection) !== true) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'cannot be here: this system takes one secret of the connection at a time' }
+      // an account on a site has one password
+      const isOfSite = connection.kind === 'web' && values.some(({ part }) => part !== null)
+      if (times.oldUntil && !isOfEvents && (isOfSite || this.deps.mayGoOn?.(connection) !== true)) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'cannot be here: this system takes one secret of the connection at a time' }
       const found: ToKeep[] = []
       for (const { part, value: one } of values) {
         const row = rows.find((other) => other.part === part)?.row

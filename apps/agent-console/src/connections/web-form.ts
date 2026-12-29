@@ -20,9 +20,12 @@ const isWithin = (site: string, wide: string): boolean => wide === '*' || site =
 /** More can be opened, or more goes out. The Runtime decides it by the same rules (`webAllowsMore`), and this only says so beforehand. */
 export function webAllowsMore(before: Draft, now: Draft): boolean {
   const lines = ({ values }: Draft, field: string): string[] => linesOf(values[field])
+  /** With which account an agent signs in on which site. */
+  const accounts = ({ entries }: Draft): string[] => (entries?.sign_ins ?? []).map(({ name, values }) => `${name.trim()} ${(values.name ?? '').trim()}`).filter((one) => one !== ' ')
   const isMore = (field: string): boolean => lines(now, field).some((one) => !lines(before, field).some((wide) => isWithin(one, wide)))
   return (
     ['sites', 'inside', 'forms'].some(isMore) ||
+    accounts(now).some((one) => !accounts(before).includes(one)) ||
     lines(before, 'never').some((one) => !lines(now, 'never').includes(one)) ||
     hiddenOf(before).some((one) => !hiddenOf(now).includes(one)) ||
     (now.values.browser === YES && before.values.browser !== YES)

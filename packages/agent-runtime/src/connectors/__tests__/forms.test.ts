@@ -99,8 +99,8 @@ describe('a page can set up every kind completely', () => {
     http: ['sign_in.aws.access'],
     // from the description of the system, which the page shows
     app: ['app', 'fields', 'only'],
-    // a card of its own on the page, and accounts, whose passwords stand beside the settings
-    web: ['hide', 'sign_ins', 'sign_ins.name'],
+    // a card of its own on the page
+    web: ['hide'],
   }
   test.each(Object.entries(SCHEMAS))('%s: each field and each way of the settings is in the form', (kind, schema) => {
     const [form] = formsOf(kind as keyof typeof SCHEMAS)
@@ -160,19 +160,21 @@ describe('a form that is filled in is right', () => {
       }
     }
   })
-  test('the web: nobody signs in, and only a search needs a key', () => {
+  test('the web: only a search needs a key, and each site where an agent signs in a password', () => {
     const [form] = formsOf('web')
     expect(form!.signIn).toEqual([])
-    const values: Record<string, unknown> = { search: 'openai', url: 'https://search.example.com/v1', sites: ['*.example.com', 'customs.example.net'], never: ['old.example.com'], inside: ['wiki.example.com'], forms: ['customs.example.net'], country: 'DE', language: 'de' }
+    const values: Record<string, unknown> = { search: 'openai', url: 'https://search.example.com/v1', sites: ['*.example.com', 'customs.example.net'], never: ['old.example.com'], inside: ['wiki.example.com'], forms: ['customs.example.net'], sign_ins: { 'customs.example.net': { name: 'clerk' } }, country: 'DE', language: 'de' }
     const whole = Object.fromEntries(form!.fields.map((one) => [one.name, values[one.name] ?? valueOf(one)]))
     expect(webSettingsProblem(whole)).toBeNull()
     expect(webSettingsProblem({ sites: ['customs.example.net'] })).toBeNull()
-    expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }], []])
+    expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }, { name: 'customs.example.net', isRequired: true, isLong: false }], []])
   })
-  test('without a browser nobody is asked about one, and nothing else is missing', () => {
-    const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser: false, hasKnowledge: true })]
-    const gone = whole.forms.flatMap(({ kind, fields }, at) => fields.filter(({ name }) => !less.forms[at]!.fields.some((one) => one.name === name)).map(({ name }) => `${kind}.${name}`))
-    expect(gone).toEqual(['web.browser', 'web.forms'])
+  test('without a browser nobody is asked about one, without computers not about the sign-ins of their agents, and nothing else is missing', () => {
+    const goneFrom = (hasBrowser: boolean) => {
+      const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser, hasKnowledge: true, hasComputers: false })]
+      return whole.forms.flatMap(({ kind, fields }, at) => fields.filter(({ name }) => !less.forms[at]!.fields.some((one) => one.name === name)).map(({ name }) => `${kind}.${name}`))
+    }
+    expect([goneFrom(false), goneFrom(true)]).toEqual([['web.browser', 'web.forms', 'web.sign_ins'], ['web.sign_ins']])
   })
   /** Of the secret of a way, where it is not called like the way. */
   const FIRST_PART: Record<string, string> = { oauth: 'client_secret', key_pair: 'private_key', access_key: 'access_key_id', kerberos: 'machine' }

@@ -129,7 +129,7 @@ export interface Connectors {
 
 export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-ends.ts'
 export { type ShownCertificate, showsCertificate } from './certificates.ts'
-export { certificateIn, lookAtSecret, mayGoOn, partsOf, type SecretLook, secretText } from './secret-look.ts'
+export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'

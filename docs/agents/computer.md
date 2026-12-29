@@ -89,7 +89,11 @@ computer over.
 When the site asks for a second step, such as a code from a phone, the people of `ask` are asked for it. They write it into the question. The agent does
 not see it.
 
-In the connection of the area, each site has its sign-in:
+For `vault`, an administrator gives the account and its password in the Console: **Connections**, the connection of the web, **Sign-ins for agents with a
+computer**. The page takes the password in and never shows it again. An agent that may sign in with one more account needs the yes of a
+[second administrator](connections.md#which-kinds-there-are).
+
+In the settings file, each site has its sign-in, and its password lies where the other secrets lie ([secrets.md](secrets.md)):
 
 ```yaml
 kind: web
@@ -98,9 +102,13 @@ browser: true
 forms: [portal.example.com]
 sign_ins:
   portal.example.com: { name: purchasing@example.com }
+secrets:
+  portal.example.com: { env: PORTAL_PASSWORD }   # or `stored`: an administrator gives it on the page
 ```
 
-The password is a secret of the area with the name `site:<connection>:<site>`, such as `site:portal:portal.example.com`.
+Each password belongs to one account on one site. When the site or the account is another one, the Runtime deletes the password. Two passwords of one
+account do not hold side by side, so a new one counts at once. When the site ends a password after some months, enter this day with it: the
+operators hear of it [two weeks before](connections.md#when-it-ends).
 
 ## Turn it on
 

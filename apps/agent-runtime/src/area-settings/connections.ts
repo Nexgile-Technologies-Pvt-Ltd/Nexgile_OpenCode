@@ -104,8 +104,12 @@ const withoutMark = (value: Json): Json => {
   const { [INSTEAD]: _, ...connection } = value as JsonObject
   return connection
 }
-/** Whether a secret that was given for the one may not go to the other. */
-export const leadsElsewhere = (from: ConnectionSettings, to: ConnectionSettings): boolean => otherWay(from, to).length > 0 || identityOf(from.settings) !== identityOf(to.settings)
+/** Whether a secret that was given for the one may not go to the other. `part`: the password of a site on the web, which goes with its account there and not with the search. */
+export function leadsElsewhere(from: ConnectionSettings, to: ConnectionSettings, part: string | null = null): boolean {
+  if (part === null || from.kind !== 'web' || to.kind !== 'web') return otherWay(from, to).length > 0 || identityOf(from.settings) !== identityOf(to.settings)
+  const [before, after] = [from, to].map(({ settings }) => (settings.sign_ins as Record<string, { name: string }> | undefined)?.[part]?.name)
+  return before === undefined || before !== after
+}
 /** As a page would write what the file says, with each secret kept by the Runtime. */
 export const asOfPage = ({ events: _, moreSecrets = [], secret, ...connection }: ConnectionSettings): ConnectionSettings =>
   ({ ...connection, secret: secret && 'stored', ...(moreSecrets.length > 0 && { moreSecrets: moreSecrets.map((one) => ({ ...one, place: 'stored' as const })) }) })
@@ -211,14 +215,13 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
     ...(bring && { bring }),
     async apply(tx, { areaId, key: name, before, after, by, at }) {
       // a value that was given for one server never goes to another one, and one that somebody left behind does not come back
-      const isOther = after === undefined || before === undefined || leadsElsewhere(before, after)
       const [were, are] = [before ? placesOf(before) : new Map<string, SecretPlace>(), after ? placesOf(after) : new Map<string, SecretPlace>()]
       // a place in the file that a connection still names is not taken away
       if (before?.secret && before.secret !== 'stored') await putConnection(tx, { name, ...setConnection(before), secret: null, by, at })
       for (const secret of new Set([name, ...were.keys(), ...are.keys()])) {
-        if (!isOther && were.get(secret) === 'stored' && are.get(secret) === 'stored') continue
+        const part = after?.moreSecrets?.find((one) => one.name === secret)?.field ?? before?.moreSecrets?.find((one) => one.name === secret)?.field
+        if (after && before && !leadsElsewhere(before, after, part) && were.get(secret) === 'stored' && are.get(secret) === 'stored') continue
         if (await deleteStoredSecret(tx, secret)) {
-          const part = after?.moreSecrets?.find((one) => one.name === secret)?.field ?? before?.moreSecrets?.find((one) => one.name === secret)?.field
           await addAreaEvent(tx, clock, { type: 'connection.secret_removed', v: 1, actor: { kind: 'person', id: by }, details: { connection: name, ...(part !== undefined && { part }) } })
         } else await deleteSecret(tx, secret)
       }

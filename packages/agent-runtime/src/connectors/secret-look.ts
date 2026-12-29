@@ -3,7 +3,7 @@
  * there, a key can be read and does what the settings say, it belongs to its certificate, and the certificate has not ended. What the system
  * says about it, only the system can say.
  */
-import { mayOverlap, partsOfKind, type SecretPart } from '@nexgile/agent-connectors/secrets'
+import { mayOverlap, partsOfKind, type SecretPart, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import type { ConnectionRow } from '../store/index.ts'
 import { SystemProblem } from '../knowledge-sources/document-system.ts'
 import { usableSecret } from './access.ts'
@@ -34,12 +34,18 @@ const settingsOnTheWay = ({ kind, settings }: Pick<Connection, 'kind' | 'setting
 /** What a person gives for it. None: it needs no secret. Of a worker, each one is a secret of its own. The bot of a channel has its key there. */
 export const partsOf = (connection: Pick<Connection, 'kind' | 'settings'>): SecretPart[] => (connection.settings.sign_in === 'channel' ? [] : partsOfKind(connection.kind, settingsOnTheWay(connection)))
 
+/** Those with which it signs in itself. The passwords of sites on the web are secrets beside them, each with its own name. */
+export function ownParts(connection: Pick<Connection, 'kind' | 'settings'>): SecretPart[] {
+  const beside = connection.kind === 'web' ? sitesWithSignIn(connection.settings) : []
+  return partsOf(connection).filter(({ name }) => !beside.includes(name))
+}
+
 /** Whether the secret of before may go on beside a new one. */
 export const mayGoOn = (connection: Pick<Connection, 'kind' | 'settings'>): boolean => mayOverlap(connection.kind, settingsOnTheWay(connection))
 
 /** The parts as one text, in which the secret is kept. Of a worker, which has several secrets, ask for each. */
 export function secretText(connection: Pick<Connection, 'kind' | 'settings'>, given: Readonly<Record<string, string>>): { text: string } | { part: string; message: string } {
-  const parts = partsOf(connection)
+  const parts = ownParts(connection)
   const strange = Object.keys(given).find((name) => !parts.some((part) => part.name === name))
   if (strange !== undefined) return { part: strange, message: 'is nothing that this way to sign in needs' }
   const filled = Object.entries(given).filter(([, value]) => value.trim() !== '')

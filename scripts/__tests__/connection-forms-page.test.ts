@@ -142,7 +142,7 @@ describe('settings become a form, and the form becomes the same settings', () =>
     expect(partsIn(form, { ...shown, way: 'key' })).toEqual([{ name: 'private_key', isRequired: true, isLong: true }, { name: 'private_key_password', isRequired: false, isLong: false }])
   })
   test('without the switch for files, nobody is asked about files in another system', () => {
-    const [on, off] = [true, false].map((hasFiles) => formsOfArea({ hasFiles, hasBrowser: true }).forms)
+    const [on, off] = [true, false].map((hasFiles) => formsOfArea({ hasFiles, hasBrowser: true, hasKnowledge: true, hasComputers: true }).forms)
     const asks = (forms: typeof on) => [forms!.some(({ kind }) => kind === 'sftp'), forms!.find(({ kind }) => kind === 'sharepoint')!.fields.some(({ name }) => name === 'files')]
     expect([asks(on), asks(off), off!.length]).toEqual([[true, true], [false, false], on!.length - 1])
   })
@@ -181,11 +181,20 @@ describe('the web', () => {
     expect(placesOf({}, 'first')).toEqual(['search', 'browser'])
     expect(placesOf({}, 'more')).toEqual(['sites', 'never', 'inside'])
     expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'sites', 'never', 'inside', 'country', 'language', 'at_once', 'per_second'])
-    expect(placesOf({ search: 'openai', browser: 'yes' }, 'first')).toEqual(['search', 'model', 'browser', 'forms'])
+    expect(placesOf({ search: 'openai', browser: 'yes' }, 'first')).toEqual(['search', 'model', 'browser', 'forms', 'sign_ins'])
   })
   test('only a search needs a key, and another search needs another one', () => {
     expect([partsIn(form, typed({})), partsIn(form, typed({ search: 'brave' }))]).toEqual([[], [{ name: 'key', isRequired: true, isLong: false }]])
     expect([leadsElsewhere({ search: 'brave', sites: ['a.example'] }, { search: 'tavily', sites: ['a.example'] }), leadsElsewhere({ search: 'brave', sites: ['a.example'] }, { search: 'brave', sites: ['b.example'] })]).toEqual([true, false])
+  })
+  test('a site where an agent signs in needs its password, beside the key of the search and under the name of the site', () => {
+    const settings = { search: 'brave', sites: ['portal.example'], browser: true, sign_ins: { 'portal.example': { name: 'clerk@corner.example' } } }
+    const shown = draftOf(form, settings, false)
+    expect([shown.entries, settingsOf(form, shown)]).toEqual([{ sign_ins: [{ name: 'portal.example', values: { name: 'clerk@corner.example' } }] }, settings])
+    expect(partsIn(form, shown).map(({ name }) => name)).toEqual(['key', 'portal.example'])
+    const { part, entry } = wordsOfKind('web')
+    expect([part({ name: 'key', isLong: false }).label, part({ name: 'portal.example', isLong: false }), entry!('sign_ins'), entry!('functions')]).toEqual(['connect.part.key', { label: 'connect.part.site', hint: null, values: { site: 'portal.example' } }, 'connect.entry.site', null])
+    expect([problemsOf(form, { ...shown, entries: { sign_ins: [{ name: 'portal.example', values: {} }] } }).get('sign_ins')?.kind, placeOf(form, 'none', 'settings.sign_ins.portal.example')]).toEqual(['onlyNames', 'sign_ins'])
   })
   test('what never goes out is what the Runtime says, until somebody chooses', () => {
     expect([...HIDDEN_ON_PAGE].sort()).toEqual([...USUALLY_HIDDEN].sort())
@@ -201,6 +210,8 @@ describe('the web', () => {
       { sites: ['customs.example'] }, { sites: ['*.customs.example'] }, { sites: ['a.customs.example', '*.a.customs.example'] }, { sites: ['*'] }, { sites: ['customs.example', 'post.example'], inside: ['post.example'] },
       { sites: ['customs.example', 'post.example'], never: ['post.example'] }, { sites: ['customs.example'], hide: [] }, { sites: ['customs.example'], hide: ['name', 'card', 'iban', 'us_ssn', 'email', 'secret'] },
       { sites: ['customs.example'], browser: true }, { sites: ['customs.example'], browser: true, forms: ['customs.example'] }, { search: 'brave', sites: ['customs.example'] }, { search: 'tavily', sites: ['customs.example'], url: 'https://gateway.example/v1' },
+      { sites: ['customs.example', 'post.example'], browser: true, sign_ins: { 'customs.example': { name: 'clerk' } } }, { sites: ['customs.example', 'post.example'], browser: true, sign_ins: { 'customs.example': { name: 'other' } } },
+      { sites: ['customs.example', 'post.example'], browser: true, sign_ins: { 'customs.example': { name: 'clerk' }, 'post.example': { name: 'clerk' } } },
     ]
     const connection = (settings: Settings) => ({ name: 'the-web', kind: 'web' as const, settings: { sign_in: 'none', ...settings } as never, secret: null, forTests: false })
     for (const before of all) {

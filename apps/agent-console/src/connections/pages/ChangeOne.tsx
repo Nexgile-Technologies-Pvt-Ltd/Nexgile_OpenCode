@@ -4,8 +4,9 @@ import { formOf, type Kind, systemIn } from '../../http-services/form.ts'
 import type { SavedPageProps } from '../../http-services/pages/SavedPage.tsx'
 import { CertificateLine } from '../../http-services/pages/Secret.tsx'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
+import { labelIn, wordsOfKind } from '../../http-services/words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { useAnswer } from '../../state/console.tsx'
+import { useAnswer, useTexts } from '../../state/console.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
 import type { Listed } from '../kinds.ts'
 import { FormOf } from './FormOf.tsx'
@@ -26,14 +27,16 @@ export function ChangeOne({ data, now, listed, at, refresh }: ChangeOneProps) {
   const { kind, settings } = data
   const system = systemIn(kind, settings)
   const form = useMemo(() => forms.data && formOf(forms.data, kind as Kind, system), [forms.data, kind, system])
-  const times = data.certificate === null && data.secret === 'kept' && kind !== 'worker' && (
+  // of a program and of the web, each secret stands for itself
+  const isEachByItself = kind === 'worker' || (kind === 'web' && settings.sign_ins !== undefined)
+  const times = data.certificate === null && data.secret === 'kept' && !isEachByItself && (
     <SecretTimes area={now.area} name={now.name!} times={data} part={null} timeZone={data.timeZone} mayChange at={at} refresh={refresh} />
   )
   const secret = (
     <>
       <CertificateLine {...data} />
       {times}
-      {kind === 'worker' && listed && <OfFunctions area={now.area} name={now.name!} listed={listed} timeZone={data.timeZone} at={at} refresh={refresh} />}
+      {isEachByItself && listed && <EachByItself area={now.area} name={now.name!} listed={listed} timeZone={data.timeZone} at={at} refresh={refresh} />}
     </>
   )
   return (
@@ -47,20 +50,24 @@ export function ChangeOne({ data, now, listed, at, refresh }: ChangeOneProps) {
   )
 }
 
-interface OfFunctionsProps extends Pick<ChangeOneProps, 'at' | 'refresh'> {
+interface EachProps extends Pick<ChangeOneProps, 'at' | 'refresh'> {
   area: AreaOfMe
   name: string
   listed: Listed
   timeZone: string
 }
-/** Each function of a program has secrets of its own, and each of them ends by itself. */
-function OfFunctions({ area, name, listed: { functionSecrets }, timeZone, at, refresh }: OfFunctionsProps) {
-  const kept = functionSecrets.filter((one) => one.source === 'stored' && one.kept !== null)
+/** Each function of a program has secrets of its own, and so has each site where an agent signs in. Each of them ends by itself. */
+function EachByItself({ area, name, listed: { kind, secret, functionSecrets }, timeZone, at, refresh }: EachProps) {
+  const { t } = useTexts()
+  const { part: words } = wordsOfKind(kind)
+  // the key of a search has no name of its own
+  const all = [...(secret ? [{ ...secret, name: null }] : []), ...functionSecrets]
+  const kept = all.filter((one) => one.source === 'stored' && one.kept !== null)
   return (
     <ul className="space-y-2">
       {kept.map((one) => (
-        <li key={one.name}>
-          <p className="text-label font-medium wrap-anywhere">{one.name}</p>
+        <li key={one.name ?? ''}>
+          <p className="text-label font-medium wrap-anywhere">{labelIn(t, words({ name: one.name ?? 'key', isLong: kind === 'worker' }), one.name ?? 'key')}</p>
           <SecretTimes area={area} name={name} times={one.kept!} part={one.name} timeZone={timeZone} mayChange at={at} refresh={refresh} />
         </li>
       ))}

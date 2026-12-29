@@ -3,6 +3,7 @@
  * SharePoint, a server for files, a system of the catalogue, an MCP server and a worker. Nobody touches the server, and what is saved works in the same moment.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { siteSecretName } from '@nexgile/agent-connectors/secrets'
 import type { Json, JsonObject, ToolCall } from '@nexgile/agent-runtime/contracts'
 import { listSecrets } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
@@ -37,7 +38,7 @@ beforeAll(async () => {
   ;[business, apps, { servers, close: closeServers }, files] = await Promise.all([startFakeBusiness({ port: 0 }), startFakeApps({ port: 0 }), startFakeOAuthMcp({ port: 0 }), startFakeSftp({ port: 0 })])
   world = business.openWorld()
   t = await createInstallation()
-  program = await t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => withFeatures('connections', 'files', 'mcp', 'settings')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+  program = await t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => withFeatures('computers', 'connections', 'files', 'mcp', 'settings', 'web')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
   max = await addPerson(program, 'Max', { finance: ['administrator'] })
   const { hostname, port, pathname } = new URL(t.env.DB_OWNER_URL!)
@@ -196,6 +197,63 @@ describe('a worker', () => {
   })
 })
 
+describe('the web, with the passwords of its sites', () => {
+  const SITES = { sites: ['portal.example.com', 'orders.example.com'], browser: true }
+  const WITH = { ...SITES, search: 'brave', sign_ins: { 'portal.example.com': { name: 'clerk' }, 'orders.example.com': { name: 'buyer' } } }
+  const webRows = async () => (await rowsOfSecrets()).filter((name) => name === 'pages' || name.startsWith('site:'))
+  const agree = async () => {
+    const asked = (await api('GET', '/settings/proposals', undefined, max)).proposals.find(({ name }: { name: string }) => name === 'connections.pages')
+    return api('POST', `/settings/proposals/${asked.id}/approve`, { digest: asked.digest }, max)
+  }
+
+  test('each password is given by the name of its site, at once or later, and the key of the search beside them', async () => {
+    expect(await save('pages', 'web', WITH, { key: ' ' })).toMatchObject({ status: 400, error: { reason: 'wrong_secret', fields: [{ field: 'secret.key', message: 'is missing' }] } })
+    expect(await save('pages', 'web', WITH, { 'other.example.com': 'x', key: 'a-key' })).toMatchObject({ status: 400, error: { reason: 'wrong_secret', fields: [{ field: 'secret.other.example.com' }] } })
+    expect(await save('pages', 'web', WITH, { key: 'key-MARKER', 'portal.example.com': 'of-the-portal-MARKER' })).toMatchObject({ status: 200, state: 'changed', secret: 'missing' })
+    expect(await webRows()).toEqual(['pages', 'site:pages:portal.example.com'])
+    expect(await get('pages')).toMatchObject({ kind: 'web', settings: WITH, secret: 'missing', missing: ['orders.example.com'], mayGoOn: true, parts: [{ name: 'key' }, { name: 'orders.example.com' }, { name: 'portal.example.com' }] })
+    expect(await api('PUT', '/connections/pages/secret', { parts: { 'orders.example.com': 'of-the-orders-MARKER\n' } })).toMatchObject({ status: 200, wasCut: true })
+    expect(await get('pages')).toMatchObject({ secret: 'kept', missing: [] })
+    const listed = (await api('GET', '/connections')).connections.find(({ name }: { name: string }) => name === 'pages')
+    expect(listed).toMatchObject({ secret: { source: 'stored', kept: { changedBy: { id: ada.id } } }, functionSecrets: [{ name: 'orders.example.com', kept: {} }, { name: 'portal.example.com', kept: {} }] })
+    const { secrets } = program.runtime
+    expect(await Promise.all(['pages', ...Object.keys(WITH.sign_ins).map((site) => siteSecretName('pages', site))].map((name) => secrets.read('finance', name)))).toEqual(['key-MARKER', 'of-the-portal-MARKER', 'of-the-orders-MARKER'])
+  })
+
+  test('an account on a site has one password, so the one of before never goes on', async () => {
+    const oldUntil = new Date(Date.now() + 86_400_000).toISOString()
+    expect(await api('PUT', '/connections/pages/secret', { parts: { 'portal.example.com': 'another-MARKER' }, oldUntil })).toMatchObject({ status: 400, error: { fields: [{ field: 'oldUntil', message: expect.stringContaining('takes one secret') }] } })
+    expect(await api('PUT', '/connections/pages/secret', { parts: { key: 'another-key-MARKER' }, oldUntil })).toMatchObject({ status: 200 })
+    // many sites want a new password every few months, so each has a day of its own
+    expect(await api('PUT', '/connections/pages/secret/end', { endsAt: oldUntil, part: 'portal.example.com' })).toMatchObject({ status: 204 })
+    const ends = async () => (await api('GET', '/connections')).connections.find(({ name }: { name: string }) => name === 'pages').functionSecrets.map(({ name, kept }: any) => [name, kept && kept.endsAt])
+    expect(await ends()).toEqual([['orders.example.com', null], ['portal.example.com', oldUntil]])
+    expect(await api('DELETE', '/connections/pages/secret?part=orders.example.com')).toMatchObject({ status: 204 })
+    expect([await ends(), (await get('pages')).missing]).toEqual([[['orders.example.com', null], ['portal.example.com', oldUntil]], ['orders.example.com']])
+  })
+
+  test('one more account needs a second administrator, and a site that is taken away takes its password with it', async () => {
+    const { 'orders.example.com': _, ...one } = WITH.sign_ins
+    expect(await api('PUT', '/connections/pages/secret', { parts: { 'orders.example.com': 'of-the-orders-MARKER' } })).toMatchObject({ status: 200 })
+    expect(await save('pages', 'web', { ...WITH, sign_ins: one }, null)).toMatchObject({ state: 'changed', secret: 'kept' })
+    expect(await webRows()).toEqual(['pages', 'site:pages:portal.example.com'])
+    expect(await save('pages', 'web', WITH, null)).toMatchObject({ state: 'waits' })
+    expect(await agree()).toMatchObject({ state: 'changed' })
+    expect(await get('pages')).toMatchObject({ secret: 'missing', missing: ['orders.example.com'] })
+    // without a search, there is only what the sites need
+    expect(await save('pages', 'web', { ...SITES, sign_ins: one }, null)).toMatchObject({ state: 'waits' })
+    expect(await agree()).toMatchObject({ state: 'changed' })
+    expect(await get('pages')).toMatchObject({ secret: 'kept', missing: [], mayGoOn: false, parts: [{ name: 'portal.example.com' }] })
+    expect(await webRows()).toEqual(['site:pages:portal.example.com'])
+    expect(await api('PUT', '/connections/pages/secret', { parts: { 'portal.example.com': ' ' } })).toMatchObject({ status: 400, error: { fields: [{ field: 'parts.portal.example.com', message: 'is missing' }] } })
+    expect(await save('pages', 'web', { ...SITES, sign_ins: { 'elsewhere.example.com': { name: 'clerk' } } }, null)).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.sign_ins.elsewhere.example.com' }] } })
+    // the password of one account is never tried for another one
+    expect(await save('pages', 'web', { ...SITES, sign_ins: { 'portal.example.com': { name: 'another' } } }, null)).toMatchObject({ state: 'waits' })
+    expect(await agree()).toMatchObject({ state: 'changed' })
+    expect([await get('pages'), await webRows()]).toMatchObject([{ secret: 'missing', missing: ['portal.example.com'] }, []])
+  })
+})
+
 test('another kind under the same name leads elsewhere: a second administrator agrees, and the secret of the one before is gone', async () => {
   await save('changing', 'mcp', { url: servers.of('ledger').url, sign_in: 'bearer', tls: 'off' }, { token: KEY })
   const settings = { system: 'postgresql', ...database, tls: 'off' }
@@ -210,7 +268,7 @@ test('another kind under the same name leads elsewhere: a second administrator a
 test('no secret of any kind stands in an answer, in the log or in a row of the database', async () => {
   const { connections } = await api('GET', '/connections')
   const names = connections.map(({ name }: { name: string }) => name)
-  expect([...new Set(connections.map(({ kind }: { kind: string }) => kind))].sort()).toEqual(['app', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'worker'])
+  expect([...new Set(connections.map(({ kind }: { kind: string }) => kind))].sort()).toEqual(['app', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
   const answers = [api('GET', '/connections'), api('GET', '/settings'), api('GET', '/settings/changes'), ...names.flatMap((name: string) => [get(name), ...['test', 'changes', 'uses'].map((what) => api(what === 'test' ? 'POST' : 'GET', `/connections/${name}/${what}`))])]
   const texts = [['an answer', JSON.stringify(await Promise.all(answers))], ['the log', JSON.stringify(t.lines)]]
   for await (const { table, text } of everyRow(t.owner)) texts.push([`the table ${table}`, text])

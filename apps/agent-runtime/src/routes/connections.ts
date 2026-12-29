@@ -11,7 +11,7 @@ import { type ConnectionEventRow, listConnectionEvents, listConnections, listCon
 import { z } from 'zod'
 import { isInsteadOfFile } from '../area-settings/connections.ts'
 import { CONNECTION_NAME } from '../connectors-part.ts'
-import { hasFeature } from '../features.ts'
+import { type AreaFeature, hasFeature } from '../features.ts'
 import { actorOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
@@ -331,7 +331,11 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in.',
     answer: ConnectionForms,
-    handle: async ({ runtime, area }) => formsOfArea({ hasFiles: hasFeature(runtime.settings, area, 'files'), hasBrowser: (await runtime.hasBrowser?.()) === true, hasKnowledge: hasFeature(runtime.settings, area, 'knowledge') }),
+    handle: async ({ runtime, area }) => {
+      const has = (feature: AreaFeature): boolean => hasFeature(runtime.settings, area, feature)
+      const hasBrowser = (await runtime.hasBrowser?.()) === true
+      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers') })
+    },
   }),
   route({
     id: 'connections.get',

@@ -47,7 +47,9 @@ export function ConnectionForm({ kind = 'http', words = wordsOfKind(kind), of = 
     words,
     ...(proposed !== undefined && { proposed }),
     ...(looser && { looser }),
-    isEachByItself: kind === 'worker',
+    isEachByItself: kind === 'worker' || kind === 'web',
+    // the search does nothing without its key
+    isNeeded: (part) => kind === 'web' && part === 'key',
   })
   const { draft, change, wrong, setDraft } = edit
   const secrets = edit.aboutSecret(children)

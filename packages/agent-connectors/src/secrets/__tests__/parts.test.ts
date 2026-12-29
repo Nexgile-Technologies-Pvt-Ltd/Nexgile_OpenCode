@@ -60,5 +60,5 @@ test('two secrets at the same time: where a system can know two keys, and never 
   expect([undefined, 'password', 'key'].map((signIn) => both('sftp', { host: 'files.example.com', user: 'a', ...(signIn && { sign_in: signIn }) }))).toEqual([false, false, true])
   expect(both('worker', { functions: { computeTax: { secrets: ['key'] } } })).toBe(false)
   // a key of a search belongs to a program, and without a search there is none
-  expect([both('web', { search: 'brave', sites: ['customs.example.com'] }), both('web', { sites: ['customs.example.com'] })]).toEqual([true, false])
+  expect([both('web', { search: 'brave', sites: ['customs.example.com'] }), both('web', { sites: ['customs.example.com'] }), both('web', { sites: ['customs.example.com'], sign_ins: { 'customs.example.com': { name: 'clerk' } } })]).toEqual([true, false, false])
 })

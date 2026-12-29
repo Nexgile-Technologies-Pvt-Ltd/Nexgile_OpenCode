@@ -69,6 +69,8 @@ interface EditOptions {
   heldBack?(now: ToTry): string | null
   /** Each part is a secret of its own, such as those of the functions of a program: somebody can give some of them now, and the others later. */
   isEachByItself?: boolean
+  /** Which of them nobody can give later. */
+  isNeeded?: (part: string) => boolean
   /** It has no name of its own that a person would know, so this is asked instead, such as whether an index is to be used. */
   asks?: { create: string; save: string }
   /** The button that saves is not the first thing to do, because a test comes before it. */
@@ -91,7 +93,7 @@ const NO_NAMES: readonly string[] = []
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
 const OF_CERTIFICATE = /^certificate/
 
-export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, words = OF_SERVICE, asks, look = 'main', isTested = false, nameHint = 'connect.name.hint' }: EditOptions) {
+export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, isNeeded = () => false, words = OF_SERVICE, asks, look = 'main', isTested = false, nameHint = 'connect.name.hint' }: EditOptions) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -115,7 +117,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const all = partsIn(form, draft)
   // of secrets that stand for themselves, only those are asked that nobody has given yet
   const isThere = (name: string): boolean => held !== null && held.parts.some((part) => part.name === name) && !held.missing.includes(name)
-  const parts = isEachByItself ? all.filter(({ name }) => isReplacing || !isThere(name)).map((part) => ({ ...part, isRequired: false })) : all
+  const parts = isEachByItself ? all.filter(({ name }) => isReplacing || !isThere(name)).map((part) => ({ ...part, isRequired: isNeeded(part.name) && !isThere(part.name) })) : all
   // where it leads elsewhere, a second person agrees first, and only then somebody gives the secret for the new place
   const asksSecret = parts.length > 0 && (isElsewhere ? isTested : held === null || isEachByItself || held.secret === 'missing' || isReplacing || hasOtherClient)
   const hasSecret = asksSecret && parts.some((part) => (given[part.name] ?? '').trim() !== '')

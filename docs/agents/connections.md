@@ -22,7 +22,7 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
 | `sharepoint` | SharePoint and OneDrive | [sharepoint.md](sharepoint.md) | The address, the way to sign in |
 | `sql` | A database or a warehouse, from PostgreSQL to Snowflake | [databases.md](databases.md#connect-a-database-on-a-page) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
-| `web` (with the switch `web`) | A search and pages on allowed sites | [web.md](web.md) | Who searches and where, a site more, a site less that is never opened, a site that lies inside, a form more, less that never goes out, and the browser |
+| `web` (with the switch `web`) | A search and pages on allowed sites | [web.md](web.md) | Who searches and where, a site more, a site less that is never opened, a site that lies inside, a form more, less that never goes out, the browser, and an account more with which an agent signs in |
 | `worker` | Your own functions | [workers.md](workers.md) | Nothing. A worker comes to the Runtime with a key of its own |
 
 For every kind a second administrator also agrees before an existing connection gets `test: true`, because then [tests of packages and drafts](tests.md#business-systems-for-tests) reach the system, and before a name gets a connection of another kind. A new name needs one administrator, and so does another limit or description.
@@ -67,6 +67,7 @@ It goes in and never comes out: the page shows who gave it and when, and no rout
 - A connection and its secret can come in one request. Then both hold from the same moment, or neither does.
 - **It was given for one place.** When the connection leads elsewhere or signs in in another way, the stored secret is deleted, and somebody gives one for the new place. So nobody can send a secret that they do not know to an address of their own.
 - A `worker` has none itself, but each of its functions can have some ([workers.md](workers.md#secrets-for-a-function)). They are given and replaced one by one. When a function no longer needs one, it is deleted.
+- The web has one for each site where an [agent with a computer](computer.md#sign-in) signs in, beside the key of its search. Its part has the name of the site. It stays when the search changes, and is deleted when the account on this site is another one.
 - A ready connection can have a second one: the secret with which its system signs [the events that it sends](starts.md#let-the-system-send-its-events). It has at least 24 bytes, is called `events` among the parts, and is given, replaced and forgotten by itself. The one before can go on beside a new one: until its day, what the system signs with either of them is taken.
 
 ### When it ends
@@ -163,8 +164,8 @@ Before you change a connection or take it away, ask who works with it: `GET …/
 | `POST …/connections/<name>/try` | [Tests a database](#a-database-is-tested-before-it-is-kept) with settings and a secret that are not kept. Needs the switch `connections` | Administrator, signed in as a person |
 | `POST …/connections/<name>/test` | [Tests](#the-test) one. Needs the switch `connections` | Operator, administrator |
 | `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker. With the switch `connections` also `endsAt`, when it ends, and `oldUntil`, so long the one before goes on: moments such as `2027-04-01T00:00:00Z` | Administrator, signed in as a person |
-| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker and for the secret of events with `"part"` | Administrator, signed in as a person |
+| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker, for the secret of events and for a site of the web with `"part"` | Administrator, signed in as a person |
 | `DELETE …/connections/<name>/secret/old` | Ends the one before now. `?part=events` for the secret of events | Administrator, signed in as a person |
-| `DELETE …/connections/<name>/secret` | Forgets it. `?part=<name>` forgets one of a worker, `?part=events` the one of events | Administrator, signed in as a person |
+| `DELETE …/connections/<name>/secret` | Forgets it. `?part=<name>` forgets one of a worker, `?part=events` the one of events, `?part=<site>` the password for a site | Administrator, signed in as a person |
 
 A saved connection is taken away by going back to the settings file: `POST /api/v1/areas/<area>/settings/connections.<name>/back` with `"to": 0` ([area-settings.md](area-settings.md#over-the-api)), as long as [nobody needs it](#take-one-away).
