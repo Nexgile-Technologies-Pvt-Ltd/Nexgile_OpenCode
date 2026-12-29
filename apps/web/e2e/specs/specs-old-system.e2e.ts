@@ -150,6 +150,7 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   await expect(card(editor, 'read')).toHaveAttribute('data-state', 'done')
   await expect(fact(editor, 'files')).toHaveText(String(read!.files))
   // what is not read is named: without it the page would say that this is all
+  await expect(editor.locator('[data-old-read-counted]')).toHaveText(w('read.counted'))
   await expect(editor.locator('[data-old-read-unknown="3"]')).toHaveText(w('read.unknown.files_other', { number: '3', kinds: '2 .prg and 1 .scx' }))
   await expect(editor.locator('[data-old-languages="4"] tbody tr').first()).toHaveText('COBOL13795')
   await expect(editor.locator(`[data-old-repository="${repository!.fullName}"][data-state="read"]`)).toBeVisible()
