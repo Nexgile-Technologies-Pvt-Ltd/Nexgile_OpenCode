@@ -353,7 +353,7 @@ test('the content checks look at what a person says: what they refuse is nowhere
   p.w.outside.content = async (question) => {
     const text = JSON.stringify(question.value)
     if (question.place !== 'input' || !text.includes('card')) return content(question)
-    return text.includes('4000')
+    return text.includes('violet')
       ? { verdict: 'refuse', value: null as never, found: [], marks: [], raisesApproval: false, gaps: [] }
       : { verdict: 'pass', value: 'My card is ***.' as never, found: [{ kind: 'secret', rule: 'hide', count: 1, paths: [''] }], marks: [], raisesApproval: false, gaps: [] }
   }
@@ -362,12 +362,13 @@ test('the content checks look at what a person says: what they refuse is nowhere
   try {
     const runId = await p.start(PACKAGE, planned({ ...by, job: async (asked) => (await gate.promise, by.job!(asked) as never) }))
     await p.w.until(async () => (await p.w.events(runId, 'job.asked')).length === 2, 'two workers')
-    expect(await tell(runId, 'My card is 4000 1234')).toMatchObject(refusedWith('content_refused'))
+    expect(await tell(runId, 'My card is violet 1234')).toMatchObject(refusedWith('content_refused'))
     expect(await tell(runId, 'My card is new', 'k2')).toEqual(DONE)
     gate.resolve()
     await p.w.over(runId)
     const all = JSON.stringify(await p.w.kept(runId))
-    expect(all).not.toContain('4000')
+    // a word and no number: four digits also stand in a digest now and then
+    expect(all).not.toContain('violet')
     expect((await p.w.events(runId, 'plan.told')).map(({ words }) => words)).toEqual(['My card is ***.'])
     // the record says that something was changed, and by which rule
     expect((await p.w.events(runId, 'content.checked')).filter(({ place }) => place === 'input')).toMatchObject([{ step: 'work-out', verdict: 'pass', found: [{ rule: 'hide' }] }])
