@@ -109,7 +109,7 @@ describe('a rule', () => {
     const book = readExcel(writeExcel(workbookOf(d, t)))
     const [head, first, second] = book.get('Rules')!
     const [letter] = Object.entries(head!).find(([, text]) => text === 'Careful: the code today')!
-    expect([first![letter], second![letter] ?? null]).toEqual([said.join('\n'), null])
+    expect({ first: first![letter], second: second![letter] ?? null }).toEqual({ first: said.join('\n'), second: null })
     // a rule that nothing speaks against has not a word of it
     const { pages, pdf } = read(data(1, { rules: [rule(1, A, { ref: 'REQ-2' })], differences: [] }))
     for (const text of [pages, pdf]) expect(text).not.toMatch(/Careful|Not what the code does/)

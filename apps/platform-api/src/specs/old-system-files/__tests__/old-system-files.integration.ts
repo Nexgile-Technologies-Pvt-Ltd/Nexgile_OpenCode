@@ -937,7 +937,7 @@ describe('who may', () => {
     const row = (await inOrg((tx) => readPublication(tx, p.id), P.editor))!
     const old = (await inOrg((tx) => readSystem(tx, s.system, { projectId: s.projectId }), P.editor))!
     expect(row.documentIds).toEqual([s.feature, claims].toSorted())
-    const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
+    const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true, decisions: true } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
     expect(await seen(P.viewer)).toEqual({ mayDownload: true, isWhole: true })
     expect(await seen(partner)).toEqual({ mayDownload: false, isWhole: false })
   })

@@ -11,6 +11,8 @@
  *   point is named, and after a push that changes the lines the rule can be asked about again.
  * - Who may do what: a Commenter asks and cannot decide, also not through the API; a Viewer reads; two people at once;
  *   a rule with other words by now. The switch off: no button, and what was decided stays. axe, and 320 px.
+ * - **The code was changed since** (QAL-2): the point does not call the rule what the product does today, and the rule can
+ *   be right as it stands.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -336,4 +338,51 @@ test('RUL-4: a rule that stays: the reason beside it and in the list of what was
       await setFlag('specs.rule_decisions', '--remove-deny-org', team.orgSlug)
     }
   })
+})
+
+test('QAL-2: the code was changed since the rule was read: the point says what the rule says, in the list, on its page and in the windows, and "Fix the code" takes a rule that is right as it stands', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const world = await setUp(team, fakeGithub)
+  await world.ask('REQ-REF-001', POLICY, TITLE)
+  const list = `${specsPaths.project(team.orgSlug, KEY)}/open-points`
+  const row = page.locator('[data-point-row="OP-1"]')
+  const [does, says] = [en('specs.openPoints.rule.today'), en('specs.openPoints.rule.says')]
+  await openShown(page, team, list, row)
+  await expect(row).toContainText(does)
+
+  await world.push({ [CODE]: code('ceil') }, 'Round up')
+  await expect.poll(world.codeState, { timeout: 60_000 }).toBe('changed')
+  await openShown(page, team, list, row)
+  await expect(row).toContainText(says)
+  await expect(row).not.toContainText(does)
+  await expect(row.locator('[data-point-code-today="changed"]')).toContainText('nobody has compared them with this text since')
+
+  await openShown(page, team, pointUrl(team, 1), view(page))
+  await expect(view(page).getByRole('heading', { name: says })).toBeVisible()
+  await expect(view(page)).not.toContainText(does)
+  await expect(view(page).locator('[data-code-today="changed"]')).toBeVisible()
+  await expect(page.locator('[data-point-does="keep"]')).toHaveText(en('specs.openPoints.keep.introOther'))
+  await expect(page.locator('[data-point-does="fix"]')).toHaveText(en('specs.openPoints.fixRule.introOther'))
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 320, height: 700 })
+  await noSideScroll(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  await action(page, 'fix').press('Enter')
+  const form = dialog(page, 'fix-rule')
+  await expect(form.locator('[data-decide-rule]')).toContainText(says)
+  await expect(form.locator('[data-decide-rule] [data-code-today="changed"]')).toBeVisible()
+  await expect(form.locator('[data-point-text="right"]')).toHaveValue(DOWN)
+  await expectNoSeriousViolations(page, { include: '[data-settings-dialog="fix-rule"]' })
+  await form.locator('[data-point-text="reason"]').fill('Nobody asked for the change.')
+  await form.locator('[data-point-confirm="fix-rule"]').press('Enter')
+  await expect(form).toHaveCount(0)
+  await expect(view(page).locator('[data-point-fix="bug"]')).toContainText('BUG-1')
+  const { bug } = (await world.point(1)).fix!
+  const { description } = (await clientOf(team).call('specs.testBugs.get', { params: { orgId: team.orgId, bugId: bug!.id } })).bug
+  expect(description).toContain('the code does not do what a rule of the feature')
+  expect(description).not.toContain(does)
+  // the text is right, so it stays
+  expect(await storedMarkdown(team, world.feature.id)).toBe(FEATURE)
 })
