@@ -159,9 +159,10 @@ function OwnMark({ area, run, ofTables, mine, at, hasLine, refresh }: OwnMarkPro
     voice.say(said)
   }
   // the answer got lost, and what the page knows now says that it was done after all
+  const wasDone = state !== null && failure instanceof Lost && isHeard(at, failure.since) && isSame(mine, state.wanted)
   useEffect(() => {
-    if (state && failure instanceof Lost && isHeard(at, failure.since) && isSame(mine, state.wanted)) done(state.said)
-  }, [at, state])
+    if (wasDone) done(state.said)
+  }, [wasDone])
   const send = async (wanted: Mark | null, said: string): Promise<void> => {
     if (isSending) return
     setDone(null)

@@ -315,9 +315,10 @@ function Tell({ plan, area, me, run, ask, at }: Omit<OnePlanProps, 'words' | 'ti
     voice.say(t('plans.told'))
   }
   // the answer got lost, and the record says that the words came
+  const hasArrived = state !== null && failure instanceof Lost && plan.told.words.slice(state.before).some(({ person }) => person === me)
   useEffect(() => {
-    if (failure instanceof Lost && plan.told.words.slice(state!.before).some(({ person }) => person === me)) done()
-  }, [plan, failure])
+    if (hasArrived) done()
+  }, [hasArrived])
   const send = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
     const words = written.trim()

@@ -33,9 +33,10 @@ export function RunTags({ area, known }: { area: AreaOfMe; known: Shown<Answer<'
     voice.say(t(isAdded ? 'runs.tags.added' : 'runs.tags.removed', { tag: visible(tag) }))
   }
   // the answer got lost, and the run says that it was done after all
+  const wasDone = state !== null && failure instanceof Lost && isHeard(at, failure.since) && tags?.includes(state.change.tag) === state.change.isAdded
   useEffect(() => {
-    if (state && failure instanceof Lost && isHeard(at, failure.since) && tags?.includes(state.change.tag) === state.change.isAdded) done(state.change)
-  }, [at, state])
+    if (wasDone) done(state.change)
+  }, [wasDone])
   if (!run || !tags || !maySee({ needs: 'runs.tag' }, area.roles)) return null
   const send = async (change: Change): Promise<void> => {
     setState({ change, failure: null })

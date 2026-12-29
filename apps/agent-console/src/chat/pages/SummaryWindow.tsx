@@ -43,12 +43,16 @@ export function SummaryWindow({ area, conversation, mayCorrect, times, onClose, 
     voice.say(t('chat.summary.corrected.said'))
     onChange()
   }
+  /** What the last press has sent. Whoever writes on after a lost answer, or goes back to the words from before, has not corrected anything yet. */
+  const sent = useRef('')
+  // the answer got lost, and the summary says now what the person wrote
+  const wasDone = state instanceof Lost && isHeard(at, state.since) && data?.by === 'person' && [data.text, draft?.text].every((text) => text?.trim() === sent.current)
   useEffect(() => {
-    // the answer got lost, and the summary says now what the person wrote
-    if (state instanceof Lost && draft && isHeard(at, state.since) && data?.by === 'person' && data.text.trim() === draft.text.trim()) done()
-  }, [at])
+    if (wasDone) done()
+  }, [wasDone])
   const save = async (): Promise<void> => {
     if (!draft || state === 'sends') return
+    sent.current = draft.text.trim()
     setState('sends')
     try {
       await client('conversations.correct_summary', { params, body: { text: draft.text, instead: draft.instead } })

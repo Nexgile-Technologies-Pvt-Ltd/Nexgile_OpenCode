@@ -10,6 +10,7 @@ import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { heardOn, listen, type Heard } from './support/heard.ts'
 import { BUTTONS, isOf, type Opened, type PressedButton } from './support/buttons.ts'
+import { settled } from './support/settled.ts'
 
 const SOURCES = resolve(import.meta.dirname, '../src')
 const TEXTS = JSON.parse(readFileSync(join(SOURCES, 'i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -145,6 +146,26 @@ for (const [name, button] of Object.entries(BUTTONS)) {
     }
   })
 }
+
+test('a reason that never arrived, and that the person deletes again, is not taken as said', async ({ bench, context }) => {
+  const { page, repair, written, words, press, count, shows, hears } = await pressed(BUTTONS['why an answer in a conversation was not good']!, 'gone', bench, context)
+  await expect.poll(() => saysOneOf(page, NOT_KNOWN)).not.toEqual([])
+  repair()
+  await expect.poll(() => saysOneOf(page, NOT_DONE)).toHaveLength(1)
+  await written!().fill('')
+  // the person comes back from another window after half a minute, and the record says the same as the empty field
+  const looks = page.waitForResponse((one) => isOf('quality.run', one.request().method(), one.url()))
+  await page.clock.setSystemTime(Date.now() + 31_000)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await looks
+  await settled(page)
+  await expect(written!()).toBeVisible()
+  expect((await heardOn(page)).filter(({ text }) => hears!.test(text))).toEqual([])
+  await written!().fill(words!)
+  await press()
+  await shows()
+  expect(await count()).toBe(1)
+})
 
 test('on a phone, the button of a dialog stays under the finger while it is sent: a second tap must not hit "Go back"', async ({ bench, context }) => {
   const wrong = await pressed(BUTTONS['a release that is retired']!, 'slow', bench, context, { width: 360, height: 740 })
