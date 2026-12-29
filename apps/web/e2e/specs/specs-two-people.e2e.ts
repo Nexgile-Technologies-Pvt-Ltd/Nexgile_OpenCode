@@ -200,10 +200,10 @@ test('a page that somebody else deletes says so by its name, and gives back what
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await gone.locator('[data-page-home]').click()
   await expect(page).toHaveURL(base)
-  // back on it: the name is known, there is nothing typed any more
+  // back on it, by whoever left without copying: the name is known, and the words are still there
   await page.goBack()
   await expect(gone).toContainText('“Wire the till” was here when you opened it.')
-  await expect(gone.locator('[data-kept-words]')).toHaveCount(0)
+  await expect(gone.locator('[data-kept-words]')).toHaveText([words])
   // loaded anew, the page is like any that is not there
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
