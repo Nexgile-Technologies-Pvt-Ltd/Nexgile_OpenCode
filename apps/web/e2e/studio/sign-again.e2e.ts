@@ -55,8 +55,9 @@ async function pageOf(browser: Browser, email: string, path: string, use: (page:
   }
 }
 
-test('another model plays a role: the tests ran again, and the same files get a new signature with the new report', async ({ page, org, addMember, browser }) => {
+test('another model plays a role: the tests ran again, and the same files get a new signature with the new report', async ({ page, org, addMember, browser, consoleGuard }) => {
   test.slow()
+  consoleGuard.allow(/net::ERR_FAILED/)
   const { project, release } = await publishedRelease(page, org, addMember)
   const path = releasesPath(org, project, { release: release.id })
   await pageOf(browser, EDITOR, path, async (theirs) => {
@@ -76,7 +77,7 @@ test('another model plays a role: the tests ran again, and the same files get a 
     await number.getByRole('link', { name: 'Open the release and sign it again' }).click()
     await expect(state(theirs)).toHaveAttribute('data-release', release.id)
 
-    // With the keyboard alone: nothing written, then a sentence. The answer gets lost, and one press asks once
+    // With the keyboard alone: nothing written, then a sentence. The answer gets lost, also the two times the page tries by itself. One more press, and it is asked once
     await press(theirs).focus()
     await theirs.keyboard.press('Enter')
     await expect(dialog(theirs)).toContainText('Sign refund 1.0.0 again?')
@@ -86,11 +87,11 @@ test('another model plays a role: the tests ran again, and the same files get a 
     await expect(dialog(theirs).locator('textarea')).toBeFocused()
     await theirs.keyboard.type('Another model plays "main" now. 🧾')
     await expectAccessible(theirs)
-    const answers = await loseAnswers(theirs, /\/again$/, 1)
+    const answers = await loseAnswers(theirs, /\/again$/, 3)
     await theirs.keyboard.press('Tab')
     await theirs.keyboard.press('Tab')
     await theirs.keyboard.press('Enter')
-    await expect.poll(answers.lost).toBe(1)
+    await expect.poll(answers.lost).toBe(3)
     await expect(dialog(theirs).locator('textarea')).toHaveValue('Another model plays "main" now. 🧾')
     await dialog(theirs).getByRole('button', { name: 'Ask for the signature' }).click()
     await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
@@ -99,7 +100,7 @@ test('another model plays a role: the tests ran again, and the same files get a 
     await expect(done(theirs)).toContainText('waiting for a second person')
     await expect(state(theirs)).toContainText('The number and the files are the same, and the test report is new.')
     await expect(theirs.locator('[data-same-files]')).toBeVisible()
-    await expect(theirs.locator('[data-may-not-review="edited_by_you"]')).toBeVisible()
+    await expect(theirs.locator('[data-may-not-review="role"]')).toBeVisible()
     await expect(theirs.locator('[data-release-part="report"]')).toContainText('made-up-2')
     await expectAccessible(theirs)
 
@@ -191,8 +192,9 @@ test('the project went on, and the release is taken back while somebody asks', a
   await expect(page.locator('[data-open-request]')).toHaveCount(1)
 })
 
-test('tests that did not pass, a viewer, somebody who was faster, and the switch off', async ({ page, org, addMember, browser }) => {
+test('tests that did not pass, a viewer, somebody who was faster, and the switch off', async ({ page, org, addMember, browser, consoleGuard }) => {
   test.slow()
+  consoleGuard.allow(/status of 409/)
   const { project, release } = await publishedRelease(page, org, addMember)
   await addMember(org, VIEWER, 'viewer')
   const path = releasesPath(org, project, { release: release.id })
@@ -227,6 +229,6 @@ test('tests that did not pass, a viewer, somebody who was faster, and the switch
   await expect(state(page)).toHaveAttribute('data-state', 'published')
   await expect(card(page)).toHaveCount(0)
   await page.locator('[data-releases-back]').click()
-  await expect(page.locator('[data-need="number"]')).toContainText('Release 1.0.0 has exactly these files already.')
+  await expect(page.locator('[data-release-part="next"] [data-need="number"]')).toContainText('Release 1.0.0 has exactly these files already.')
   await expect(page.locator('[data-need-link="again"]')).toHaveCount(0)
 })
