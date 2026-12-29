@@ -19,17 +19,22 @@ interface Decided {
   undo?: string
   /** For whom the service account of the area does it. */
   who?: string
+  /** Another system than Google, with the connection that has its name. */
+  app?: string
+  /** What is always the same in the call. Whoever uses the action does not give it. */
+  values?: Record<string, unknown>
   /** Everything that a person decides about an action. */
   decides?: Record<string, unknown>
 }
 /** What stands in place of a decision that a test does not look at. */
 export const FREE = { limit: { max: 'none', reason: 'The team counts them itself' }, approval: { when: 'never', reason: 'Everybody may do this' } }
 
-export function entry(id: string, { action, title, takes, undo, who = MIA, decides }: Decided): [path: string, text: string] {
-  const { part, value } = entryFromApp(ALL_FACTS[GOOGLE]!, GOOGLE, action, { connection: 'office', title, day: DAY, ...(takes && { takes }), ...(undo !== undefined && { undo }), limit: 20 })!
-  const { call, input, ...rest } = value as { call: object; input: { properties: Record<string, unknown> } }
-  const { person: _, ...properties } = input.properties
-  return [`ontology/${part}/${id}.yaml`, JSON.stringify({ id, object: 'paper', ...rest, call: { ...call, values: { person: who } }, input: { ...input, properties }, ...decides, ...OWNED })]
+export function entry(id: string, { action, title, takes, undo, who = MIA, app = GOOGLE, values = { person: who }, decides }: Decided): [path: string, text: string] {
+  const { part, value } = entryFromApp(ALL_FACTS[app]!, app, action, { connection: app === GOOGLE ? 'office' : app, title, day: DAY, ...(takes && { takes }), ...(undo !== undefined && { undo }), limit: 20 })!
+  const { call, input, ...rest } = value as { call: object; input: { properties: Record<string, unknown>; required?: string[] } }
+  const isGiven = (field: string) => !(field in values)
+  const properties = Object.fromEntries(Object.entries(input.properties).filter(([field]) => isGiven(field)))
+  return [`ontology/${part}/${id}.yaml`, JSON.stringify({ id, object: 'paper', ...rest, call: { ...call, values }, input: { ...input, properties, ...(input.required && { required: input.required.filter(isGiven) }) }, ...decides, ...OWNED })]
 }
 
 const workflowWith = (id: string, title: string, key: string, fields: Record<string, unknown>, step: object): [path: string, text: string] => [`workflows/${id}.yaml`, JSON.stringify({
