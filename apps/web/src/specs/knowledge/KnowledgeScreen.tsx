@@ -509,7 +509,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const drawingName = isDrawings ? ((drawingId !== null && drawnHere?.items.find((one) => one.id === drawingId)?.title) || t('specs.drawings.title')) : null
   const openFolder = folderId === null ? undefined : foldersOf(isMine).find((f) => f.id === folderId)
   const name = drawingName ?? detail?.file.name ?? itself?.item.name ?? openFolder?.name ?? null
-  const connections = useConnectionsAction(detail && !isPart ? `knowledge:${detail.file.id}` : null)
+  // the map shows what the project knows, and it knows nothing of a page that only its person sees
+  const connections = useConnectionsAction(detail && !isPart && !detail.file.private ? `knowledge:${detail.file.id}` : null)
   function middle() {
     if (isDrawings) {
       const own = { id: projectId, key: projectKey }

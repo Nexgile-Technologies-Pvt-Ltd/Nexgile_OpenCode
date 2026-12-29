@@ -312,7 +312,7 @@ export class ProjectEventStreams {
       last,
       rows,
       agentsAtWork: false,
-      hints: new Set(),
+      hints: new Set<Hint>(),
       closed: false,
       reading: null,
       again: false,

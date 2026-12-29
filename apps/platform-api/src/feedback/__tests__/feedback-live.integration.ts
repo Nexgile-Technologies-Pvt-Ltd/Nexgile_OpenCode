@@ -2,8 +2,8 @@
  * QAL (#1865) against PostgreSQL: feedback that somebody sorts is told to the open pages of the others at once, so that the menu's
  * "2 not sorted yet", the home and a colleague's desk follow.
  *
- * - A message that is sorted, one that changes its theme, a theme that is made, changed or merged: one `feedback_item.changed` about the
- *   project. It names no message and no theme.
+ * - A message that is sorted, one that changes its theme, a theme that is made, changed or archived (a merge archives what it takes in): one
+ *   `feedback_item.changed` about the project. It names no message and no theme.
  * - A change that changes nothing says nothing, and neither does one that is refused.
  * - Another project hears nothing of it.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -113,7 +113,7 @@ const send = async (projectId: string, title: string) => {
 }
 const sort = (itemId: string, body: Record<string, unknown>, who = P.editor) => w.call(who, 'PATCH', org(`/feedback/${itemId}`), body)
 
-test('sorting a message, a theme that is made, changed or merged: each is one hint to the open pages of the project, and names nothing', async () => {
+test('sorting a message, a theme that is made, changed or archived: each is one hint to the open pages of the project, and names nothing', async () => {
   const first = await send(projectA, 'The basket is empty')
   const elsewhere = await send(projectB, 'Nothing to do with it')
   const [here, there] = [await watch(P.viewer, projectA), await watch(P.viewer, projectB)]
@@ -138,6 +138,8 @@ test('sorting a message, a theme that is made, changed or merged: each is one hi
   expect((await w.call(P.editor, 'PATCH', org(`/themes/${theme.id}`), { priority: 'high' })).status).toBe(200)
   expect(await told(here, projectA)).toContainEqual(hint(projectA))
   expect((await sort(first.id, { themeId: theme.id, updatedAt })).status).toBe(200)
+  expect(await told(here, projectA)).toContainEqual(hint(projectA))
+  expect((await w.call(P.editor, 'PATCH', org(`/themes/${theme.id}`), { status: 'archived' })).status).toBe(200)
   expect(await told(here, projectA)).toContainEqual(hint(projectA))
   expect(here.text).not.toContain(theme.id)
 

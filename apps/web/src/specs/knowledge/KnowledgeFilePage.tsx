@@ -82,7 +82,7 @@ export default function KnowledgeFilePage({ projectKey, fileId, client = platfor
       <h1 ref={heading} tabIndex={-1} className="break-words text-title font-semibold outline-none" data-knowledge-file-title="">
         {name !== null ? <span {...nameProps(name, 255)} /> : t(state.status === 'loading' ? 'specs.knowledge.file.opening' : 'specs.knowledge.file.title')}
       </h1>
-      {projectKey !== null && state.status === 'ready' && <KnowledgeConnections org={org} projectKey={projectKey} fileId={state.detail.file.id} client={client} />}
+      {projectKey !== null && state.status === 'ready' && !state.detail.file.private && <KnowledgeConnections org={org} projectKey={projectKey} fileId={state.detail.file.id} client={client} />}
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.knowledge.file.opening')} />}
       {problem && <SpecsProblemNotice problem={problem} onRetry={() => void read.reload()} />}
       {state.status === 'ready' && (
