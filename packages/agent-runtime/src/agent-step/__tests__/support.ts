@@ -116,6 +116,11 @@ export class TestContext implements DurableContext {
     this.time = Math.max(this.time, time.getTime())
   }
 
+  standStill(): Promise<never> {
+    throw new Error('No step of an agent calls this')
+  }
+  goesOn = (): Promise<void> => Promise.resolve()
+
   async all<T>(branches: ReadonlyArray<() => Promise<T>>, options: { atOnce: number }): Promise<T[]> {
     const results: Array<PromiseSettledResult<T>> = []
     let next = 0

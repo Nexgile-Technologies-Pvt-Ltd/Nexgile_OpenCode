@@ -36415,6 +36415,7 @@
                             "type": "string",
                             "enum": [
                               "program_missing",
+                              "release_missing",
                               "no_worker",
                               "step_fails",
                               "step_is_slow"

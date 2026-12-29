@@ -189,7 +189,8 @@ function OneRun({ area, run }: { area: string; run: Run }) {
         <ul className="ms-4 list-disc text-label">
           {steps.map(({ step, failures, since, error }) => (
             <li key={step} className="break-words">
-              {t('problems.step', { step, at: times.moment(since) })} {failures > 0 && t('problems.step.failed', { count: failures })} {error !== null && <bdi className="break-words">{visible(error)}</bdi>}
+              {!trouble.endsWith('_missing') && <>{t('problems.step', { step, at: times.moment(since) })} {failures > 0 && t('problems.step.failed', { count: failures })} </>}
+              {error !== null && <bdi className="break-words">{visible(error)}</bdi>}
             </li>
           ))}
         </ul>

@@ -33,6 +33,8 @@ function write(log: Log, notice: EngineNotice): void {
       return log[notice.level]('engine_says', { message: notice.message })
     case 'program_missing':
       return log.warn('run_has_no_program', { run: notice.runId, program: notice.program })
+    case 'run_stands_still':
+      return log.warn(notice.needs === 'version' ? 'run_has_no_program' : 'run_has_no_release', { run: notice.runId, why: notice.says })
     case 'database_away':
       return log.warn('engine_waits_for_the_database', { code: notice.code, why: whyAway(notice.code) })
     case 'object_store_away':

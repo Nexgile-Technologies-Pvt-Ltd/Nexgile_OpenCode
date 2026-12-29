@@ -92,14 +92,20 @@ export async function testRelease(keys: TestKey | TestKey[], { files: of = refun
   return signed.archive
 }
 
-/** A release of a program that is newer than this one: rightly signed, and its statement names another format. */
-export async function releaseOfFormat({ signer }: TestKey, format: string): Promise<Uint8Array> {
+/**
+ * A release of a program that is newer than this one: rightly signed, and its statement names another `format`, or one of its files has something
+ * that this program does not know (`change`, as for `testRelease`).
+ */
+export async function releaseOfLater({ signer }: TestKey, { format, change = {} }: { format?: string; change?: Record<string, [from: string, to: string]> }): Promise<Uint8Array> {
   const files = refundFiles()
   const report = encoder.encode('{}')
   const prepared = await prepareRelease({ files, report, released_by: 'person:mia@acme.test' })
+  for (const [path, [from, to]] of Object.entries(change)) files.set(path, encoder.encode(decoder.decode(files.get(path)).replace(from, () => to)))
+  const digest = await digestPackage(files)
+  if (!digest.ok) throw new Error(JSON.stringify(digest))
   if (!prepared.ok) throw new Error(JSON.stringify(prepared.problems))
   const envelope = JSON.parse(decoder.decode(prepared.envelope)) as { payload: string }
-  const body = JSON.stringify({ ...JSON.parse(Buffer.from(envelope.payload, 'base64').toString()), format })
+  const body = JSON.stringify({ ...JSON.parse(Buffer.from(envelope.payload, 'base64').toString()), digest: digest.digest, ...(format && { format }) })
   const signed = await withSignature(encoder.encode(JSON.stringify({ ...envelope, payload: Buffer.from(body).toString('base64') })), {
     public_key: signer.public_key,
     signature: await signer.sign(encoder.encode(`DSSEv1 ${STATEMENT_TYPE.length} ${STATEMENT_TYPE} ${encoder.encode(body).length} ${body}`)),

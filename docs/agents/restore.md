@@ -91,7 +91,7 @@ The program does not start, and says `objects.folder: is not the object store of
 
    The command runs in a pod with `maintenance`, as in step 4 above. Then it is as after a restore: no action leaves an area before an operator has [opened](#what-an-operator-does) it.
 
-   - **The packages were there too.** Open cases whose release cannot be read any more end as `cannot_run`, and nothing new starts. Install the file of each release again, exactly the one of before: it finds its place again, with its id and as the active one.
+   - **The packages were there too.** Open cases whose release cannot be read any more stand still, and nothing new starts. The operators read it under **Problems**: "The package version that it uses cannot be opened". Install the file of each release again, exactly the one of before: it finds its place again, with its id and as the active one. The cases go on by themselves then, within some minutes, with the questions and approvals that they had.
    - A case that needs a large value fails with `value_lost`. The others go on.
 
 ## What the Runtime does

@@ -979,6 +979,45 @@ export const engineCases: ReadonlyArray<Case<MakeEngine>> = [
     },
   },
   {
+    name: 'a run that the program cannot go on with stands still with all that it did and heard, goes on once the program can, and can be canceled meanwhile',
+    async run(make) {
+      let can = true
+      const looks = new Set<string>()
+      const done: string[] = []
+      const main: Program = async ctx => {
+        if (!can) {
+          looks.add(ctx.runId)
+          return ctx.standStill('version', 'It needs another version.')
+        }
+        await ctx.goesOn()
+        await ctx.step('one', async () => (done.push(`${ctx.runId}:one`), null), once)
+        const { value } = (await ctx.waitFor('go', {})) as { value: Json }
+        await ctx.step('two', async () => (done.push(`${ctx.runId}:two`), null), once)
+        return value
+      }
+      await scene(make, { main }, async (rig, { start, see }) => {
+        for (const runId of ['stays', 'goes']) {
+          await start(null, runId)
+          await see(`the run ${runId} waits`, isWaiting(rig, runId))
+        }
+        can = false
+        await rig.crash()
+        await see('the program looks at both', () => looks.size === 2)
+        await rig.pass(rig.tick)
+        expect(await rig.engine.status('goes')).toBe('running')
+        expect(await say(rig, 'go', 's1', 7, 'goes')).toBe('taken')
+        await rig.engine.cancel('stays', 'not needed')
+        can = true
+        await see('the run goes on by itself', async () => {
+          await rig.pass(1000)
+          return (await rig.engine.status('goes')) === 'done'
+        })
+        expect(await rig.engine.status('stays')).toBe('canceled')
+        expect(done).toEqual(['stays:one', 'goes:one', 'goes:two'])
+      })
+    },
+  },
+  {
     name: 'many runs at the same time do not get in each other\'s way',
     async run(make) {
       const seen = new Map<string, Json>()

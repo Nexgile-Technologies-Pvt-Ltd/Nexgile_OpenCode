@@ -14,7 +14,7 @@ import { missingFor } from '../identity/needs.ts'
 import { isApprovedNow } from '../knowledge-bases/approval.ts'
 import { isOpenTo } from '../knowledge-bases/rights.ts'
 import { askersIn, cannotSearch } from '../knowledge-bases/users.ts'
-import { CannotRun, type Releases } from '../interpreter/index.ts'
+import { CannotRun, OnlyAnotherVersion, type Releases } from '../interpreter/index.ts'
 import { asIfActive, consequencesFor, needsOf, type OtherNeed, type ToChooseFrom, without } from '../others/index.ts'
 import { labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
@@ -777,7 +777,8 @@ export class StoredReleases implements Releases {
     }
     const made = this.read(areaId, digest)
     this.kept.set(name, made)
-    made.catch(() => this.kept.delete(name))
+    // what this version cannot read now it cannot read later, and many runs may ask
+    made.catch((error: unknown) => error instanceof OnlyAnotherVersion || this.kept.delete(name))
     if (this.kept.size > MOST_KEPT) this.kept.delete(this.kept.keys().next().value!)
     return made
   }
@@ -791,13 +792,13 @@ export class StoredReleases implements Releases {
   private async fileOf(areaId: string, digest: string, tx?: AreaTx): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
     const { store } = this.options
     const release = await (tx ? findReleaseByDigest(tx, digest) : store.inArea(areaId, (own) => findReleaseByDigest(own, digest), 'releases.open'))
-    if (!release) throw new CannotRun('The release of this run is not installed here any more.')
+    if (!release) throw new CannotRun('The release of this run is not installed here any more.', 'release')
     const called = `${release.package} ${release.version}`
     // an area that was for tests when the draft came can be one for real work now
-    if (release.isDraft && !this.options.isForTests(areaId)) throw new CannotRun('This is a draft, and the area is not marked for tests any more.')
+    if (release.isDraft && !this.options.isForTests(areaId)) throw new CannotRun('This is a draft, and the area is not marked for tests any more.', null)
     const archive = await store.objects.get(folderOf(areaId, release.id) + release.archive.digest)
-    if (!archive) throw new CannotRun(`The files of ${called} are missing in the object store.`)
-    if (sha256(archive) !== release.archive.digest) throw new CannotRun(`The files of ${called} in the object store are not the ones that were installed.`)
+    if (!archive) throw new CannotRun(`The files of ${called} are missing in the object store.`, 'release')
+    if (sha256(archive) !== release.archive.digest) throw new CannotRun(`The files of ${called} in the object store are not the ones that were installed.`, 'release')
     return { release, archive }
   }
 
@@ -811,9 +812,13 @@ export class StoredReleases implements Releases {
       await this.options.pageKeys.look()
       opened = await check()
     }
-    if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)
+    if (!opened.ok) {
+      const message = `${called} cannot be opened: ${opened.message}`
+      if (release.isDraft) throw new CannotRun(message, null)
+      throw ('reason' in opened ? opened.reason === 'package_invalid' || opened.reason === 'format_too_new' : opened.isWhole) ? new OnlyAnotherVersion(message) : new CannotRun(message, 'release')
+    }
     const found = 'statement' in opened ? opened.statement.digest : opened.digest
-    if ((release.isDraft ? draftDigest(found) : found) !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`)
+    if ((release.isDraft ? draftDigest(found) : found) !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`, 'release')
     if (release.isDraft) return { model: asTried(opened.model) }
     return { model: opened.model, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
   }
@@ -929,13 +934,13 @@ const sayBase = ({ base, why }: BaseNeed, name: string): string =>
  * the row hold it to the files that were installed, and its open runs do nothing before an operator has decided (`holdRuns`). And of a draft,
  * which nobody signed: its tries reach only what is for tests.
  */
-export async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: string; model: AgentPackage } | { ok: false; message: string }> {
+export async function openByDigest(archive: Uint8Array): Promise<{ ok: true; digest: string; model: AgentPackage } | { ok: false; message: string; /** Its files can be read, and are not valid for this version. */ isWhole: boolean }> {
   const files = await readArchive(archive, null)
   if (files.ok) return files
-  if (files.why === 'damaged') return { ok: false, message: files.message }
+  if (files.why === 'damaged') return { ok: false, message: files.message, isWhole: false }
   // of a draft this is what its author has to mend, so it is named with its file and its line
   const [problem] = files.why === 'invalid' ? files.problems : []
-  return { ok: false, message: problem ? `The check of the package finds an error: ${sayProblem(problem)}` : 'Its files are damaged.' }
+  return { ok: false, isWhole: problem !== undefined, message: problem ? `The check of the package finds an error: ${sayProblem(problem)}` : 'Its files are damaged.' }
 }
 
 /** Of the budgets of its agents and its cases. Models have their prices in US dollars. */

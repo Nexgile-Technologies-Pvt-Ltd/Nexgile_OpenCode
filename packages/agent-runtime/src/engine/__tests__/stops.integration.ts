@@ -12,7 +12,7 @@ import { type Clock, NotNow } from '../../contracts/index.ts'
 import { PROGRAM_ROLE } from '../../store/index.ts'
 import type { EngineNotice, PostgresEngine } from '../index.ts'
 import { EngineTables } from '../tables.ts'
-import { ranAgain, STEP, trialProgram, trialResult } from './trial.ts'
+import { ranAgain, readsProgram, STEP, trialProgram, trialResult } from './trial.ts'
 import { createWorld, until, type World } from './world.ts'
 
 const STOPS = Number(process.env.ENGINE_STOPS ?? 20)
@@ -344,6 +344,34 @@ describe('two versions beside each other', () => {
     } finally {
       await older.close()
       await newer.end()
+    }
+  }, 60_000)
+
+  test('what only the newer one can read goes on there within a moment, whoever got it first, and the older one says it once', async () => {
+    const runs = ids('read', 20)
+    const looks = new Map<string, number>()
+    const notices: EngineNotice[] = []
+    const older = world.engine({ workerId: 'read-1', onNotice: (notice) => notices.push(notice) })
+    older.register('reads@1', readsProgram(null, (runId) => looks.set(runId, (looks.get(runId) ?? 0) + 1)))
+    await older.open()
+    let newer: ReturnType<World['worker']> | undefined
+    try {
+      // nobody but the older one is there at first
+      for (const runId of runs) await older.start({ runId, program: 'reads@1', input: null })
+      const said = () => notices.filter(({ kind }) => kind === 'run_stands_still')
+      await until(() => said().length === runs.length)
+      const listed = (await older.openRuns({ onlyTrouble: true })).find(({ runId }) => runId === runs[0])
+      expect(listed).toMatchObject({ trouble: 'program_missing', workerId: null, waits: [], steps: [{ step: '@version', failures: expect.any(Number), error: 'It has a step that this version does not know.' }] })
+      await until(() => runs.every((runId) => looks.get(runId)! > 1))
+      newer = world.worker({ workerId: 'read-2', version: '2', answer: false })
+      const resultsOf = () => Promise.all(runs.map((runId) => older.result(runId)))
+      await until(async () => (await resultsOf()).every((result) => result?.status === 'done' && result.output === 'read-2'), { withinMs: 20_000, what: () => world.counts() })
+      expect(said()).toHaveLength(runs.length)
+      expect(await world.sql`select 1 from agent_engine.waits where run_id like 'read-%' union all select 1 from agent_engine.steps where run_id like 'read-%' and step_key like '@%'`).toHaveLength(0)
+      expect((await older.openRuns({ onlyTrouble: true })).filter(({ runId }) => runs.includes(runId))).toEqual([])
+    } finally {
+      await older.close()
+      await newer?.end()
     }
   }, 60_000)
 

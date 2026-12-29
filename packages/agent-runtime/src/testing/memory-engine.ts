@@ -338,6 +338,16 @@ export class MemoryEngine implements DurableEngine {
         arrive(branch, kept.at)
       },
 
+      standStill: async (): Promise<never> => {
+        await go()
+        this.passes.delete(run.runId)
+        void this.clock.waitUntil(new Date(this.clock.now().getTime() + 1000)).then(() => {
+          if (!this.dead && !run.end) this.begin(run)
+        })
+        return new Promise(() => {})
+      },
+      goesOn: go,
+
       all: async <T>(branches: ReadonlyArray<() => Promise<T>>, { atOnce }: { atOnce: number }): Promise<T[]> => {
         if (!Number.isInteger(atOnce) || atOnce < 1) throw new RangeError(`atOnce is a whole number from 1; got ${atOnce}`)
         await go()

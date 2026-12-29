@@ -4,7 +4,7 @@ import { NotNow } from '../../contracts/index.ts'
 import { FolderObjects } from '../../store/index.ts'
 import { PostgresEngine } from '../index.ts'
 import { EngineTables } from '../tables.ts'
-import { STEP, trialProgram } from './trial.ts'
+import { readsProgram, STEP, trialProgram } from './trial.ts'
 
 export interface WorkerSettings {
   url: string
@@ -60,6 +60,7 @@ engine.register('away@1', (ctx) =>
     throw new NotNow('the store is away')
   }, { ...STEP, retryOn: 'any_error' }),
 )
+engine.register('reads@1', readsProgram(settings.version === '2' ? settings.workerId : null))
 if (settings.version === '2') {
   engine.register('trial@2', trialProgram(began, true))
   // It fails until somebody has mended what it needs
